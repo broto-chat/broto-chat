@@ -1506,12 +1506,12 @@ function planeja(e: Execucao, a: Agente): Plano {
       passos: [
         'Busquei fontes recentes',
         'Abri nimbo.app/precos',
-        'Abri exemplo.dev/docs',
+        'Abri orbita.dev/docs',
         'Cruzei o que cada um oferece',
       ],
       conclui: () => ({
         texto:
-          'Resumo do que encontrei:\n\n- **Chat de equipe** cobra por assento e por agente ativo; forte em canais e aprovações.\n- **Gerenciador Local** roda local primeiro, com computador por agente; fraco em trabalho em equipe.\n- **Construct** foca em automações agendadas; a conversa é secundária.\n\nO espaço livre é juntar as três coisas: conversa de time, computador local e rotinas. Quer que eu transforme isso num documento?',
+          'Resumo do que encontrei:\n\n- **Chat de equipe** cobra por assento e por agente ativo; forte em canais e aprovações.\n- **Orbita** roda local primeiro, com computador por agente; fraco em trabalho em equipe.\n- **Construct** foca em automações agendadas; a conversa é secundária.\n\nO espaço livre é juntar as três coisas: conversa de time, computador local e rotinas. Quer que eu transforme isso num documento?',
       }),
     }
   }
@@ -1844,7 +1844,7 @@ function semeia() {
     { tipo: 'chave', nome: 'OPENAI_API_KEY', descricao: 'Para scripts de teste', expiraEm: t0 + 5 * DIA },
     t0 - 7 * DIA,
   )
-  ana.sitesLiberados = ['nimbo.app', 'exemplo.ai', 'github.com']
+  ana.sitesLiberados = ['nimbo.app', 'orbita.dev', 'github.com']
   rui.reserva = { provedor: 'anthropic', modelo: 'claude-haiku-5-5' }
 
   // memória: o que cada um já sabe
@@ -2146,7 +2146,7 @@ function semeia() {
       'Tela de rotinas',
       'Atualizar dependências',
     ],
-    ['Comparar preços', 'Radar de concorrentes', 'Ler docs do Gerenciador Local', 'Fontes sobre aprovações'],
+    ['Comparar preços', 'Radar de concorrentes', 'Ler docs do Orbita', 'Fontes sobre aprovações'],
     ['Fechar custos do dia', 'Conferir assinaturas'],
     ['Testar tela de tarefas', 'Teste noturno do celular', 'Conferir tema claro'],
     ['Proposta Acme', 'Lista de contatos do beta'],
@@ -2212,14 +2212,14 @@ function semeia() {
       ana,
       'pesquisa/concorrentes.md',
       'Radar de concorrentes',
-      '# Radar de concorrentes\n\nGerenciador Local, Chat de equipe e Coucou: preços, apps e o que cada um faz melhor.\n',
+      '# Radar de concorrentes\n\nOrbita, Chat de equipe e Coucou: preços, apps e o que cada um faz melhor.\n',
       2,
     ],
     [
       ana,
       'pesquisa/precos.csv',
       'Preços dos concorrentes',
-      'produto,plano,preco\nGerenciador Local,Pro,20\nChat de equipe,Time,15\n',
+      'produto,plano,preco\nOrbita,Pro,20\nChat de equipe,Time,15\n',
       3,
     ],
     [
@@ -2312,18 +2312,18 @@ function semeia() {
   )
 
   // #produto
-  m(produto.id, eu, '@Ana pesquisa como chat de equipe, Gerenciador Local e Construct mostram as aprovações?', 3 * DIA)
+  m(produto.id, eu, '@Ana pesquisa como chat de equipe, Orbita e Construct mostram as aprovações?', 3 * DIA)
   m(
     produto.id,
     ana,
-    'Pesquisei os três. O chat de equipe é o mais claro: cartão na conversa com aprovar, recusar e aprovar sempre. O Gerenciador Local mostra só no painel lateral, fácil de perder.',
+    'Pesquisei os três. O chat de equipe é o mais claro: cartão na conversa com aprovar, recusar e aprovar sempre. O Orbita mostra só no painel lateral, fácil de perder.',
     3 * DIA - 6 * MIN,
     {
       partes: [
         passos(
           3 * DIA,
           'Abri Chat de equipe',
-          'Abri exemplo.dev',
+          'Abri orbita.dev',
           'Abri construct.computer',
           'Comparei os fluxos',
         ),
@@ -2455,7 +2455,7 @@ function semeia() {
     'Ver como os concorrentes mostram o pedido de ok',
     3 * DIA,
     {
-      resultado: 'Chat de equipe mostra o motivo, Gerenciador Local só o comando. Recomendo mostrar o motivo.',
+      resultado: 'Chat de equipe mostra o motivo, Orbita só o comando. Recomendo mostrar o motivo.',
       atualizadoEm: t0 - 3 * DIA + 9 * MIN,
     },
     produto.id,
@@ -2539,7 +2539,7 @@ function semeia() {
   m(dAna.id, eu, 'Ana, puxa os preços atuais do chat de equipe pela API pública deles', 12 * MIN)
   disco(ana.id).set(
     'fontes.md',
-    '# Fontes\n\n- nimbo.app/precos\n- exemplo.dev/docs\n- construct.computer\n',
+    '# Fontes\n\n- nimbo.app/precos\n- orbita.dev/docs\n- construct.computer\n',
   )
 
   const dRui = direta(rui)
@@ -2664,7 +2664,7 @@ function semeia() {
     ana,
     'Radar de concorrentes',
     '0 10 * * 1',
-    'Veja novidades de Chat de equipe, Gerenciador Local e Construct.',
+    'Veja novidades de Chat de equipe, Orbita e Construct.',
     produto.id,
   )
   const desligada = rt(
