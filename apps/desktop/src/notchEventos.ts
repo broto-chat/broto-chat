@@ -18,6 +18,7 @@
 import {
   type AgenteNotch,
   type Aprovacao,
+  CORES_AGENTE_NOTCH,
   type EntradaNotch,
   type Execucao,
   type ExecucaoNotch,
@@ -93,7 +94,7 @@ export class AssinanteNotch {
   private cancelaMorto: (() => void) | null = null
 
   private servidor: ServidorDoNotch | null = null
-  private agentes = new Map<Id, { nome: string; pausado: boolean }>()
+  private agentes = new Map<Id, { nome: string; pausado: boolean; cor?: string }>()
   /** pedidos pendentes, na ordem em que chegaram */
   private pedidos = new Map<Id, PedidoNotch>()
   private execucoes = new Map<Id, Execucao>()
@@ -279,7 +280,9 @@ export class AssinanteNotch {
   // ---- o que chega
 
   private aplicaFoto(f: FotoDoNotch) {
-    this.agentes = new Map(f.agentes.map((a) => [a.id, { nome: a.nome, pausado: Boolean(a.pausado) }]))
+    this.agentes = new Map(
+      f.agentes.map((a) => [a.id, { nome: a.nome, pausado: Boolean(a.pausado), cor: a.cor }]),
+    )
     this.pedidos = new Map(f.pedidos.map((p) => [p.id, p]))
     this.execucoes = new Map(f.execucoes.filter((e) => ATIVAS.has(e.estado)).map((e) => [e.id, e]))
     this.reacoes = []
@@ -296,9 +299,9 @@ export class AssinanteNotch {
     }
     switch (a.tipo) {
       case 'agente': {
-        const ag = a.agente as { id?: Id; nome?: string; pausado?: boolean } | undefined
+        const ag = a.agente as { id?: Id; nome?: string; pausado?: boolean; cor?: string } | undefined
         if (!ag?.id || !ag.nome) return
-        this.agentes.set(ag.id, { nome: ag.nome, pausado: Boolean(ag.pausado) })
+        this.agentes.set(ag.id, { nome: ag.nome, pausado: Boolean(ag.pausado), cor: ag.cor })
         this.sujo.add('estado')
         break
       }
@@ -409,7 +412,8 @@ export class AssinanteNotch {
       const nome = linha(a.nome, LIMITES_NOTCH.nome)
       if (!nome) continue
       const estado = trabalhando.has(id) ? 'trabalhando' : comPedido.has(id) ? 'esperando' : 'dormindo'
-      time.push({ id, nome, estado })
+      const cor = a.cor && (CORES_AGENTE_NOTCH as readonly string[]).includes(a.cor) ? a.cor : undefined
+      time.push(cor ? { id, nome, estado, cor } : { id, nome, estado })
     }
     time.sort((x, y) => peso[x.estado] - peso[y.estado] || x.nome.localeCompare(y.nome, 'pt-BR'))
     return {

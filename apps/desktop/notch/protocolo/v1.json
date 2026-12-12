@@ -4,6 +4,7 @@
   "entrada": {
     "validas": [
       "{\"v\":1,\"tipo\":\"estado\",\"time\":[{\"id\":\"ag_1\",\"nome\":\"Lia\",\"estado\":\"trabalhando\"},{\"id\":\"ag_2\",\"nome\":\"Tutu\",\"estado\":\"dormindo\"}],\"pedeVoce\":2}",
+      "{\"v\":1,\"tipo\":\"estado\",\"time\":[{\"id\":\"ag_1\",\"nome\":\"Lia\",\"estado\":\"trabalhando\",\"cor\":\"violet\"}],\"pedeVoce\":1}",
       "{\"v\":1,\"tipo\":\"estado\",\"time\":[],\"pedeVoce\":0}",
       "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ok_1\",\"versao\":\"abcdef0123456789\",\"agente\":\"Lia\",\"texto\":\"Mandar o e-mail para a Ana?\",\"risco\":\"baixo\"},{\"id\":\"ok_2\",\"versao\":\"0123456789abcdef\",\"agente\":\"Max\",\"texto\":\"Apagar a pasta antiga\",\"risco\":\"alto\"}]}",
       "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[]}",
@@ -48,6 +49,10 @@
       { "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[],\"pedeVoce\":-1}", "motivo": "invalida" },
       {
         "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[{\"id\":\"ag_1\",\"nome\":\"Lia\",\"estado\":\"voando\"}],\"pedeVoce\":0}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[{\"id\":\"ag_1\",\"nome\":\"Lia\",\"estado\":\"dormindo\",\"cor\":\"azulzinho\"}],\"pedeVoce\":0}",
         "motivo": "invalida"
       },
       {

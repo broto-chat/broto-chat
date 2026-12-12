@@ -33,10 +33,24 @@ export type EstadoBrotoNotch = 'trabalhando' | 'esperando' | 'dormindo'
 export type RiscoNotch = 'baixo' | 'medio' | 'alto'
 export type ReacaoNotch = 'pedido' | 'entrega' | 'falha'
 
+/** As cores do Broto que o notch conhece (as mesmas de `CORES_BROTO`): a cara do agente na grade. */
+export const CORES_AGENTE_NOTCH = [
+  'ouro',
+  'orange',
+  'rose',
+  'violet',
+  'bleu',
+  'turquoise',
+  'vert',
+  'ambre',
+] as const
+
 export interface AgenteNotch {
   id: string
   nome: string
   estado: EstadoBrotoNotch
+  /** cor do Broto do agente (opcional): a página tinge a carinha com a cor suave dos tokens */
+  cor?: string
 }
 
 export interface PedidoNotch {
@@ -126,7 +140,9 @@ function soCampos(o: Obj, campos: string[]): boolean {
 function ehAgente(x: unknown): x is AgenteNotch {
   return (
     ehObj(x) &&
-    soCampos(x, ['id', 'nome', 'estado']) &&
+    soCampos(x, ['id', 'nome', 'estado', 'cor']) &&
+    (x.cor === undefined ||
+      (typeof x.cor === 'string' && (CORES_AGENTE_NOTCH as readonly string[]).includes(x.cor))) &&
     ehId(x.id) &&
     ehTexto(x.nome, LIMITES_NOTCH.nome) &&
     typeof x.estado === 'string' &&

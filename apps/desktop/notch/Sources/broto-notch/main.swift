@@ -56,7 +56,9 @@ var avisoAgendado = 0
 ajudante.aoMudar = {
   let cena = cenaJSON(ajudante)
   let area = areaDe(ajudante.vistaAtual)
-  DispatchQueue.main.async { notch.aplica(cena: cena, vista: area) }
+  let conteudo = ConteudoAberto(
+    pedidos: ajudante.pedidos.count, execucoes: ajudante.execucoes.count, agentes: ajudante.time.count)
+  DispatchQueue.main.async { notch.aplica(cena: cena, vista: area, conteudo: conteudo) }
   // o aviso dura 3 s; reação mais nova adia, e o tempo velho não tira
   if ajudante.avisoAtivo, ajudante.avisoSeq != avisoAgendado {
     avisoAgendado = ajudante.avisoSeq
@@ -74,6 +76,10 @@ notch.aoAgir = { pedido in
     case .permitir(let id): a = .permitir(id)
     case .recusar(let id): a = .recusar(id)
     case .abrir(let id): a = .abrir(id)
+    case .fechar:
+      // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
+      ajudante.mudaAberto(false)
+      return
     }
     if let linha = ajudante.acao(a, origem: .clique) { manda(linha) }
   }

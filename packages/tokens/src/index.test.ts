@@ -100,6 +100,10 @@ test('o CSS tem as cores de nome dos dois temas', () => {
     for (const [cor, hex] of Object.entries(cores)) expect(css).toContain(`--nome-${cor}: ${hex};`)
 })
 
+test('o CSS tem a cor suave de cada agente (o notch tinge a carinha com ela)', () => {
+  for (const [cor, hex] of Object.entries(corAgente)) expect(css).toContain(`--agente-${cor}: ${hex};`)
+})
+
 test('as cores de nome cobrem as mesmas cores nos dois temas', () => {
   expect(Object.keys(coresDeNome.claro).sort()).toEqual(Object.keys(coresDeNome.escuro).sort())
 })

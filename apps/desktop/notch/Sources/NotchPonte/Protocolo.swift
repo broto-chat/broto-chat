@@ -24,10 +24,15 @@ public enum Risco: String, Equatable { case baixo, medio, alto }
 public enum TipoReacao: String, Equatable { case pedido, entrega, falha }
 public enum MotivoErro: String, Equatable { case versaoDesconhecida = "versao_desconhecida", invalida, longa }
 
+/// As cores do Broto que o notch conhece (as de `CORES_BROTO`, em packages/tipos).
+public let coresDoAgente: Set<String> = ["ouro", "orange", "rose", "violet", "bleu", "turquoise", "vert", "ambre"]
+
 public struct Agente: Equatable {
   public let id: String
   public let nome: String
   public let estado: EstadoBroto
+  /// cor do Broto do agente (uma das oito), quando vem
+  public var cor: String? = nil
 }
 
 public struct Pedido: Equatable {
@@ -146,11 +151,16 @@ private func lista<T>(_ x: Any?, max: Int, _ item: (Any) -> T?) -> [T]? {
 }
 
 private func agente(_ x: Any) -> Agente? {
-  guard let o = x as? Obj, soCampos(o, ["id", "nome", "estado"]),
+  guard let o = x as? Obj, soCampos(o, ["id", "nome", "estado", "cor"]),
     let id = ehId(o["id"]), let nome = texto(o["nome"], max: LimitesNotch.nome),
     let e = o["estado"] as? String, let estado = EstadoBroto(rawValue: e)
   else { return nil }
-  return Agente(id: id, nome: nome, estado: estado)
+  var cor: String? = nil
+  if let c = o["cor"] {
+    guard let s = c as? String, coresDoAgente.contains(s) else { return nil }
+    cor = s
+  }
+  return Agente(id: id, nome: nome, estado: estado, cor: cor)
 }
 
 private func pedido(_ x: Any) -> Pedido? {

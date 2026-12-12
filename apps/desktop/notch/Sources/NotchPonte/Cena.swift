@@ -21,7 +21,11 @@ public func cenaJSON(_ a: Ajudante) -> String {
     "vista": a.vistaAtual.rawValue,
     "movimento": a.movimentoAtual.comoCena,
     "pedeVoce": a.pedeVoce,
-    "time": a.time.map { ["id": $0.id, "nome": $0.nome, "estado": $0.estado.rawValue] },
+    "time": a.time.map { x -> [String: Any] in
+      var o: [String: Any] = ["id": x.id, "nome": x.nome, "estado": x.estado.rawValue]
+      if let c = x.cor { o["cor"] = c }
+      return o
+    },
     "pedidos": a.pedidos.map { p -> [String: Any] in
       [
         "id": p.id, "agente": p.agente, "texto": p.texto, "risco": p.risco.rawValue,

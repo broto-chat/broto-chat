@@ -36,11 +36,18 @@ test('a página do notch não abre rede nem guarda nada, e não põe texto de fo
   expect(html).toContain("default-src 'none'")
   expect(html).toContain("base-uri 'none'")
   expect(html).toContain("form-action 'none'")
-  // o painel aberto cabe em 160 pt: o que não cabe sai da lista e vira "+N" no título
-  expect(js).toContain('c.execucoes.slice(0, 1)')
-  expect(js).toContain('Trabalhando · +')
+  // o aberto mostra até 2 pedidos e 1 execução; o resto vira "+N no app" em linha própria
+  expect(js).toContain('MAX_PEDIDOS = 2')
+  expect(js).toContain('no app`')
+  expect(js).toContain('Tudo em dia')
+  expect(js).toContain('Ninguém espera você')
+  // pílulas dos agentes só com 4 ou mais; o × e o ↗ do cabeçalho voltam ao ajudante
+  expect(js).toContain('MIN_PILULAS = 4')
+  expect(js).toContain("tipo: 'fechar'")
   expect(html).not.toMatch(/connect-src[^"]*https?:/)
-  for (const t of [html, js, css]) expect(t).not.toMatch(/https?:\/\//)
+  // o único endereço permitido é o nome do espaço SVG (um identificador, não uma conexão)
+  for (const t of [html, js, css])
+    expect(t.replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:\/\//)
   expect(js).not.toMatch(
     /fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|innerHTML|insertAdjacentHTML|eval\(/,
   )

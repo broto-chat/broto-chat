@@ -24,6 +24,7 @@ enum PedidoDaPagina {
   case permitir(String)
   case recusar(String)
   case abrir(String?)
+  case fechar
 
   init?(_ corpo: Any) {
     guard let o = corpo as? [String: Any], let tipo = o["tipo"] as? String else { return nil }
@@ -32,6 +33,7 @@ enum PedidoDaPagina {
     case ("permitir", let id?): self = .permitir(id)
     case ("recusar", let id?): self = .recusar(id)
     case ("abrir", _): self = .abrir(id)
+    case ("fechar", _): self = .fechar
     default: return nil
     }
   }

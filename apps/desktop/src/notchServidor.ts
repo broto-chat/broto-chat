@@ -77,7 +77,7 @@ interface ContaResposta {
 /** O que o assinante precisa para montar o estado: a foto de todos os workspaces da pessoa. */
 export interface FotoDoNotch {
   workspaces: Id[]
-  agentes: Pick<Agente, 'id' | 'nome' | 'pausado'>[]
+  agentes: Pick<Agente, 'id' | 'nome' | 'pausado' | 'cor'>[]
   /** todos os pedidos pendentes que a pessoa vê, sem o corte do notch */
   pedidos: PedidoNotch[]
   /** só as execuções em andamento (na fila, rodando, esperando) */
@@ -165,7 +165,7 @@ export class ServidorDoNotch {
       const agentes = (await rg.json()) as Agente[]
       const nomes = new Map(agentes.map((a) => [a.id, a.nome]))
       foto.workspaces.push(w.id)
-      for (const a of agentes) foto.agentes.push({ id: a.id, nome: a.nome, pausado: a.pausado })
+      for (const a of agentes) foto.agentes.push({ id: a.id, nome: a.nome, pausado: a.pausado, cor: a.cor })
       for (const ap of aps) {
         const p = pedidoDoNotch(ap, nomes.get(ap.agenteId) ?? 'Agente')
         if (!p) continue

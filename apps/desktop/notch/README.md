@@ -29,7 +29,7 @@ Passo 2 de 6: a ponte e o painel no lugar certo, ainda sem o broto (passo 3).
   (apresentação, jogo), e volta quando ela sai. Lê só camada, dono e quadro das janelas, que não
   pedem a permissão de gravar a tela.
 - Com notch: mede o notch pelo vão entre `auxiliaryTopLeftArea` e `auxiliaryTopRightArea`, na
-  altura de `safeAreaInsets.top`. A ilha é o notch com uma aba de 72 pt de cada lado para o broto do time; painel aberto 600 × 160 (spec v2 da #476). Sem as áreas auxiliares medidas, notch de 184 pt centrado.
+  altura de `safeAreaInsets.top`. A ilha é o notch com uma aba de 72 pt de cada lado para o broto do time; painel do tamanho máximo do aberto, 520 × 360 (spec v4 da #503); o aberto de verdade tem a altura do conteúdo (faixa, cabeçalho de 32, cartões "Pede você" com até 2 pedidos de 44 e "Trabalhando" com 1 execução de 32, "+N no app" de 24 e as pílulas dos agentes com 4 ou mais) e, vazio, 360 × (faixa + 32 + 8 + 68 + 12). Recolhido: o Broto à esquerda e, à direita, a contagem em ouro e a grade 2x2 de carinhas na cor dos agentes. Sem as áreas auxiliares medidas, notch de 184 pt centrado.
 - Sem notch (Mac sem notch, monitor externo): uma pílula centralizada dentro da barra de menu.
 - Tela: a escolhida pela pessoa pelo UUID do monitor (o ajuste vem no passo 5), senão a com
   notch, senão a da barra de menu. Com o Mac fechado, vai para a da barra de menu.

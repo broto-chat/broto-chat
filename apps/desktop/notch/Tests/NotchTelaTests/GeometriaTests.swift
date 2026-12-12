@@ -139,7 +139,7 @@ final class GeometriaTests: XCTestCase {
 
   func testPainelAbertoNaMedidaDaSpec() {
     let p = posicao(em: macComNotch)
-    XCTAssertEqual(p.painel.size, CGSize(width: 600, height: 160))
+    XCTAssertEqual(p.painel.size, CGSize(width: 520, height: 360))
   }
 
   func testTelaEstreitaNaoPoePainelParaFora() {
@@ -149,7 +149,7 @@ final class GeometriaTests: XCTestCase {
     let p = posicao(em: t)
     XCTAssertTrue(t.quadro.contains(p.painel))
     XCTAssertEqual(p.painel.width, 400)
-    XCTAssertEqual(p.painel.height, Medidas.alturaAberta)
+    XCTAssertEqual(p.painel.height, 200)
   }
 
   // Escolha da tela
@@ -231,7 +231,47 @@ final class AreaDaVistaTests: XCTestCase {
   func testRecolhidoEAIlhaEAbertoEOPainel() {
     let p = posicao(em: tela)
     XCTAssertEqual(areaDaVista(p, .recolhido), p.ilha)
-    XCTAssertEqual(areaDaVista(p, .aberto), p.painel)
+    // aberto sem conteúdo: o cartão compacto de 360 × (faixa + cabeçalho 32 + 8 + cartão 68 + 12)
+    let v = areaDaVista(p, .aberto)
+    // nunca mais estreito que a ilha (o notch mais as duas abas)
+    XCTAssertEqual(v.width, max(360, p.ilha.width))
+    XCTAssertEqual(v.height, CGFloat(158))
+    XCTAssertEqual(v.midX, p.notch!.midX, accuracy: 0.5)
+    XCTAssertEqual(v.maxY, p.painel.maxY)
+  }
+
+  func testAbertoCresceComOConteudoEFicaNoPainel() {
+    let p = posicao(em: tela)
+    // cartão Pede você (24 + 2 × 44 + 8), cartão Trabalhando (24 + 32 + 8), "+N" (24), 2 gaps de 8
+    let c = ConteudoAberto(pedidos: 3, execucoes: 2)
+    XCTAssertEqual(c.mais, 2)
+    let a = areaDaVista(p, .aberto, conteudo: c)
+    XCTAssertEqual(a.width, 520)
+    XCTAssertEqual(a.height, CGFloat(314))
+    XCTAssertTrue(p.painel.contains(a))
+    // sem sobra, sem a linha "+N"
+    let s = ConteudoAberto(pedidos: 1, execucoes: 1)
+    XCTAssertEqual(alturaDoAberto(faixa: 38, s), CGFloat(238))
+    // só execução
+    XCTAssertEqual(alturaDoAberto(faixa: 38, ConteudoAberto(pedidos: 0, execucoes: 1)), CGFloat(154))
+  }
+
+  func testPilulasSoComQuatroAgentesOuMais() {
+    let tres = ConteudoAberto(pedidos: 0, execucoes: 1, agentes: 3)
+    let quatro = ConteudoAberto(pedidos: 0, execucoes: 1, agentes: 4)
+    XCTAssertFalse(tres.comPilulas)
+    XCTAssertTrue(quatro.comPilulas)
+    XCTAssertEqual(alturaDoAberto(faixa: 38, quatro) - alturaDoAberto(faixa: 38, tres), 8 + 28)
+    // vazio não ganha pílulas
+    XCTAssertEqual(
+      alturaDoAberto(faixa: 38, ConteudoAberto(agentes: 9)), alturaDoAberto(faixa: 38, ConteudoAberto()))
+  }
+
+  func testOMaiorAbertoCabeNoPainelEmQualquerFaixa() {
+    for faixa in [20.0, 24, 38, 44] {
+      let h = alturaDoAberto(faixa: CGFloat(faixa), ConteudoAberto(pedidos: 9, execucoes: 9, agentes: 20))
+      XCTAssertLessThanOrEqual(h, Medidas.alturaAberta)
+    }
   }
 
   func testAvisoCrescePraBaixoCentradoNoNotchSemSairDoPainel() {

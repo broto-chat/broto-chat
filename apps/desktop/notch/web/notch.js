@@ -49,12 +49,53 @@
     )
   }
 
-  function faixa(c, g, mov) {
+  const SVG = 'http://www.w3.org/2000/svg'
+
+  // ícones de traço, desenhados aqui (nada de arquivo de fora)
+  function icone(forma) {
+    const s = document.createElementNS(SVG, 'svg')
+    s.setAttribute('viewBox', '0 0 16 16')
+    s.setAttribute('width', '14')
+    s.setAttribute('height', '14')
+    s.setAttribute('fill', 'none')
+    s.setAttribute('stroke', 'currentColor')
+    s.setAttribute('stroke-width', '1.6')
+    s.setAttribute('stroke-linecap', 'round')
+    s.setAttribute('stroke-linejoin', 'round')
+    s.setAttribute('aria-hidden', 'true')
+    const p = document.createElementNS(SVG, 'path')
+    p.setAttribute('d', forma)
+    s.appendChild(p)
+    return s
+  }
+  const ICONE_INICIO = 'M2.5 7.5 8 3l5.5 4.5M4 6.8V13h8V6.8'
+  const ICONE_ABRIR = 'M6 3h7v7M13 3 5.5 10.5M11 13H3V5'
+  const ICONE_FECHAR = 'M4 4l8 8M12 4l-8 8'
+
+  // a carinha do agente: círculo na cor suave dele (tokens), olhos que fecham se ele dorme
+  function carinha(a, tam) {
+    const c = el('span', `carinha ${ESTADOS[a.estado] || 'dormindo'}`)
+    c.style.width = `${tam}px`
+    c.style.height = `${tam}px`
+    c.style.setProperty('--cor-ag', a.cor ? `var(--agente-${a.cor})` : 'var(--texto-fraco)')
+    c.title = a.nome
+    return c
+  }
+
+  // o estado do time numa palavra só: quem pede você vence, depois quem trabalha
+  function estadoGeral(c) {
+    if (c.pedeVoce > 0 || c.time.some((a) => a.estado === 'esperando')) return 'esperando'
+    if (c.time.some((a) => a.estado === 'trabalhando')) return 'trabalhando'
+    return 'dormindo'
+  }
+
+  function faixa(c, g, mov, aberto) {
     const f = el('div', 'faixa')
     const altura = g.ilha ? g.ilha.h : g.notch ? g.notch.h : 24
     f.style.height = `${altura}px`
     const esq = el('div', 'aba')
-    for (const a of c.time.slice(0, 2)) esq.appendChild(broto(a.estado, Math.min(24, altura - 6), mov))
+    // aberto: a faixa só guarda o lugar do notch; o cabeçalho vem logo abaixo
+    if (!aberto) esq.appendChild(broto(estadoGeral(c), Math.min(24, altura - 6), mov))
     f.appendChild(esq)
     if (g.notch) {
       const vao = el('div', 'vaoNotch')
@@ -62,13 +103,44 @@
       f.appendChild(vao)
     }
     const dir = el('div', 'aba direita')
-    if (c.pedeVoce > 0) {
-      const n = el('span', 'conta', String(c.pedeVoce))
-      n.setAttribute('aria-label', c.pedeVoce === 1 ? '1 pede você' : `${c.pedeVoce} pedem você`)
-      dir.appendChild(n)
+    if (!aberto) {
+      if (c.pedeVoce > 0) {
+        const n = el('span', 'conta', String(c.pedeVoce))
+        n.setAttribute('aria-label', c.pedeVoce === 1 ? '1 pede você' : `${c.pedeVoce} pedem você`)
+        dir.appendChild(n)
+      }
+      // grade 2x2 com até 4 agentes; o tamanho acompanha a altura da faixa
+      const tam = Math.max(7, Math.min(12, Math.floor((altura - 6) / 2)))
+      const grade = el('span', 'grade')
+      grade.style.gridTemplateColumns = `repeat(2, ${tam}px)`
+      for (const a of c.time.slice(0, 4)) grade.appendChild(carinha(a, tam))
+      if (c.time.length > 0) dir.appendChild(grade)
     }
     f.appendChild(dir)
     return f
+  }
+
+  // cabeçalho do aberto (32 pt): aba Início em ícone, ↗ abrir no app e × recolher
+  function cabecalho() {
+    const h = el('div', 'cabecalho')
+    const inicio = el('button', 'aba-inicio ativa')
+    inicio.setAttribute('aria-label', 'Início')
+    inicio.setAttribute('aria-current', 'page')
+    inicio.appendChild(icone(ICONE_INICIO))
+    h.appendChild(inicio)
+    const dir = el('div', 'acoes')
+    const abre = el('button', 'icone')
+    abre.setAttribute('aria-label', 'Abrir no app')
+    abre.appendChild(icone(ICONE_ABRIR))
+    abre.onclick = () => manda({ tipo: 'abrir', id: null })
+    const fecha = el('button', 'icone')
+    fecha.setAttribute('aria-label', 'Fechar')
+    fecha.appendChild(icone(ICONE_FECHAR))
+    fecha.onclick = () => manda({ tipo: 'fechar' })
+    dir.appendChild(abre)
+    dir.appendChild(fecha)
+    h.appendChild(dir)
+    return h
   }
 
   function aviso(c) {
@@ -87,67 +159,105 @@
     return corpo
   }
 
-  function aberto(c) {
+  // O aberto (spec v4 da #503): cabeçalho de 32 pt e o corpo em cartões de raio 16. "Pede você"
+  // com até 2 pedidos de 44 pt (Broto 28 px), "Trabalhando" com 1 execução de 32 pt e ponto ao
+  // vivo, o "+N no app" em linha própria e as pílulas dos agentes só com 4 ou mais. A altura vem
+  // do Swift, por contagem: aqui só se desenha, e o que passa do limite vira o "+N".
+  const MAX_PEDIDOS = 2
+  const MAX_EXECUCOES = 1
+  const MIN_PILULAS = 4
+  const CABECALHO = 32
+
+  function cartao(titulo, conta, cls) {
+    const c = el('section', `cartao ${cls || ''}`)
+    const t = el('div', 'tituloCartao')
+    t.appendChild(el('span', 'tituloTexto', titulo))
+    if (conta !== undefined) t.appendChild(el('span', 'tituloConta', String(conta)))
+    c.appendChild(t)
+    return c
+  }
+
+  function vazio(mov) {
+    const c = el('section', 'cartao vazioCartao')
+    c.appendChild(broto('dormindo', 36, mov))
+    const t = el('div', 'vazioTextos')
+    t.appendChild(el('span', 'tudoEmDia', 'Tudo em dia'))
+    t.appendChild(el('span', 'vazioSub', 'Ninguém espera você'))
+    c.appendChild(t)
+    return c
+  }
+
+  function pedido(p, mov) {
+    const l = el('div', 'pedido')
+    l.appendChild(broto('esperando', 28, mov))
+    const t = el('div', 'quem')
+    t.appendChild(el('span', 'nome', p.agente))
+    t.appendChild(el('span', 'texto', p.texto))
+    l.appendChild(t)
+    if (p.risco === 'alto') l.appendChild(el('span', 'risco', 'risco alto'))
+    // risco alto não tem Permitir no notch: só abrir no app
+    if (p.podePermitir) {
+      const ok = el('button', 'principal', 'Permitir')
+      ok.disabled = !p.podeDecidir
+      ok.onclick = () => manda({ tipo: 'permitir', id: p.id })
+      l.appendChild(ok)
+    } else {
+      const ab = el('button', 'principal', 'Abrir no app')
+      ab.onclick = () => manda({ tipo: 'abrir', id: p.id })
+      l.appendChild(ab)
+    }
+    const no = el('button', '', 'Recusar')
+    no.disabled = !p.podeDecidir
+    no.onclick = () => manda({ tipo: 'recusar', id: p.id })
+    l.appendChild(no)
+    return l
+  }
+
+  function pilulas(time) {
+    const linha = el('div', 'pilulas')
+    for (const a of time) {
+      const p = el('span', `pilula ${ESTADOS[a.estado] || 'dormindo'}`)
+      p.appendChild(carinha(a, 10))
+      p.appendChild(el('span', 'pilulaNome', a.nome))
+      linha.appendChild(p)
+    }
+    return linha
+  }
+
+  function aberto(c, mov) {
     const corpo = el('div', 'corpo')
-    corpo.appendChild(el('div', 'titulo', 'Pede você'))
-    if (c.pedidos.length === 0) corpo.appendChild(el('div', 'vazio', 'Nada esperando'))
-    for (const p of c.pedidos.slice(0, 2)) {
-      const l = el('div', 'pedido')
-      l.appendChild(el('span', 'nome', p.agente))
-      l.appendChild(el('span', 'texto', p.texto))
-      if (p.risco === 'alto') l.appendChild(el('span', 'risco', 'risco alto'))
-      if (p.podePermitir) {
-        const ok = el('button', 'principal', 'Permitir')
-        ok.disabled = !p.podeDecidir
-        ok.onclick = () => manda({ tipo: 'permitir', id: p.id })
-        l.appendChild(ok)
-      } else {
-        const ab = el('button', 'principal', 'Abrir no app')
-        ab.onclick = () => manda({ tipo: 'abrir', id: p.id })
-        l.appendChild(ab)
+    if (c.pedidos.length === 0 && c.execucoes.length === 0) {
+      corpo.appendChild(vazio(mov))
+      return corpo
+    }
+    if (c.pedidos.length > 0) {
+      const k = cartao('Pede você', c.pedidos.length, 'pedeVoce')
+      for (const p of c.pedidos.slice(0, MAX_PEDIDOS)) k.appendChild(pedido(p, mov))
+      corpo.appendChild(k)
+    }
+    if (c.execucoes.length > 0) {
+      const k = cartao('Trabalhando', c.execucoes.length)
+      for (const x of c.execucoes.slice(0, MAX_EXECUCOES)) {
+        const l = el('div', 'execucao')
+        l.appendChild(el('span', 'ponto'))
+        l.appendChild(el('span', 'nome', x.agente))
+        l.appendChild(el('span', 'texto', x.passo))
+        k.appendChild(l)
       }
-      const no = el('button', '', 'Recusar')
-      no.disabled = !p.podeDecidir
-      no.onclick = () => manda({ tipo: 'recusar', id: p.id })
-      l.appendChild(no)
-      corpo.appendChild(l)
+      corpo.appendChild(k)
     }
-    const titulo = el('div', 'titulo', 'Trabalhando')
-    corpo.appendChild(titulo)
-    if (c.execucoes.length === 0) corpo.appendChild(el('div', 'vazio', 'Nenhuma execução agora'))
-    for (const x of c.execucoes.slice(0, 1)) {
-      const l = el('div', 'linha execucao')
-      l.appendChild(el('span', 'nome', x.agente))
-      l.appendChild(el('span', 'texto', x.passo))
-      corpo.appendChild(l)
+    const mais = Math.max(0, c.pedidos.length - MAX_PEDIDOS) + Math.max(0, c.execucoes.length - MAX_EXECUCOES)
+    if (mais > 0) {
+      const m = el('button', 'maisNoApp', `+${mais} no app`)
+      m.onclick = () => manda({ tipo: 'abrir', id: null })
+      corpo.appendChild(m)
     }
-    // o resto fica no app; o "+N" vai no título, sem linha própria que possa ser cortada
-    corpo.dataset.mais = String(Math.max(0, c.pedidos.length - 2) + Math.max(0, c.execucoes.length - 1))
-    corpo.titulo = titulo
-    // o clique na lista de execuções leva ao app
+    if (c.time.length >= MIN_PILULAS) corpo.appendChild(pilulas(c.time))
+    // o clique fora dos botões leva ao app
     corpo.onclick = (e) => {
       if (!(e.target instanceof HTMLButtonElement)) manda({ tipo: 'abrir', id: null })
     }
     return corpo
-  }
-
-  // O que não cabe na altura do painel sai da lista e entra no "+N" do título, sempre com o
-  // respiro de baixo: primeiro a execução, depois o último pedido.
-  function cabe(corpo) {
-    let mais = Number(corpo.dataset.mais || 0)
-    const sobra = () => {
-      const ult = corpo.lastElementChild
-      return !!ult && ult.getBoundingClientRect().bottom > corpo.getBoundingClientRect().bottom - 12 + 0.5
-    }
-    while (sobra()) {
-      const ex = corpo.querySelector('.execucao')
-      const peds = corpo.querySelectorAll('.pedido')
-      if (ex) ex.remove()
-      else if (peds.length > 1) peds[peds.length - 1].remove()
-      else break
-      mais += 1
-    }
-    if (mais > 0 && corpo.titulo) corpo.titulo.textContent = `Trabalhando · +${mais}`
   }
 
   function desenha() {
@@ -155,19 +265,22 @@
     const { area, temNotch } = geo
     // só o recolhido é pílula; aviso e aberto são cartões de cantos de 14 pt
     const forma = !temNotch && cena.vista === 'recolhido' ? 'pilula' : temNotch ? 'com-notch' : 'cartao'
-    ilha.className = forma + (cena.movimento.tipo === 'parado' ? ' sem-movimento' : '')
+    ilha.className =
+      forma +
+      (cena.vista === 'aberto' ? ' aberta' : '') +
+      (cena.movimento.tipo === 'parado' ? ' sem-movimento' : '')
     ilha.style.left = `${area.x}px`
     ilha.style.width = `${area.w}px`
     ilha.style.height = `${area.h}px`
     ilha.replaceChildren()
-    ilha.appendChild(faixa(cena, geo, cena.movimento))
+    ilha.appendChild(faixa(cena, geo, cena.movimento, cena.vista === 'aberto'))
     if (cena.vista === 'aviso' && cena.aviso) ilha.appendChild(aviso(cena))
     if (cena.vista === 'aberto') {
-      const corpo = aberto(cena)
+      const corpo = aberto(cena, cena.movimento)
       const alta = geo.ilha ? geo.ilha.h : geo.notch ? geo.notch.h : 24
-      corpo.style.height = `${Math.max(0, area.h - alta)}px`
+      ilha.appendChild(cabecalho())
+      corpo.style.height = `${Math.max(0, area.h - alta - CABECALHO)}px`
       ilha.appendChild(corpo)
-      cabe(corpo)
     }
     ritmo(cena.movimento)
   }
