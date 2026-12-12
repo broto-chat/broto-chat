@@ -37,6 +37,7 @@ import {
   agentesVisiveis,
   aprovaSoNoApp,
   argsSemSegredo,
+  BROTO_PREFS_VERSAO,
   CATALOGO_APPS,
   type CargoTime,
   type CategoriaAcao,
@@ -1049,6 +1050,32 @@ export function criaApp(d: Dependencias) {
     const p = eu(c)
     db.marcaNotaVista(p.id, VERSAO)
     return c.json({ ok: true })
+  })
+
+  // O Broto da pessoa (#788): vale em todos os workspaces; app, Electron e notch leem daqui
+  app.get('/api/broto/prefs', (c) => c.json({ versao: BROTO_PREFS_VERSAO, prefs: db.brotoPrefs(eu(c).id) }))
+
+  app.put('/api/broto/prefs', async (c) => {
+    const p = eu(c)
+    // ids do catálogo (reacoes.js) ou cor #rrggbb; o servidor não guarda a lista, só o formato
+    const id = z.string().regex(/^[a-z0-9-]{1,32}$/)
+    const b = await corpo(
+      c,
+      z
+        .object({
+          tamanho: z.enum(['pequeno', 'medio', 'grande']),
+          olhosSeguem: z.boolean(),
+          reacoes: z.enum(['todas', 'poucas', 'nenhuma']),
+          chapeu: id,
+          rosto: id,
+          cor: z.union([id, z.string().regex(/^#[0-9a-fA-F]{6}$/)]),
+        })
+        .strict(),
+    )
+    const prefs = db.defineBrotoPrefs(p.id, b)
+    // todos os workspaces da pessoa: o app aberto em qualquer um e o notch recebem na hora
+    for (const w of db.workspacesDe(p.id)) avisa(w.id, { tipo: 'broto-prefs', pessoaId: p.id, prefs })
+    return c.json({ versao: BROTO_PREFS_VERSAO, prefs })
   })
 
   app.post('/api/conta/tokens', async (c) => {

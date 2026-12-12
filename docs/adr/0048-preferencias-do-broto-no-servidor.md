@@ -1,0 +1,32 @@
+# 0048. Preferências do Broto ficam no servidor, por pessoa
+
+- Status: proposto
+- Data: 2026-12-12
+- Tarefa: #788 (plano na #786)
+
+## Contexto
+
+O Broto aparece em três lugares: no app web, no Electron e no notch do Mac. A pessoa escolhe tamanho,
+se os olhos seguem o mouse, o quanto ele reage, chapéu, rosto e cor. Guardar isso em cada lugar faria
+os três se desencontrarem.
+
+## Decisão
+
+- O servidor é a fonte única. Uma linha por pessoa (tabela `broto_prefs`), valendo em todos os
+  workspaces dela, não por workspace.
+- `GET /api/broto/prefs` e `PUT /api/broto/prefs` (login obrigatório). Formato `broto:prefs:v1`:
+  `{ tamanho, olhosSeguem, reacoes, chapeu, rosto, cor }`. O PUT troca tudo e recusa campo desconhecido
+  ou fora do formato (400).
+- Valores fechados: `tamanho` pequeno|medio|grande, `reacoes` todas|poucas|nenhuma. `chapeu`, `rosto` e
+  `cor` são ids do catálogo (`[a-z0-9-]`, até 32) e `cor` aceita também `#rrggbb`. O servidor não
+  guarda o catálogo (`reacoes.js`, ESM sem DOM, compartilhado entre app e notch); só confere o formato,
+  para o catálogo crescer sem mudar o servidor. Id que o cliente não conhece cai no padrão do cliente.
+- Ao gravar, o servidor avisa pelo SSE (`broto-prefs`, com a pessoa e as preferências) em todos os
+  workspaces dela. O filtro entrega o aviso só à própria pessoa.
+- Sem rede, cada cliente usa a última cópia local e o padrão.
+
+## Consequências
+
+- Mudar na prévia do app muda o notch na hora.
+- Uma pessoa só vê as preferências dela; nenhum dado de outra pessoa passa pelo aviso.
+- Campo novo vira `v2` e migração no servidor.

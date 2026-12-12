@@ -85,6 +85,35 @@ export const PREFERENCIAS_PADRAO: Preferencias = {
   conversas: { fixadas: [], silenciadas: [], arquivadas: [] },
 }
 
+/**
+ * Como a pessoa quer o seu Broto (#788). Vale para a pessoa em todos os workspaces e para os
+ * três lugares onde ele aparece (app, Electron e notch): o servidor é a fonte única.
+ * Chave de armazenamento no cliente: "broto:prefs:v1".
+ */
+export interface BrotoPrefs {
+  tamanho: 'pequeno' | 'medio' | 'grande'
+  /** os olhos seguem o mouse */
+  olhosSeguem: boolean
+  /** quanto ele reage: a tudo, só ao que pede a pessoa, ou nada */
+  reacoes: 'todas' | 'poucas' | 'nenhuma'
+  /** ids do catálogo reacoes.js; 'nenhum' tira a peça */
+  chapeu: string
+  rosto: string
+  /** id do catálogo ou cor em #rrggbb */
+  cor: string
+}
+
+export const BROTO_PREFS_VERSAO = 1
+
+export const BROTO_PREFS_PADRAO: BrotoPrefs = {
+  tamanho: 'medio',
+  olhosSeguem: true,
+  reacoes: 'todas',
+  chapeu: 'nenhum',
+  rosto: 'padrao',
+  cor: 'padrao',
+}
+
 export type Cargo = 'dono' | 'admin' | 'membro'
 
 export interface Workspace {
@@ -1133,6 +1162,8 @@ export type Aviso =
   | { tipo: 'tela_uso'; maquinaId: Id; agenteId: Id; em: number }
   | { tipo: 'cofre'; item: ItemCofre; removido?: boolean }
   | { tipo: 'contas_ia'; workspaceId: Id }
+  /** o Broto desta pessoa mudou (só ela recebe, em todos os workspaces em que está) */
+  | { tipo: 'broto-prefs'; pessoaId: Id; prefs: BrotoPrefs }
   | { tipo: 'setor'; setor: Setor; removido?: boolean }
   | { tipo: 'cargoTime'; cargo: CargoTime; removido?: boolean }
   | { tipo: 'membros' }

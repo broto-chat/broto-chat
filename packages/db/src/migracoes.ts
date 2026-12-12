@@ -707,4 +707,12 @@ export const MIGRACOES: string[] = [
   );
   CREATE UNIQUE INDEX sso_dominio_provado ON sso_dominios (dominio) WHERE provado_em IS NOT NULL;
   `,
+  // preferências do Broto por pessoa, valem em todos os workspaces (#788)
+  `
+  CREATE TABLE broto_prefs (
+    pessoa_id TEXT PRIMARY KEY REFERENCES pessoas(id) ON DELETE CASCADE,
+    dados TEXT NOT NULL,
+    atualizado_em INTEGER NOT NULL
+  );
+  `,
 ]

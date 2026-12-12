@@ -8,6 +8,8 @@ import {
   AJUSTES_PADRAO,
   type AjustesWorkspace,
   type Aprovacao,
+  BROTO_PREFS_PADRAO,
+  type BrotoPrefs,
   type Cargo,
   type CargoTime,
   type Cartao,
@@ -858,6 +860,24 @@ export class Banco {
 
   apagaConvite(workspaceId: Id, id: Id) {
     this.roda('DELETE FROM convites WHERE workspace_id = ? AND id = ?', workspaceId, id)
+  }
+
+  // ---- o Broto de cada pessoa (#788): vale em todos os workspaces
+
+  brotoPrefs(pessoaId: Id): BrotoPrefs {
+    const l = this.um('SELECT dados FROM broto_prefs WHERE pessoa_id = ?', pessoaId)
+    return { ...BROTO_PREFS_PADRAO, ...json<Partial<BrotoPrefs>>(l?.dados, {}) }
+  }
+
+  defineBrotoPrefs(pessoaId: Id, p: BrotoPrefs, em = Date.now()) {
+    this.roda(
+      `INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES (?, ?, ?)
+        ON CONFLICT (pessoa_id) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em`,
+      pessoaId,
+      JSON.stringify(p),
+      em,
+    )
+    return p
   }
 
   // ---- preferências de cada pessoa no workspace
