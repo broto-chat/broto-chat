@@ -106,6 +106,18 @@ export const corAgente: Readonly<Record<string, string>> = {
   ambre: '#e2a64a',
 }
 
+/**
+ * A ilha do notch (ADR 0039): sempre preta como o hardware, nos dois temas. Só o notch usa estas
+ * cores: o cartão de raio 20 e os três tons de texto da spec v5 da #503.
+ */
+export const notch = {
+  cartao: '#141518',
+  texto: '#f5f6f8',
+  suave: '#8e939c',
+  fraco: '#6b7079',
+  icone: '#5f646d',
+} as const
+
 /** cores do Broto que um agente pode ter (nomes do motor do mascote) */
 export const coresDoBroto = [
   'ouro',

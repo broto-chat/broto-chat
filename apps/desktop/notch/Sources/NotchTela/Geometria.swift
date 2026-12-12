@@ -49,10 +49,10 @@ public struct DadosTela: Equatable {
 /// Medidas do painel. O painel já nasce do tamanho do notch aberto (passo 3); fora da ilha o
 /// clique atravessa.
 public enum Medidas {
-  /// O painel nasce do tamanho máximo do aberto (spec v4 da #503): 520 de largura e a altura da
-  /// faixa, do cabeçalho, dos dois cartões, do "+N" e das pílulas. O aberto de verdade é menor: a altura sai do
+  /// O painel nasce do tamanho máximo do aberto (spec v5 da #503): 640 de largura e a altura da
+  /// faixa, do cabeçalho e do cartão da esquerda cheio, com o "+N". O aberto de verdade é menor: a altura sai do
   /// conteúdo (`alturaDoAberto`) e o clique fora dele atravessa.
-  public static let larguraAberta: CGFloat = 520
+  public static let larguraAberta: CGFloat = 640
   public static let alturaAberta: CGFloat = 360
   /// recolhido: uma aba de cada lado do notch, para o broto do time e o "pede você" (#476)
   public static let abaRecolhida: CGFloat = 72
@@ -177,11 +177,15 @@ extension Medidas {
 }
 
 extension Medidas {
-  /// aberto sem nada a mostrar: cartão com o Broto de 36 px e "Tudo em dia"
-  public static let larguraVazio: CGFloat = 360
-  public static let cartaoVazio: CGFloat = 68
-  /// cabeçalho do aberto (spec v4 da #503): aba Início, ↗ abrir no app e × fechar
-  public static let cabecalho: CGFloat = 32
+  /// cabeçalho do aberto (spec v5 da #503, as medidas do Coucou): aba Início, ↗ e ×, 34 pt
+  public static let cabecalho: CGFloat = 34
+  /// o aberto é sempre desta largura, vazio ou não: duas colunas (cartão da esquerda e cartão dos
+  /// agentes), 10 pt de borda e 10 pt entre elas
+  public static let bordaCorpo: CGFloat = 10
+  public static let colunaEsquerda: CGFloat = 322
+  public static let colunaDireita: CGFloat = 288
+  /// o cartão dos agentes tem altura fixa; o da esquerda cresce com o conteúdo, mas nunca abaixo dela
+  public static let alturaCartoes: CGFloat = 98
   /// cada cartão tem um título de 24 pt e 8 pt de respiro embaixo; os cartões ficam a 8 pt um do outro
   public static let tituloCartao: CGFloat = 24
   public static let respiroCartao: CGFloat = 8
@@ -190,11 +194,9 @@ extension Medidas {
   public static let linhaPedido: CGFloat = 44
   public static let linhaExecucao: CGFloat = 32
   public static let linhaMais: CGFloat = 24
-  /// pílulas dos agentes: só com este tanto de agentes ou mais, em uma linha de 28 pt
-  public static let minAgentesPilulas = 4
-  public static let linhaPilulas: CGFloat = 28
-  /// respiro entre o cabeçalho e o corpo, e embaixo do corpo
-  public static let respiroCorpo: CGFloat = 8
+  /// o cartão da direita mostra os agentes em pílulas, duas colunas; cabem seis
+  public static let maxPilulas = 6
+  /// respiro embaixo do corpo
   public static let respiroBaixo: CGFloat = 12
   /// o que cabe na lista; o resto vira "+N no app"
   public static let maxPedidos = 2
@@ -205,7 +207,7 @@ extension Medidas {
 public struct ConteudoAberto: Equatable {
   public var pedidos: Int
   public var execucoes: Int
-  /// quantos agentes o time tem (4 ou mais ganham as pílulas)
+  /// quantos agentes o time tem (o cartão da direita mostra até `maxPilulas`)
   public var agentes: Int
 
   public init(pedidos: Int = 0, execucoes: Int = 0, agentes: Int = 0) {
@@ -219,18 +221,16 @@ public struct ConteudoAberto: Equatable {
   public var execucoesVisiveis: Int { min(execucoes, Medidas.maxExecucoes) }
   /// quantos ficam fora da lista
   public var mais: Int { pedidos - pedidosVisiveis + execucoes - execucoesVisiveis }
-  public var comPilulas: Bool { agentes >= Medidas.minAgentesPilulas }
 }
 
-/// Largura do aberto: compacta quando vazio, 520 com conteúdo.
+/// Largura do aberto: sempre 640, as duas colunas do Coucou (10 + 322 + 10 + 288 + 10).
 public func larguraDoAberto(_ c: ConteudoAberto) -> CGFloat {
-  c.vazio ? Medidas.larguraVazio : Medidas.larguraAberta
+  Medidas.larguraAberta
 }
 
-/// Altura do aberto: a faixa da ilha, o cabeçalho e o corpo, que depende só do conteúdo.
-public func alturaDoAberto(faixa: CGFloat, _ c: ConteudoAberto) -> CGFloat {
-  let topo = faixa + Medidas.cabecalho + Medidas.respiroCorpo
-  if c.vazio { return topo + Medidas.cartaoVazio + Medidas.respiroBaixo }
+/// Altura do cartão da esquerda: o vazio e o conteúdo, nunca abaixo dos 98 pt do cartão dos agentes.
+public func alturaCartaoEsquerdo(_ c: ConteudoAberto) -> CGFloat {
+  if c.vazio { return Medidas.alturaCartoes }
   var blocos: [CGFloat] = []
   if c.pedidosVisiveis > 0 {
     blocos.append(Medidas.tituloCartao + CGFloat(c.pedidosVisiveis) * Medidas.linhaPedido + Medidas.respiroCartao)
@@ -239,14 +239,18 @@ public func alturaDoAberto(faixa: CGFloat, _ c: ConteudoAberto) -> CGFloat {
     blocos.append(Medidas.tituloCartao + CGFloat(c.execucoesVisiveis) * Medidas.linhaExecucao + Medidas.respiroCartao)
   }
   if c.mais > 0 { blocos.append(Medidas.linhaMais) }
-  if c.comPilulas { blocos.append(Medidas.linhaPilulas) }
   let entre = CGFloat(max(0, blocos.count - 1)) * Medidas.entreCartoes
-  return topo + blocos.reduce(0, +) + entre + Medidas.respiroBaixo
+  return max(Medidas.alturaCartoes, blocos.reduce(0, +) + entre)
+}
+
+/// Altura do aberto: a faixa da ilha, o cabeçalho e o corpo, que depende só do conteúdo.
+public func alturaDoAberto(faixa: CGFloat, _ c: ConteudoAberto) -> CGFloat {
+  faixa + Medidas.cabecalho + alturaCartaoEsquerdo(c) + Medidas.respiroBaixo
 }
 
 /// A área que a vista ocupa na tela, nas coordenadas da tela: o que se desenha e onde o painel
 /// recebe o mouse. Sempre dentro do painel. Recolhido é a ilha; aviso é a ilha mais larga e mais
-/// alta; aberto tem o tamanho do conteúdo (520 de largura, 360 quando vazio), centrado no notch.
+/// alta; aberto tem o tamanho do conteúdo (640 de largura), centrado no notch.
 public func areaDaVista(_ p: Posicao, _ v: AreaVista, conteudo: ConteudoAberto = ConteudoAberto()) -> CGRect {
   switch v {
   case .recolhido:

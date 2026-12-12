@@ -67,7 +67,25 @@ ajudante.aoMudar = {
   }
 }
 // entrar na área do notch abre; sair fecha
-notch.aoMouse = { dentro in fila.async { ajudante.mudaAberto(dentro) } }
+// Entrar abre na hora. Sair recolhe 0,6 s depois (voltar nesse tempo cancela), e aberto recolhe
+// sozinho em 15 s. Cada entrada ou saída vale uma ficha: o tempo velho não fecha o aberto novo.
+var fichaAberto = 0
+notch.aoMouse = { dentro in
+  fila.async {
+    fichaAberto += 1
+    let ficha = fichaAberto
+    if dentro {
+      ajudante.mudaAberto(true)
+      fila.asyncAfter(deadline: .now() + Ajudante.fechaSozinhoApos) {
+        if ficha == fichaAberto { ajudante.mudaAberto(false) }
+      }
+    } else {
+      fila.asyncAfter(deadline: .now() + Ajudante.esperaDaSaida) {
+        if ficha == fichaAberto { ajudante.mudaAberto(false) }
+      }
+    }
+  }
+}
 // o que a pessoa fez na página: permitir, recusar ou abrir; o ajudante decide e manda ao app
 notch.aoAgir = { pedido in
   fila.async {
@@ -78,6 +96,7 @@ notch.aoAgir = { pedido in
     case .abrir(let id): a = .abrir(id)
     case .fechar:
       // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
+      fichaAberto += 1
       ajudante.mudaAberto(false)
       return
     }

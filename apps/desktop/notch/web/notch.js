@@ -77,7 +77,7 @@
     const c = el('span', `carinha ${ESTADOS[a.estado] || 'dormindo'}`)
     c.style.width = `${tam}px`
     c.style.height = `${tam}px`
-    c.style.setProperty('--cor-ag', a.cor ? `var(--agente-${a.cor})` : 'var(--texto-fraco)')
+    c.style.setProperty('--cor-ag', a.cor ? `var(--agente-${a.cor})` : 'var(--notch-fraco)')
     c.title = a.nome
     return c
   }
@@ -95,7 +95,7 @@
     f.style.height = `${altura}px`
     const esq = el('div', 'aba')
     // aberto: a faixa só guarda o lugar do notch; o cabeçalho vem logo abaixo
-    if (!aberto) esq.appendChild(broto(estadoGeral(c), Math.min(24, altura - 6), mov))
+    if (!aberto) esq.appendChild(broto(estadoGeral(c), Math.min(20, altura - 6), mov))
     f.appendChild(esq)
     if (g.notch) {
       const vao = el('div', 'vaoNotch')
@@ -120,7 +120,7 @@
     return f
   }
 
-  // cabeçalho do aberto (32 pt): aba Início em ícone, ↗ abrir no app e × recolher
+  // cabeçalho do aberto (34 pt): aba Início em ícone, ↗ abrir no app e × recolher
   function cabecalho() {
     const h = el('div', 'cabecalho')
     const inicio = el('button', 'aba-inicio ativa')
@@ -145,7 +145,7 @@
 
   function aviso(c) {
     const a = c.aviso
-    const corpo = el('div', 'corpo')
+    const corpo = el('div', 'corpo avisoCorpo')
     const l = el('div', 'linha')
     l.appendChild(el('span', 'nome', a.agente))
     l.appendChild(
@@ -159,14 +159,15 @@
     return corpo
   }
 
-  // O aberto (spec v4 da #503): cabeçalho de 32 pt e o corpo em cartões de raio 16. "Pede você"
+  // O aberto (spec v5 da #503, medidas do Coucou): cabeçalho de 34 pt e o corpo em duas colunas de
+  // cartões de raio 20 (322 + 288 de largura, 640 no total). "Pede você"
   // com até 2 pedidos de 44 pt (Broto 28 px), "Trabalhando" com 1 execução de 32 pt e ponto ao
-  // vivo, o "+N no app" em linha própria e as pílulas dos agentes só com 4 ou mais. A altura vem
+  // vivo, o "+N no app" em linha própria e as pílulas dos agentes no cartão da direita. A altura vem
   // do Swift, por contagem: aqui só se desenha, e o que passa do limite vira o "+N".
   const MAX_PEDIDOS = 2
   const MAX_EXECUCOES = 1
-  const MIN_PILULAS = 4
-  const CABECALHO = 32
+  const CABECALHO = 34
+  const MAX_PILULAS = 6
 
   function cartao(titulo, conta, cls) {
     const c = el('section', `cartao ${cls || ''}`)
@@ -191,10 +192,12 @@
     const l = el('div', 'pedido')
     l.appendChild(broto('esperando', 28, mov))
     const t = el('div', 'quem')
-    t.appendChild(el('span', 'nome', p.agente))
+    const topo = el('span', 'topoPedido')
+    topo.appendChild(el('span', 'nome', p.agente))
+    if (p.risco === 'alto') topo.appendChild(el('span', 'risco', 'risco alto'))
+    t.appendChild(topo)
     t.appendChild(el('span', 'texto', p.texto))
     l.appendChild(t)
-    if (p.risco === 'alto') l.appendChild(el('span', 'risco', 'risco alto'))
     // risco alto não tem Permitir no notch: só abrir no app
     if (p.podePermitir) {
       const ok = el('button', 'principal', 'Permitir')
@@ -213,50 +216,61 @@
     return l
   }
 
-  function pilulas(time) {
-    const linha = el('div', 'pilulas')
-    for (const a of time) {
+  // o cartão da direita (288 × 98): os agentes em pílulas, duas colunas, até seis
+  function cartaoAgentes(time) {
+    const k = el('section', 'cartao cartaoAgentes')
+    const grade = el('div', 'pilulas')
+    const cabem = time.length > MAX_PILULAS ? MAX_PILULAS - 1 : time.length
+    for (const a of time.slice(0, cabem)) {
       const p = el('span', `pilula ${ESTADOS[a.estado] || 'dormindo'}`)
       p.appendChild(carinha(a, 10))
       p.appendChild(el('span', 'pilulaNome', a.nome))
-      linha.appendChild(p)
+      grade.appendChild(p)
     }
-    return linha
+    if (time.length > cabem) grade.appendChild(el('span', 'pilula mais', `+${time.length - cabem}`))
+    k.appendChild(grade)
+    return k
   }
 
   function aberto(c, mov) {
-    const corpo = el('div', 'corpo')
+    const corpo = el('div', 'corpo duas')
+    const esq = el('div', 'colunaEsquerda')
     if (c.pedidos.length === 0 && c.execucoes.length === 0) {
-      corpo.appendChild(vazio(mov))
-      return corpo
-    }
-    if (c.pedidos.length > 0) {
-      const k = cartao('Pede você', c.pedidos.length, 'pedeVoce')
-      for (const p of c.pedidos.slice(0, MAX_PEDIDOS)) k.appendChild(pedido(p, mov))
-      corpo.appendChild(k)
-    }
-    if (c.execucoes.length > 0) {
-      const k = cartao('Trabalhando', c.execucoes.length)
-      for (const x of c.execucoes.slice(0, MAX_EXECUCOES)) {
-        const l = el('div', 'execucao')
-        l.appendChild(el('span', 'ponto'))
-        l.appendChild(el('span', 'nome', x.agente))
-        l.appendChild(el('span', 'texto', x.passo))
-        k.appendChild(l)
+      esq.appendChild(vazio(mov))
+    } else {
+      if (c.pedidos.length > 0) {
+        const k = cartao('Pede você', c.pedidos.length, 'pedeVoce')
+        for (const p of c.pedidos.slice(0, MAX_PEDIDOS)) k.appendChild(pedido(p, mov))
+        esq.appendChild(k)
       }
-      corpo.appendChild(k)
+      if (c.execucoes.length > 0) {
+        const k = cartao('Trabalhando', c.execucoes.length)
+        for (const x of c.execucoes.slice(0, MAX_EXECUCOES)) {
+          const l = el('div', 'execucao')
+          l.appendChild(el('span', 'ponto'))
+          l.appendChild(el('span', 'nome', x.agente))
+          l.appendChild(el('span', 'texto', x.passo))
+          k.appendChild(l)
+        }
+        esq.appendChild(k)
+      }
+      const mais =
+        Math.max(0, c.pedidos.length - MAX_PEDIDOS) + Math.max(0, c.execucoes.length - MAX_EXECUCOES)
+      if (mais > 0) {
+        const m = el('button', 'maisNoApp', `+${mais} no app`)
+        m.onclick = () => manda({ tipo: 'abrir', id: null })
+        esq.appendChild(m)
+      }
+      // com um cartão só, ele ocupa a coluna inteira (98 pt no mínimo)
+      const cartoes = esq.querySelectorAll('.cartao')
+      if (cartoes.length === 1 && esq.children.length === 1) cartoes[0].classList.add('unico')
+      // o clique fora dos botões leva ao app
+      esq.onclick = (e) => {
+        if (!(e.target instanceof HTMLButtonElement)) manda({ tipo: 'abrir', id: null })
+      }
     }
-    const mais = Math.max(0, c.pedidos.length - MAX_PEDIDOS) + Math.max(0, c.execucoes.length - MAX_EXECUCOES)
-    if (mais > 0) {
-      const m = el('button', 'maisNoApp', `+${mais} no app`)
-      m.onclick = () => manda({ tipo: 'abrir', id: null })
-      corpo.appendChild(m)
-    }
-    if (c.time.length >= MIN_PILULAS) corpo.appendChild(pilulas(c.time))
-    // o clique fora dos botões leva ao app
-    corpo.onclick = (e) => {
-      if (!(e.target instanceof HTMLButtonElement)) manda({ tipo: 'abrir', id: null })
-    }
+    corpo.appendChild(esq)
+    corpo.appendChild(cartaoAgentes(c.time))
     return corpo
   }
 

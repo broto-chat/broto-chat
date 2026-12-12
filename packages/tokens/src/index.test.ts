@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { claro, corAgente, corBroto, coresDeNome, coresDoBroto, escuro, variavel } from './index'
+import { claro, corAgente, corBroto, coresDeNome, coresDoBroto, escuro, notch, variavel } from './index'
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 
@@ -102,6 +102,10 @@ test('o CSS tem as cores de nome dos dois temas', () => {
 
 test('o CSS tem a cor suave de cada agente (o notch tinge a carinha com ela)', () => {
   for (const [cor, hex] of Object.entries(corAgente)) expect(css).toContain(`--agente-${cor}: ${hex};`)
+})
+
+test('o CSS tem o grupo notch (a ilha é sempre preta, nos dois temas)', () => {
+  for (const [nome, hex] of Object.entries(notch)) expect(css).toContain(`--notch-${nome}: ${hex};`)
 })
 
 test('as cores de nome cobrem as mesmas cores nos dois temas', () => {

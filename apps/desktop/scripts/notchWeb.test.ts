@@ -41,8 +41,8 @@ test('a página do notch não abre rede nem guarda nada, e não põe texto de fo
   expect(js).toContain('no app`')
   expect(js).toContain('Tudo em dia')
   expect(js).toContain('Ninguém espera você')
-  // pílulas dos agentes só com 4 ou mais; o × e o ↗ do cabeçalho voltam ao ajudante
-  expect(js).toContain('MIN_PILULAS = 4')
+  // pílulas dos agentes no cartão da direita; o × e o ↗ do cabeçalho voltam ao ajudante
+  expect(js).toContain('MAX_PILULAS = 6')
   expect(js).toContain("tipo: 'fechar'")
   expect(html).not.toMatch(/connect-src[^"]*https?:/)
   // o único endereço permitido é o nome do espaço SVG (um identificador, não uma conexão)

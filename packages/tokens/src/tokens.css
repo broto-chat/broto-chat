@@ -38,6 +38,11 @@
   --agente-turquoise: #4cc9bd;
   --agente-vert: #68c48b;
   --agente-ambre: #e2a64a;
+  --notch-cartao: #141518;
+  --notch-texto: #f5f6f8;
+  --notch-suave: #8e939c;
+  --notch-fraco: #6b7079;
+  --notch-icone: #5f646d;
   color-scheme: dark;
 }
 
