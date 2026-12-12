@@ -2,10 +2,10 @@
 
 Leitura do código dos dois repositórios em 11/12/2026 (clone raso da branch padrão), comparada com
 [produto.md](../produto.md), os ADRs em `docs/adr/` e o código da `main`. Complementa
-[concorrentes.md](concorrentes.md), que já descreve a stack do chat de equipe ("Chat de equipe").
+[concorrentes.md](concorrentes.md), que já descreve a stack do Chat de equipe.
 Concorrente é referência de experiência: nenhuma linha daqui vira código nosso.
 
-- Chat de equipe: https://github.com/agentes-chat/agentes-chat (cerca de 250 ADRs, 2.348 arquivos de teste)
+- Chat de equipe: repositório público AGPL (cerca de 250 ADRs, 2.348 arquivos de teste)
 - coucou: https://github.com/Louis-CFM/coucou (app do notch, 292 arquivos Swift, cerca de 105 mil linhas)
 - broto.chat hoje: 37 tabelas, 85 arquivos de teste
 
@@ -14,7 +14,7 @@ Concorrente é referência de experiência: nenhuma linha daqui vira código nos
 | | Chat de equipe | coucou |
 |---|---|---|
 | Código | AGPL-3.0-only, com CLA e licença comercial à parte (`COMMERCIAL.md`) | MIT |
-| Termo extra | seção 7(b): toda cópia ou obra derivada com interface precisa mostrar "Based on Chat de equipe by o autor do produto de referência" no Sobre | nenhum no código |
+| Termo extra | seção 7(b): toda cópia ou obra derivada com interface precisa mostrar no Sobre uma atribuição ao projeto original e à empresa dona | nenhum no código |
 | Marca e arte | nome, logo, símbolo e ícones são marca (`TRADEMARKS.md`) | nome "Coucou", "Mochi", o personagem, ícones, sons e mídias são reservados (`LICENSE-ASSETS.md`) |
 
 **Chat de equipe.** A AGPL é compatível com a nossa (ADR 0003), mas copiar qualquer trecho traria
@@ -37,7 +37,7 @@ justificativa. **Nunca** usar o Mochi, o nome, os sons, os ícones nem as imagen
 1. **Conteúdo de fora chega ao modelo sem marca.** `abrir_pagina` tira só `<script>` e `<style>`
    e entrega o resto (`packages/motor/src/ferramentas.ts`, perto da linha 316); `navegador_ler`
    devolve o texto da página direto. Texto escondido (`display:none`, `aria-hidden`, cor igual ao
-   fundo, caracteres bidi ou invisíveis) passa inteiro. O chat de equipe resolveu isso no ADR 0117:
+   fundo, caracteres bidi ou invisíveis) passa inteiro. O Chat de equipe resolveu isso no ADR 0117:
    um único conversor de HTML que descarta o que a pessoa não vê, um limpador de caracteres que
    escondem ou reordenam texto, e todo conteúdo de fora dentro de um envelope que o modelo é
    instruído a tratar como dado. Sem isso, uma página pode mandar o agente usar o cofre ou chamar
@@ -50,7 +50,7 @@ justificativa. **Nunca** usar o Mochi, o nome, os sons, os ícones nem as imagen
    pessoal em HTTP).
 3. **O teto do mês é guardado, mas não é aplicado.** `tetoMensal` existe nos ajustes
    (`apps/server/src/app.ts`, linha 1316) e aparece para o agente, mas nada no motor o confere
-   antes de chamar o modelo. O chat de equipe reserva o custo do pior caso numa transação antes de
+   antes de chamar o modelo. O Chat de equipe reserva o custo do pior caso numa transação antes de
    cada chamada e recusa sem contatar o provedor quando não cabe (ADR 0012).
 4. **Testes.** 85 arquivos de teste contra 2.348. Eles também conferem no CI as migrações
    (`check:migrations`), as fronteiras entre pacotes (`check:boundaries`) e as licenças das
@@ -58,7 +58,7 @@ justificativa. **Nunca** usar o Mochi, o nome, os sons, os ícones nem as imagen
 
 ### 2.2 O que eles têm e nós não (ou fazemos pior)
 
-| Área | No chat de equipe (ADR) | No broto.chat hoje |
+| Área | No Chat de equipe (ADR) | No broto.chat hoje |
 |---|---|---|
 | Origem da mensagem | cada mensagem guarda como chegou; só palavras digitadas pela pessoa ensinam memória ou concedem permissão (0250) | `mensagens` não guarda origem |
 | Ordem das aprovações | ações aprovadas rodam na ordem pedida, mesmo aprovadas fora de ordem (0182) | não garantido |
