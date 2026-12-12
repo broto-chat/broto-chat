@@ -1,0 +1,147 @@
+import { descreveErro, redige } from '@broto/tipos'
+
+/**
+ * Erros de conta de IA com código e dados. O que chega ao chat é só a mensagem curta em
+ * português; o texto bruto do provedor (ou a saída do CLI) fica em `bruto`, que não aparece
+ * em `message` nem em JSON, e só vai para o log, já sem segredos.
+ */
+export type CodigoErroConta =
+  | 'conta_desconectada'
+  | 'login_expirado'
+  | 'credito_esgotado'
+  | 'limite_esgotado'
+  | 'falha_do_provedor'
+
+export class ErroDeConta extends Error {
+  readonly codigo: CodigoErroConta
+  readonly provedor: string
+  /** quando o limite volta, em ms desde 1970, se o provedor disse */
+  readonly voltaEm?: number
+  /** o texto cru do provedor, só para log */
+  readonly bruto!: string
+
+  constructor(codigo: CodigoErroConta, provedor: string, bruto: string, voltaEm?: number) {
+    super(mensagemDoErro(codigo, provedor, voltaEm))
+    this.name = 'ErroDeConta'
+    this.codigo = codigo
+    this.provedor = provedor
+    if (voltaEm !== undefined) this.voltaEm = voltaEm
+    Object.defineProperty(this, 'bruto', { value: bruto, enumerable: false })
+  }
+}
+
+function hora(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(ms))
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Texto curto em português, sem JSON e sem saída do CLI. Evita as palavras do reenvio
+ * automático do motor: esses erros não passam sozinhos em segundos.
+ */
+export function mensagemDoErro(codigo: CodigoErroConta, provedor: string, voltaEm?: number): string {
+  switch (codigo) {
+    case 'conta_desconectada':
+      return `A conta de IA (${provedor}) está desconectada. Reconecte em Configurações › Contas de IA.`
+    case 'login_expirado':
+      return `O login da conta de IA (${provedor}) venceu. Entre de novo em Configurações › Contas de IA.`
+    case 'credito_esgotado':
+      return `O crédito da conta de IA (${provedor}) acabou. Adicione crédito ou troque a conta em Configurações › Contas de IA.`
+    case 'limite_esgotado': {
+      const h = voltaEm ? hora(voltaEm) : ''
+      return h
+        ? `O limite de uso da conta de IA (${provedor}) acabou. Volta por volta das ${h}.`
+        : `O limite de uso da conta de IA (${provedor}) acabou. Espere um pouco ou troque a conta.`
+    }
+    default:
+      return `O ${provedor} não conseguiu terminar. Tente de novo; se repetir, veja os registros do servidor.`
+  }
+}
+
+const CREDITO =
+  /credit balance|insufficient[ _]?(?:quota|funds|credits?)|out of credits?|payment required|exceeded your current quota|sem crédito/i
+const LOGIN_EXPIRADO =
+  /token (?:has )?expired|session (?:has )?expired|login (?:has )?expired|expired.*(?:login|token|session)/i
+const DESCONECTADO =
+  /not logged in|please run \/?login|(?:claude|codex) (?:\/)?login|invalid api key|invalid x-api-key|incorrect api key|authentication[_ ]error|unauthori[sz]ed|\b401\b|oauth.*(?:revoked|invalid)|no credentials|logged out/i
+const LIMITE =
+  /usage limit|limit reached|rate[ _-]?limit|too many requests|\b429\b|hit your limit|quota exceeded/i
+
+/** Instante de volta quando o provedor manda um epoch em segundos (ex.: "limit reached|1765555200"). */
+function voltaEmDe(texto: string): number | undefined {
+  const m =
+    /limit reached\s*[|∙·]\s*(\d{10})\b/i.exec(texto) ?? /resets?_?at"?\s*[:=]\s*"?(\d{10})\b/i.exec(texto)
+  if (!m) return undefined
+  const ms = Number(m[1]) * 1000
+  return Number.isFinite(ms) && ms > Date.now() ? ms : undefined
+}
+
+/** O texto útil da saída de um CLI: o JSON do Claude Code traz `result`; o resto é ruído. */
+function textoDoCli(saida: string, erro: string): { texto: string; status?: number } {
+  let status: number | undefined
+  const partes: string[] = [erro]
+  try {
+    const d = JSON.parse(saida) as { result?: unknown; error?: unknown; api_error_status?: unknown }
+    if (typeof d.result === 'string') partes.push(d.result)
+    if (typeof d.error === 'string') partes.push(d.error)
+    if (typeof d.api_error_status === 'number') status = d.api_error_status
+  } catch {
+    partes.push(saida)
+  }
+  return { texto: partes.join('\n'), ...(status !== undefined ? { status } : {}) }
+}
+
+/** Classifica o texto de um provedor e o status HTTP, se houver. */
+export function classificaTexto(
+  provedor: string,
+  texto: string,
+  status?: number,
+  bruto = texto,
+): ErroDeConta {
+  const volta = voltaEmDe(texto)
+  let codigo: CodigoErroConta = 'falha_do_provedor'
+  if (status === 402 || CREDITO.test(texto)) codigo = 'credito_esgotado'
+  else if (LOGIN_EXPIRADO.test(texto)) codigo = 'login_expirado'
+  else if (status === 401 || DESCONECTADO.test(texto)) codigo = 'conta_desconectada'
+  else if (LIMITE.test(texto) && !(status && status >= 500)) codigo = 'limite_esgotado'
+  return new ErroDeConta(codigo, provedor, bruto, volta)
+}
+
+/** Saída de um CLI (Claude Code, Codex…) que terminou com erro. A saída nunca vai na mensagem. */
+export function classificaSaidaDeCli(
+  provedor: string,
+  codigo: number,
+  saida: string,
+  erro: string,
+): ErroDeConta {
+  const { texto, status } = textoDoCli(saida, erro)
+  return classificaTexto(
+    provedor,
+    texto,
+    status,
+    `${provedor} saiu com ${codigo}: ${saida.slice(0, 2000)} ${erro.slice(0, 2000)}`,
+  )
+}
+
+/**
+ * Resposta HTTP de erro de uma API. Só devolve erro de conta (chave recusada, crédito); limite
+ * por minuto (429) e erro do servidor continuam como erro temporário, que o motor reenvia.
+ */
+export function classificaHttp(provedor: string, status: number, corpo: string): ErroDeConta | null {
+  const e = classificaTexto(
+    provedor,
+    corpo,
+    status,
+    `${provedor} respondeu ${status}: ${corpo.slice(0, 2000)}`,
+  )
+  return e.codigo === 'falha_do_provedor' || e.codigo === 'limite_esgotado' ? null : e
+}
+
+/** Só no log, sem segredos: o texto bruto do provedor. */
+export function logaBruto(erro: unknown): void {
+  if (erro instanceof ErroDeConta) console.error('[motor] provedor', erro.codigo, redige(erro.bruto))
+  else console.error('[motor] erro', descreveErro(erro))
+}

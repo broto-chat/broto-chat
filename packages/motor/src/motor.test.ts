@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import type { Aviso } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
+import { classificaSaidaDeCli } from './erroDeConta'
 import { dentro, ferramenta } from './ferramentas'
 import type { Provedor } from './historico'
 import { ErroDecisao, Motor, resumoDe } from './motor'
@@ -774,6 +775,25 @@ describe('resiliência', () => {
     const e = x.pede('oi')
     await x.motor.ocioso()
     expect(x.db.execucao(e.id)?.estado).toBe('falhou')
+  })
+
+  test('crédito acabado no CLI: falha na hora, mensagem curta com o código, sem JSON no chat', async () => {
+    const cru = '{"duration_api_ms":0,"session_id":"s1","result":"Credit balance is too low","usage":{}}'
+    const x = prepara({
+      async responde() {
+        throw classificaSaidaDeCli('Claude Code', 1, cru, '')
+      },
+    })
+    const e = x.pede('oi')
+    await x.motor.ocioso()
+    const exec = x.db.execucao(e.id)
+    expect(exec?.estado).toBe('falhou')
+    expect(exec?.tentativas ?? 0).toBe(0)
+    expect(exec?.erro).not.toMatch(/duration_api_ms|session_id|usage/)
+    const msg = x.db.mensagens(x.conversa.id).at(-1)
+    const erro = msg?.partes?.find((p) => p.tipo === 'erro')
+    expect(erro).toMatchObject({ tipo: 'erro', codigo: 'credito_esgotado' })
+    expect(JSON.stringify(msg)).not.toMatch(/duration_api_ms|session_id/)
   })
 
   test('reinício antes de uma ferramenta que só lê: roda de novo, sem fingir que a pessoa recusou', async () => {

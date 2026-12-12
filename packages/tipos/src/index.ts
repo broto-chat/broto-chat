@@ -354,7 +354,14 @@ export type Parte =
     }
   | { tipo: 'proposta'; propostaId: Id }
   | { tipo: 'cartao'; cartaoId: Id; cartao: Cartao }
-  | { tipo: 'erro'; texto: string }
+  | {
+      tipo: 'erro'
+      texto: string
+      /** erro de conta de IA: conta_desconectada, login_expirado, credito_esgotado, limite_esgotado, falha_do_provedor */
+      codigo?: string
+      /** quando o limite volta (ms desde 1970), se o provedor disse */
+      voltaEm?: number
+    }
   | { tipo: 'memoria'; memoriaId: Id; texto: string }
   | { tipo: 'pagina'; paginaId: Id; titulo: string; nova: boolean }
   | { tipo: 'delegacao'; delegacaoId: Id }

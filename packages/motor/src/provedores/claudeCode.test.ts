@@ -68,6 +68,22 @@ describe('provedor Claude Code', () => {
     const quebra = join(dir, 'quebra')
     writeFileSync(quebra, '#!/bin/sh\necho "falhou" >&2\nexit 3\n')
     chmodSync(quebra, 0o755)
-    await expect(claudeCode(quebra).responde(base)).rejects.toThrow('saiu com 3')
+    await expect(claudeCode(quebra).responde(base)).rejects.toThrow('não conseguiu terminar')
+  })
+})
+
+describe('Claude Code com erro de conta', () => {
+  test('crédito acabado: erro tipado, sem o JSON do CLI na mensagem', async () => {
+    const bin = join(dir, 'semcredito')
+    writeFileSync(
+      bin,
+      `#!/bin/sh\necho '{"duration_api_ms":0,"stop_reason":"stop_sequence","session_id":"x","is_error":true,"result":"Credit balance is too low","usage":{}}'\nexit 1\n`,
+    )
+    chmodSync(bin, 0o755)
+    const erro = await claudeCode(bin)
+      .responde(base)
+      .catch((e) => e)
+    expect(erro.codigo).toBe('credito_esgotado')
+    expect(erro.message).not.toMatch(/duration_api_ms|session_id|usage/)
   })
 })

@@ -1,3 +1,4 @@
+import { classificaSaidaDeCli } from '../erroDeConta'
 import type { Pedido, Provedor, Resposta } from '../historico'
 
 /**
@@ -35,8 +36,7 @@ export function claudeCode(bin: string): Provedor {
         new Response(proc.stderr).text(),
         proc.exited,
       ])
-      if (codigo !== 0)
-        throw new Error(`Claude Code saiu com ${codigo}: ${erro.slice(0, 300) || saida.slice(0, 300)}`)
+      if (codigo !== 0) throw classificaSaidaDeCli('Claude Code', codigo, saida, erro)
       try {
         const d = JSON.parse(saida) as {
           result?: string

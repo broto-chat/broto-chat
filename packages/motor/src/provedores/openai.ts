@@ -1,3 +1,4 @@
+import { classificaHttp } from '../erroDeConta'
 import type { Chamada, Pedido, Provedor, Resposta, Turno } from '../historico'
 
 /**
@@ -40,7 +41,7 @@ export function openai(base: string, chave?: string, opcoes: { local?: boolean }
         throw e
       }
       if (!r.ok) {
-        const texto = (await r.text()).slice(0, 300)
+        const texto = (await r.text()).slice(0, 2000)
         if (
           opcoes.local &&
           /model|not.*loaded|pull/i.test(texto) &&
@@ -53,7 +54,11 @@ export function openai(base: string, chave?: string, opcoes: { local?: boolean }
           throw new Error(
             `O endereço ${base} respondeu 404. Confira a URL do runtime local (em geral termina em /v1).`,
           )
-        throw new Error(`${base} respondeu ${r.status}: ${texto}`)
+        if (!opcoes.local) {
+          const conta = classificaHttp('OpenAI', r.status, texto)
+          if (conta) throw conta
+        }
+        throw new Error(`${base} respondeu ${r.status}: ${texto.slice(0, 300)}`)
       }
       const d = (await r.json()) as {
         choices: {

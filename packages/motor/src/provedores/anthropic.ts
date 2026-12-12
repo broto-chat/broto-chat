@@ -1,3 +1,4 @@
+import { classificaHttp } from '../erroDeConta'
 import type { Chamada, DefinicaoFerramenta, Pedido, Provedor, Resposta, Resultado, Turno } from '../historico'
 
 /**
@@ -25,7 +26,13 @@ export function anthropic(chave: string, base = 'https://api.anthropic.com'): Pr
         body: JSON.stringify(corpo),
         ...(p.sinal ? { signal: p.sinal } : {}),
       })
-      if (!r.ok) throw new Error(`Anthropic respondeu ${r.status}: ${(await r.text()).slice(0, 300)}`)
+      if (!r.ok) {
+        const texto = (await r.text()).slice(0, 2000)
+        throw (
+          classificaHttp('Anthropic', r.status, texto) ??
+          new Error(`Anthropic respondeu ${r.status}: ${texto.slice(0, 300)}`)
+        )
+      }
       const d = (await r.json()) as {
         content: (
           | { type: 'text'; text: string }

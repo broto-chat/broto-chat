@@ -86,6 +86,7 @@ import {
   SISTEMA_AVALIADOR,
   SISTEMA_CURADORIA,
 } from './curadoria'
+import { ErroDeConta, logaBruto } from './erroDeConta'
 import { aplicaReducoes } from './escopo'
 import {
   acaoDe,
@@ -1630,7 +1631,8 @@ export class Motor {
       if (sinal?.aborted) return
       const msg = (erro as Error).message
       // erro temporário (limite de uso, rede, provedor fora do ar): espera e tenta de novo
-      if (TEMPORARIO.test(msg) && e.tentativas < MAX_TENTATIVAS) {
+      if (erro instanceof ErroDeConta) logaBruto(erro)
+      if (!(erro instanceof ErroDeConta) && TEMPORARIO.test(msg) && e.tentativas < MAX_TENTATIVAS) {
         const espera = Math.min(15_000 * 2 ** e.tentativas, 300_000) + Math.floor(Math.random() * 3000)
         passos = [
           ...passos,
@@ -1646,7 +1648,16 @@ export class Motor {
       }
       const falha = salva({ estado: 'falhou', erro: msg })
       if (falha) this.fechaDelegacao(falha, 'falhou', msg)
-      this.posta(e, agente, '', [...partes, { tipo: 'erro', texto: msg }])
+      const parteErro: Parte =
+        erro instanceof ErroDeConta
+          ? {
+              tipo: 'erro',
+              texto: msg,
+              codigo: erro.codigo,
+              ...(erro.voltaEm ? { voltaEm: erro.voltaEm } : {}),
+            }
+          : { tipo: 'erro', texto: msg }
+      this.posta(e, agente, '', [...partes, parteErro])
       this.estado(ws.id, agente.id, 'falhou', msg.slice(0, 120))
       if (e.rotinaId) {
         const rot = db.atualizaRotina(e.rotinaId, { ultimoEstado: 'falhou' })
