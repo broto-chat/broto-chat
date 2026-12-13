@@ -179,7 +179,7 @@ describe('SSO (OIDC)', () => {
     const ze = navegador()
     const { ida, preso } = await comeca()
     expect(ida.pathname).toBe('/auth')
-    expect(preso).toStartWith('broto_sso=')
+    expect(preso).toStartWith('broto_sso_')
     proximo = {
       sub: 'u-ze',
       email: 'ze@acme.com',
@@ -427,5 +427,48 @@ describe('SSO só entra em conta ligada a ele (#688)', () => {
     await eu('PATCH', `/api/w/${ws}`, { ajustes: { sso } })
     expect((await prova(eu, ws, 'acme.com')).dados.provado).toBe(true)
     expect((await entraRita()).headers.get('location')).toContain(`/w/${ws}`)
+  })
+})
+
+describe('SSO: ajustes da revisão do #689 (#712)', () => {
+  test('dois logins em abas paralelas não se cancelam', async () => {
+    const a = await comeca()
+    const b = await comeca(a.preso)
+    expect(a.preso.split('=')[0]).not.toBe(b.preso.split('=')[0])
+    proximo = { sub: 'u-rita', email: 'rita@acme.com', email_verified: true, nonce: a.nonce }
+    const cookies = `${a.preso}; ${b.preso}`
+    // o provedor de mentira confere o PKCE do último começo: aponta para o de cada aba
+    desafio = a.ida.searchParams.get('code_challenge') ?? ''
+    expect((await volta(a.state, cookies)).headers.get('location')).toContain(`/w/${ws}`)
+    proximo = { sub: 'u-rita', email: 'rita@acme.com', email_verified: true, nonce: b.nonce }
+    desafio = b.ida.searchParams.get('code_challenge') ?? ''
+    expect((await volta(b.state, cookies)).headers.get('location')).toContain(`/w/${ws}`)
+    // o cookie de uma aba não serve ao state da outra
+    const c = await comeca()
+    const d = await comeca()
+    expect((await volta(c.state, d.preso)).headers.get('location')).toContain('/entrar?erro=')
+  })
+
+  test('o registro TXT que sumiu solta o domínio na segunda conferência; erro de rede não solta', async () => {
+    const lista = (await eu('GET', `/api/w/${ws}/sso/dominios`)).dados as Json[]
+    const x = lista.find((y) => y.dominio === 'acme.com')
+    const estado = async () =>
+      ((await eu('GET', `/api/w/${ws}/sso/dominios`)).dados as Json[]).find((y) => y.dominio === 'acme.com')
+        .provado
+    await app.reverificaDominiosSso()
+    expect(await estado()).toBe(true)
+    dns.delete(x.registro)
+    await app.reverificaDominiosSso() // 1ª falta: ainda vale
+    expect(await estado()).toBe(true)
+    dns.set(x.registro, [[x.valor]])
+    await app.reverificaDominiosSso() // voltou: zera a conta
+    dns.delete(x.registro)
+    await app.reverificaDominiosSso()
+    expect(await estado()).toBe(true)
+    await app.reverificaDominiosSso() // 2ª falta seguida: solta
+    expect(await estado()).toBe(false)
+    expect(banco.donoDoDominioSso('acme.com')).toBeNull()
+    // dá para provar de novo
+    expect((await prova(eu, ws, 'acme.com')).dados.provado).toBe(true)
   })
 })

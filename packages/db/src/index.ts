@@ -1019,13 +1019,34 @@ export class Banco {
     const d = dominio.trim().toLowerCase()
     const dono = this.donoDoDominioSso(d)
     if (dono && dono !== workspaceId) return false
-    this.roda(
-      'UPDATE sso_dominios SET provado_em = coalesce(provado_em, ?) WHERE workspace_id = ? AND dominio = ?',
-      Date.now(),
-      workspaceId,
-      d,
-    )
+    try {
+      this.roda(
+        'UPDATE sso_dominios SET provado_em = coalesce(provado_em, ?) WHERE workspace_id = ? AND dominio = ?',
+        Date.now(),
+        workspaceId,
+        d,
+      )
+    } catch {
+      // dois workspaces provaram ao mesmo tempo: o índice único deixa só o primeiro (#712)
+      return false
+    }
     return this.donoDoDominioSso(d) === workspaceId
+  }
+
+  /** Os domínios provados, para o servidor conferir de novo o registro TXT (#712). */
+  dominiosProvadosSso(): { workspaceId: Id; dominio: string; token: string }[] {
+    return this.todos(
+      'SELECT workspace_id, dominio, token FROM sso_dominios WHERE provado_em IS NOT NULL',
+    ).map((l) => ({ workspaceId: s(l.workspace_id), dominio: s(l.dominio), token: s(l.token) }))
+  }
+
+  /** Tira a prova do domínio (o registro sumiu); o token fica, então provar de novo é só conferir. */
+  soltaProvaDominioSso(workspaceId: Id, dominio: string) {
+    this.roda(
+      'UPDATE sso_dominios SET provado_em = NULL WHERE workspace_id = ? AND dominio = ?',
+      workspaceId,
+      dominio.trim().toLowerCase(),
+    )
   }
 
   /** O workspace que provou este domínio (um só). */

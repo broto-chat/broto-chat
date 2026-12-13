@@ -2925,6 +2925,45 @@ export function criaApp(d: Dependencias) {
       }
     })
 
+  /**
+   * Confere de novo o TXT dos domínios provados (#712). Registro que sumiu duas vezes seguidas solta
+   * o domínio; erro de rede não solta (o DNS fora do ar não derruba o SSO de ninguém).
+   */
+  const faltas = new Map<string, number>()
+  const reverificaDominiosSso = async () => {
+    for (const x of db.dominiosProvadosSso()) {
+      const chave = `${x.workspaceId}:${x.dominio}`
+      let registros: string[][] | null = null
+      try {
+        registros = await consultaTxt(registroDoDominio(x.dominio))
+      } catch (e) {
+        const codigo = (e as { code?: string }).code
+        if (codigo === 'ENOTFOUND' || codigo === 'ENODATA') registros = []
+      }
+      if (!registros) continue
+      if (registros.some((partes) => partes.join('') === valorDoDominio(x.token))) {
+        faltas.delete(chave)
+        continue
+      }
+      const n = (faltas.get(chave) ?? 0) + 1
+      if (n < 2) {
+        faltas.set(chave, n)
+        continue
+      }
+      faltas.delete(chave)
+      db.soltaProvaDominioSso(x.workspaceId, x.dominio)
+      db.registra({
+        workspaceId: x.workspaceId,
+        tipo: 'sso.dominio',
+        atorTipo: 'sistema',
+        atorId: null,
+        resumo: `O registro TXT de ${x.dominio} sumiu: o domínio deixou de valer para o SSO`,
+        dados: { dominio: x.dominio },
+      })
+    }
+  }
+  setInterval(() => void reverificaDominiosSso(), 6 * 60 * 60_000).unref()
+
   w.get('/sso/dominios', (c) => {
     exige(c, 'workspace.ajustes')
     return c.json(dominiosDoSso(c.get('workspace')))
@@ -5609,7 +5648,7 @@ export function criaApp(d: Dependencias) {
       }
   }
 
-  return { app, motor, central, apps, maquinas, religaMaquinas, githubApp, avisa }
+  return { app, motor, central, apps, maquinas, religaMaquinas, githubApp, avisa, reverificaDominiosSso }
 }
 
 function tipoDe(caminho: string) {

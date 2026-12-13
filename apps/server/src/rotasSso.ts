@@ -8,8 +8,8 @@ import { abreSessao, hashSenha, pessoaDoPedido } from './auth'
 import type { Cifra } from './cifra'
 import { aleatorio, descobre, dominioDe, Pendentes, pkce, verificaIdToken } from './sso'
 
-/** O cookie que prende o login OIDC ao navegador que começou (contra login CSRF, #688). */
-const COOKIE_SSO = 'broto_sso'
+/** O cookie que prende o login OIDC ao navegador que começou (contra login CSRF, #688); um por login, para duas abas não se cancelarem (#712). */
+const cookieSso = (state: string) => `broto_sso_${state.slice(0, 10)}`
 /** O mesmo, para o SAML (#708): um cookie por login, assim duas abas não se cancelam. */
 const cookieSaml = (t: string) => `broto_saml_${t.slice(0, 10)}`
 
@@ -337,7 +337,7 @@ export function rotasSso<E extends Env>({ app, db, cifra, publico, seguro, avisa
       ...(pessoaId ? { pessoaId } : {}),
     })
     // o state volta só para este navegador (#688)
-    setCookie(c, COOKIE_SSO, state, {
+    setCookie(c, cookieSso(state), state, {
       httpOnly: true,
       sameSite: 'Lax',
       secure: seguro,
@@ -396,10 +396,10 @@ export function rotasSso<E extends Env>({ app, db, cifra, publico, seguro, avisa
   app.get('/api/sso/:ws/volta', async (c) => {
     const state = c.req.query('state') ?? ''
     // login começado em outro navegador (link com o code de outra pessoa) não entra (#688)
-    const preso = getCookie(c, COOKIE_SSO) ?? ''
+    const preso = getCookie(c, cookieSso(c.req.query('state') ?? '')) ?? ''
     if (!state || !preso || !iguais(preso, state))
       return c.redirect(erroNaTela('O login expirou. Tente de novo.'))
-    deleteCookie(c, COOKIE_SSO, { path: '/api/sso' })
+    deleteCookie(c, cookieSso(c.req.query('state') ?? ''), { path: '/api/sso' })
     const p = pendentes.pega(state)
     if (!p || p.workspaceId !== c.req.param('ws'))
       return c.redirect(erroNaTela('O login expirou. Tente de novo.'))

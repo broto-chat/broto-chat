@@ -41,3 +41,10 @@ começou o login.
 - Falta a tela de provar domínio e o botão de ligar o SSO (issue própria para o web).
 - Fica para depois: prender o `RelayState` do SAML ao navegador e o SCIM não adicionar conta existente em
   domínio não provado (issues próprias).
+
+## Ajustes depois da revisão (#712)
+
+- **Disputa de domínio:** quando dois workspaces provam o mesmo domínio ao mesmo tempo, o índice único deixa só o primeiro e o outro recebe 409, nunca 500.
+- **Reverificação:** a cada 6 horas o servidor confere de novo o TXT de cada domínio provado. Se o registro some em duas conferências seguidas, o domínio deixa de valer e o fato entra no rastro. Erro de rede não solta nada. Provar de novo é só conferir o mesmo registro.
+- **Abas paralelas:** o cookie que prende o login ao navegador tem um nome por login (`broto_sso_<início do state>` no OIDC, `broto_saml_<início do segredo>` no SAML). Dois logins em abas diferentes não se cancelam.
+- **Estado pendente em memória:** o `state` do OIDC (`Pendentes`) e o pedido de ligar do SAML (`ligandoSaml`) ficam só na memória do processo e vencem em 10 minutos. Com uma única instância, que é o desenho de hoje, isso basta. Com mais de uma instância (#218), esse estado precisa ir para o banco ou para a afinidade de sessão antes de ligar a segunda.
