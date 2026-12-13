@@ -82,7 +82,7 @@
     terminou: { state: 'respondeu', expression: 'heureux', segue: false, pulo: true, ponto: 'pronto' },
     // olhos achatados, "!" vermelho, sem animar
     erro: { state: 'falhou', expression: 'blase', segue: false, alerta: 'erro' },
-    tonto: { state: 'idle', expression: 'swirl', segue: false, balanca: true },
+    tonto: { state: 'idle', expression: 'confus', segue: false, balanca: true },
     bravo: { state: 'idle', expression: 'mefiant', segue: false },
     cumprimento: { state: 'idle', expression: 'heureux', segue: false, pulo: true, mao: true },
     // limite de uso (só se a API já avisar): olhos cansados e gota

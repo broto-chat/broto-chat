@@ -126,7 +126,7 @@ test('todo humor tem pose no mascote e só usa estados e expressões que ele con
     'mefiant',
     'blase',
     'somnolent',
-    'swirl',
+    'confus',
   ])
   for (const h of Object.values(V.POSE) as { state: string; expression: string }[]) {
     expect(estados.has(h.state)).toBe(true)
