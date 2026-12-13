@@ -17,6 +17,7 @@
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "ci:local": "bun scripts/ci-local.ts",
+    "confere:mascote": "bun scripts/confere-mascote.ts",
     "format": "biome check --write .",
     "app:mac": "bun run --filter '@broto/desktop' build",
     "app:windows": "cd apps/desktop && PLATAFORMA=windows ARCH=x64 bun run scripts/empacota.ts",
