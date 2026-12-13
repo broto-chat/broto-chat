@@ -267,6 +267,12 @@ export const api = {
     pede<Conta>('POST', '/conta/cadastro', d),
   entrar: (d: { email: string; senha: string; codigo?: string }) => pede<Conta>('POST', '/conta/entrar', d),
   sair: () => pede('POST', '/conta/sair'),
+  /** #717: pede o link de senha nova; a resposta é a mesma para qualquer e-mail (`email: false` = servidor sem e-mail) */
+  esqueciSenha: (email: string) =>
+    pede<{ ok: boolean; texto: string; email: boolean }>('POST', '/conta/esqueci', { email }),
+  /** #717: gasta o link de uso único; não abre sessão */
+  redefineSenha: (token: string, senha: string) =>
+    pede<{ ok: boolean }>('POST', '/conta/redefinir', { token, senha }),
   /** #356: entrada sem senha no próprio computador; desligada por padrão no servidor */
   entradaLocalDisponivel: () => pede<{ disponivel: boolean }>('GET', '/conta/entrar-neste-computador'),
   entraNesteComputador: (bilhete: string) =>

@@ -3674,6 +3674,20 @@ function trata(p: Pedido): [number, unknown] {
         return [200, conta().pessoa]
       }
     }
+    if (r1 === 'esqueci') {
+      return [
+        202,
+        {
+          ok: true,
+          texto: 'Se esse e-mail tiver conta, chega um link para criar uma senha nova.',
+          email: true,
+        },
+      ]
+    }
+    if (r1 === 'redefinir') {
+      if (b.token === 'vencido') throw new ErroPedido(400, 'Esse link venceu ou já foi usado. Peça outro.')
+      return [200, { ok: true }]
+    }
     if (r1 === 'sair') {
       logado = false
       return [200, { ok: true }]

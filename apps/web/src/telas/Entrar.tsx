@@ -6,6 +6,7 @@ import { reage } from '../ui/Broto'
 import { Botao, Campo } from '../ui/base'
 import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
 import { EntrarNesteComputador } from './EntrarNesteComputador'
+import { EsqueciSenha } from './EsqueciSenha'
 import { PainelServidor } from './PainelServidor'
 
 export interface ConviteAberto {
@@ -22,7 +23,9 @@ export function Entrar({
   /** veio por um convite: cadastro já entra no time (ou entra e aceita) */
   convite?: ConviteAberto | undefined
 }) {
-  const [modo, setModo] = useState<'entrar' | 'cadastro'>(primeiroAcesso || convite ? 'cadastro' : 'entrar')
+  const [modo, setModo] = useState<'entrar' | 'cadastro' | 'esqueci'>(
+    primeiroAcesso || convite ? 'cadastro' : 'entrar',
+  )
   const [nome, setNome] = useState('')
   const [email, setEmail] = useState(convite?.email ?? '')
   // dois fatores: depois da senha certa, o servidor pede o código do app
@@ -115,6 +118,8 @@ export function Entrar({
     }
   }
 
+  if (modo === 'esqueci') return <EsqueciSenha emailInicial={email} voltar={() => setModo('entrar')} />
+
   const titulo = convite
     ? `Entrar no ${convite.workspace}`
     : modo === 'entrar'
@@ -188,6 +193,13 @@ export function Entrar({
               {...ondeFoco('senha')}
             />
           </Campo>
+        )}
+        {modo === 'entrar' && !soSso && (
+          <p className="entrada-esqueci">
+            <button type="button" className="link-botao" onClick={() => setModo('esqueci')}>
+              Esqueci a senha
+            </button>
+          </p>
         )}
         {pedeCodigo && modo === 'entrar' && (
           <Campo rotulo="Código do app autenticador" dica="Os 6 números que aparecem no app agora.">
