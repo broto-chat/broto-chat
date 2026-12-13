@@ -17350,6 +17350,11 @@ function Il(e) {
 	return A.add(t), A;
 }
 var Ll = {
+	natural: {
+		base: "#3b3f48",
+		escura: "#262930",
+		clara: "#5a5f6b"
+	},
 	grafite: {
 		base: "#3b3f48",
 		escura: "#262930",
@@ -17552,18 +17557,18 @@ function Jl() {
 		}
 	];
 }
-function Yl(e) {
-	return (t, n = "grafite", r = "completo") => {
-		let i = Ll[n] ?? Ll.grafite, a = new lt(), o = /* @__PURE__ */ new Map();
-		for (let { geo: t, papel: n, detalhe: s } of e()) {
-			if (s && r === "silhueta") continue;
-			let e = r === "silhueta" ? i.base : i[n], c = o.get(e);
-			c || (c = wl(e, .62), o.set(e, c));
+function Yl(e, t) {
+	return (n, r = "natural", i = "completo") => {
+		let a = r === "natural" ? t : Ll[r] ?? t, o = new lt(), s = /* @__PURE__ */ new Map();
+		for (let { geo: t, papel: n, detalhe: r } of e()) {
+			if (r && i === "silhueta") continue;
+			let e = i === "silhueta" ? a.base : a[n], c = s.get(e);
+			c || (c = wl(e, .62), s.set(e, c));
 			let l = new In(t, c);
-			l.castShadow = l.receiveShadow = !0, a.add(l);
+			l.castShadow = l.receiveShadow = !0, o.add(l);
 		}
-		let s = new lt();
-		return s.add(a), s;
+		let c = new lt();
+		return c.add(o), c;
 	};
 }
 var Xl = {
@@ -17600,7 +17605,11 @@ var Xl = {
 		}
 	},
 	bone: {
-		monta: Yl(Wl),
+		monta: Yl(Wl, {
+			base: "#4c8dff",
+			escura: "#2f6bd6",
+			clara: "#8db8ff"
+		}),
 		caixa: {
 			x: -110,
 			y: -110,
@@ -17615,7 +17624,11 @@ var Xl = {
 		}
 	},
 	gorro: {
-		monta: Yl(Gl),
+		monta: Yl(Gl, {
+			base: "#ff7a59",
+			escura: "#d9553a",
+			clara: "#ffd2b8"
+		}),
 		caixa: {
 			x: -105,
 			y: -150,
@@ -17630,7 +17643,11 @@ var Xl = {
 		}
 	},
 	cartola: {
-		monta: Yl(Kl),
+		monta: Yl(Kl, {
+			base: "#5a4bc0",
+			escura: "#f2c94c",
+			clara: "#ece8ff"
+		}),
 		caixa: {
 			x: -100,
 			y: -150,
@@ -17645,7 +17662,11 @@ var Xl = {
 		}
 	},
 	palha: {
-		monta: Yl(ql),
+		monta: Yl(ql, {
+			base: "#e6c46e",
+			escura: "#c8553d",
+			clara: "#f4dc9a"
+		}),
 		caixa: {
 			x: -125,
 			y: -115,
@@ -17660,7 +17681,11 @@ var Xl = {
 		}
 	},
 	festa: {
-		monta: Yl(Jl),
+		monta: Yl(Jl, {
+			base: "#ff6fa5",
+			escura: "#d94a82",
+			clara: "#ffd84a"
+		}),
 		caixa: {
 			x: -90,
 			y: -150,
@@ -17688,7 +17713,7 @@ function ou() {
 	}
 	return Zl.domElement.addEventListener("webglcontextlost", () => eu = !0), Zl.setPixelRatio(1), sl(Zl), Ql = cl(Zl), $l = fl(), Ql.cena.add($l), !0;
 }
-async function su(e, t, n = "grafite", r = "completo") {
+async function su(e, t, n = "natural", r = "completo") {
 	let i = ru(e, n, r);
 	if (tu.has(i)) return !0;
 	let a = Xl[e];
@@ -17701,7 +17726,7 @@ async function su(e, t, n = "grafite", r = "completo") {
 	}
 	return tu.set(i, a.monta(o, n, r)), !0;
 }
-function cu(e, t, n, r, i, a, o = "grafite", s = "completo") {
+function cu(e, t, n, r, i, a, o = "natural", s = "completo") {
 	let c = tu.get(ru(t, o, s)), l = Xl[t]?.caixa;
 	if (!c || !l || !Zl || !Ql || eu) return !1;
 	let u = Math.max(1, Math.round(l.w * i)), d = Math.max(1, Math.round(l.h * i));
