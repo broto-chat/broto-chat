@@ -89,6 +89,7 @@ export async function conferirDestino(
   url: string,
   resolver: Resolver,
   excecoes: readonly string[] = [],
+  proibidos: readonly string[] = [],
 ): Promise<Destino> {
   let u: URL
   try {
@@ -101,7 +102,17 @@ export async function conferirDestino(
   }
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase()
   const comPorta = u.port ? `${host}:${u.port}` : host
-  if (excecoes.some((e) => e.toLowerCase() === host || e.toLowerCase() === comPorta)) {
+  const na = (lista: readonly string[], x: string) => lista.some((e) => e.toLowerCase() === x)
+  // a porta do próprio servidor (#702): a exceção só pelo nome ("localhost") não a libera;
+  // só vale se estiver escrita com a porta
+  const propria = u.port !== '' && na(proibidos, comPorta)
+  if (propria && !na(excecoes, comPorta)) {
+    return {
+      ok: false,
+      motivo: `${comPorta} é o próprio servidor do broto. Escreva ${comPorta} na lista de exceções para liberar.`,
+    }
+  }
+  if (na(excecoes, host) || na(excecoes, comPorta)) {
     return { ok: true, enderecos: [] }
   }
   let enderecos: string[]
@@ -189,6 +200,8 @@ export interface OpcoesRede {
   resolver?: Resolver
   /** hosts (ou host:porta) da rede interna liberados de forma explícita */
   excecoes?: readonly string[]
+  /** host:porta do próprio servidor: só passam se estiverem escritos com a porta em `excecoes` (#702) */
+  proibidos?: readonly string[]
   /** troca o fetch (testes); recebe os IPs conferidos, que o padrão usa para não resolver de novo */
   fetch?: (url: string, init: RequestInit, enderecos: string[]) => Promise<Response>
   /** confere cada salto além do destino (lista de sites do agente) */
@@ -215,7 +228,7 @@ export async function buscaSegura(
   let pedido: RequestInit = { ...init, redirect: 'manual' }
   for (let salto = 0; ; salto++) {
     o.confere?.(atual)
-    const d = await conferirDestino(atual, resolver, o.excecoes)
+    const d = await conferirDestino(atual, resolver, o.excecoes, o.proibidos)
     if (!d.ok) throw new Error(d.motivo)
     const r = await busca(atual, pedido, d.enderecos)
     const destino = r.headers.get('location')

@@ -434,6 +434,8 @@ export function criaApp(d: Dependencias) {
           ...cfg.CONEXOES_REDE_INTERNA,
           ...(['127.0.0.1', '::1', 'localhost'].includes(cfg.HOST) ? ['localhost', '127.0.0.1', '::1'] : []),
         ],
+        // ...menos a porta do próprio broto, que só abre se escrita com a porta (#702)
+        proibidos: ['localhost', '127.0.0.1', '::1', '0.0.0.0'].map((h) => `${h}:${cfg.PORT}`),
       },
       cofre: {
         le: async (ws, n) => {

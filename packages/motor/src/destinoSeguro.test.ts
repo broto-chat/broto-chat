@@ -185,6 +185,42 @@ describe('buscaSegura', () => {
     expect(await r.text()).toBe('modelos')
   })
 
+  test('a porta do próprio servidor só abre com a porta escrita na exceção (#702)', async () => {
+    const proprios = ['localhost:3000', '127.0.0.1:3000']
+    const { f } = roteiro({
+      'http://localhost:3000/api/w': () => new Response('API do broto'),
+      'http://localhost:8765/mcp': () => new Response('mcp'),
+    })
+    // exceção só pelo nome libera outras portas, não a do broto
+    await expect(
+      buscaSegura(
+        'http://localhost:3000/api/w',
+        {},
+        { resolver, fetch: f, excecoes: ['localhost'], proibidos: proprios },
+      ),
+    ).rejects.toThrow('próprio servidor')
+    await expect(
+      buscaSegura(
+        'http://127.0.0.1:3000/api/w',
+        {},
+        { resolver, fetch: f, excecoes: ['127.0.0.1'], proibidos: proprios },
+      ),
+    ).rejects.toThrow('próprio servidor')
+    const outra = await buscaSegura(
+      'http://localhost:8765/mcp',
+      {},
+      { resolver, fetch: f, excecoes: ['localhost'], proibidos: proprios },
+    )
+    expect(await outra.text()).toBe('mcp')
+    // escrita com a porta, vale
+    const explicita = await buscaSegura(
+      'http://localhost:3000/api/w',
+      {},
+      { resolver, fetch: f, excecoes: ['localhost', 'localhost:3000'], proibidos: proprios },
+    )
+    expect(await explicita.text()).toBe('API do broto')
+  })
+
   test('para depois de 5 saltos', async () => {
     const { f } = roteiro({ 'http://publico.exemplo/laco': vai('/laco') })
     await expect(buscaSegura('http://publico.exemplo/laco', {}, { resolver, fetch: f })).rejects.toThrow(
