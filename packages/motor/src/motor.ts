@@ -99,6 +99,7 @@ import {
   pastaDoAgente,
   type Saida,
 } from './ferramentas'
+import { FREIOS_PADRAO, Freios, type PoliticaFreios } from './freios'
 import type { GanchosGestao } from './gestao'
 import {
   aliviaImagens,
@@ -185,6 +186,8 @@ export interface OpcoesMotor {
   comandos?: { segundos: number; maxSaidaKb: number }
   /** espera antes de consumir mensagens, para juntar as que chegam em sequência (padrão 800 ms) */
   juntaMs?: number
+  /** freios de autonomia (#534): teto de trabalhos por agente e resumo de alerta repetido */
+  freios?: Partial<PoliticaFreios>
 }
 
 /** O que acorda um agente, do jeito que chega na caixa de entrada. */
@@ -259,6 +262,7 @@ export class Motor {
   readonly workerId: string
   private readonly leaseMs: number
   private readonly juntaMs: number
+  private readonly freios: Freios
   /** execuções abertas para a ponte MCP: token → as ferramentas daquela execução */
   private readonly pontes = new Map<string, PonteDaExecucao>()
 
@@ -267,6 +271,7 @@ export class Motor {
     this.workerId = o.workerId ?? `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 8)}`
     this.leaseMs = o.leaseMs ?? 60_000
     this.juntaMs = o.juntaMs ?? 800
+    this.freios = new Freios({ ...FREIOS_PADRAO, ...o.freios })
   }
 
   private get db() {
@@ -348,6 +353,57 @@ export class Motor {
         const agente = this.db.agente(p.agenteId)
         if (!agente || agente.arquivado) {
           for (const ev of lote) this.db.descartaEvento(ev.id)
+          continue
+        }
+        // alerta repetido da mesma origem na janela vira resumo: não dispara trabalho novo
+        if (p.tipo === 'webhook') {
+          const n = this.freios.resumeAlerta(
+            p.agenteId,
+            `${p.rotinaId ?? ''}|${p.titulo || p.texto.slice(0, 80)}`,
+            t,
+          )
+          if (n > 0) {
+            for (const ev of lote) this.db.descartaEvento(ev.id)
+            this.db.registra({
+              workspaceId: p.workspaceId,
+              tipo: 'freio.alerta',
+              atorTipo: 'sistema',
+              atorId: null,
+              resumo: `Alerta repetido virou resumo (${n} ${n === 1 ? 'repetição' : 'repetições'}): ${p.titulo || p.texto.slice(0, 60)}`,
+              dados: { agenteId: p.agenteId, repeticoes: n, eventos: lote.length },
+            })
+            continue
+          }
+        }
+        // teto de trabalhos iniciados por agente na janela
+        if (!this.freios.podeIniciar(p.agenteId, t)) {
+          // o que a pessoa pediu fica na caixa para a próxima janela e ela recebe um aviso uma vez
+          const dePessoa = p.tipo === 'mensagem' || p.tipo === 'continuar' || p.tipo === 'refazer'
+          if (dePessoa) {
+            usados.add(p.agenteId)
+            if (p.conversaId && this.freios.deveAvisarTeto(p.agenteId, t)) {
+              const m = this.db.criaMensagem({
+                conversaId: p.conversaId,
+                threadId: p.threadId,
+                autorTipo: 'agente',
+                autorId: agente.id,
+                texto: `Já iniciei muitos trabalhos agora e vou esperar um pouco. Seu pedido está na fila e eu pego em seguida.`,
+                partes: [],
+                execucaoId: null,
+              })
+              this.avisa(p.workspaceId, { tipo: 'mensagem', conversaId: p.conversaId, mensagem: m })
+            }
+            continue
+          }
+          for (const ev of lote) this.db.descartaEvento(ev.id)
+          this.db.registra({
+            workspaceId: p.workspaceId,
+            tipo: 'freio.teto',
+            atorTipo: 'sistema',
+            atorId: null,
+            resumo: `${agente.nome} bateu o teto de trabalhos iniciados e este pedido foi recusado`,
+            dados: { agenteId: p.agenteId, eventos: lote.length },
+          })
           continue
         }
         usados.add(p.agenteId)
@@ -2006,14 +2062,15 @@ export class Motor {
    * Dispara uma rotina agora (webhook ou "rodar agora"), com um texto extra opcional. A chave
    * (por exemplo o id da entrega do webhook) impede que o mesmo disparo rode duas vezes.
    */
-  disparaRotina(r: Rotina, extra = '', chave: string | null = null) {
+  disparaRotina(r: Rotina, extra = '', chave: string | null = null, externo = false) {
     const agente = this.db.agente(r.agenteId)
     const ws = this.db.workspace(r.workspaceId)
     if (!agente || !ws || agente.arquivado || agente.pausado) return null
     const { evento, novo } = this.recebe({
       workspaceId: ws.id,
       agenteId: agente.id,
-      tipo: 'webhook',
+      // só o gatilho público é 'webhook' (alerta de fora, sujeito ao resumo); "rodar agora" é 'rotina'
+      tipo: externo ? 'webhook' : 'rotina',
       chave: chave ? `webhook:${r.id}:${chave}` : null,
       conversaId: this.conversaDaRotina(r, agente, ws),
       rotinaId: r.id,

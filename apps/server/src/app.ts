@@ -1235,7 +1235,7 @@ export function criaApp(d: Dependencias) {
       c.req.header('x-event-id') ??
       c.req.header('webhook-id') ??
       null
-    const d = motor.disparaRotina(r, texto, entrega ? entrega.slice(0, 200) : null)
+    const d = motor.disparaRotina(r, texto, entrega ? entrega.slice(0, 200) : null, true)
     if (!d) throw new ErroPedido(404, 'O agente desta rotina não existe mais.')
     if (!d.novo) return c.json({ ok: true, eventoId: d.evento.id, repetido: true }, 200)
     db.registra({

@@ -1,0 +1,132 @@
+import { describe, expect, test } from 'bun:test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import { Freios } from './freios'
+import { Motor } from './motor'
+
+const p = { tetoTrabalhos: 2, janelaTetoMs: 1000, janelaAlertaMs: 500 }
+
+describe('freios', () => {
+  test('teto de trabalhos por agente e por janela', () => {
+    const f = new Freios(p)
+    expect(f.podeIniciar('a', 0)).toBe(true)
+    expect(f.podeIniciar('a', 10)).toBe(true)
+    expect(f.podeIniciar('a', 20)).toBe(false)
+    expect(f.podeIniciar('b', 20)).toBe(true)
+    expect(f.podeIniciar('a', 1500)).toBe(true)
+  })
+
+  test('teto 0 desliga', () => {
+    const f = new Freios({ ...p, tetoTrabalhos: 0 })
+    for (let i = 0; i < 50; i++) expect(f.podeIniciar('a', i)).toBe(true)
+  })
+
+  test('alerta repetido na janela vira resumo; depois da janela abre outra', () => {
+    const f = new Freios(p)
+    expect(f.resumeAlerta('a', 'x', 0)).toBe(0)
+    expect(f.resumeAlerta('a', 'x', 100)).toBe(1)
+    expect(f.resumeAlerta('a', 'x', 200)).toBe(2)
+    expect(f.resumeAlerta('a', 'y', 200)).toBe(0)
+    expect(f.resumeAlerta('a', 'x', 600)).toBe(0)
+  })
+})
+
+describe('freios no motor', () => {
+  const montar = (freios: object) => {
+    const db = new Banco()
+    const pes = db.criaPessoa('a@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', pes.id)
+    const agente = db.criaAgente(w.id, {
+      nome: 'Teo',
+      funcao: 'Dev',
+      cor: 'turquoise',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: pes.id,
+    })
+    const dataDir = mkdtempSync(join(tmpdir(), 'broto-freios-'))
+    const motor = new Motor({
+      db,
+      dataDir,
+      avisa: () => {},
+      chave: () => undefined,
+      ollamaUrl: 'http://localhost:11434',
+      claudeBin: 'claude',
+      freios,
+    })
+    const evento = (tipo: 'webhook' | 'rotina', titulo: string) =>
+      db.criaEvento({ workspaceId: w.id, agenteId: agente.id, tipo, titulo, texto: titulo, prontoEm: 0 })
+    return { db, w, agente, pes, motor, evento }
+  }
+  const fecha = (db: Banco, w: { id: string }) => {
+    for (const e of db.execucoes(w.id)) db.atualizaExecucao(e.id, { estado: 'pronta' })
+  }
+
+  test('alerta repetido vira resumo e não cria execução', () => {
+    const { db, w, motor, evento } = montar({ tetoTrabalhos: 0 })
+    evento('webhook', 'disco cheio')
+    expect(motor.consomeEventos()).toBe(1)
+    fecha(db, w)
+    evento('webhook', 'disco cheio')
+    expect(motor.consomeEventos()).toBe(0)
+    expect(db.execucoes(w.id)).toHaveLength(1)
+    expect(db.eventosEntrada(w.id).map((e) => e.estado)).toContain('descartado')
+    expect(db.eventos(w.id).some((e) => e.tipo === 'freio.alerta')).toBe(true)
+  })
+
+  test('teto de trabalhos recusa com rastro', () => {
+    const { db, w, motor, evento } = montar({ tetoTrabalhos: 1, janelaAlertaMs: 0 })
+    evento('rotina', 'a')
+    expect(motor.consomeEventos()).toBe(1)
+    fecha(db, w)
+    evento('rotina', 'b')
+    expect(motor.consomeEventos()).toBe(0)
+    expect(db.execucoes(w.id)).toHaveLength(1)
+    expect(db.eventos(w.id).some((e) => e.tipo === 'freio.teto')).toBe(true)
+  })
+
+  test('mensagem de pessoa não é descartada pelo teto: fica na caixa e a conversa recebe um aviso só', () => {
+    const { db, w, agente, pes, motor } = montar({ tetoTrabalhos: 1, janelaAlertaMs: 0 })
+    const conversa = db.criaConversa(
+      w.id,
+      'direta',
+      'Ana e Teo',
+      [
+        { tipo: 'pessoa', id: pes.id },
+        { tipo: 'agente', id: agente.id },
+      ],
+      { agenteId: agente.id },
+    )
+    const msg = (texto: string) =>
+      db.criaEvento({
+        workspaceId: w.id,
+        agenteId: agente.id,
+        tipo: 'mensagem',
+        conversaId: conversa.id,
+        texto,
+        prontoEm: 0,
+      })
+    msg('um')
+    expect(motor.consomeEventos()).toBe(1)
+    fecha(db, w)
+    msg('dois')
+    expect(motor.consomeEventos()).toBe(0)
+    expect(motor.consomeEventos()).toBe(0)
+    expect(db.eventosEntrada(w.id).filter((e) => e.estado === 'pendente')).toHaveLength(1)
+    const avisos = db.mensagens(conversa.id).filter((m) => m.texto.includes('vou esperar'))
+    expect(avisos).toHaveLength(1)
+  })
+
+  test('rodar agora (tipo rotina) e alertas de rotinas diferentes não viram resumo', () => {
+    const { db, w, motor, evento } = montar({ tetoTrabalhos: 0 })
+    evento('rotina', 'manual')
+    expect(motor.consomeEventos()).toBe(1)
+    fecha(db, w)
+    evento('rotina', 'manual')
+    expect(motor.consomeEventos()).toBe(1)
+    expect(db.eventos(w.id).some((e) => e.tipo === 'freio.alerta')).toBe(false)
+  })
+})
