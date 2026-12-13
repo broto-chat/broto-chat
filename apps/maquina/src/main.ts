@@ -2,6 +2,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { redige } from '@broto/tipos'
 import { conectaMaquina } from './conecta'
 
 /**
@@ -35,7 +36,7 @@ const m = conectaMaquina({
   raiz,
   computador: Boolean(values.computador),
   usa: (agente, acao) => console.log(`@uso ${JSON.stringify({ agente, acao, em: Date.now() })}`),
-  log: (s) => console.log(`[broto-maquina] ${s}`),
+  log: (s) => console.log(`[broto-maquina] ${redige(s)}`),
 })
 const sai = () => {
   m.para()

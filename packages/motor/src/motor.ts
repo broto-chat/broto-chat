@@ -303,7 +303,7 @@ export class Motor {
       try {
         this.processa()
       } catch (e) {
-        console.error('[motor] falha ao processar a fila:', e instanceof Error ? e.message : e)
+        console.error('[motor] falha ao processar a fila:', descreveErro(e))
       }
     })
   }
@@ -2330,7 +2330,7 @@ export class Motor {
       try {
         fn()
       } catch (e) {
-        console.error('[motor] tarefa atrasada falhou:', e instanceof Error ? e.message : e)
+        console.error('[motor] tarefa atrasada falhou:', descreveErro(e))
       }
     }, ms)
     t.unref?.()
