@@ -35,12 +35,14 @@ import {
   type Aprovacao,
   type Aviso,
   agentesVisiveis,
+  aparenciaAutomatica,
   aprovaSoNoApp,
   argsSemSegredo,
   BROTO_PREFS_VERSAO,
   CATALOGO_APPS,
   type CargoTime,
   type CategoriaAcao,
+  CHAPEUS_BROTO,
   CORES_BROTO,
   type Conexao,
   type ContextoPermissao,
@@ -318,6 +320,12 @@ const esquemaAgente = z.object({
   funcao: z.string().trim().max(120).default(''),
   cor: z.enum(CORES_BROTO).default('ouro'),
   expressao: z.enum(EXPRESSOES_BROTO).default('neutre'),
+  chapeu: z.enum(CHAPEUS_BROTO).optional(),
+  corLivre: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .nullable()
+    .optional(),
   instrucoes: z.string().max(40_000).default(''),
   provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']).default('demo'),
   modelo: z.string().trim().min(1).max(120).default('demo'),
@@ -2205,8 +2213,15 @@ export function criaApp(d: Dependencias) {
     validaModeloReserva(b.modeloReserva)
     validaContasReserva(ws, b.modeloReserva)
     const { somenteLocal, modeloReserva, politicaTroca, ...resto } = b
+    // sem chapéu nem cor na criação, o padrão é um par que ninguém usa no workspace (#888, #910)
+    const enviado = (await c.req.json().catch(() => ({}))) as Record<string, unknown>
+    const auto =
+      b.chapeu === undefined && !('cor' in enviado)
+        ? aparenciaAutomatica(db.agentes(ws.id).map((x) => ({ chapeu: x.chapeu, cor: x.cor })))
+        : null
     let a = db.criaAgente(ws.id, {
       ...resto,
+      ...(auto ?? {}),
       setorId: b.setorId ?? null,
       responsavelId: c.get('pessoa').id,
       criadoPor: c.get('pessoa').id,

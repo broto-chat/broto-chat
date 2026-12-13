@@ -312,6 +312,10 @@ export interface Agente {
   respondeA: Id | null
   /** quem pode conversar com ele */
   quemFala: QuemFala
+  /** chapéu do Broto deste agente (#910): id do catálogo reacoes.js; 'nenhum' tira a peça */
+  chapeu: string
+  /** cor livre em #rrggbb (#910); null: vale `cor` */
+  corLivre: string | null
   /** quem criou */
   criadoPor: Id | null
   /** a máquina onde ele trabalha (tela, navegador, comandos); null: só a pasta no servidor */
@@ -1292,6 +1296,42 @@ export function acessoEfetivo(
 /** Cores do Broto que um agente pode ter (nomes do motor do mascote). */
 export const CORES_BROTO = ['ouro', 'orange', 'rose', 'violet', 'bleu', 'turquoise', 'vert', 'ambre'] as const
 export type CorBroto = (typeof CORES_BROTO)[number]
+
+/** Chapéus do catálogo reacoes.js: 'nenhum' tira a peça e 'automatico' segue a estação. */
+export const CHAPEUS_BROTO = [
+  'nenhum',
+  'automatico',
+  'natal',
+  'bruxa',
+  'festa',
+  'bone',
+  'gorro',
+  'cartola',
+  'palha',
+] as const
+export type ChapeuBroto = (typeof CHAPEUS_BROTO)[number]
+
+/**
+ * Aparência padrão de um agente novo (#888, #910): o primeiro par chapéu + cor que nenhum
+ * outro agente do workspace usa. Só entram chapéus de verdade; se todos os pares estiverem
+ * ocupados, repete o primeiro.
+ */
+export function aparenciaAutomatica(usados: { chapeu: string; cor: string }[]): {
+  chapeu: ChapeuBroto
+  cor: CorBroto
+} {
+  const chapeus = CHAPEUS_BROTO.filter((c) => c !== 'nenhum' && c !== 'automatico')
+  const ocupados = new Set(usados.map((u) => `${u.chapeu}|${u.cor}`))
+  // anda nos dois eixos juntos, para agentes vizinhos não parecerem iguais
+  for (let k = 0; k < chapeus.length * CORES_BROTO.length; k++) {
+    const chapeu = chapeus[k % chapeus.length] as ChapeuBroto
+    const cor = CORES_BROTO[
+      (Math.floor(k / chapeus.length) + (k % chapeus.length)) % CORES_BROTO.length
+    ] as CorBroto
+    if (!ocupados.has(`${chapeu}|${cor}`)) return { chapeu, cor }
+  }
+  return { chapeu: chapeus[0] as ChapeuBroto, cor: CORES_BROTO[0] }
+}
 
 /** Habilidades prontas: as três primeiras entram em todo workspace novo; as outras ficam na Loja. */
 export const HABILIDADES_PRONTAS: Pick<Habilidade, 'nome' | 'titulo' | 'descricao' | 'instrucao'>[] = [

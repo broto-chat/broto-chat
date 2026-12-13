@@ -667,6 +667,8 @@ function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): 
     limiteMensal: d.limiteMensal ?? null,
     limiteExecucoes: d.limiteExecucoes ?? null,
     sitesLiberados: d.sitesLiberados ?? null,
+    chapeu: d.chapeu ?? 'nenhum',
+    corLivre: d.corLivre ?? null,
     arquivado: false,
     criadoEm,
   }

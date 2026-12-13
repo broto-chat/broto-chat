@@ -180,6 +180,8 @@ const paraAgente = (l: Linha): Agente => ({
   limiteExecucoes:
     l.limite_execucoes === null || l.limite_execucoes === undefined ? null : Number(l.limite_execucoes),
   sitesLiberados: json<string[] | null>(l.sites_liberados, null),
+  chapeu: s(l.chapeu) || 'nenhum',
+  corLivre: ou(l.cor_livre),
   arquivado: Boolean(l.arquivado),
   criadoEm: n(l.criado_em),
 })
@@ -1408,7 +1410,15 @@ export class Banco {
       Partial<
         Pick<
           Agente,
-          'expressao' | 'esforco' | 'acessos' | 'responsavelId' | 'reserva' | 'setorId' | 'criadoPor'
+          | 'expressao'
+          | 'esforco'
+          | 'acessos'
+          | 'responsavelId'
+          | 'reserva'
+          | 'setorId'
+          | 'criadoPor'
+          | 'chapeu'
+          | 'corLivre'
         >
       >,
   ): Agente {
@@ -1416,8 +1426,8 @@ export class Banco {
     const agora = Date.now()
     this.roda(
       `INSERT INTO agentes (id, workspace_id, nome, funcao, cor, instrucoes, provedor, modelo, esforco, acessos,
-        estado, estado_desde, responsavel_id, criado_em, reserva, expressao, setor_id, criado_por)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parado', ?, ?, ?, ?, ?, ?, ?)`,
+        estado, estado_desde, responsavel_id, criado_em, reserva, expressao, setor_id, criado_por, chapeu, cor_livre)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parado', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       workspaceId,
       d.nome.trim(),
@@ -1435,6 +1445,8 @@ export class Banco {
       d.expressao ?? 'neutre',
       d.setorId ?? null,
       d.criadoPor ?? d.responsavelId ?? null,
+      d.chapeu ?? 'nenhum',
+      d.corLivre ?? null,
     )
     return this.agente(id) as Agente
   }
@@ -1466,6 +1478,8 @@ export class Banco {
       funcao: 'funcao',
       cor: 'cor',
       expressao: 'expressao',
+      chapeu: 'chapeu',
+      corLivre: 'cor_livre',
       instrucoes: 'instrucoes',
       provedor: 'provedor',
       modelo: 'modelo',
