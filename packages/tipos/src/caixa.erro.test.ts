@@ -1,0 +1,25 @@
+import { describe, expect, test } from 'bun:test'
+import { erroLegivel } from './caixa'
+
+const bia = `Claude Code saiu com 1: ${JSON.stringify({
+  type: 'result',
+  is_error: true,
+  duration_api_ms: 0,
+  session_id: 'abc-segredo',
+  result: 'Credit balance is too low',
+  usage: { input_tokens: 0 },
+})}`
+
+describe('erroLegivel', () => {
+  test('o exemplo da Bia vira frase curta sem JSON', () => {
+    const t = erroLegivel(bia)
+    expect(t).toContain('crédito')
+    expect(t).not.toMatch(/duration_api_ms|session_id|usage|\{/)
+  })
+  test('saída crua sem causa conhecida vira mensagem genérica', () => {
+    expect(erroLegivel('Codex saiu com 2: {"x":1}')).toContain('falhou')
+  })
+  test('mensagem normal passa igual', () => {
+    expect(erroLegivel('agente ou workspace não existe mais')).toBe('agente ou workspace não existe mais')
+  })
+})

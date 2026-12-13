@@ -16,6 +16,7 @@ import {
   type EventoEntrada,
   type Execucao,
   ehIrreversivel,
+  erroLegivel,
   type Id,
   type Idioma,
   type ItemPlano,
@@ -1690,10 +1691,11 @@ export class Motor {
       throw new Error('passei do limite de voltas sem terminar')
     } catch (erro) {
       if (sinal?.aborted) return
-      const msg = (erro as Error).message
+      const msgBruta = (erro as Error).message
+      const msg = erroLegivel(msgBruta)
       // erro temporário (limite de uso, rede, provedor fora do ar): espera e tenta de novo
       if (erro instanceof ErroDeConta) logaBruto(erro)
-      if (!(erro instanceof ErroDeConta) && TEMPORARIO.test(msg) && e.tentativas < MAX_TENTATIVAS) {
+      if (!(erro instanceof ErroDeConta) && TEMPORARIO.test(msgBruta) && e.tentativas < MAX_TENTATIVAS) {
         const espera = Math.min(15_000 * 2 ** e.tentativas, 300_000) + Math.floor(Math.random() * 3000)
         passos = [
           ...passos,

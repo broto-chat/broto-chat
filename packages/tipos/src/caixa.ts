@@ -60,6 +60,23 @@ const corta = (s: string, n = 160) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
 
+const ERRO_CRU = /saiu com \d+\s*:|duration_api_ms|session_id|"is_error"|"usage"\s*:|^\s*[{[]/i
+
+/**
+ * Mensagem de erro que pode ir para a tela. Erro antigo guardado com a saída crua de um CLI
+ * (JSON do Claude Code etc.) vira uma frase curta em português; o bruto nunca aparece.
+ */
+export function erroLegivel(erro: string): string {
+  if (!ERRO_CRU.test(erro)) return erro
+  if (/credit balance|insufficient|out of credits?|payment required|sem crédito/i.test(erro))
+    return 'O crédito da conta de IA acabou. Adicione crédito ou troque a conta em Configurações › Contas de IA.'
+  if (/usage limit|limit reached|rate[ _-]?limit|too many requests|hit your limit/i.test(erro))
+    return 'O limite de uso da conta de IA acabou. Espere um pouco ou troque a conta.'
+  if (/not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|\b401\b|expired/i.test(erro))
+    return 'A conta de IA está desconectada ou o login venceu. Entre de novo em Configurações › Contas de IA.'
+  return 'A conta de IA falhou. Tente de novo; se repetir, veja os registros do servidor.'
+}
+
 /** Monta a caixa de entrada de uma pessoa, do mais novo para o mais antigo. */
 export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
   const agente = (id: Id | null) => d.agentes.find((a) => a.id === id)
@@ -143,7 +160,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `fl:${e.id}`,
       tipo: 'falha',
       titulo: `${agente(e.agenteId)?.nome ?? 'Um agente'} não conseguiu terminar`,
-      texto: corta(`${e.titulo}${e.erro ? `: ${e.erro}` : ''}`),
+      texto: corta(`${e.titulo}${e.erro ? `: ${erroLegivel(e.erro)}` : ''}`),
       em: e.atualizadoEm,
       agenteId: e.agenteId,
       autor: agente(e.agenteId)?.nome ?? 'Agente',
