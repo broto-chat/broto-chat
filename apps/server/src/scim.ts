@@ -11,7 +11,7 @@ import type { Banco } from '@broto/db'
 import { type Aviso, descreveErro, type Id, type MembroEquipe, type Pessoa, type Setor } from '@broto/tipos'
 import type { Context, Env, Hono } from 'hono'
 import { hashSenha } from './auth'
-import { aleatorio } from './sso'
+import { aleatorio, dominioDe } from './sso'
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User'
 const GROUP = 'urn:ietf:params:scim:schemas:core:2.0:Group'
@@ -267,6 +267,13 @@ export function rotasScim<E extends Env>(d: {
       const existente = db.pessoaPorEmail(email)
       if (existente && db.membro(ws.id, existente.id))
         throw new ErroScim(409, 'Essa pessoa já está no time.', 'uniqueness')
+      // conta que já existe no servidor só entra se este workspace provou o domínio do e-mail (#709):
+      // senão qualquer dono de workspace puxaria para o time a conta de quem é de outro lugar
+      if (existente && db.donoDoDominioSso(dominioDe(email)) !== ws.id)
+        throw new ErroScim(
+          403,
+          'Essa conta já existe e o domínio do e-mail não foi provado por este workspace.',
+        )
       // quem vem do provedor não tem senha que funcione aqui: entra pelo SSO
       const p = existente
         ? (db.pessoa(existente.id) as Pessoa)

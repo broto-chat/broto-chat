@@ -24,9 +24,10 @@ const cfg = config({
   LIMITE_TENTATIVAS: '1000',
 })
 let app: ReturnType<typeof criaApp>
+const banco = new Banco()
 
 beforeAll(async () => {
-  app = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('s'.repeat(32)) })
+  app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)) })
 })
 afterAll(() => {
   app.motor.encerra()
@@ -317,5 +318,36 @@ describe('SCIM: isolamento entre workspaces', () => {
     expect(r1.status).toBe(401)
     const r2 = await app.app.request(`/scim/v2/${s.ws}/Users`, { headers: { authorization: s.token } })
     expect([200, 401]).toContain(r2.status) // aceitar sem o prefixo "Bearer" é tolerância, não exigência
+  })
+})
+
+describe('SCIM: conta que já existe no servidor (#709)', () => {
+  test('sem domínio provado, POST /Users não puxa a conta de outro lugar e o filtro não a revela', async () => {
+    const s = await sobe('dona-709@a.com', 'a.com')
+    const vitima = conta('vitima-709@a.com')
+    await vitima('POST', '/api/conta/cadastro', {
+      nome: 'Vítima',
+      email: 'vitima-709@a.com',
+      senha: 'senha-bem-longa-1',
+    })
+    const r = await s.scim('POST', '/Users', { userName: 'vitima-709@a.com' })
+    expect(r.status).toBe(403)
+    const achou = await s.scim('GET', `/Users${filtro('userName eq "vitima-709@a.com"')}`)
+    expect(achou.dados.totalResults).toBe(0)
+    // com o domínio provado por este workspace, a conta entra
+    banco.dominioSso(s.ws, 'a.com', () => 'tok')
+    expect(banco.provaDominioSso(s.ws, 'a.com')).toBe(true)
+    const ok = await s.scim('POST', '/Users', { userName: 'vitima-709@a.com' })
+    expect(ok.status).toBe(201)
+  })
+
+  test('domínio provado por outro workspace também não serve', async () => {
+    const outro = await sobe('dona-709b@b.com', 'b.com')
+    banco.dominioSso(outro.ws, 'b.com', () => 'tok')
+    banco.provaDominioSso(outro.ws, 'b.com')
+    const s = await sobe('dona-709c@c.com', 'b.com')
+    const v = conta('v709@b.com')
+    await v('POST', '/api/conta/cadastro', { nome: 'V', email: 'v709@b.com', senha: 'senha-bem-longa-1' })
+    expect((await s.scim('POST', '/Users', { userName: 'v709@b.com' })).status).toBe(403)
   })
 })
