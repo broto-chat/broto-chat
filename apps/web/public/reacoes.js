@@ -258,6 +258,9 @@ export function chapeuDaEstacao(data) {
   return 'nenhum'
 }
 
+/** Cor livre da pessoa: #rrggbb (o servidor também aceita; não pode ser trocada por `padrao`). */
+const COR_HEX = /^#[0-9a-f]{6}$/i
+
 const tem = (lista, id) => lista.some((x) => x.id === id)
 
 /** Preferências vindas de fora (servidor, cópia local) -> formato válido; o que o catálogo não conhece cai no padrão. */
@@ -269,7 +272,7 @@ export function normalizaPrefs(p) {
     reacoes: ['todas', 'poucas', 'nenhuma'].includes(o.reacoes) ? o.reacoes : PREFS_PADRAO.reacoes,
     chapeu: tem(CHAPEUS, o.chapeu) ? o.chapeu : PREFS_PADRAO.chapeu,
     rosto: tem(ROSTOS, o.rosto) ? o.rosto : PREFS_PADRAO.rosto,
-    cor: tem(CORES, o.cor) ? o.cor : PREFS_PADRAO.cor,
+    cor: tem(CORES, o.cor) || COR_HEX.test(o.cor) ? o.cor : PREFS_PADRAO.cor,
   }
 }
 
@@ -284,6 +287,7 @@ export function aparenciaDasPrefs(prefs, data = new Date()) {
   return {
     acessorio: peca?.acessorio ?? 'nenhum',
     expressao: ROSTOS.find((r) => r.id === p.rosto)?.expressao ?? null,
+    // #rrggbb fica guardado nas preferências, mas o <broto-pet> só pinta pela paleta: cai na cor do agente
     cor: CORES.find((c) => c.id === p.cor)?.cor ?? null,
     tamanho: TAMANHOS[p.tamanho],
     segue: p.olhosSeguem,

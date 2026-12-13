@@ -31,8 +31,43 @@ describe('preferências do Broto (broto:prefs:v1)', () => {
   })
 
   test('id que o catálogo não conhece cai no padrão', () => {
-    m.recebePrefs({ chapeu: 'coelho', cor: '#123456', rosto: 'nao-existe' })
+    m.recebePrefs({ chapeu: 'coelho', cor: '#12345', rosto: 'nao-existe' })
     expect(m.prefsBroto()).toMatchObject({ chapeu: 'nenhum', cor: 'padrao', rosto: 'padrao' })
+  })
+
+  test('cor em #rrggbb sobrevive ao normalizar e ao PUT seguinte', async () => {
+    m.recebePrefs({ cor: '#A1b2C3' })
+    expect(m.prefsBroto().cor).toBe('#A1b2C3')
+    let enviado: { cor?: string } = {}
+    const api = (await import('../api')).api as unknown as {
+      salvaBrotoPrefs: (p: unknown) => Promise<unknown>
+    }
+    const antigo = api.salvaBrotoPrefs
+    api.salvaBrotoPrefs = async (p) => {
+      enviado = p as { cor?: string }
+      return { prefs: p }
+    }
+    await m.salvaPrefsBroto({ chapeu: 'gorro' })
+    api.salvaBrotoPrefs = antigo
+    expect(enviado.cor).toBe('#A1b2C3')
+    expect(m.prefsBroto().cor).toBe('#A1b2C3')
+  })
+
+  test('dois PUTs seguidos: a resposta antiga que chega depois não desfaz a escolha nova', async () => {
+    const api = (await import('../api')).api as unknown as {
+      salvaBrotoPrefs: (p: unknown) => Promise<unknown>
+    }
+    const antigo = api.salvaBrotoPrefs
+    const soltas: Array<() => void> = []
+    api.salvaBrotoPrefs = (p) => new Promise((ok) => soltas.push(() => ok({ prefs: p })))
+    const a = m.salvaPrefsBroto({ chapeu: 'gorro' })
+    const b = m.salvaPrefsBroto({ chapeu: 'cartola' })
+    soltas[1]?.()
+    await b
+    soltas[0]?.()
+    await a
+    api.salvaBrotoPrefs = antigo
+    expect(m.prefsBroto().chapeu).toBe('cartola')
   })
 
   test('salvar vale na hora; se o servidor recusar volta ao que era', async () => {

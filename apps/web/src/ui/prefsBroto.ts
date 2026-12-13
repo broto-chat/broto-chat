@@ -46,14 +46,19 @@ export async function carregaPrefsBroto() {
   }
 }
 
+/** Conta os PUTs: só a resposta do último vale (respostas fora de ordem não desfazem a escolha mais nova). */
+let envio = 0
+
 /** Muda uma ou mais preferências: vale na hora e vai para o servidor; se ele recusar, volta ao que era. */
 export async function salvaPrefsBroto(parcial: Partial<BrotoPrefs>) {
   const antes = prefs
+  const meu = ++envio
   recebePrefs({ ...prefs, ...parcial })
   try {
-    recebePrefs((await api.salvaBrotoPrefs(prefs)).prefs)
+    const resp = await api.salvaBrotoPrefs(prefs)
+    if (meu === envio) recebePrefs(resp.prefs)
   } catch (e) {
-    recebePrefs(antes)
+    if (meu === envio) recebePrefs(antes)
     throw e
   }
 }
