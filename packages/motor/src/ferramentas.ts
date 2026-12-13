@@ -243,7 +243,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       const lim = ctx.comandos ?? LIMITES_COMANDO
       const comando = texto(a.comando)
       const rastro = (
-        r: { codigo: number; estouro: 'tempo' | 'saida' | null; ms: number; bytes: number },
+        r: { codigo: number; estouro: 'tempo' | 'saida' | null; ms: number; bytes: number; retrato?: string },
         onde: string,
       ) =>
         ctx.db.registra({
@@ -263,6 +263,7 @@ export const FERRAMENTAS: Ferramenta[] = [
             estouro: r.estouro,
             ms: r.ms,
             bytes: r.bytes,
+            ...(r.retrato ? { retrato: r.retrato } : {}),
           },
         })
       const mostra = (r: { codigo: number; saida: string; estouro: 'tempo' | 'saida' | null }) => {
@@ -286,7 +287,15 @@ export const FERRAMENTAS: Ferramenta[] = [
           (lim.segundos + 15) * 1000,
         )
         rastro(
-          { codigo: r.codigo, estouro: r.estouro ?? null, ms: Date.now() - t0, bytes: r.saida.length },
+          {
+            codigo: r.codigo,
+            estouro: r.estouro ?? null,
+            ms: Date.now() - t0,
+            bytes: r.saida.length,
+            ...(typeof r.retrato === 'string' && /^\d{10,16}-[0-9a-f]{6}$/.test(r.retrato)
+              ? { retrato: r.retrato }
+              : {}),
+          },
           'maquina',
         )
         return mostra({ codigo: r.codigo, saida: r.saida, estouro: r.estouro ?? null })

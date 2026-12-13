@@ -84,6 +84,8 @@ export interface RespostaExec {
   codigo: number
   /** o comando foi encerrado por passar do tempo ou da saída permitida */
   estouro?: 'tempo' | 'saida'
+  /** id do retrato da pasta tirado antes do comando (ponto de volta) */
+  retrato?: string
 }
 export interface RespostaTela {
   /** PNG em base64 */

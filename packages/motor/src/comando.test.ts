@@ -88,4 +88,40 @@ describe('limites de comando', () => {
       'tempo',
     ])
   })
+  test('na máquina do usuário, o id do retrato vai ao rastro (e id estranho não)', async () => {
+    const db = new Banco()
+    const p = db.criaPessoa('a@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const agente = db.criaAgente(w.id, {
+      nome: 'Teo',
+      funcao: 'Dev',
+      cor: 'turquoise',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: p.id,
+    })
+    const respostas = [
+      { saida: 'ok', codigo: 0, retrato: '1765650000000-a1b2c3' },
+      { saida: 'ok', codigo: 0, retrato: '../../etc' },
+    ]
+    const central = { ligada: () => true, pede: async () => respostas.shift() }
+    const ctx = {
+      db,
+      agente,
+      execucao: { id: 'x2' } as never,
+      pasta: cwd,
+      avisa: () => {},
+      partes: [],
+      enfileira: () => {},
+      maquina: { id: 'm1', central },
+    }
+    const f = ferramenta('rodar_comando') as NonNullable<ReturnType<typeof ferramenta>>
+    await f.executa(ctx as never, { comando: 'echo a' })
+    await f.executa(ctx as never, { comando: 'echo b' })
+    const dados = db
+      .eventos(w.id, 50, { tipo: 'comando.executado' })
+      .map((e) => e.dados as { retrato?: string })
+    expect(dados.map((d) => d.retrato).sort()).toEqual(['1765650000000-a1b2c3', undefined])
+  })
 })
