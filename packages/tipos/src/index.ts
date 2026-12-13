@@ -1178,17 +1178,20 @@ export type Aviso =
 
 /**
  * Preço de tabela por milhão de tokens (entrada, saída), em dólares, da página de preços da
- * Anthropic em dez/2026. Haiku usa a faixa de até 100 mil tokens. Modelos locais custam zero;
+ * Anthropic em dez/2026 (e da OpenAI, nos modelos dela). Haiku usa a faixa de até 100 mil tokens. Modelos locais custam zero;
  * modelos sem preço aqui aparecem só em tokens.
  */
 export const PRECOS: Record<string, [number, number]> = {
   'claude-opus-5-5': [4, 20],
   'claude-sonnet-5-5': [2, 10],
   'claude-haiku-5-5': [0.1, 0.5],
+  // OpenAI, página de preços de dez/2026
+  'gpt-5': [1.25, 10],
+  'gpt-5-mini': [0.25, 2],
 }
 
 /** Versão da tabela `PRECOS`: muda junto com ela, para um número de custo dizer de que preço veio. */
-export const VERSAO_PRECOS = '2026-12'
+export const VERSAO_PRECOS = '2026-12b'
 
 /** Custo em dólares, ou null quando o modelo não tem preço conhecido. */
 export function custo(

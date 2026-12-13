@@ -151,6 +151,7 @@ test('PRECOS e VERSAO_PRECOS mudam juntos', () => {
 })
 
 const PAR_ESPERADO = {
-  versao: '2026-12',
-  impressao: '[["claude-haiku-5-5",[0.1,0.5]],["claude-opus-5-5",[4,20]],["claude-sonnet-5-5",[2,10]]]',
+  versao: '2026-12b',
+  impressao:
+    '[["claude-haiku-5-5",[0.1,0.5]],["claude-opus-5-5",[4,20]],["claude-sonnet-5-5",[2,10]],["gpt-5",[1.25,10]],["gpt-5-mini",[0.25,2]]]',
 }

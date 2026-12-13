@@ -523,6 +523,8 @@ export function Uso() {
   const custos = uso.map((u) => custoDe(u.agenteId, u.entrada, u.saida))
   const custoTotal = custos.reduce<number>((s, c) => s + (c ?? 0), 0)
   const semPreco = custos.some((c) => c === null)
+  // com uso e nenhum modelo com preço, US$ 0,00 enganaria: melhor dizer que não sabe
+  const nenhumPreco = custos.length > 0 && custos.every((c) => c === null)
   const locais = uso
     .filter((u) => {
       const a = agenteDe(u.agenteId)
@@ -597,8 +599,12 @@ export function Uso() {
       <TetoDoMes />
       <div className="grade-numeros tres">
         <div className="cartao">
-          <p className="numero-grande">{dinheiro(custoTotal)}</p>
-          <p className="discreto">custo estimado{semPreco ? ' (fora os modelos sem preço conhecido)' : ''}</p>
+          <p className="numero-grande">{nenhumPreco ? 'sem preço conhecido' : dinheiro(custoTotal)}</p>
+          <p className="discreto">
+            {nenhumPreco
+              ? 'custo estimado: preencha o preço dos modelos abaixo'
+              : `custo estimado${semPreco ? ' (fora os modelos sem preço conhecido)' : ''}`}
+          </p>
         </div>
         <div className="cartao">
           <p className="numero-grande">{execucoes}</p>
@@ -671,7 +677,7 @@ export function Uso() {
                 <span className="discreto uso-numeros">
                   {u.execucoes} execuções · {(u.entrada + u.saida).toLocaleString('pt-BR')} tokens ·{' '}
                   <strong>
-                    {c === null ? 'preço desconhecido' : c === 0 ? 'grátis, local' : dinheiro(c)}
+                    {c === null ? 'sem preço conhecido' : c === 0 ? 'grátis, local' : dinheiro(c)}
                   </strong>
                 </span>
               </div>
