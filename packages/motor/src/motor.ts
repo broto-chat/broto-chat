@@ -711,14 +711,14 @@ export class Motor {
         return demo()
       case 'anthropic': {
         const k = this.o.chave(ws, 'ANTHROPIC_API_KEY')
-        if (!k) throw new Error('Falta a chave da Anthropic. Cadastre em Configurações › Provedores.')
+        if (!k) throw new ErroDeConta('sem_conta', 'Anthropic', 'sem ANTHROPIC_API_KEY')
         return anthropic(k)
       }
       case 'openai': {
         const k = this.o.chave(ws, 'OPENAI_API_KEY')
         const base = this.o.chave(ws, 'OPENAI_BASE_URL') ?? this.o.openaiBase ?? 'https://api.openai.com/v1'
         if (!k && base.includes('openai.com'))
-          throw new Error('Falta a chave da OpenAI. Cadastre em Configurações › Provedores.')
+          throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
         return openai(base, k)
       }
       case 'ollama':

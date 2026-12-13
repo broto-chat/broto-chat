@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import type { Aviso } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
-import { classificaSaidaDeCli } from './erroDeConta'
+import { classificaSaidaDeCli, ErroDeConta } from './erroDeConta'
 import { dentro, ferramenta } from './ferramentas'
 import type { Provedor } from './historico'
 import { ErroDecisao, Motor, resumoDe } from './motor'
@@ -794,6 +794,19 @@ describe('resiliência', () => {
     const erro = msg?.partes?.find((p) => p.tipo === 'erro')
     expect(erro).toMatchObject({ tipo: 'erro', codigo: 'credito_esgotado' })
     expect(JSON.stringify(msg)).not.toMatch(/duration_api_ms|session_id/)
+  })
+
+  test('conta nunca conectada: falha na hora com o código sem_conta', async () => {
+    const x = prepara({
+      async responde() {
+        throw new ErroDeConta('sem_conta', 'Anthropic', 'sem ANTHROPIC_API_KEY')
+      },
+    })
+    const e = x.pede('oi')
+    await x.motor.ocioso()
+    expect(x.db.execucao(e.id)?.estado).toBe('falhou')
+    const msg = x.db.mensagens(x.conversa.id).at(-1)
+    expect(msg?.partes?.find((p) => p.tipo === 'erro')).toMatchObject({ tipo: 'erro', codigo: 'sem_conta' })
   })
 
   test('reinício antes de uma ferramenta que só lê: roda de novo, sem fingir que a pessoa recusou', async () => {

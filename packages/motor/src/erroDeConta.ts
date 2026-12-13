@@ -6,6 +6,7 @@ import { descreveErro, redige } from '@broto/tipos'
  * em `message` nem em JSON, e só vai para o log, já sem segredos.
  */
 export type CodigoErroConta =
+  | 'sem_conta'
   | 'conta_desconectada'
   | 'login_expirado'
   | 'credito_esgotado'
@@ -44,6 +45,8 @@ function hora(ms: number): string {
  */
 export function mensagemDoErro(codigo: CodigoErroConta, provedor: string, voltaEm?: number): string {
   switch (codigo) {
+    case 'sem_conta':
+      return `Nenhuma conta de IA (${provedor}) conectada. Conecte uma em Configurações › Contas de IA.`
     case 'conta_desconectada':
       return `A conta de IA (${provedor}) está desconectada. Reconecte em Configurações › Contas de IA.`
     case 'login_expirado':

@@ -388,7 +388,7 @@ export type Parte =
   | {
       tipo: 'erro'
       texto: string
-      /** erro de conta de IA: conta_desconectada, login_expirado, credito_esgotado, limite_esgotado, falha_do_provedor */
+      /** erro de conta de IA: sem_conta, conta_desconectada, login_expirado, credito_esgotado, limite_esgotado, falha_do_provedor */
       codigo?: string
       /** quando o limite volta (ms desde 1970), se o provedor disse */
       voltaEm?: number

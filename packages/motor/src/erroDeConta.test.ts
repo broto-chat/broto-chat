@@ -109,4 +109,11 @@ describe('erro de conta de IA', () => {
     expect(classificaHttp('OpenAI', 429, '{"error":{"code":"rate_limit_exceeded"}}')).toBeNull()
     expect(classificaHttp('Anthropic', 529, 'overloaded')).toBeNull()
   })
+
+  test('sem_conta: mensagem curta, sem texto cru', () => {
+    const e = new ErroDeConta('sem_conta', 'Anthropic', 'sem ANTHROPIC_API_KEY')
+    expect(e.codigo).toBe('sem_conta')
+    expect(e.message).toContain('Nenhuma conta de IA (Anthropic) conectada')
+    expect(e.message).not.toContain('ANTHROPIC_API_KEY')
+  })
 })
