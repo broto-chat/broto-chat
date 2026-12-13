@@ -259,6 +259,9 @@ export const api = {
   infoServidor: () =>
     pede<{ ok: boolean; app: string; versao: string; publico: string | null }>('GET', '/health'),
   conta: () => pede<Conta>('GET', '/conta'),
+  /** #537: o app conta um erro seu ao workspace (sem dado pessoal) */
+  relataErro: (ws: string, d: { tipo: string; mensagem: string; onde?: string }) =>
+    pede<{ ok: boolean }>('POST', w(ws, '/erros'), d),
   cadastro: (d: { nome: string; email: string; senha: string; workspace?: string; convite?: string }) =>
     pede<Conta>('POST', '/conta/cadastro', d),
   entrar: (d: { email: string; senha: string; codigo?: string }) => pede<Conta>('POST', '/conta/entrar', d),

@@ -65,7 +65,15 @@ if (new URLSearchParams(location.search).has('app')) {
         bytes: 18_400_000 - d * 120_000,
       })),
     },
-    atualizacao: { automatica: true, ultimaVerificacao: agora - 5 * 3600_000, disponivel: null },
+    atualizacao: {
+      automatica: true,
+      ultimaVerificacao: agora - 5 * 3600_000,
+      disponivel: null,
+      recusadas: [],
+      desfeita: new URLSearchParams(location.search).has('desfeita')
+        ? { de: '0.3.0', para: '0.2.0', em: agora - 3600_000, avisada: false }
+        : null,
+    },
     naoDormir: true,
     acordado: true,
     notch: { disponivel: true, temNotch: true, ligado: true },
@@ -141,7 +149,11 @@ if (new URLSearchParams(location.search).has('app')) {
         if (a.naoDormir !== undefined) e.naoDormir = a.naoDormir
         if (a.notch !== undefined && e.notch) e.notch.ligado = a.notch
         if (a.copias) Object.assign(e.copias, a.copias)
-        if (a.atualizacao) Object.assign(e.atualizacao, a.atualizacao)
+        if (a.atualizacao) {
+          const { desfeitaAvisada, ...resto } = a.atualizacao
+          Object.assign(e.atualizacao, resto)
+          if (desfeitaAvisada && e.atualizacao.desfeita) e.atualizacao.desfeita.avisada = true
+        }
         avisa()
       },
       alcance: async (a) => {
@@ -160,6 +172,11 @@ if (new URLSearchParams(location.search).has('app')) {
       }),
       procuraAtualizacao: async () => ({ versao: null }),
       atualizaAgora: async () => ({ ok: false, erro: 'já está na versão mais nova' }),
+      tentaAtualizacaoDeNovo: async () => {
+        e.atualizacao.desfeita = null
+        avisa()
+        return { ok: true }
+      },
       reinicia: async () => {},
       ligaMaquina: async (m) => {
         const x = e.maquinas.find((y) => y.workspaceId === m.workspaceId)

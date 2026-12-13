@@ -6,6 +6,7 @@ import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { Linha } from './Conta'
+import { deveAvisar, relatoDaVolta } from './versaoDesfeita'
 
 /** A ponte do app de computador, quando a página roda dentro dele. */
 export const ponteDoApp = () => (window as unknown as { brotoApp?: PonteApp }).brotoApp?.computador
@@ -586,6 +587,23 @@ function Atividade({ e }: { e: EstadoComputador }) {
 
 function OApp({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
   const [msg, setMsg] = useState('')
+  const painel = useEstado((s) => s.painel)
+  const wsId = painel?.workspace.id
+  const desfeita = e.atualizacao.desfeita
+  // a volta é contada ao servidor uma vez; só marca como avisada se o servidor aceitou
+  useEffect(() => {
+    if (!wsId || !deveAvisar(desfeita)) return
+    api
+      .relataErro(wsId, relatoDaVolta(desfeita, e.plataforma))
+      .then(() => pc.muda({ atualizacao: { desfeitaAvisada: true } }))
+      .catch(() => {})
+  }, [wsId, desfeita, e.plataforma, pc])
+  const tentaDeNovo = async () => {
+    if (!desfeita || !pc.tentaAtualizacaoDeNovo) return
+    setMsg('Baixando…')
+    const r = await pc.tentaAtualizacaoDeNovo(desfeita.de)
+    setMsg(r.ok ? '' : (r.erro ?? 'Não deu para tentar de novo.'))
+  }
   const procura = async () => {
     setMsg('Procurando…')
     const r = await pc.procuraAtualizacao()
@@ -636,8 +654,24 @@ function OApp({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
               muda={(v) => pc.muda({ atualizacao: { automatica: v } })}
             />
           </Linha>
+          {desfeita && (
+            <Linha
+              titulo={`A versão ${desfeita.de} não abriu direito`}
+              texto={`Ela foi desfeita sozinha e você está na ${desfeita.para}. Nada seu se perdeu.`}
+            >
+              {pc.tentaAtualizacaoDeNovo && (
+                <Botao pequeno onClick={tentaDeNovo}>
+                  Tentar de novo
+                </Botao>
+              )}
+            </Linha>
+          )}
         </div>
-        {msg && <p className="discreto pequeno">{msg}</p>}
+        {msg && (
+          <p className="discreto pequeno" role="status">
+            {msg}
+          </p>
+        )}
       </section>
       <section className="grupo-ajustes">
         <h3>Onde o broto.chat roda</h3>
