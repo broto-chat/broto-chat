@@ -7,6 +7,7 @@ import { BotaoAprovar, type ComoAprovou } from './BotaoAprovar'
 import { Broto } from './Broto'
 import { Botao, Etiqueta, hora, horaMensagem, iniciais } from './base'
 import { CartaoDelegacao } from './Delegacao'
+import { ErroConta } from './ErroConta'
 import { CartaoProposta, DesfazerMudanca } from './Gestao'
 import { Icone } from './Icone'
 import { nomeDoModelo } from './Modelo'
@@ -404,13 +405,7 @@ export function Mensagem({
           if (p.tipo === 'memoria') return <CartaoMemoria key={i} parte={p} />
           if (p.tipo === 'pagina') return <CartaoPagina key={i} parte={p} />
           if (p.tipo === 'delegacao') return <CartaoDelegacao key={i} delegacaoId={p.delegacaoId} />
-          if (p.tipo === 'erro')
-            return (
-              <div key={i} className="cartao-erro">
-                <Icone nome="aviso" tamanho={16} />
-                <span>Não consegui terminar: {p.texto}</span>
-              </div>
-            )
+          if (p.tipo === 'erro') return <ErroConta key={i} texto={p.texto} codigo={p.codigo} />
           return null
         })}
         {abreThread && m.respostas ? (

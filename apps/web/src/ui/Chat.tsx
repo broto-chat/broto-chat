@@ -9,6 +9,7 @@ import { acorda, Broto, reage } from './Broto'
 import { hora, iniciais } from './base'
 import { CartaoAprovacao, lembraPendente } from './CartaoAprovacao'
 import { CartaoDelegacao } from './Delegacao'
+import { ErroConta } from './ErroConta'
 import { CartaoProposta } from './Gestao'
 import { Icone } from './Icone'
 import { CartaoMemoria, CartaoMudanca, CartaoPagina, FormSegredo, nomeDoAutor } from './pecas'
@@ -214,12 +215,7 @@ export function Bolha({
     else if (p.tipo === 'delegacao') dentro.push(<CartaoDelegacao key={i} delegacaoId={p.delegacaoId} />)
     else if (p.tipo === 'mudanca') dentro.push(<CartaoMudanca key={i} parte={p} />)
     else if (p.tipo === 'proposta') dentro.push(<CartaoProposta key={i} id={p.propostaId} />)
-    else if (p.tipo === 'erro')
-      dentro.push(
-        <p key={i} className="bolha-erro">
-          <Icone nome="aviso" tamanho={14} /> Não consegui terminar: {p.texto}
-        </p>,
-      )
+    else if (p.tipo === 'erro') dentro.push(<ErroConta key={i} texto={p.texto} codigo={p.codigo} compacto />)
     else if (p.tipo === 'aprovacao') {
       // o pedido pendente fica em cima do campo de mensagem; aqui o cartão da decisão
       const ap = aprovacoes.find((a) => a.id === p.aprovacaoId)

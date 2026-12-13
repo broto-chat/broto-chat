@@ -1,0 +1,23 @@
+import { describe, expect, test } from 'bun:test'
+import { acaoDoErro, textoDoErro } from './acaoDoErro'
+
+describe('erro de conta de IA no chat', () => {
+  test('desconectada e login vencido pedem Reconectar conta', () => {
+    expect(acaoDoErro('conta_desconectada')?.rotulo).toBe('Reconectar conta')
+    expect(acaoDoErro('login_expirado')?.rotulo).toBe('Reconectar conta')
+  })
+  test('crédito e limite levam às contas, sem prometer reconectar', () => {
+    expect(acaoDoErro('credito_esgotado')?.rotulo).toBe('Ver contas de IA')
+    expect(acaoDoErro('limite_esgotado')?.rotulo).toBe('Ver contas de IA')
+  })
+  test('erro desconhecido ou sem código: sem botão e com o prefixo de sempre', () => {
+    expect(acaoDoErro('falha_do_provedor')).toBeNull()
+    expect(acaoDoErro(undefined)).toBeNull()
+    expect(textoDoErro('Deu ruim', 'falha_do_provedor')).toBe('Não consegui terminar: Deu ruim')
+  })
+  test('com botão, o texto do motor vai como veio', () => {
+    expect(textoDoErro('A conta de IA (Claude) está desconectada.', 'conta_desconectada')).toBe(
+      'A conta de IA (Claude) está desconectada.',
+    )
+  })
+})
