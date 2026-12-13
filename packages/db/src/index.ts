@@ -73,6 +73,7 @@ import {
   type Rotina,
   type RuntimeLocal,
   reducoesValidas,
+  rostoDoMascot,
   type Sessao,
   type Setor,
   SSO_PADRAO,
@@ -181,6 +182,7 @@ const paraAgente = (l: Linha): Agente => ({
     l.limite_execucoes === null || l.limite_execucoes === undefined ? null : Number(l.limite_execucoes),
   sitesLiberados: json<string[] | null>(l.sites_liberados, null),
   chapeu: s(l.chapeu) || 'nenhum',
+  chapeuCor: s(l.chapeu_cor) || 'natural',
   corLivre: ou(l.cor_livre),
   arquivado: Boolean(l.arquivado),
   criadoEm: n(l.criado_em),
@@ -869,7 +871,9 @@ export class Banco {
 
   brotoPrefs(pessoaId: Id): BrotoPrefs {
     const l = this.um('SELECT dados FROM broto_prefs WHERE pessoa_id = ?', pessoaId)
-    return { ...BROTO_PREFS_PADRAO, ...json<Partial<BrotoPrefs>>(l?.dados, {}) }
+    const p = { ...BROTO_PREFS_PADRAO, ...json<Partial<BrotoPrefs>>(l?.dados, {}) }
+    // preferências gravadas antes dos ids do mascote: o rosto antigo vira a expressão dele
+    return { ...p, rosto: rostoDoMascot(p.rosto) }
   }
 
   defineBrotoPrefs(pessoaId: Id, p: BrotoPrefs, em = Date.now()) {
@@ -1418,6 +1422,7 @@ export class Banco {
           | 'setorId'
           | 'criadoPor'
           | 'chapeu'
+          | 'chapeuCor'
           | 'corLivre'
         >
       >,
@@ -1426,8 +1431,8 @@ export class Banco {
     const agora = Date.now()
     this.roda(
       `INSERT INTO agentes (id, workspace_id, nome, funcao, cor, instrucoes, provedor, modelo, esforco, acessos,
-        estado, estado_desde, responsavel_id, criado_em, reserva, expressao, setor_id, criado_por, chapeu, cor_livre)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parado', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        estado, estado_desde, responsavel_id, criado_em, reserva, expressao, setor_id, criado_por, chapeu, cor_livre, chapeu_cor)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parado', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       workspaceId,
       d.nome.trim(),
@@ -1447,6 +1452,7 @@ export class Banco {
       d.criadoPor ?? d.responsavelId ?? null,
       d.chapeu ?? 'nenhum',
       d.corLivre ?? null,
+      d.chapeuCor ?? 'natural',
     )
     return this.agente(id) as Agente
   }
@@ -1479,6 +1485,7 @@ export class Banco {
       cor: 'cor',
       expressao: 'expressao',
       chapeu: 'chapeu',
+      chapeuCor: 'chapeu_cor',
       corLivre: 'cor_livre',
       instrucoes: 'instrucoes',
       provedor: 'provedor',

@@ -724,4 +724,8 @@ export const MIGRACOES: string[] = [
   ALTER TABLE agentes ADD COLUMN chapeu TEXT NOT NULL DEFAULT 'nenhum';
   ALTER TABLE agentes ADD COLUMN cor_livre TEXT;
   `,
+  // cor do chapéu (ids do mascote: natural, grafite, azul, rosa, verde) e cores e rostos novos do mascote (#917)
+  `
+  ALTER TABLE agentes ADD COLUMN chapeu_cor TEXT NOT NULL DEFAULT 'natural';
+  `,
 ]

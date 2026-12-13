@@ -42,6 +42,7 @@ import {
   CATALOGO_APPS,
   type CargoTime,
   type CategoriaAcao,
+  CHAPEU_CORES_BROTO,
   CHAPEUS_BROTO,
   CORES_BROTO,
   type Conexao,
@@ -91,6 +92,7 @@ import {
   podeReduzir,
   type RespostaSaude,
   redige,
+  rostoDoMascot,
   type Setor,
   SSO_PADRAO,
   saudeDo,
@@ -321,6 +323,7 @@ const esquemaAgente = z.object({
   cor: z.enum(CORES_BROTO).default('ouro'),
   expressao: z.enum(EXPRESSOES_BROTO).default('neutre'),
   chapeu: z.enum(CHAPEUS_BROTO).optional(),
+  chapeuCor: z.enum(CHAPEU_CORES_BROTO).optional(),
   corLivre: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
@@ -1119,8 +1122,8 @@ export function criaApp(d: Dependencias) {
 
   app.put('/api/broto/prefs', async (c) => {
     const p = eu(c)
-    // ids do catálogo (reacoes.js) ou cor #rrggbb; o servidor não guarda a lista, só o formato
-    const id = z.string().regex(/^[a-z0-9-]{1,32}$/)
+    // ids do mascote (packages/tipos), sem lista própria: 'padrao' deixa o do agente; cor também
+    // aceita #rrggbb. Rosto antigo (feliz, atento...) é aceito e vira a expressão do mascote.
     const b = await corpo(
       c,
       z
@@ -1128,9 +1131,13 @@ export function criaApp(d: Dependencias) {
           tamanho: z.enum(['pequeno', 'medio', 'grande']),
           olhosSeguem: z.boolean(),
           reacoes: z.enum(['todas', 'poucas', 'nenhuma']),
-          chapeu: id,
-          rosto: id,
-          cor: z.union([id, z.string().regex(/^#[0-9a-fA-F]{6}$/)]),
+          chapeu: z.enum(CHAPEUS_BROTO),
+          chapeuCor: z.enum(CHAPEU_CORES_BROTO).default('natural'),
+          rosto: z.preprocess(
+            rostoDoMascot,
+            z.enum(['padrao', ...EXPRESSOES_BROTO] as [string, ...string[]]),
+          ),
+          cor: z.union([z.enum(['padrao', ...CORES_BROTO]), z.string().regex(/^#[0-9a-fA-F]{6}$/)]),
         })
         .strict(),
     )

@@ -189,45 +189,85 @@ export function humorVencedor(ids) {
 
 // ---- guarda-roupa ----
 
-/** Chapéus que o <broto-pet> sabe desenhar. `automatico` escolhe pela estação (ver `chapeuDaEstacao`). */
+/**
+ * Ids do broto-chat-mascot, na mesma ordem (src/motor/acessorios.ts, expressoes.ts, cores.ts). O código
+ * do mascote decide: não acrescentar nem renomear aqui sem mudar lá. packages/tipos tem a mesma lista
+ * (CHAPEUS_BROTO, CHAPEU_CORES_BROTO, EXPRESSOES_BROTO, CORES_BROTO) e um teste confere as duas.
+ */
+
+/** Chapéus do mascote. `nenhum` tira a peça; `automatico` é só do app e escolhe pela estação (ver `chapeuDaEstacao`). */
 export const CHAPEUS = [
   { id: 'nenhum', nome: 'Nenhum', acessorio: 'nenhum' },
-  { id: 'automatico', nome: 'Automático', acessorio: null },
   { id: 'natal', nome: 'Natal', acessorio: 'natal' },
   { id: 'bruxa', nome: 'Bruxa', acessorio: 'bruxa' },
-  { id: 'festa', nome: 'Festa', acessorio: 'festa' },
   { id: 'bone', nome: 'Boné', acessorio: 'bone' },
   { id: 'gorro', nome: 'Gorro', acessorio: 'gorro' },
   { id: 'cartola', nome: 'Cartola', acessorio: 'cartola' },
   { id: 'palha', nome: 'Palha', acessorio: 'palha' },
+  { id: 'festa', nome: 'Festa', acessorio: 'festa' },
+  { id: 'automatico', nome: 'Automático', acessorio: null },
 ]
 
-/** Rostos: `padrao` deixa a expressão do próprio agente; os outros ids são expressões do mascote. */
+/** Cores do chapéu (CHAPEU_CORES do mascote). */
+export const CHAPEU_CORES = [
+  { id: 'natural', nome: 'Natural' },
+  { id: 'grafite', nome: 'Grafite' },
+  { id: 'azul', nome: 'Azul' },
+  { id: 'rosa', nome: 'Rosa' },
+  { id: 'verde', nome: 'Verde' },
+]
+
+/** Rostos: `padrao` deixa a expressão do próprio agente; os outros ids são as 16 expressões do mascote. */
 export const ROSTOS = [
   { id: 'padrao', nome: 'Do agente', expressao: null },
-  { id: 'neutro', nome: 'Neutro', expressao: 'neutre' },
-  { id: 'feliz', nome: 'Feliz', expressao: 'heureux' },
-  { id: 'atento', nome: 'Atento', expressao: 'attentif' },
-  { id: 'curioso', nome: 'Curioso', expressao: 'curieux' },
-  { id: 'animado', nome: 'Animado', expressao: 'excite' },
-  { id: 'orgulhoso', nome: 'Orgulhoso', expressao: 'fier' },
-  { id: 'timido', nome: 'Tímido', expressao: 'timide' },
-  { id: 'desconfiado', nome: 'Desconfiado', expressao: 'mefiant' },
-  { id: 'entediado', nome: 'Entediado', expressao: 'blase' },
-  { id: 'sonolento', nome: 'Sonolento', expressao: 'somnolent' },
+  { id: 'neutre', nome: 'Neutro', expressao: 'neutre' },
+  { id: 'attentif', nome: 'Atento', expressao: 'attentif' },
+  { id: 'surpris', nome: 'Surpreso', expressao: 'surpris' },
+  { id: 'excite', nome: 'Animado', expressao: 'excite' },
+  { id: 'heureux', nome: 'Feliz', expressao: 'heureux' },
+  { id: 'hilare', nome: 'Às gargalhadas', expressao: 'hilare' },
+  { id: 'colere', nome: 'Bravo', expressao: 'colere' },
+  { id: 'triste', nome: 'Triste', expressao: 'triste' },
+  { id: 'effraye', nome: 'Assustado', expressao: 'effraye' },
+  { id: 'mefiant', nome: 'Desconfiado', expressao: 'mefiant' },
+  { id: 'confus', nome: 'Confuso', expressao: 'confus' },
+  { id: 'curieux', nome: 'Curioso', expressao: 'curieux' },
+  { id: 'fier', nome: 'Orgulhoso', expressao: 'fier' },
+  { id: 'timide', nome: 'Tímido', expressao: 'timide' },
+  { id: 'blase', nome: 'Entediado', expressao: 'blase' },
+  { id: 'somnolent', nome: 'Sonolento', expressao: 'somnolent' },
 ]
 
-/** Cores: `padrao` deixa a cor do próprio agente; as outras são a paleta de agentes (packages/tokens). */
+/** Rostos das preferências antigas (broto:prefs:v1) -> id do mascote. */
+const ROSTO_LEGADO = {
+  neutro: 'neutre',
+  feliz: 'heureux',
+  atento: 'attentif',
+  curioso: 'curieux',
+  animado: 'excite',
+  orgulhoso: 'fier',
+  timido: 'timide',
+  desconfiado: 'mefiant',
+  entediado: 'blase',
+  sonolento: 'somnolent',
+}
+
+/** Cores: `padrao` deixa a cor do próprio agente; as outras são as 13 do mascote (cores.ts). */
 export const CORES = [
   { id: 'padrao', nome: 'Do agente', cor: null },
   { id: 'ouro', nome: 'Ouro', cor: 'ouro' },
-  { id: 'orange', nome: 'Laranja', cor: 'orange' },
-  { id: 'rose', nome: 'Rosa', cor: 'rose' },
-  { id: 'violet', nome: 'Violeta', cor: 'violet' },
   { id: 'bleu', nome: 'Azul', cor: 'bleu' },
-  { id: 'turquoise', nome: 'Turquesa', cor: 'turquoise' },
   { id: 'vert', nome: 'Verde', cor: 'vert' },
+  { id: 'violet', nome: 'Violeta', cor: 'violet' },
+  { id: 'orange', nome: 'Laranja', cor: 'orange' },
   { id: 'ambre', nome: 'Âmbar', cor: 'ambre' },
+  { id: 'rose', nome: 'Rosa', cor: 'rose' },
+  { id: 'turquoise', nome: 'Turquesa', cor: 'turquoise' },
+  { id: 'rouge', nome: 'Vermelho', cor: 'rouge' },
+  { id: 'brun', nome: 'Marrom', cor: 'brun' },
+  { id: 'gris', nome: 'Cinza', cor: 'gris' },
+  { id: 'creme', nome: 'Creme', cor: 'creme' },
+  { id: 'encre', nome: 'Tinta', cor: 'encre' },
 ]
 
 /** Tamanho do Broto na ilha, em px. */
@@ -238,6 +278,7 @@ export const PREFS_PADRAO = {
   olhosSeguem: true,
   reacoes: 'todas',
   chapeu: 'nenhum',
+  chapeuCor: 'natural',
   rosto: 'padrao',
   cor: 'padrao',
 }
@@ -266,12 +307,14 @@ const tem = (lista, id) => lista.some((x) => x.id === id)
 /** Preferências vindas de fora (servidor, cópia local) -> formato válido; o que o catálogo não conhece cai no padrão. */
 export function normalizaPrefs(p) {
   const o = p && typeof p === 'object' ? p : {}
+  const rosto = Object.hasOwn(ROSTO_LEGADO, o.rosto) ? ROSTO_LEGADO[o.rosto] : o.rosto
   return {
     tamanho: Object.hasOwn(TAMANHOS, o.tamanho) ? o.tamanho : PREFS_PADRAO.tamanho,
     olhosSeguem: typeof o.olhosSeguem === 'boolean' ? o.olhosSeguem : PREFS_PADRAO.olhosSeguem,
     reacoes: ['todas', 'poucas', 'nenhuma'].includes(o.reacoes) ? o.reacoes : PREFS_PADRAO.reacoes,
     chapeu: tem(CHAPEUS, o.chapeu) ? o.chapeu : PREFS_PADRAO.chapeu,
-    rosto: tem(ROSTOS, o.rosto) ? o.rosto : PREFS_PADRAO.rosto,
+    chapeuCor: tem(CHAPEU_CORES, o.chapeuCor) ? o.chapeuCor : PREFS_PADRAO.chapeuCor,
+    rosto: tem(ROSTOS, rosto) ? rosto : PREFS_PADRAO.rosto,
     cor: tem(CORES, o.cor) || COR_HEX.test(o.cor) ? o.cor : PREFS_PADRAO.cor,
   }
 }
@@ -286,6 +329,7 @@ export function aparenciaDasPrefs(prefs, data = new Date()) {
   const peca = CHAPEUS.find((c) => c.id === chapeu)
   return {
     acessorio: peca?.acessorio ?? 'nenhum',
+    chapeuCor: p.chapeuCor,
     expressao: ROSTOS.find((r) => r.id === p.rosto)?.expressao ?? null,
     // #rrggbb fica guardado nas preferências, mas o <broto-pet> só pinta pela paleta: cai na cor do agente
     cor: CORES.find((c) => c.id === p.cor)?.cor ?? null,

@@ -138,6 +138,44 @@ const BASE: Record<(typeof EXPRESSOES_BROTO)[number], Base> = {
     ponteiro: 0.2,
     jeito: 'segue-ponteiro',
   },
+  // rostos do mascote que o catálogo ainda não tinha (#917): perfil parecido com o vizinho mais próximo
+  surpris: {
+    intervalo: [9, 20],
+    gestos: ['estica-para-ver', 'olha-cima', 'varre-sala'],
+    ponteiro: 0.7,
+    jeito: 'encara-ponteiro',
+  },
+  hilare: {
+    intervalo: [6, 14],
+    gestos: ['balanca', 'pulinho', 'rodopio'],
+    ponteiro: 0.7,
+    jeito: 'brinca-ponteiro',
+    troca: { comemora: 'saltita' },
+  },
+  colere: {
+    intervalo: [10, 22],
+    gestos: ['olha-por-cima-do-ombro', 'respira-fundo', 'varre-sala'],
+    ponteiro: 0.5,
+    jeito: 'encara-ponteiro',
+  },
+  triste: {
+    intervalo: [16, 30],
+    gestos: ['olha-chao', 'suspira', 'olha-baixo'],
+    ponteiro: 0.2,
+    jeito: 'ignora-ponteiro',
+  },
+  effraye: {
+    intervalo: [8, 18],
+    gestos: ['olha-por-cima-do-ombro', 'varre-sala', 'espiadinha'],
+    ponteiro: 0.5,
+    jeito: 'vigia-ponteiro',
+  },
+  confus: {
+    intervalo: [9, 20],
+    gestos: ['inclina-curioso', 'olha-diagonal', 'varre-sala'],
+    ponteiro: 0.5,
+    jeito: 'segue-ponteiro',
+  },
 }
 
 /** FNV-1a de 32 bits: o mesmo texto dá sempre o mesmo número. */

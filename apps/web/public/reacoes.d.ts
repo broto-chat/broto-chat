@@ -16,6 +16,7 @@ export type FiltroReacoes = 'todas' | 'poucas' | 'nenhuma'
 export function reacaoDoEvento(evento: string, filtro?: FiltroReacoes | string): ReacaoCatalogo | null
 export function humorVencedor(ids: string[]): string | null
 export const CHAPEUS: { id: string; nome: string; acessorio: string | null }[]
+export const CHAPEU_CORES: { id: string; nome: string }[]
 export const ROSTOS: { id: string; nome: string; expressao: string | null }[]
 export const CORES: { id: string; nome: string; cor: string | null }[]
 export const TAMANHOS: Record<'pequeno' | 'medio' | 'grande', number>
@@ -25,4 +26,11 @@ export function normalizaPrefs(p: unknown): import('@broto/tipos').BrotoPrefs
 export function aparenciaDasPrefs(
   prefs: unknown,
   data?: Date,
-): { acessorio: string; expressao: string | null; cor: string | null; tamanho: number; segue: boolean }
+): {
+  acessorio: string
+  chapeuCor: string
+  expressao: string | null
+  cor: string | null
+  tamanho: number
+  segue: boolean
+}

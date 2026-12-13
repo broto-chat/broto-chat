@@ -1,7 +1,15 @@
 import { afterAll, expect, test } from 'bun:test'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
-import { type Aviso, BROTO_PREFS_PADRAO } from '@broto/tipos'
+import {
+  type Aviso,
+  BROTO_PREFS_PADRAO,
+  CHAPEU_CORES_BROTO,
+  CHAPEUS_BROTO,
+  CORES_BROTO,
+  EXPRESSOES_BROTO,
+} from '@broto/tipos'
+import { CHAPEU_CORES, CHAPEUS, CORES, ROSTOS } from '../../web/public/reacoes.js'
 import { criaApp } from './app'
 import { avisoVisivel, type VisaoDoAviso } from './avisoVisivel'
 import { criaCifra } from './cifra'
@@ -56,6 +64,10 @@ test('preferências do Broto: valor fora do formato é recusado e não grava', a
     { ...novo, reacoes: 'sempre' },
     { ...novo, olhosSeguem: 'sim' },
     { ...novo, chapeu: '../etc' },
+    { ...novo, chapeu: 'coelho' },
+    { ...novo, chapeuCor: 'roxo' },
+    { ...novo, rosto: 'inventado' },
+    { ...novo, cor: 'magenta' },
     { ...novo, chapeu: 'A'.repeat(40) },
     { ...novo, cor: 'vermelho escuro' },
     { ...novo, cor: '#12345' },
@@ -66,6 +78,40 @@ test('preferências do Broto: valor fora do formato é recusado e não grava', a
   }
   expect(((await (await pede('/api/broto/prefs', ana)).json()) as Json).prefs).toEqual(BROTO_PREFS_PADRAO)
 }, 30_000)
+
+test('preferências do Broto: ids exatos do mascote (cores, rostos, chapéus, cor do chapéu)', async () => {
+  const ana = await cadastra('ana3@x.com')
+  const tudo = { ...novo, chapeu: 'festa', chapeuCor: 'grafite', rosto: 'colere', cor: 'encre' }
+  const r = await pede('/api/broto/prefs', ana, 'PUT', tudo)
+  expect(r.status).toBe(200)
+  expect(((await r.json()) as Json).prefs).toEqual(tudo)
+  for (const cor of CORES_BROTO)
+    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, cor })).status).toBe(200)
+  for (const rosto of EXPRESSOES_BROTO)
+    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, rosto })).status).toBe(200)
+  for (const chapeu of CHAPEUS_BROTO)
+    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, chapeu })).status).toBe(200)
+  for (const chapeuCor of CHAPEU_CORES_BROTO)
+    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, chapeuCor })).status).toBe(200)
+  // sem chapeuCor (cliente antigo): vale o padrão
+  const { chapeuCor: _, ...semCor } = tudo
+  expect(((await (await pede('/api/broto/prefs', ana, 'PUT', semCor)).json()) as Json).prefs.chapeuCor).toBe(
+    'natural',
+  )
+  // rosto antigo vira a expressão do mascote, no PUT e no que já estava gravado
+  const velho = await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, rosto: 'feliz' })
+  expect(((await velho.json()) as Json).prefs.rosto).toBe('heureux')
+}, 30_000)
+
+test('o catálogo reacoes.js usa os mesmos ids de packages/tipos (que são os do mascote)', () => {
+  const ids = (l: { id: string }[]) => l.map((x) => x.id)
+  expect(ids(CHAPEUS)).toEqual([...CHAPEUS_BROTO])
+  expect(ids(CHAPEU_CORES)).toEqual([...CHAPEU_CORES_BROTO])
+  expect(ids(ROSTOS)).toEqual(['padrao', ...EXPRESSOES_BROTO])
+  expect(ids(CORES)).toEqual(['padrao', ...CORES_BROTO])
+  expect(CORES_BROTO).toHaveLength(13)
+  expect(EXPRESSOES_BROTO).toHaveLength(16)
+})
 
 test('o aviso broto-prefs só chega à própria pessoa', () => {
   const v = (pessoaId: string) =>

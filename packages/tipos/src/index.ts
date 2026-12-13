@@ -96,8 +96,10 @@ export interface BrotoPrefs {
   olhosSeguem: boolean
   /** quanto ele reage: a tudo, só ao que pede a pessoa, ou nada */
   reacoes: 'todas' | 'poucas' | 'nenhuma'
-  /** ids do catálogo reacoes.js; 'nenhum' tira a peça */
+  /** ids do mascote (CHAPEUS_BROTO, 'nenhum' tira a peça); chapeuCor: CHAPEU_CORES_BROTO */
   chapeu: string
+  chapeuCor: string
+  /** 'padrao' (o do agente) ou uma expressão do mascote (EXPRESSOES_BROTO) */
   rosto: string
   /** id do catálogo ou cor em #rrggbb */
   cor: string
@@ -110,6 +112,7 @@ export const BROTO_PREFS_PADRAO: BrotoPrefs = {
   olhosSeguem: true,
   reacoes: 'todas',
   chapeu: 'nenhum',
+  chapeuCor: 'natural',
   rosto: 'padrao',
   cor: 'padrao',
 }
@@ -226,26 +229,38 @@ export type EstadoAgente =
 /** Expressões de repouso que um agente pode ter (nomes do motor do Broto). */
 export const EXPRESSOES_BROTO = [
   'neutre',
-  'heureux',
   'attentif',
-  'curieux',
+  'surpris',
   'excite',
+  'heureux',
+  'hilare',
+  'colere',
+  'triste',
+  'effraye',
+  'mefiant',
+  'confus',
+  'curieux',
   'fier',
   'timide',
-  'mefiant',
   'blase',
   'somnolent',
 ] as const
 
 export const NOME_EXPRESSAO: Record<(typeof EXPRESSOES_BROTO)[number], string> = {
   neutre: 'Neutro',
-  heureux: 'Feliz',
   attentif: 'Atento',
-  curieux: 'Curioso',
+  surpris: 'Surpreso',
   excite: 'Animado',
+  heureux: 'Feliz',
+  hilare: 'Às gargalhadas',
+  colere: 'Bravo',
+  triste: 'Triste',
+  effraye: 'Assustado',
+  mefiant: 'Desconfiado',
+  confus: 'Confuso',
+  curieux: 'Curioso',
   fier: 'Orgulhoso',
   timide: 'Tímido',
-  mefiant: 'Desconfiado',
   blase: 'Entediado',
   somnolent: 'Sonolento',
 }
@@ -312,8 +327,10 @@ export interface Agente {
   respondeA: Id | null
   /** quem pode conversar com ele */
   quemFala: QuemFala
-  /** chapéu do Broto deste agente (#910): id do catálogo reacoes.js; 'nenhum' tira a peça */
+  /** chapéu do Broto deste agente (#910): id do mascote; 'nenhum' tira a peça */
   chapeu: string
+  /** cor do chapéu (ids do mascote); 'natural' é o padrão */
+  chapeuCor: string
   /** cor livre em #rrggbb (#910); null: vale `cor` */
   corLivre: string | null
   /** quem criou */
@@ -1293,23 +1310,66 @@ export function acessoEfetivo(
   return GRUPOS_FERRAMENTAS.find((g) => g.id === grupo)?.padrao ?? 'nenhum'
 }
 
-/** Cores do Broto que um agente pode ter (nomes do motor do mascote). */
-export const CORES_BROTO = ['ouro', 'orange', 'rose', 'violet', 'bleu', 'turquoise', 'vert', 'ambre'] as const
+/**
+ * Cores do Broto: as 13 do broto-chat-mascot (src/motor/cores.ts), com os mesmos ids e na mesma
+ * ordem. O código do mascote decide; não acrescentar nem renomear aqui sem mudar lá.
+ */
+export const CORES_BROTO = [
+  'ouro',
+  'bleu',
+  'vert',
+  'violet',
+  'orange',
+  'ambre',
+  'rose',
+  'turquoise',
+  'rouge',
+  'brun',
+  'gris',
+  'creme',
+  'encre',
+] as const
 export type CorBroto = (typeof CORES_BROTO)[number]
 
-/** Chapéus do catálogo reacoes.js: 'nenhum' tira a peça e 'automatico' segue a estação. */
+/**
+ * Chapéus do mascote (src/motor/acessorios.ts, AcessorioId), mesmos ids e ordem. 'automatico' é
+ * só do app: segue a estação (reacoes.js) e nunca chega ao mascote como id.
+ */
 export const CHAPEUS_BROTO = [
   'nenhum',
-  'automatico',
   'natal',
   'bruxa',
-  'festa',
   'bone',
   'gorro',
   'cartola',
   'palha',
+  'festa',
+  'automatico',
 ] as const
 export type ChapeuBroto = (typeof CHAPEUS_BROTO)[number]
+
+/** Cores do chapéu do mascote (CHAPEU_CORES em acessorios.ts); 'natural' é o padrão. */
+export const CHAPEU_CORES_BROTO = ['natural', 'grafite', 'azul', 'rosa', 'verde'] as const
+export type ChapeuCorBroto = (typeof CHAPEU_CORES_BROTO)[number]
+
+/** Ids de rosto das preferências antigas (broto:prefs:v1) -> expressão do mascote. */
+const ROSTO_LEGADO: Record<string, string> = {
+  neutro: 'neutre',
+  feliz: 'heureux',
+  atento: 'attentif',
+  curioso: 'curieux',
+  animado: 'excite',
+  orgulhoso: 'fier',
+  timido: 'timide',
+  desconfiado: 'mefiant',
+  entediado: 'blase',
+  sonolento: 'somnolent',
+}
+
+/** Rosto de preferências: ids antigos (feliz, atento...) viram a expressão do mascote; o resto passa como veio. */
+export function rostoDoMascot<T>(id: T): T | string {
+  return typeof id === 'string' ? (ROSTO_LEGADO[id] ?? id) : id
+}
 
 /**
  * Aparência padrão de um agente novo (#888, #910): o primeiro par chapéu + cor que nenhum
