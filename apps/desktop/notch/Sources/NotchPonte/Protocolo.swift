@@ -26,7 +26,7 @@ public enum NivelReacoes: String, Equatable { case todas, poucas, nenhuma }
 public enum MotivoErro: String, Equatable { case versaoDesconhecida = "versao_desconhecida", invalida, longa }
 
 /// As cores do Broto que o notch conhece (as de `CORES_BROTO`, em packages/tipos).
-public let coresDoAgente: Set<String> = ["ouro", "orange", "rose", "violet", "bleu", "turquoise", "vert", "ambre"]
+public let coresDoAgente: Set<String> = ["ouro", "orange", "rose", "violet", "bleu", "turquoise", "vert", "ambre", "rouge", "brun", "gris", "creme", "encre"]
 
 public struct Agente: Equatable {
   public let id: String

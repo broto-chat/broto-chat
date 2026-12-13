@@ -43,6 +43,11 @@ export const CORES_AGENTE_NOTCH = [
   'turquoise',
   'vert',
   'ambre',
+  'rouge',
+  'brun',
+  'gris',
+  'creme',
+  'encre',
 ] as const
 
 export interface AgenteNotch {

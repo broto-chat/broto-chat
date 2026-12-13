@@ -14,8 +14,8 @@ describe('confere-mascote', () => {
     expect(comparaIds(igual)).toEqual([])
   })
   test('cor que só o mascote tem aparece como faltando', () => {
-    const r = comparaIds({ ...igual, cores: [...igual.cores, 'rouge'] })
-    expect(r.some((x) => x.includes('faltam no app: rouge'))).toBe(true)
+    const r = comparaIds({ ...igual, cores: [...igual.cores, 'cor-nova'] })
+    expect(r.some((x) => x.includes('faltam no app: cor-nova'))).toBe(true)
   })
   test('id que só o app tem aparece como sobra', () => {
     const r = comparaIds({ ...igual, expressoes: igual.expressoes.slice(1) })
