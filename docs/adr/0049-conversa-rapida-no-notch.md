@@ -1,6 +1,6 @@
 # 0049. Conversa rápida no notch: duas mensagens novas na ponte e o texto digitado que nunca vira segredo
 
-- Status: proposto
+- Status: aceito
 - Data: 2026-12-12
 - Tarefa: #777 (spec de design aprovada pela Duda). Estende o ADR 0039.
 
