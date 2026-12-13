@@ -1381,6 +1381,21 @@ export class Banco {
     this.roda('UPDATE scim_tokens SET usado_em = ? WHERE workspace_id = ?', Date.now(), workspaceId)
   }
 
+  /**
+   * Apaga a conta (LGPD, #635): sessões, tokens, preferências, ligações de SSO, visitas e
+   * participações somem por cascata; o que guarda só o id da pessoa sem chave (gravações,
+   * cartões, ações de cartão, escopos) é limpo aqui. Mensagens e trilha ficam com o id solto.
+   */
+  apagaPessoa(id: Id) {
+    this.sql.transaction(() => {
+      this.roda('DELETE FROM cartao_acoes WHERE pessoa_id = ?', id)
+      this.roda('DELETE FROM cartoes WHERE pessoa_id = ?', id)
+      this.roda('DELETE FROM gravacoes WHERE pessoa_id = ?', id)
+      this.roda('UPDATE conversa_escopo SET pessoa_id = NULL WHERE pessoa_id = ?', id)
+      this.roda('DELETE FROM pessoas WHERE id = ?', id)
+    })()
+  }
+
   apagaWorkspace(id: Id) {
     this.roda('DELETE FROM workspaces WHERE id = ?', id)
   }

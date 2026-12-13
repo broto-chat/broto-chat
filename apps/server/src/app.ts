@@ -1031,6 +1031,58 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true, tokensApagados, tokensMantidos: db.contaTokens(p.id) })
   })
 
+  // apagar a própria conta (#635, LGPD): pede senha (e código, com 2FA) e só vale se nenhum
+  // workspace ficar sem dono com gente dentro. Onde a pessoa é o único dono e o único membro,
+  // o workspace some junto; nos outros ela só sai.
+  app.delete('/api/conta', async (c) => {
+    const p = eu(c)
+    const b = await corpo(
+      c,
+      z.object({ senha: z.string(), codigo: z.string().max(20).optional(), confirma: z.literal(true) }),
+    )
+    const recusa = await confereDeNovo(c, p, b.senha, 'A senha não confere.', b.codigo ?? '')
+    if (recusa) return recusa
+    // checagem, saídas e a conta apagada numa só transação: um convite aceito no meio não
+    // escapa da conferência e uma falha não deixa workspace apagado com a conta viva
+    const presos = db.transacao(() => {
+      const meus = db.workspacesDe(p.id)
+      const presos = meus.filter((w) => {
+        if (w.cargo !== 'dono') return false
+        const m = db.membros(w.id)
+        return m.length > 1 && m.filter((x) => x.cargo === 'dono').length < 2
+      })
+      if (presos.length > 0) return presos
+      for (const w of meus) {
+        const m = db.membros(w.id)
+        if (m.length <= 1) db.apagaWorkspace(w.id)
+        else {
+          db.removeMembro(w.id, p.id)
+          db.registra({
+            workspaceId: w.id,
+            tipo: 'pessoa.saiu',
+            atorTipo: 'pessoa',
+            atorId: p.id,
+            resumo: `${p.nome} apagou a própria conta`,
+            dados: {},
+          })
+        }
+      }
+      db.apagaPessoa(p.id)
+      return []
+    })
+    if (presos.length > 0)
+      return c.json(
+        {
+          erro: 'Passe a posse dos workspaces abaixo antes de apagar a conta.',
+          workspaces: presos.map((w) => ({ id: w.id, nome: w.nome })),
+        },
+        409,
+      )
+    pedidosDeSenha.esquece(p.id)
+    fechaSessao(c, db)
+    return c.json({ ok: true })
+  })
+
   app.get('/api/conta/sessoes', (c) => {
     const p = eu(c)
     return c.json(db.sessoesDe(p.id, hashDaSessao(c)))
