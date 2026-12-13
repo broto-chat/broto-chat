@@ -89,6 +89,8 @@ export type EntradaNotch =
   | { v: 1; tipo: 'execucoes'; lista: ExecucaoNotch[] }
   | { v: 1; tipo: 'reacao'; agente: string; reacao: ReacaoNotch; texto: string }
   | { v: 1; tipo: 'decisao'; id: string; resultado: ResultadoDecisaoNotch }
+  /** o Broto da pessoa (#788): vem do servidor, o notch só obedece */
+  | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma' }
   | { v: 1; tipo: 'encerrar' }
 
 /** Ajudante → Electron. */
@@ -223,6 +225,13 @@ export function leEntradaNotch(linha: string): LeituraNotch<EntradaNotch> {
           ehId(m.id) &&
           typeof m.resultado === 'string' &&
           RESULTADOS.includes(m.resultado)
+        )
+      case 'prefs':
+        return (
+          soCampos(m, ['v', 'tipo', 'olhosSeguem', 'reacoes']) &&
+          typeof m.olhosSeguem === 'boolean' &&
+          typeof m.reacoes === 'string' &&
+          ['todas', 'poucas', 'nenhuma'].includes(m.reacoes)
         )
       case 'encerrar':
         return soCampos(m, ['v', 'tipo'])

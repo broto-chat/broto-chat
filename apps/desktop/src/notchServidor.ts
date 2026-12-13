@@ -74,6 +74,12 @@ interface ContaResposta {
   workspaces?: { id: Id }[]
 }
 
+/** O que do Broto da pessoa o notch segue (#788). */
+export interface PrefsDoNotch {
+  olhosSeguem: boolean
+  reacoes: 'todas' | 'poucas' | 'nenhuma'
+}
+
 /** O que o assinante precisa para montar o estado: a foto de todos os workspaces da pessoa. */
 export interface FotoDoNotch {
   workspaces: Id[]
@@ -82,6 +88,8 @@ export interface FotoDoNotch {
   pedidos: PedidoNotch[]
   /** só as execuções em andamento (na fila, rodando, esperando) */
   execucoes: Execucao[]
+  /** o Broto da pessoa; ausente quando o servidor não respondeu (o notch fica como estava) */
+  prefs?: PrefsDoNotch
 }
 
 /**
@@ -175,6 +183,20 @@ export class ServidorDoNotch {
       foto.execucoes.push(...((await re.json()) as Execucao[]))
     }
     this.wsDoPedido = ws
+    try {
+      const rp = await this.busca(this.url('/broto/prefs'))
+      if (rp.status === 200) {
+        const p = ((await rp.json()) as { prefs?: unknown }).prefs as Partial<PrefsDoNotch> | undefined
+        if (
+          p &&
+          typeof p.olhosSeguem === 'boolean' &&
+          (p.reacoes === 'todas' || p.reacoes === 'poucas' || p.reacoes === 'nenhuma')
+        )
+          foto.prefs = { olhosSeguem: p.olhosSeguem, reacoes: p.reacoes }
+      }
+    } catch {
+      // sem as preferências o notch segue com as que tinha
+    }
     return foto
   }
 

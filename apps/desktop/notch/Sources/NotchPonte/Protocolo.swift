@@ -22,6 +22,7 @@ public enum LimitesNotch {
 public enum EstadoBroto: String, Equatable { case trabalhando, esperando, dormindo }
 public enum Risco: String, Equatable { case baixo, medio, alto }
 public enum TipoReacao: String, Equatable { case pedido, entrega, falha }
+public enum NivelReacoes: String, Equatable { case todas, poucas, nenhuma }
 public enum MotivoErro: String, Equatable { case versaoDesconhecida = "versao_desconhecida", invalida, longa }
 
 /// As cores do Broto que o notch conhece (as de `CORES_BROTO`, em packages/tipos).
@@ -70,6 +71,8 @@ public enum Entrada: Equatable {
   case reacao(agente: String, reacao: TipoReacao, texto: String)
   /// a resposta do servidor a um permitir ou recusar: libera o botão do pedido
   case decisao(id: String, resultado: ResultadoDecisao)
+  /// o Broto da pessoa (#788): os olhos seguem o mouse? quanto ele reage?
+  case prefs(olhosSeguem: Bool, reacoes: NivelReacoes)
   case encerrar
 }
 
@@ -237,6 +240,12 @@ public func leEntrada(_ linha: String) -> Leitura<Entrada> {
       let resultado = ResultadoDecisao(rawValue: r)
     {
       m = .decisao(id: id, resultado: resultado)
+    } else { m = nil }
+  case "prefs":
+    if soCampos(o, ["v", "tipo", "olhosSeguem", "reacoes"]), let b = o["olhosSeguem"] as? Bool,
+      let r = o["reacoes"] as? String, let nivel = NivelReacoes(rawValue: r)
+    {
+      m = .prefs(olhosSeguem: b, reacoes: nivel)
     } else { m = nil }
   case "encerrar":
     m = soCampos(o, ["v", "tipo"]) ? .encerrar : nil

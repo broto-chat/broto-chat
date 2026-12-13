@@ -93,6 +93,7 @@ function monta(opcoes: { agentes?: string[] } = {}) {
     aprovacoes: [] as unknown[],
     execucoes: [] as unknown[],
     falha: 0 as number,
+    prefs: null as unknown,
   }
   const pedidosDeRede: string[] = []
   const busca: Busca = async (url) => {
@@ -105,6 +106,7 @@ function monta(opcoes: { agentes?: string[] } = {}) {
         pessoa: dados.pessoa ? { id: 'p1' } : null,
         workspaces: dados.workspaces.map((id) => ({ id })),
       })
+    if (caminho === '/broto/prefs' && dados.prefs) return resp({ versao: 1, prefs: dados.prefs })
     if (caminho.includes('/aprovacoes')) return resp(dados.aprovacoes)
     if (caminho.includes('/agentes')) return resp(dados.agentes)
     if (caminho.includes('/execucoes')) return resp(dados.execucoes)
@@ -195,6 +197,52 @@ describe('assinatura do SSE no processo principal (#630)', () => {
       expect(l).not.toContain('ana@exemplo.com')
       expect(leEntradaNotch(l.trim()).ok).toBe(true)
     }
+    m.a.desliga()
+  })
+
+  test('Broto da pessoa (#788): a foto traz as preferências e o aviso broto-prefs as troca; igual não reenvia', async () => {
+    const m = monta()
+    m.dados.prefs = {
+      tamanho: 'medio',
+      olhosSeguem: false,
+      reacoes: 'poucas',
+      chapeu: 'nenhum',
+      rosto: 'padrao',
+      cor: 'padrao',
+    }
+    m.a.liga()
+    await esvazia()
+    expect(m.tipo('prefs')).toEqual([{ v: 1, tipo: 'prefs', olhosSeguem: false, reacoes: 'poucas' }])
+    expect(leEntradaNotch(escreveNotch(m.tipo('prefs')[0] as EntradaNotch).trim()).ok).toBe(true)
+    const c = m.conexoes[0] as Conexao
+    await m.rel.avanca(JUNCAO_MS)
+    const prefs = (o: object) => ({ tamanho: 'grande', chapeu: 'x', rosto: 'y', cor: 'z', ...o })
+    m.aviso(c, {
+      tipo: 'broto-prefs',
+      pessoaId: 'p1',
+      prefs: prefs({ olhosSeguem: true, reacoes: 'nenhuma' }),
+    })
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('prefs').at(-1)).toEqual({ v: 1, tipo: 'prefs', olhosSeguem: true, reacoes: 'nenhuma' })
+    const n = m.tipo('prefs').length
+    // o mesmo aviso de outro workspace da pessoa, e um valor estranho: nada novo
+    m.aviso(c, {
+      tipo: 'broto-prefs',
+      pessoaId: 'p1',
+      prefs: prefs({ olhosSeguem: true, reacoes: 'nenhuma' }),
+    })
+    m.aviso(c, { tipo: 'broto-prefs', pessoaId: 'p1', prefs: prefs({ olhosSeguem: 'sim', reacoes: 'tudo' }) })
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('prefs')).toHaveLength(n)
+    m.a.desliga()
+  })
+
+  test('Broto da pessoa (#788): servidor sem a rota ou sem resposta não derruba a foto', async () => {
+    const m = monta()
+    m.a.liga()
+    await esvazia()
+    expect(m.tipo('prefs')).toHaveLength(0)
+    expect(m.tipo('estado')).toHaveLength(1)
     m.a.desliga()
   })
 

@@ -15,6 +15,7 @@ test('a pasta do notch leva a página, os tokens e o broto-pet.js, tudo local', 
       'notch.html',
       'notch.css',
       'notch.js',
+      'vivo.js',
       'tokens.css',
       'broto-pet.js',
       'chapeu3d.js',
@@ -30,7 +31,7 @@ test('a pasta do notch leva a página, os tokens e o broto-pet.js, tudo local', 
 test('a página do notch não abre rede nem guarda nada, e não põe texto de fora como HTML', () => {
   const web = join(raiz, 'apps', 'desktop', 'notch', 'web')
   const html = readFileSync(join(web, 'notch.html'), 'utf8')
-  const js = readFileSync(join(web, 'notch.js'), 'utf8')
+  const js = readFileSync(join(web, 'notch.js'), 'utf8') + readFileSync(join(web, 'vivo.js'), 'utf8')
   const css = readFileSync(join(web, 'notch.css'), 'utf8')
   // a CSP começa fechada: nada de rede (só arquivo local)
   expect(html).toContain("default-src 'none'")

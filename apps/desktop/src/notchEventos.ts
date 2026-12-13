@@ -27,7 +27,13 @@ import {
   type PedidoNotch,
   type ReacaoNotch,
 } from '@broto/tipos'
-import { type FotoDoNotch, linha, pedidoDoNotch, type ServidorDoNotch } from './notchServidor'
+import {
+  type FotoDoNotch,
+  linha,
+  type PrefsDoNotch,
+  pedidoDoNotch,
+  type ServidorDoNotch,
+} from './notchServidor'
 
 export const JUNCAO_MS = 250
 export const ESPERAS_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as const
@@ -82,7 +88,7 @@ export class LeitorSse {
   }
 }
 
-type Marca = 'estado' | 'pedidos' | 'execucoes'
+type Marca = 'estado' | 'pedidos' | 'execucoes' | 'prefs'
 
 export class AssinanteNotch {
   private ativo = false
@@ -98,6 +104,8 @@ export class AssinanteNotch {
   /** pedidos pendentes, na ordem em que chegaram */
   private pedidos = new Map<Id, PedidoNotch>()
   private execucoes = new Map<Id, Execucao>()
+  /** o Broto da pessoa, do servidor (#788); null até a foto trazer */
+  private prefs: PrefsDoNotch | null = null
 
   private sujo = new Set<Marca>()
   private reacoes: EntradaNotch[] = []
@@ -138,6 +146,7 @@ export class AssinanteNotch {
     this.agentes.clear()
     this.pedidos.clear()
     this.execucoes.clear()
+    this.prefs = null
     this.sujo.clear()
     this.reacoes = []
     this.ultimoEnvio.clear()
@@ -286,7 +295,8 @@ export class AssinanteNotch {
     this.pedidos = new Map(f.pedidos.map((p) => [p.id, p]))
     this.execucoes = new Map(f.execucoes.filter((e) => ATIVAS.has(e.estado)).map((e) => [e.id, e]))
     this.reacoes = []
-    for (const m of ['estado', 'pedidos', 'execucoes'] as const) this.sujo.add(m)
+    if (f.prefs) this.prefs = f.prefs
+    for (const m of ['estado', 'pedidos', 'execucoes', 'prefs'] as const) this.sujo.add(m)
     this.agenda()
   }
 
@@ -315,6 +325,13 @@ export class AssinanteNotch {
         const ap = a.aprovacao as Aprovacao | undefined
         if (!ap?.id) return
         this.aprovacao(ws, ap)
+        break
+      }
+      case 'broto-prefs': {
+        const p = prefsDoNotch(a.prefs)
+        if (!p) return
+        this.prefs = p
+        this.sujo.add('prefs')
         break
       }
       default:
@@ -388,6 +405,7 @@ export class AssinanteNotch {
         lista: [...this.pedidos.values()].slice(0, LIMITES_NOTCH.pedidos),
       })
     if (sujo.has('execucoes')) this.manda('execucoes', this.montaExecucoes())
+    if (sujo.has('prefs') && this.prefs) this.manda('prefs', { v: 1, tipo: 'prefs', ...this.prefs })
     // as mais novas, só algumas: uma rajada não vira uma fila de balões
     for (const r of this.reacoes.slice(-REACOES_POR_JUNCAO)) this.deps.envia(r)
     this.reacoes = []
@@ -444,6 +462,14 @@ export class AssinanteNotch {
 }
 
 /** O passo de agora, numa linha: o que está rodando, senão o último, senão o título. */
+/** Só o que o notch usa do Broto da pessoa (o resto é do app). Valor estranho: ignora. */
+export function prefsDoNotch(x: unknown): PrefsDoNotch | null {
+  const o = x as { olhosSeguem?: unknown; reacoes?: unknown } | null
+  if (!o || typeof o !== 'object' || typeof o.olhosSeguem !== 'boolean') return null
+  if (o.reacoes !== 'todas' && o.reacoes !== 'poucas' && o.reacoes !== 'nenhuma') return null
+  return { olhosSeguem: o.olhosSeguem, reacoes: o.reacoes }
+}
+
 export function passoAtual(e: Pick<Execucao, 'passos' | 'titulo'>): string {
   const passos = e.passos ?? []
   const p = [...passos].reverse().find((x) => x.estado === 'rodando') ?? passos[passos.length - 1]

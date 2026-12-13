@@ -130,6 +130,22 @@ final class Notch {
     observa(ws, NSWorkspace.didTerminateApplicationNotification)
     observa(ws, NSWorkspace.didWakeNotification)
     observa(ws, NSWorkspace.screensDidWakeNotification)
+    // tela em repouso ou bloqueada: o Broto para de olhar e piscar
+    for (nome, repouso) in [
+      (NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
+    ] {
+      let o = ws.addObserver(forName: nome, object: nil, queue: .main) { [weak self] _ in
+        self?.pagina?.repouso(repouso)
+      }
+      observadores.append((ws, o))
+    }
+    let dist = DistributedNotificationCenter.default()
+    for (nome, repouso) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+      let o = dist.addObserver(forName: Notification.Name(nome), object: nil, queue: .main) { [weak self] _ in
+        self?.pagina?.repouso(repouso)
+      }
+      observadores.append((dist, o))
+    }
 
     if let m = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved], handler: { [weak self] _ in
       self?.acompanhaMouse()
@@ -216,7 +232,19 @@ final class Notch {
     pagina?.envia(cena: cena, geo: geoJSON(p, area: areaDaVista(p, areaVista, conteudo: conteudo)))
   }
 
+  /// no máximo 30 mouses por segundo vão para a página (os olhos do Broto, #788)
+  private var mouseMandadoEm: TimeInterval = 0
+  private func mandaMouse() {
+    let t = ProcessInfo.processInfo.systemUptime
+    guard t - mouseMandadoEm >= 1.0 / 30.0 else { return }
+    mouseMandadoEm = t
+    let m = NSEvent.mouseLocation
+    let q = painel.frame
+    pagina?.mouse(x: Int((m.x - q.minX).rounded()), y: Int((q.maxY - m.y).rounded()))
+  }
+
   private func acompanhaMouse() {
+    mandaMouse()
     guard let p = posicaoAtual, painel.isVisible else { return }
     let dentro = areaDaVista(p, areaVista, conteudo: conteudo).contains(NSEvent.mouseLocation)
     if painel.ignoresMouseEvents == dentro { painel.ignoresMouseEvents = !dentro }

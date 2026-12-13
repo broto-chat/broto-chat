@@ -20,7 +20,10 @@ public func cenaJSON(_ a: Ajudante) -> String {
   var o: [String: Any] = [
     "vista": a.vistaAtual.rawValue,
     "movimento": a.movimentoAtual.comoCena,
+    // movimento reduzido do Mac: o Broto só troca de pose e de olhos, e pisca devagar (#788)
+    "reduz": a.reduzMovimento,
     "pedeVoce": a.pedeVoce,
+    "prefs": ["olhosSeguem": a.olhosSeguem, "reacoes": a.nivelReacoes.rawValue],
     "time": a.time.map { x -> [String: Any] in
       var o: [String: Any] = ["id": x.id, "nome": x.nome, "estado": x.estado.rawValue]
       if let c = x.cor { o["cor"] = c }

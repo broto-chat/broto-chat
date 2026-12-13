@@ -27,6 +27,19 @@ final class AjudanteTests: XCTestCase {
     XCTAssertFalse(a.encerrado)
   }
 
+  func testPrefsDoBrotoVaoParaACena() {
+    let a = Ajudante()
+    XCTAssertTrue(a.olhosSeguem)
+    XCTAssertEqual(a.nivelReacoes, .todas)
+    XCTAssertEqual(a.recebe("{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":false,\"reacoes\":\"poucas\"}"), [])
+    XCTAssertFalse(a.olhosSeguem)
+    XCTAssertEqual(a.nivelReacoes, .poucas)
+    // valor estranho: recusa e fica como estava
+    _ = a.recebe("{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true,\"reacoes\":\"sempre\"}")
+    XCTAssertFalse(a.olhosSeguem)
+    XCTAssertEqual(a.nivelReacoes, .poucas)
+  }
+
   func testRecusaVersaoDesconhecidaSemMudarOEstado() {
     let a = Ajudante()
     _ = a.recebe(pedidos)
@@ -196,5 +209,16 @@ final class CenaTests: XCTestCase {
     let a = Ajudante()
     a.mudaEnergia(Energia(naBateria: true, nivel: 50, economia: true))
     XCTAssertEqual((objeto(a)["movimento"] as? [String: Any])?["tipo"] as? String, "parado")
+  }
+
+  func testMovimentoReduzidoChegaSeparadoDaEconomia() {
+    let a = Ajudante()
+    XCTAssertEqual(objeto(a)["reduz"] as? Bool, false)
+    a.mudaReduzMovimento(true)
+    XCTAssertEqual(objeto(a)["reduz"] as? Bool, true)
+    XCTAssertEqual((objeto(a)["movimento"] as? [String: Any])?["tipo"] as? String, "parado")
+    let b = Ajudante()
+    b.mudaEnergia(Energia(naBateria: true, nivel: 50, economia: true))
+    XCTAssertEqual(objeto(b)["reduz"] as? Bool, false)
   }
 }

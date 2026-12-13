@@ -13,7 +13,7 @@ export function montaNotchWeb(raiz: string, destino: string): string {
   rmSync(destino, { recursive: true, force: true })
   mkdirSync(destino, { recursive: true })
   const web = join(raiz, 'apps', 'desktop', 'notch', 'web')
-  for (const f of ['notch.html', 'notch.css', 'notch.js']) cpSync(join(web, f), join(destino, f))
+  for (const f of ['notch.html', 'notch.css', 'vivo.js', 'notch.js']) cpSync(join(web, f), join(destino, f))
   // as cores vêm de packages/tokens, não de uma cópia nossa
   cpSync(join(raiz, 'packages', 'tokens', 'src', 'tokens.css'), join(destino, 'tokens.css'))
   const publico = join(raiz, 'apps', 'web', 'public')

@@ -23,6 +23,9 @@ public final class Ajudante {
   public private(set) var pedeVoce = 0
   public private(set) var pedidos: [Pedido] = []
   public private(set) var execucoes: [Execucao] = []
+  /// preferências do Broto vindas do servidor (#788)
+  public private(set) var olhosSeguem = true
+  public private(set) var nivelReacoes: NivelReacoes = .todas
   public private(set) var ultimaReacao: (agente: String, reacao: TipoReacao, texto: String)?
   public private(set) var encerrado = false
   /// pedidos com uma decisão a caminho do servidor: o botão fica desligado até a resposta (#504)
@@ -139,6 +142,9 @@ public final class Ajudante {
       avisoSeq += 1
       avisoAtivo = true
       mudaVista(vistaAtual)
+    case .prefs(let olhos, let nivel):
+      olhosSeguem = olhos
+      nivelReacoes = nivel
     case .encerrar:
       encerrado = true
     }

@@ -13,6 +13,7 @@
       "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"ok_1\",\"resultado\":\"erro\"}",
       "{\"v\":1,\"tipo\":\"execucoes\",\"lista\":[{\"id\":\"ex_1\",\"agente\":\"Lia\",\"passo\":\"Lendo a planilha\"}]}",
       "{\"v\":1,\"tipo\":\"reacao\",\"agente\":\"Lia\",\"reacao\":\"entrega\",\"texto\":\"Relatório pronto\"}",
+      "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true,\"reacoes\":\"poucas\"}",
       "{\"v\":1,\"tipo\":\"encerrar\"}",
       "{\"tipo\":\"encerrar\",\"v\":1}"
     ],
@@ -38,6 +39,15 @@
         "motivo": "invalida"
       },
       { "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"ok_1\"}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true,\"reacoes\":\"sempre\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":\"sim\",\"reacoes\":\"todas\"}",
+        "motivo": "invalida"
+      },
+      { "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true}", "motivo": "invalida" },
       {
         "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"../x\",\"resultado\":\"feita\"}",
         "motivo": "invalida"

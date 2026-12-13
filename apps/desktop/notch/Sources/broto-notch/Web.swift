@@ -88,6 +88,18 @@ final class PaginaDoNotch: NSObject, WKNavigationDelegate, WKScriptMessageHandle
     aoAgir?(p)
   }
 
+  /// O mouse em pontos do painel (y para baixo), para os olhos do Broto. A página segura o ritmo.
+  func mouse(x: Int, y: Int) {
+    guard carregada else { return }
+    vista.evaluateJavaScript("window.brotoNotch && window.brotoNotch.mouse(\(x), \(y))", completionHandler: nil)
+  }
+
+  /// Tela em repouso ou bloqueada: o Broto para.
+  func repouso(_ r: Bool) {
+    guard carregada else { return }
+    vista.evaluateJavaScript("window.brotoNotch && window.brotoNotch.repouso(\(r))", completionHandler: nil)
+  }
+
   /// A cena e a geometria, como JSON (a cena vem do ajudante; a geometria, do painel).
   func envia(cena: String, geo: String) {
     guard carregada else {
