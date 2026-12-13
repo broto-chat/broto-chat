@@ -351,6 +351,8 @@ export interface Conversa {
   permissoes?: ExcecaoCanal[]
   /** canal arquivado: sai da lista e não recebe mensagens, mas volta ao desarquivar */
   arquivada?: boolean
+  /** a "Conversa rápida" do notch com a Seiva (uma por pessoa e workspace) */
+  rapida?: boolean
   /** modo de resposta por agente (agenteId); sem entrada vale 'chamado' */
   respostas?: Record<Id, ModoResposta>
   criadoEm: number

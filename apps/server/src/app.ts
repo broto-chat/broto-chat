@@ -2404,6 +2404,21 @@ export function criaApp(d: Dependencias) {
     return c.json(conv, 201)
   })
 
+  /** A "Conversa rápida" do notch (ADR 0049): uma por pessoa e workspace, direta com a Seiva. */
+  w.post('/conversa-rapida', (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    const existente = db.conversaRapida(ws.id, p.id)
+    if (existente) return c.json(existente)
+    const seiva = ws.ajustes.principalId ? db.agente(ws.ajustes.principalId) : null
+    if (!seiva || seiva.arquivado || seiva.workspaceId !== ws.id)
+      throw new ErroPedido(409, 'Este workspace ainda não tem a Seiva.')
+    exigeFalar(c, seiva)
+    const nova = db.criaConversaRapida(ws.id, p.id, seiva)
+    avisa(ws.id, { tipo: 'conversa', conversa: nova })
+    return c.json(nova, 201)
+  })
+
   const conversaVisivel = (c: { get: (k: 'workspace' | 'pessoa') => Workspace | Pessoa }, id: Id) => {
     const ws = c.get('workspace') as Workspace
     const p = c.get('pessoa') as Pessoa
@@ -2748,6 +2763,8 @@ export function criaApp(d: Dependencias) {
       z.object({
         texto: z.string().trim().min(1).max(20_000),
         threadId: z.string().nullable().default(null),
+        // de onde a pessoa escreveu (ADR 0049): hoje só o notch, que vai ao rastro
+        onde: z.enum(['conversa', 'notch']).optional(),
       }),
     )
     if (b.threadId && db.mensagem(b.threadId)?.conversaId !== conv.id)
@@ -2773,6 +2790,16 @@ export function criaApp(d: Dependencias) {
     })
     db.marcaLida(conv.id, p.id)
     avisa(ws.id, { tipo: 'mensagem', conversaId: conv.id, mensagem: m })
+    // só o fato e os ids: o texto fica na mensagem, nunca no rastro
+    if (b.onde === 'notch')
+      db.registra({
+        workspaceId: ws.id,
+        tipo: 'conversa.mensagem_do_notch',
+        atorTipo: 'pessoa',
+        atorId: p.id,
+        resumo: 'Escreveu pelo notch',
+        dados: { conversaId: conv.id, mensagemId: m.id, onde: 'notch' },
+      })
 
     // /habilidade no começo: o pedido leva os passos salvos
     let pedido = b.texto

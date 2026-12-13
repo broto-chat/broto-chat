@@ -715,4 +715,8 @@ export const MIGRACOES: string[] = [
     atualizado_em INTEGER NOT NULL
   );
   `,
+  // a "Conversa rápida" do notch: uma por pessoa e workspace, achada por marca e não por título (#783)
+  `
+  ALTER TABLE conversas ADD COLUMN rapida INTEGER NOT NULL DEFAULT 0;
+  `,
 ]

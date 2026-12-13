@@ -193,6 +193,7 @@ const paraConversa = (l: Linha): Conversa => ({
   agenteId: ou(l.agente_id),
   permissoes: json<ExcecaoCanal[]>(l.permissoes, []),
   arquivada: Boolean(l.arquivada),
+  ...(l.rapida ? { rapida: true } : {}),
   respostas: json<Record<Id, ModoResposta>>(l.respostas, {}),
   criadoEm: n(l.criado_em),
   ...(l.nao_lidas !== undefined ? { naoLidas: n(l.nao_lidas) } : {}),
@@ -1607,12 +1608,40 @@ export class Banco {
   diretaComAgente(workspaceId: Id, pessoaId: Id, agenteId: Id): Conversa | null {
     const l = this.um(
       `SELECT c.* FROM conversas c JOIN participantes p ON p.conversa_id = c.id
-       WHERE c.workspace_id = ? AND c.tipo = 'direta' AND c.agente_id = ? AND p.tipo = 'pessoa' AND p.ref_id = ?`,
+       WHERE c.workspace_id = ? AND c.tipo = 'direta' AND c.rapida = 0 AND c.agente_id = ? AND p.tipo = 'pessoa' AND p.ref_id = ?`,
       workspaceId,
       agenteId,
       pessoaId,
     )
     return l ? paraConversa(l) : null
+  }
+
+  /** A Conversa rápida da pessoa neste workspace, achada pela marca (nunca pelo título). */
+  conversaRapida(workspaceId: Id, pessoaId: Id): Conversa | null {
+    const l = this.um(
+      `SELECT c.* FROM conversas c JOIN participantes p ON p.conversa_id = c.id
+       WHERE c.workspace_id = ? AND c.rapida = 1 AND p.tipo = 'pessoa' AND p.ref_id = ?
+       ORDER BY c.criado_em LIMIT 1`,
+      workspaceId,
+      pessoaId,
+    )
+    return l ? paraConversa(l) : null
+  }
+
+  /** Cria a Conversa rápida (direta com o agente) já marcada. */
+  criaConversaRapida(workspaceId: Id, pessoaId: Id, agente: Agente): Conversa {
+    const c = this.criaConversa(
+      workspaceId,
+      'direta',
+      'Conversa rápida',
+      [
+        { tipo: 'pessoa', id: pessoaId },
+        { tipo: 'agente', id: agente.id },
+      ],
+      { agenteId: agente.id },
+    )
+    this.roda('UPDATE conversas SET rapida = 1 WHERE id = ?', c.id)
+    return { ...c, rapida: true }
   }
 
   marcaLida(conversaId: Id, pessoaId: Id) {
