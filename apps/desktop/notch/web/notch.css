@@ -102,8 +102,9 @@ body {
 }
 .cartaoAgentes {
   width: 288px;
+  min-width: 0;
+  flex: 0 1 288px;
   height: 98px;
-  flex: none;
   padding: 0 8px;
   justify-content: center;
 }
@@ -287,8 +288,39 @@ button.aba-inicio.ativa {
   display: flex;
   flex-direction: column;
 }
+.pedido .quem .topoPedido {
+  font-size: 11px;
+  line-height: 13px;
+  height: 13px;
+}
+/* o texto do pedido é o que a pessoa lê para decidir: duas linhas, sem cortar em 12 letras */
 .pedido .quem .texto {
   flex: none;
+  font-size: 12px;
+  line-height: 15px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Permitir e Recusar empilhados: sobra a largura para o texto */
+.pedido .acoesPedido {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+  width: 72px;
+}
+.pedido .acoesPedido button {
+  height: 21px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 19px;
+  white-space: nowrap;
+  box-sizing: border-box;
 }
 .tudoEmDia {
   color: var(--notch-texto);
@@ -333,13 +365,7 @@ button.maisNoApp {
   text-align: left;
   flex: none;
 }
-.pedido .texto {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+
 .risco {
   color: var(--risco);
   font-size: 11px;
@@ -386,7 +412,7 @@ button:focus-visible {
   align-items: baseline;
   min-width: 0;
 }
-.colunaEsquerda button:not(.maisNoApp) {
+.colunaEsquerda button:not(.maisNoApp):not(.acoesPedido button) {
   font-size: 12px;
   padding: 2px 8px;
   white-space: nowrap;

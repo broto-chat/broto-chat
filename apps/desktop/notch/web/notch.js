@@ -199,23 +199,27 @@
     topo.appendChild(el('span', 'nome', p.agente))
     if (p.risco === 'alto') topo.appendChild(el('span', 'risco', 'risco alto'))
     t.appendChild(topo)
-    t.appendChild(el('span', 'texto', p.texto))
+    const tx = el('span', 'texto', p.texto)
+    tx.title = p.texto
+    t.appendChild(tx)
     l.appendChild(t)
     // risco alto não tem Permitir no notch: só abrir no app
+    const acoes = el('div', 'acoesPedido')
     if (p.podePermitir) {
       const ok = el('button', 'principal', 'Permitir')
       ok.disabled = !p.podeDecidir
       ok.onclick = () => manda({ tipo: 'permitir', id: p.id })
-      l.appendChild(ok)
+      acoes.appendChild(ok)
     } else {
       const ab = el('button', 'principal', 'Abrir no app')
       ab.onclick = () => manda({ tipo: 'abrir', id: p.id })
-      l.appendChild(ab)
+      acoes.appendChild(ab)
     }
     const no = el('button', '', 'Recusar')
     no.disabled = !p.podeDecidir
     no.onclick = () => manda({ tipo: 'recusar', id: p.id })
-    l.appendChild(no)
+    acoes.appendChild(no)
+    l.appendChild(acoes)
     return l
   }
 
