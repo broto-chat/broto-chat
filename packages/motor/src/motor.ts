@@ -129,6 +129,11 @@ import { openai } from './provedores/openai'
 import { comRepeticao, POLITICA_PADRAO, type PoliticaRepete } from './repete'
 import { lerContextoLocal, orcamentoDeContexto } from './runtimesLocais'
 
+/** Rótulo de log da rodada: o id da execução liga a linha ao que a pessoa viu. */
+export function rotuloMotor(execucaoId: string, etapa?: string): string {
+  return etapa ? `[motor exec=${execucaoId}] ${etapa}` : `[motor exec=${execucaoId}]`
+}
+
 export interface OpcoesMotor {
   db: Banco
   dataDir: string
@@ -399,7 +404,7 @@ export class Motor {
       this.avisa(e.workspaceId, { tipo: 'execucao', execucao: rodando })
       this.marcaDelegacao(rodando, 'trabalhando')
       this.rodaComFreio(rodando, ctrl.signal)
-        .catch((erro) => console.error('[motor]', descreveErro(erro)))
+        .catch((erro) => console.error(rotuloMotor(e.id), descreveErro(erro)))
         .finally(() => {
           this.emCurso.delete(e.id)
           this.fechaEventos(e.id)
@@ -1704,7 +1709,7 @@ export class Motor {
         gasta(r.uso)
         v = leVerificacao(r.texto)
       } catch (erro) {
-        console.error('[motor] verificador', descreveErro(erro))
+        console.error(rotuloMotor(e.id, 'verificador'), descreveErro(erro))
       }
     }
     this.ultimaVerificacao = v
@@ -1741,7 +1746,9 @@ export class Motor {
     if (!calado) this.posta(e, agente, texto.replaceAll(SILENCIO, '').trim(), comPassos)
     this.estado(e.workspaceId, agente.id, 'respondeu')
     this.fechaDelegacao(e, 'concluida', texto)
-    this.talvezResuma(e, agente).catch((erro) => console.error('[motor] resumo', descreveErro(erro)))
+    this.talvezResuma(e, agente).catch((erro) =>
+      console.error(rotuloMotor(e.id, 'resumo'), descreveErro(erro)),
+    )
     if (e.tarefaId) this.segueTarefa(e, agente, texto)
     if (e.rotinaId) {
       const r = this.db.atualizaRotina(e.rotinaId, { ultimoEstado: 'pronta' })
@@ -1761,7 +1768,7 @@ export class Motor {
     // plano todo feito: antes da pessoa, um avaliador separado confere
     if (!abertos.length && t.plano.length >= 2) {
       this.avaliaTarefa(e, agente, resposta).catch((erro) => {
-        console.error('[motor] avaliação', descreveErro(erro))
+        console.error(rotuloMotor(e.id, 'avaliação'), descreveErro(erro))
         this.paraRevisao(e.workspaceId, t.id)
       })
       return
