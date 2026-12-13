@@ -10,6 +10,8 @@ import { aleatorio, descobre, dominioDe, Pendentes, pkce, verificaIdToken } from
 
 /** O cookie que prende o login OIDC ao navegador que começou (contra login CSRF, #688). */
 const COOKIE_SSO = 'broto_sso'
+/** O mesmo, para o SAML (#708): um cookie por login, assim duas abas não se cancelam. */
+const cookieSaml = (t: string) => `broto_saml_${t.slice(0, 10)}`
 
 /** Quem já tem conta e não está ligado ao SSO deste workspace (#688). */
 export const LIGUE_O_SSO =
@@ -231,16 +233,29 @@ export function rotasSso<E extends Env>({ app, db, cifra, publico, seguro, avisa
     return c.body(saml.generateServiceProviderMetadata(null, null))
   })
 
-  /** O endereço do provedor SAML; com pessoaId, a volta liga o SSO na conta dela. */
-  const comecaSaml = async (ws: Workspace, pessoaId?: Id) => {
-    let relay = ws.id
+  /**
+   * O endereço do provedor SAML; com pessoaId, a volta liga o SSO na conta dela. O RelayState leva
+   * um segredo que também vai num cookie deste navegador: o ACS só aceita a resposta quando os dois
+   * batem (#708). Resposta pronta que um atacante empurra para o navegador da vítima não tem o
+   * cookie e cai (login CSRF). O POST do provedor é entre sites, então o cookie é SameSite=None
+   * (e Secure); em HTTP puro, sem SameSite, só para uso local.
+   */
+  const comecaSaml = async (c: Context, ws: Workspace, pessoaId?: Id) => {
+    const t = aleatorio(24)
+    let relay = `entrar:${t}`
     if (pessoaId) {
-      const t = aleatorio(24)
       const agora = Date.now()
       for (const [k, v] of ligandoSaml) if (v.ate < agora) ligandoSaml.delete(k)
       ligandoSaml.set(t, { workspaceId: ws.id, pessoaId, ate: agora + 10 * 60_000 })
       relay = `ligar:${t}`
     }
+    setCookie(c, cookieSaml(t), t, {
+      httpOnly: true,
+      secure: seguro,
+      ...(seguro ? { sameSite: 'None' as const } : {}),
+      path: `/api/sso/${ws.id}/saml`,
+      maxAge: 600,
+    })
     return samlDo(ws).getAuthorizeUrlAsync(relay, undefined, {})
   }
 
@@ -248,7 +263,7 @@ export function rotasSso<E extends Env>({ app, db, cifra, publico, seguro, avisa
     const ws = db.workspace(c.req.param('ws'))
     if (!ws || !samlPronto(ws)) return c.redirect(erroNaTela('SSO por SAML não está ligado.'))
     try {
-      return c.redirect(await comecaSaml(ws))
+      return c.redirect(await comecaSaml(c, ws))
     } catch (e) {
       return c.redirect(erroNaTela(`Não deu para falar com o provedor: ${(e as Error).message}`))
     }
@@ -279,8 +294,13 @@ export function rotasSso<E extends Env>({ app, db, cifra, publico, seguro, avisa
       const origem = origemSaml(ws.ajustes.sso.saml.entrada, ws.ajustes.sso.saml.certificado)
       const sujeito = profile.nameID ?? ''
       const relay = typeof form.RelayState === 'string' ? form.RelayState : ''
-      if (relay.startsWith('ligar:')) {
-        const t = relay.slice(6)
+      const [tipo = '', t = ''] = relay.split(':')
+      // a resposta só vale no navegador que começou o login (#708)
+      const preso = t ? (getCookie(c, cookieSaml(t)) ?? '') : ''
+      if (t) deleteCookie(c, cookieSaml(t), { path: `/api/sso/${ws.id}/saml` })
+      if (!preso || !iguais(preso, t) || (tipo !== 'entrar' && tipo !== 'ligar'))
+        throw new Error('o login não começou neste navegador. Comece de novo pela tela de entrar')
+      if (tipo === 'ligar') {
         const l = ligandoSaml.get(t)
         ligandoSaml.delete(t)
         if (!l || l.ate < Date.now() || l.workspaceId !== ws.id)
@@ -366,7 +386,7 @@ export function rotasSso<E extends Env>({ app, db, cifra, publico, seguro, avisa
     if (saml ? !samlPronto(ws) : !oidcPronto(ws)) return c.json({ erro: 'SSO não está ligado.' }, 400)
     try {
       const p = quemLiga(c, ws)
-      return c.json({ url: saml ? await comecaSaml(ws, p.id) : await comecaOidc(c, ws, p.id) })
+      return c.json({ url: saml ? await comecaSaml(c, ws, p.id) : await comecaOidc(c, ws, p.id) })
     } catch (e) {
       if (e instanceof ErroLigar) return c.json({ erro: e.message }, e.status)
       return c.json({ erro: `Não deu para falar com o provedor: ${(e as Error).message}` }, 502)

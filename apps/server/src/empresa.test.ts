@@ -285,13 +285,19 @@ describe('SSO por SAML 2.0', () => {
     const r = await app.app.request(samlInicio.pathname)
     const ida = new URL(r.headers.get('location') ?? '')
     const pedido = inflateRawSync(Buffer.from(ida.searchParams.get('SAMLRequest') ?? '', 'base64')).toString()
-    return { ida, id: pedido.match(/ID="([^"]+)"/)?.[1] ?? '' }
+    return {
+      ida,
+      id: pedido.match(/ID="([^"]+)"/)?.[1] ?? '',
+      relay: ida.searchParams.get('RelayState') ?? '',
+      cookie: (r.headers.get('set-cookie') ?? '').split(';')[0] ?? '',
+    }
   }
-  const posta = (corpo: string) =>
+  /** O POST do provedor; sem `a`, é uma resposta empurrada para um navegador que não começou. */
+  const posta = (corpo: string, a?: { relay: string; cookie: string }) =>
     app.app.request(`/api/sso/${ws}/saml/acs`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ SAMLResponse: corpo, RelayState: ws }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...(a ? { cookie: a.cookie } : {}) },
+      body: new URLSearchParams({ SAMLResponse: corpo, RelayState: a?.relay ?? ws }).toString(),
     })
 
   test('metadado do broto para configurar no provedor', async () => {
@@ -323,10 +329,11 @@ describe('SSO por SAML 2.0', () => {
     expect(
       (await dona('POST', `/api/w/${ws}/sso/dominios/provar`, { dominio: 'acme.com' })).dados.provado,
     ).toBe(true)
-    const { ida, id } = await comeca()
+    const inicio = await comeca()
+    const { ida, id } = inicio
     expect(ida.origin).toBe('https://idp.acme.test')
     expect(id).not.toBe('')
-    const v = await posta(resposta(id, 'bia@acme.com'))
+    const v = await posta(resposta(id, 'bia@acme.com'), inicio)
     expect(v.headers.get('location')).toBe(`http://broto.test/w/${ws}`)
     const membros = (await dona('GET', `/api/w/${ws}`)).dados.membros
     const bia = membros.find((m: Json) => m.email === 'bia@acme.com')
@@ -336,12 +343,12 @@ describe('SSO por SAML 2.0', () => {
 
   test('conta que já existia (com senha) não é tomada pelo SAML sem a pessoa ligar (#688)', async () => {
     const a = await comeca()
-    const r = await posta(resposta(a.id, 'caio@acme.com'))
+    const r = await posta(resposta(a.id, 'caio@acme.com'), a)
     expect(decodeURIComponent(r.headers.get('location') ?? '')).toContain('Entre com sua senha e ligue o SSO')
     expect(r.headers.get('set-cookie') ?? '').not.toContain('broto_sessao=')
     // a Bia, criada por este SSO, entra de novo
     const b = await comeca()
-    const bia = await posta(resposta(b.id, 'bia@acme.com'))
+    const bia = await posta(resposta(b.id, 'bia@acme.com'), b)
     expect(bia.headers.get('location')).toBe(`http://broto.test/w/${ws}`)
   })
 
@@ -369,7 +376,10 @@ describe('SSO por SAML 2.0', () => {
     const id = pedido.match(/ID="([^"]+)"/)?.[1] ?? ''
     const ligou = await app.app.request(`/api/sso/${ws}/saml/acs`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        cookie: (r.headers.get('set-cookie') ?? '').split(';')[0] ?? '',
+      },
       body: new URLSearchParams({
         SAMLResponse: resposta(id, 'caio@acme.com'),
         RelayState: relay,
@@ -377,20 +387,41 @@ describe('SSO por SAML 2.0', () => {
     })
     expect(ligou.headers.get('location')).toBe(`http://broto.test/w/${ws}?sso=ligado`)
     const a = await comeca()
-    const v = await posta(resposta(a.id, 'caio@acme.com'))
+    const v = await posta(resposta(a.id, 'caio@acme.com'), a)
     expect(v.headers.get('location')).toBe(`http://broto.test/w/${ws}`)
     expect(v.headers.get('set-cookie') ?? '').toContain('broto_sessao=')
   })
 
   test('sem assinatura, de outro domínio ou repetida, não entra', async () => {
     const a = await comeca()
-    const semAssinatura = await posta(resposta(a.id, 'leo@acme.com', false))
+    const semAssinatura = await posta(resposta(a.id, 'leo@acme.com', false), a)
     expect(semAssinatura.headers.get('location')).toContain('/entrar?erro=')
     const b = await comeca()
-    const fora = await posta(resposta(b.id, 'leo@outra.com'))
+    const fora = await posta(resposta(b.id, 'leo@outra.com'), b)
     expect(decodeURIComponent(fora.headers.get('location') ?? '')).toContain('não é de um domínio')
     // um pedido que o broto não fez (ou que já foi usado) não serve
-    const repetida = await posta(resposta('_pedido_inventado', 'leo@acme.com'))
+    const c = await comeca()
+    const repetida = await posta(resposta('_pedido_inventado', 'leo@acme.com'), c)
     expect(repetida.headers.get('location')).toContain('/entrar?erro=')
+  })
+
+  test('resposta válida empurrada para outro navegador não entra (login CSRF, #708)', async () => {
+    // o atacante começa o login no navegador dele e guarda a resposta do provedor
+    const atacante = await comeca()
+    const resp = resposta(atacante.id, 'bia@acme.com')
+    // a vítima recebe o POST sem o cookie do atacante: sem cookie, cookie de outro login ou relay forjado
+    const semCookie = await posta(resp, { relay: atacante.relay, cookie: '' })
+    expect(decodeURIComponent(semCookie.headers.get('location') ?? '')).toContain(
+      'não começou neste navegador',
+    )
+    expect(semCookie.headers.get('set-cookie') ?? '').not.toContain('broto_sessao=')
+    const outra = await comeca()
+    const trocado = await posta(resp, { relay: atacante.relay, cookie: outra.cookie })
+    expect(trocado.headers.get('set-cookie') ?? '').not.toContain('broto_sessao=')
+    const forjado = await posta(resp, { relay: ws, cookie: atacante.cookie })
+    expect(forjado.headers.get('set-cookie') ?? '').not.toContain('broto_sessao=')
+    // duas abas: o login da outra continua valendo
+    const ok = await posta(resposta(outra.id, 'bia@acme.com'), outra)
+    expect(ok.headers.get('location')).toBe(`http://broto.test/w/${ws}`)
   })
 })
