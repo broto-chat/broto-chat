@@ -14,6 +14,7 @@ import { recarrega, useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
+import { dinheiro } from '../ui/Gente'
 import { Icone } from '../ui/Icone'
 import { nomeDoModelo } from '../ui/Modelo'
 import { opcaoAgente } from '../ui/opcoes'
@@ -739,8 +740,8 @@ function TetoDoMes() {
         <span className="item-textos">
           <span className="item-nome">Teto do mês</span>
           <span className="item-sub">
-            {gasto === null ? '…' : `US$ ${gasto.toFixed(2)} gastos neste mês`}
-            {teto ? ` de US$ ${teto.toFixed(2)}` : ' · sem teto'}
+            {gasto === null ? '…' : `${dinheiro(gasto)} gastos neste mês`}
+            {teto ? ` de ${dinheiro(teto)}` : ' · sem teto'}
           </span>
         </span>
         <span className="espaco" />

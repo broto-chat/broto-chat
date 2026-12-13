@@ -4801,6 +4801,22 @@ img.avatar-pessoa.foto {
 .teto-mes {
   margin-bottom: 18px;
 }
+/* no celular a linha quebra em vez de cortar o texto */
+.teto-mes > .linha {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.teto-mes .item-textos {
+  min-width: 0;
+  /* base de 180px: abaixo disso a linha quebra; sem base o texto encolhia e cortava */
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.teto-mes .item-sub {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
 .teto-mes .barra-uso {
   margin-top: 12px;
 }

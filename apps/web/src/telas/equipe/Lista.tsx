@@ -798,7 +798,7 @@ export function BarraUso({ gasto, limite }: { gasto: number; limite: number | nu
     <span className={`uso-pessoa nivel-${nivel}`}>
       <span className="uso-pessoa-textos">
         <strong>≈ {dinheiro(gasto)}</strong>
-        <span className="discreto">{limite ? ` de ${dinheiro(limite)}` : ' · sem limite'}</span>
+        <span className="discreto">{limite ? ` de ${dinheiro(limite)}` : ' · sem teto'}</span>
       </span>
       {limite !== null && (
         // biome-ignore lint/a11y/useSemanticElements: barra própria; o <meter> do navegador não se pinta igual em todos
