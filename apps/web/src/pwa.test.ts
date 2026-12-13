@@ -61,4 +61,13 @@ describe('PWA (#475)', () => {
     expect(sw).toContain("req.method !== 'GET'")
     expect(sw).not.toMatch(/\/api\/w\//)
   })
+  test('service worker: Broto e chapéus sem hash vão pela rede primeiro (#917)', () => {
+    const sw = readFileSync(publico('sw.js'), 'utf8')
+    expect(sw).toContain('const COM_HASH = ')
+    const sem = /const SEM_HASH =\s*([^\n]+)/.exec(sw)?.[1] ?? ''
+    for (const f of ['broto-pet', 'chapeu3d', 'reacoes', 'chapeus']) expect(sem).toContain(f)
+    expect(/const COM_HASH = ([^\n]+)/.exec(sw)?.[1]).not.toContain('broto-pet')
+    expect(sw).toContain("fetch(req, { cache: 'no-cache' })")
+    expect(sw).not.toContain("'casca-v2'")
+  })
 })
