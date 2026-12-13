@@ -3,6 +3,7 @@ import { cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime }
 import { ambienteSeguro, type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@broto/tipos'
 import { rodaComLimites } from '@broto/tipos/comando'
 import { Computador, recursosDoComputador } from './computador'
+import { Retratos } from './retratos'
 import { Andamento, vigiaSono } from './sono'
 import { filtroSomenteVer, recursos, Telas } from './tela'
 import { RegistroDeUso } from './uso'
@@ -73,6 +74,8 @@ export function conectaMaquina(op: OpcoesMaquina) {
   const computador = Boolean(op.computador)
   const telas = computador ? new Computador(op.raiz, op.usa) : new Telas(op.raiz)
   const usos = new RegistroDeUso()
+  const retratos = new Retratos(op.raiz)
+  const ultimoRetrato = new Map<string, number>()
   const andamento = new Andamento()
   const streams = new Map<string, { vnc: import('node:net').Socket; canal: WebSocket }>()
   let socket: WebSocket | null = null
@@ -97,7 +100,24 @@ export function conectaMaquina(op: OpcoesMaquina) {
         return usos.usos(o.agente)
       case 'exec':
         op.usa?.(o.agente, `comando: ${o.comando.slice(0, 80)}`)
-        return exec(o, telas.pasta(o.agente), telas.display(o.agente), computador)
+        {
+          const pasta = telas.pasta(o.agente)
+          // retrato antes do comando, no máximo um a cada 30 s por agente; nunca barra o comando
+          const agora = Date.now()
+          let retrato: string | undefined
+          if (agora - (ultimoRetrato.get(o.agente) ?? 0) > 30_000) {
+            ultimoRetrato.set(o.agente, agora)
+            try {
+              const t = retratos.tirar(o.agente, pasta)
+              if (t.ok) retrato = t.id
+              else log(`sem ponto de volta para ${o.agente}: ${t.motivo}`)
+            } catch {
+              log(`sem ponto de volta para ${o.agente}: falha ao tirar o retrato`)
+            }
+          }
+          const r = await exec(o, pasta, telas.display(o.agente), computador)
+          return retrato ? { ...r, retrato } : r
+        }
       case 'tela':
         return telas.foto(o.agente)
       case 'mouse':
