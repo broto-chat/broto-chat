@@ -728,4 +728,59 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE agentes ADD COLUMN chapeu_cor TEXT NOT NULL DEFAULT 'natural';
   `,
+  // aparência só por agente (#917): o que a pessoa tinha em broto_prefs (chapéu, cor do chapéu, rosto, cor)
+  // passa para os agentes dos workspaces em que ela é dona e ainda estão no padrão; depois sai das prefs
+  `
+  UPDATE agentes SET
+    chapeu = (
+      SELECT json_extract(b.dados, '$.chapeu') FROM broto_prefs b
+      JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+      WHERE json_extract(b.dados, '$.chapeu') IN ('natal', 'bruxa', 'bone', 'gorro', 'cartola', 'palha', 'festa')
+      ORDER BY m.criado_em LIMIT 1
+    ),
+    chapeu_cor = COALESCE((
+      SELECT json_extract(b.dados, '$.chapeuCor') FROM broto_prefs b
+      JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+      WHERE json_extract(b.dados, '$.chapeuCor') IN ('grafite', 'azul', 'rosa', 'verde')
+      ORDER BY m.criado_em LIMIT 1
+    ), chapeu_cor)
+  WHERE chapeu = 'nenhum' AND EXISTS (
+    SELECT 1 FROM broto_prefs b
+    JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+    WHERE json_extract(b.dados, '$.chapeu') IN ('natal', 'bruxa', 'bone', 'gorro', 'cartola', 'palha', 'festa')
+  );
+  UPDATE agentes SET cor_livre = (
+    SELECT json_extract(b.dados, '$.cor') FROM broto_prefs b
+    JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+    WHERE json_extract(b.dados, '$.cor') GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'
+    ORDER BY m.criado_em LIMIT 1
+  )
+  WHERE cor_livre IS NULL AND EXISTS (
+    SELECT 1 FROM broto_prefs b
+    JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+    WHERE json_extract(b.dados, '$.cor') GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'
+  );
+  UPDATE agentes SET expressao = (
+    SELECT r.id FROM broto_prefs b
+    JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+    JOIN (
+      SELECT CASE json_extract(b2.dados, '$.rosto')
+        WHEN 'neutro' THEN 'neutre' WHEN 'feliz' THEN 'heureux' WHEN 'atento' THEN 'attentif'
+        WHEN 'curioso' THEN 'curieux' WHEN 'animado' THEN 'excite' WHEN 'orgulhoso' THEN 'fier'
+        WHEN 'timido' THEN 'timide' WHEN 'desconfiado' THEN 'mefiant' WHEN 'entediado' THEN 'blase'
+        WHEN 'sonolento' THEN 'somnolent'
+        ELSE CASE WHEN json_extract(b2.dados, '$.rosto') IN ('neutre', 'attentif', 'surpris', 'excite', 'heureux', 'hilare', 'colere', 'triste', 'effraye', 'mefiant', 'confus', 'curieux', 'fier', 'timide', 'blase', 'somnolent') THEN json_extract(b2.dados, '$.rosto') END END AS id,
+        b2.pessoa_id AS pessoa_id
+      FROM broto_prefs b2
+    ) r ON r.pessoa_id = b.pessoa_id
+    WHERE r.id IS NOT NULL
+    ORDER BY m.criado_em LIMIT 1
+  )
+  WHERE expressao = 'neutre' AND EXISTS (
+    SELECT 1 FROM broto_prefs b
+    JOIN membros m ON m.pessoa_id = b.pessoa_id AND m.cargo = 'dono' AND m.workspace_id = agentes.workspace_id
+    WHERE json_extract(b.dados, '$.rosto') IN ('neutre', 'attentif', 'surpris', 'excite', 'heureux', 'hilare', 'colere', 'triste', 'effraye', 'mefiant', 'confus', 'curieux', 'fier', 'timide', 'blase', 'somnolent', 'neutro', 'feliz', 'atento', 'curioso', 'animado', 'orgulhoso', 'timido', 'desconfiado', 'entediado', 'sonolento')
+  );
+  UPDATE broto_prefs SET dados = json_remove(dados, '$.chapeu', '$.chapeuCor', '$.rosto', '$.cor');
+  `,
 ]

@@ -195,7 +195,7 @@ export function humorVencedor(ids) {
  * (CHAPEUS_BROTO, CHAPEU_CORES_BROTO, EXPRESSOES_BROTO, CORES_BROTO) e um teste confere as duas.
  */
 
-/** Chapéus do mascote. `nenhum` tira a peça; `automatico` é só do app e escolhe pela estação (ver `chapeuDaEstacao`). */
+/** Chapéus do mascote. `nenhum` tira a peça. */
 export const CHAPEUS = [
   { id: 'nenhum', nome: 'Nenhum', acessorio: 'nenhum' },
   { id: 'natal', nome: 'Natal', acessorio: 'natal' },
@@ -205,7 +205,6 @@ export const CHAPEUS = [
   { id: 'cartola', nome: 'Cartola', acessorio: 'cartola' },
   { id: 'palha', nome: 'Palha', acessorio: 'palha' },
   { id: 'festa', nome: 'Festa', acessorio: 'festa' },
-  { id: 'automatico', nome: 'Automático', acessorio: null },
 ]
 
 /** Cores do chapéu (CHAPEU_CORES do mascote). */
@@ -325,7 +324,7 @@ export function normalizaPrefs(p) {
  */
 export function aparenciaDasPrefs(prefs, data = new Date()) {
   const p = normalizaPrefs(prefs)
-  const chapeu = p.chapeu === 'automatico' ? chapeuDaEstacao(data) : p.chapeu
+  const chapeu = p.chapeu
   const peca = CHAPEUS.find((c) => c.id === chapeu)
   return {
     acessorio: peca?.acessorio ?? 'nenhum',

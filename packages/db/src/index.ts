@@ -871,20 +871,21 @@ export class Banco {
 
   brotoPrefs(pessoaId: Id): BrotoPrefs {
     const l = this.um('SELECT dados FROM broto_prefs WHERE pessoa_id = ?', pessoaId)
-    const p = { ...BROTO_PREFS_PADRAO, ...json<Partial<BrotoPrefs>>(l?.dados, {}) }
-    // preferências gravadas antes dos ids do mascote: o rosto antigo vira a expressão dele
-    return { ...p, rosto: rostoDoMascot(p.rosto) }
+    const d = { ...BROTO_PREFS_PADRAO, ...json<Partial<BrotoPrefs>>(l?.dados, {}) }
+    // só tamanho, olhos e reações: a aparência é do agente (#917)
+    return { tamanho: d.tamanho, olhosSeguem: d.olhosSeguem, reacoes: d.reacoes }
   }
 
   defineBrotoPrefs(pessoaId: Id, p: BrotoPrefs, em = Date.now()) {
+    const dados = { tamanho: p.tamanho, olhosSeguem: p.olhosSeguem, reacoes: p.reacoes }
     this.roda(
       `INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES (?, ?, ?)
         ON CONFLICT (pessoa_id) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em`,
       pessoaId,
-      JSON.stringify(p),
+      JSON.stringify(dados),
       em,
     )
-    return p
+    return dados
   }
 
   // ---- preferências de cada pessoa no workspace

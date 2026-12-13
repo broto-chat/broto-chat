@@ -1122,8 +1122,8 @@ export function criaApp(d: Dependencias) {
 
   app.put('/api/broto/prefs', async (c) => {
     const p = eu(c)
-    // ids do mascote (packages/tipos), sem lista própria: 'padrao' deixa o do agente; cor também
-    // aceita #rrggbb. Rosto antigo (feliz, atento...) é aceito e vira a expressão do mascote.
+    // só tamanho, olhos e reações. Aparência é do agente (#917): chapéu, chapeuCor, rosto e cor
+    // de clientes antigos são aceitos e ignorados, nunca guardados.
     const b = await corpo(
       c,
       z
@@ -1131,17 +1131,18 @@ export function criaApp(d: Dependencias) {
           tamanho: z.enum(['pequeno', 'medio', 'grande']),
           olhosSeguem: z.boolean(),
           reacoes: z.enum(['todas', 'poucas', 'nenhuma']),
-          chapeu: z.enum(CHAPEUS_BROTO),
-          chapeuCor: z.enum(CHAPEU_CORES_BROTO).default('natural'),
-          rosto: z.preprocess(
-            rostoDoMascot,
-            z.enum(['padrao', ...EXPRESSOES_BROTO] as [string, ...string[]]),
-          ),
-          cor: z.union([z.enum(['padrao', ...CORES_BROTO]), z.string().regex(/^#[0-9a-fA-F]{6}$/)]),
+          chapeu: z.unknown().optional(),
+          chapeuCor: z.unknown().optional(),
+          rosto: z.unknown().optional(),
+          cor: z.unknown().optional(),
         })
         .strict(),
     )
-    const prefs = db.defineBrotoPrefs(p.id, b)
+    const prefs = db.defineBrotoPrefs(p.id, {
+      tamanho: b.tamanho,
+      olhosSeguem: b.olhosSeguem,
+      reacoes: b.reacoes,
+    })
     // todos os workspaces da pessoa: o app aberto em qualquer um e o notch recebem na hora
     for (const w of db.workspacesDe(p.id)) avisa(w.id, { tipo: 'broto-prefs', pessoaId: p.id, prefs })
     return c.json({ versao: BROTO_PREFS_VERSAO, prefs })

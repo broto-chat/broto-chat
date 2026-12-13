@@ -86,8 +86,9 @@ export const PREFERENCIAS_PADRAO: Preferencias = {
 }
 
 /**
- * Como a pessoa quer o seu Broto (#788). Vale para a pessoa em todos os workspaces e para os
- * três lugares onde ele aparece (app, Electron e notch): o servidor é a fonte única.
+ * Como a pessoa quer o seu Broto (#788): tamanho, olhos e reações. Vale para a pessoa em todos os
+ * workspaces e para os três lugares onde ele aparece (app, Electron e notch): o servidor é a fonte
+ * única. Aparência (chapéu, cor do chapéu, rosto e cor) nunca é global: é de cada agente (#917).
  * Chave de armazenamento no cliente: "broto:prefs:v1".
  */
 export interface BrotoPrefs {
@@ -96,13 +97,14 @@ export interface BrotoPrefs {
   olhosSeguem: boolean
   /** quanto ele reage: a tudo, só ao que pede a pessoa, ou nada */
   reacoes: 'todas' | 'poucas' | 'nenhuma'
-  /** ids do mascote (CHAPEUS_BROTO, 'nenhum' tira a peça); chapeuCor: CHAPEU_CORES_BROTO */
-  chapeu: string
-  chapeuCor: string
-  /** 'padrao' (o do agente) ou uma expressão do mascote (EXPRESSOES_BROTO) */
-  rosto: string
-  /** id do catálogo ou cor em #rrggbb */
-  cor: string
+  /**
+   * @deprecated aparência é só do agente (#917): estes campos não são mais guardados nem devolvidos
+   * pelo servidor. Ficam opcionais só até as telas pararem de enviá-los.
+   */
+  chapeu?: string
+  chapeuCor?: string
+  rosto?: string
+  cor?: string
 }
 
 export const BROTO_PREFS_VERSAO = 1
@@ -111,10 +113,6 @@ export const BROTO_PREFS_PADRAO: BrotoPrefs = {
   tamanho: 'medio',
   olhosSeguem: true,
   reacoes: 'todas',
-  chapeu: 'nenhum',
-  chapeuCor: 'natural',
-  rosto: 'padrao',
-  cor: 'padrao',
 }
 
 export type Cargo = 'dono' | 'admin' | 'membro'
@@ -1331,10 +1329,7 @@ export const CORES_BROTO = [
 ] as const
 export type CorBroto = (typeof CORES_BROTO)[number]
 
-/**
- * Chapéus do mascote (src/motor/acessorios.ts, AcessorioId), mesmos ids e ordem. 'automatico' é
- * só do app: segue a estação (reacoes.js) e nunca chega ao mascote como id.
- */
+/** Chapéus do mascote (src/motor/acessorios.ts, AcessorioId), mesmos ids e ordem. */
 export const CHAPEUS_BROTO = [
   'nenhum',
   'natal',
@@ -1344,7 +1339,6 @@ export const CHAPEUS_BROTO = [
   'cartola',
   'palha',
   'festa',
-  'automatico',
 ] as const
 export type ChapeuBroto = (typeof CHAPEUS_BROTO)[number]
 
@@ -1380,7 +1374,7 @@ export function aparenciaAutomatica(usados: { chapeu: string; cor: string }[]): 
   chapeu: ChapeuBroto
   cor: CorBroto
 } {
-  const chapeus = CHAPEUS_BROTO.filter((c) => c !== 'nenhum' && c !== 'automatico')
+  const chapeus = CHAPEUS_BROTO.filter((c) => c !== 'nenhum')
   const ocupados = new Set(usados.map((u) => `${u.chapeu}|${u.cor}`))
   // anda nos dois eixos juntos, para agentes vizinhos não parecerem iguais
   for (let k = 0; k < chapeus.length * CORES_BROTO.length; k++) {

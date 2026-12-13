@@ -30,3 +30,7 @@ os três se desencontrarem.
 - Mudar na prévia do app muda o notch na hora.
 - Uma pessoa só vê as preferências dela; nenhum dado de outra pessoa passa pelo aviso.
 - Campo novo vira `v2` e migração no servidor.
+
+## Atualização (#917): aparência só por agente
+
+Chapéu, cor do chapéu, rosto e cor deixam de ser preferência da pessoa e passam a ser do agente. A migração leva o que a pessoa tinha em `broto_prefs` para os agentes ainda no padrão dos workspaces em que ela é dona (um chapéu global migrado vai para todos esses agentes); quem não é dona perde a escolha antiga; cor de paleta, `automatico` e rosto fora dos ids do mascote (`EXPRESSOES_BROTO`) não migram.

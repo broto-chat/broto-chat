@@ -34,13 +34,7 @@ const cadastra = async (email: string) =>
     ).headers.get('set-cookie') ?? ''
   ).split(';')[0] as string
 
-const novo = {
-  ...BROTO_PREFS_PADRAO,
-  tamanho: 'grande',
-  reacoes: 'poucas',
-  chapeu: 'cartola',
-  cor: '#aabbcc',
-}
+const novo = { ...BROTO_PREFS_PADRAO, tamanho: 'grande', reacoes: 'poucas' }
 
 test('preferências do Broto: login obrigatório, padrão, gravar e isolar por pessoa', async () => {
   expect((await pede('/api/broto/prefs')).status).toBe(401)
@@ -63,14 +57,6 @@ test('preferências do Broto: valor fora do formato é recusado e não grava', a
     { ...novo, tamanho: 'gigante' },
     { ...novo, reacoes: 'sempre' },
     { ...novo, olhosSeguem: 'sim' },
-    { ...novo, chapeu: '../etc' },
-    { ...novo, chapeu: 'coelho' },
-    { ...novo, chapeuCor: 'roxo' },
-    { ...novo, rosto: 'inventado' },
-    { ...novo, cor: 'magenta' },
-    { ...novo, chapeu: 'A'.repeat(40) },
-    { ...novo, cor: 'vermelho escuro' },
-    { ...novo, cor: '#12345' },
     { ...novo, extra: 1 },
     { tamanho: 'medio' },
   ]) {
@@ -79,28 +65,15 @@ test('preferências do Broto: valor fora do formato é recusado e não grava', a
   expect(((await (await pede('/api/broto/prefs', ana)).json()) as Json).prefs).toEqual(BROTO_PREFS_PADRAO)
 }, 30_000)
 
-test('preferências do Broto: ids exatos do mascote (cores, rostos, chapéus, cor do chapéu)', async () => {
+test('preferências do Broto: aparência nunca é global, só do agente (#917)', async () => {
   const ana = await cadastra('ana3@x.com')
-  const tudo = { ...novo, chapeu: 'festa', chapeuCor: 'grafite', rosto: 'colere', cor: 'encre' }
-  const r = await pede('/api/broto/prefs', ana, 'PUT', tudo)
+  // cliente antigo manda a aparência junto: aceita, mas não grava nem devolve
+  const velho = { ...novo, chapeu: 'festa', chapeuCor: 'grafite', rosto: 'colere', cor: '#aabbcc' }
+  const r = await pede('/api/broto/prefs', ana, 'PUT', velho)
   expect(r.status).toBe(200)
-  expect(((await r.json()) as Json).prefs).toEqual(tudo)
-  for (const cor of CORES_BROTO)
-    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, cor })).status).toBe(200)
-  for (const rosto of EXPRESSOES_BROTO)
-    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, rosto })).status).toBe(200)
-  for (const chapeu of CHAPEUS_BROTO)
-    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, chapeu })).status).toBe(200)
-  for (const chapeuCor of CHAPEU_CORES_BROTO)
-    expect((await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, chapeuCor })).status).toBe(200)
-  // sem chapeuCor (cliente antigo): vale o padrão
-  const { chapeuCor: _, ...semCor } = tudo
-  expect(((await (await pede('/api/broto/prefs', ana, 'PUT', semCor)).json()) as Json).prefs.chapeuCor).toBe(
-    'natural',
-  )
-  // rosto antigo vira a expressão do mascote, no PUT e no que já estava gravado
-  const velho = await pede('/api/broto/prefs', ana, 'PUT', { ...tudo, rosto: 'feliz' })
-  expect(((await velho.json()) as Json).prefs.rosto).toBe('heureux')
+  expect(((await r.json()) as Json).prefs).toEqual(novo)
+  expect(((await (await pede('/api/broto/prefs', ana)).json()) as Json).prefs).toEqual(novo)
+  expect(Object.keys(BROTO_PREFS_PADRAO).sort()).toEqual(['olhosSeguem', 'reacoes', 'tamanho'])
 }, 30_000)
 
 test('o catálogo reacoes.js usa os mesmos ids de packages/tipos (que são os do mascote)', () => {
@@ -109,6 +82,7 @@ test('o catálogo reacoes.js usa os mesmos ids de packages/tipos (que são os do
   expect(ids(CHAPEU_CORES)).toEqual([...CHAPEU_CORES_BROTO])
   expect(ids(ROSTOS)).toEqual(['padrao', ...EXPRESSOES_BROTO])
   expect(ids(CORES)).toEqual(['padrao', ...CORES_BROTO])
+  expect(CHAPEUS_BROTO).not.toContain('automatico')
   expect(CORES_BROTO).toHaveLength(13)
   expect(EXPRESSOES_BROTO).toHaveLength(16)
 })

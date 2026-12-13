@@ -32,7 +32,7 @@ const pede = async (metodo: string, caminho: string, corpo?: unknown) => {
 
 test('aparenciaAutomatica: não repete chapéu + cor e repete só quando acabam os pares', () => {
   const usados: { chapeu: string; cor: string }[] = []
-  const pool = CHAPEUS_BROTO.filter((c) => c !== 'nenhum' && c !== 'automatico')
+  const pool = CHAPEUS_BROTO.filter((c) => c !== 'nenhum')
   const vistos = new Set<string>()
   for (let i = 0; i < pool.length * CORES_BROTO.length; i++) {
     const a = aparenciaAutomatica(usados)

@@ -137,3 +137,38 @@ test('volta: a cópia feita antes de migrar restaura o banco como era, sem perda
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('aparência por pessoa passa para os agentes da dona e sai das prefs (#917)', () => {
+  const sql = new Database(':memory:')
+  sql.exec('PRAGMA foreign_keys = ON')
+  semeia0(sql)
+  sql.exec(`
+    INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES
+      ('p1', '{"tamanho":"grande","chapeu":"cartola","chapeuCor":"azul","rosto":"feliz","cor":"#aabbcc"}', 1),
+      ('p2', '{"chapeu":"automatico","rosto":"padrao","cor":"padrao"}', 1);
+  `)
+  sql.exec(MIGRACOES[MIGRACOES.length - 1] as string)
+  const a1 = sql.query('SELECT chapeu, chapeu_cor, expressao, cor_livre FROM agentes WHERE id = ?').get('a1')
+  expect(a1).toEqual({ chapeu: 'cartola', chapeu_cor: 'azul', expressao: 'heureux', cor_livre: '#aabbcc' })
+  // p2 não é dono de w1 e só tinha padrão em w2: a2 não muda
+  const a2 = sql.query('SELECT chapeu, chapeu_cor, expressao, cor_livre FROM agentes WHERE id = ?').get('a2')
+  expect(a2).toEqual({ chapeu: 'nenhum', chapeu_cor: 'natural', expressao: 'neutre', cor_livre: null })
+  const dados = sql.query('SELECT dados FROM broto_prefs WHERE pessoa_id = ?').get('p1') as { dados: string }
+  expect(JSON.parse(dados.dados)).toEqual({ tamanho: 'grande' })
+})
+
+test('rosto fora dos ids do mascote não migra e o agente fica no neutro (#917)', () => {
+  const sql = new Database(':memory:')
+  sql.exec('PRAGMA foreign_keys = ON')
+  semeia0(sql)
+  sql.exec(`INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES ('p1', '{"rosto":"xyz"}', 1);`)
+  sql.exec(MIGRACOES[MIGRACOES.length - 1] as string)
+  const a1 = sql.query('SELECT expressao FROM agentes WHERE id = ?').get('a1')
+  expect(a1).toEqual({ expressao: 'neutre' })
+})
+
+function semeia0(sql: Database) {
+  // esquema até a penúltima migração, com os mesmos dados de exemplo
+  for (let i = 0; i < MIGRACOES.length - 1; i++) sql.exec(MIGRACOES[i] as string)
+  semeia(sql)
+}
