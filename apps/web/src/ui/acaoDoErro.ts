@@ -4,6 +4,8 @@ export function acaoDoErro(codigo?: string): { rotulo: string } | null {
     case 'conta_desconectada':
     case 'login_expirado':
       return { rotulo: 'Reconectar conta' }
+    case 'sem_conta':
+      return { rotulo: 'Conectar contas de IA' }
     case 'credito_esgotado':
     case 'limite_esgotado':
       return { rotulo: 'Ver contas de IA' }

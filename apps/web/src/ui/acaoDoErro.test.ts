@@ -6,6 +6,9 @@ describe('erro de conta de IA no chat', () => {
     expect(acaoDoErro('conta_desconectada')?.rotulo).toBe('Reconectar conta')
     expect(acaoDoErro('login_expirado')?.rotulo).toBe('Reconectar conta')
   })
+  test('conta nunca conectada pede Conectar contas de IA', () => {
+    expect(acaoDoErro('sem_conta')?.rotulo).toBe('Conectar contas de IA')
+  })
   test('crédito e limite levam às contas, sem prometer reconectar', () => {
     expect(acaoDoErro('credito_esgotado')?.rotulo).toBe('Ver contas de IA')
     expect(acaoDoErro('limite_esgotado')?.rotulo).toBe('Ver contas de IA')

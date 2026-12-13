@@ -11,6 +11,7 @@ import { Icone } from '../ui/Icone'
 import { opcoesAgentes } from '../ui/opcoes'
 import { CartaoAprovacao, FormSegredo } from '../ui/pecas'
 import { Texto } from '../ui/Texto'
+import { agrupaFalhas, type ItemAgrupado } from './caixaAgrupa'
 
 // as entregas moram na Biblioteca; aqui fica só o que pede você ou conversa com você
 const FILTROS: [string, string, (i: ItemCaixa) => boolean][] = [
@@ -80,7 +81,7 @@ export function Inicio() {
 
   const itens = useMemo(() => {
     const f = FILTROS.find(([k]) => k === filtro)?.[2] ?? (() => true)
-    return (caixa?.itens ?? []).filter(DA_CAIXA).filter(f)
+    return agrupaFalhas((caixa?.itens ?? []).filter(DA_CAIXA).filter(f))
   }, [caixa, filtro])
 
   if (!caixa) return <div className="pagina carregando" />
@@ -98,7 +99,8 @@ export function Inicio() {
     const c = await api.caixaArquiva(ws, chaves).catch(() => null)
     if (c) muda(() => ({ caixa: c }))
   }
-  const abre = (i: ItemCaixa) => {
+  const abre = (i: ItemCaixa | ItemAgrupado) => {
+    if ('semConta' in i && i.semConta) return vai(`/w/${ws}/ajustes/contas`)
     const a = i.alvo
     if (a.tela === 'conversa') vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
     else if (a.tela === 'aprovar') {
@@ -123,9 +125,9 @@ export function Inicio() {
     .filter(Boolean)
     .join(' · ')
   const aberto = ordem.find((i) => i.chave === sel) ?? null
-  const escolhe = (i: ItemCaixa) => (largo ? setSel(i.chave) : abre(i))
+  const escolhe = (i: ItemAgrupado) => (largo ? setSel(i.chave) : abre(i))
 
-  const linha = (i: ItemCaixa) => {
+  const linha = (i: ItemAgrupado) => {
     const ag = agentes.find((a) => a.id === i.agenteId)
     const novo = !i.pendente && i.em > vista
     return (
@@ -144,13 +146,20 @@ export function Inicio() {
           </span>
         </span>
         <button type="button" className="caixa-textos" onClick={() => escolhe(i)}>
-          <span className="caixa-titulo">{i.titulo}</span>
+          <span className="caixa-titulo">
+            {i.titulo}
+            {i.vezes > 1 && <span className="discreto"> ×{i.vezes}</span>}
+          </span>
           <span className="caixa-texto">{i.texto}</span>
         </button>
         <span className="discreto pequeno caixa-quando">{quando(i.em)}</span>
         <span className="caixa-lado">
           {i.alvo.tela === 'aprovar' ? (
             <Aprovar id={i.alvo.aprovacaoId} />
+          ) : i.semConta ? (
+            <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
+              Conectar contas de IA
+            </Botao>
           ) : i.pendente ? (
             <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
               Revisar
@@ -161,7 +170,7 @@ export function Inicio() {
               className="botao-icone caixa-arquivar"
               aria-label="Arquivar"
               title="Arquivar"
-              onClick={() => arquiva([i.chave])}
+              onClick={() => arquiva(i.chaves)}
             >
               <Icone nome="ok" tamanho={15} />
             </button>
@@ -178,7 +187,7 @@ export function Inicio() {
         sel={sel}
         setSel={setSel}
         abre={abre}
-        arquiva={(i) => !i.pendente && arquiva([i.chave])}
+        arquiva={(i) => !i.pendente && arquiva(i.chaves)}
       />
       <header className="pagina-topo">
         <div>
@@ -193,7 +202,7 @@ export function Inicio() {
             pequeno
             tipo="fantasma"
             icone="ok"
-            onClick={() => arquiva([...novos, ...antes].map((i) => i.chave))}
+            onClick={() => arquiva([...novos, ...antes].flatMap((i) => i.chaves))}
           >
             Arquivar tudo
           </Botao>
@@ -259,7 +268,7 @@ export function Inicio() {
               arquiva={() => {
                 const i = ordem.indexOf(aberto)
                 setSel(ordem[i + 1]?.chave ?? ordem[i - 1]?.chave ?? null)
-                arquiva([aberto.chave])
+                arquiva(aberto.chaves)
               }}
             />
           )}
@@ -277,11 +286,11 @@ function TeclasCaixa({
   abre,
   arquiva,
 }: {
-  ordem: ItemCaixa[]
+  ordem: ItemAgrupado[]
   sel: string | null
   setSel: (c: string | null) => void
-  abre: (i: ItemCaixa) => void
-  arquiva: (i: ItemCaixa) => void
+  abre: (i: ItemAgrupado) => void
+  arquiva: (i: ItemAgrupado) => void
 }) {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
