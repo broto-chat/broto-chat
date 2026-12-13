@@ -4881,3 +4881,71 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Configurações > Broto (#789) */
+.previa-broto {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+}
+.previa-broto-palco {
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 128px;
+  flex: none;
+}
+.previa-broto-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.escolha-broto {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
+}
+/* Chips em largura total, abaixo do título, alinhados à esquerda */
+.linha-ajuste:has(> .escolha-broto) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.escolha-broto-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  color: var(--texto);
+  background: transparent;
+  border: 1px solid var(--linha-campo);
+  border-radius: 999px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.escolha-broto-item:hover {
+  border-color: var(--texto-fraco);
+}
+.escolha-broto-item:focus-visible {
+  outline: 2px solid var(--texto-suave);
+  outline-offset: 2px;
+}
+.escolha-broto-item.sel {
+  background: var(--elevada);
+  border-color: var(--texto);
+  box-shadow: inset 0 0 0 1px var(--texto);
+}
+.escolha-broto-cor {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}

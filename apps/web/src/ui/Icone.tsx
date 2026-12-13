@@ -53,6 +53,7 @@ const P: Record<string, string> = {
   duplicar: 'M8 8h12v12H8zM4 16V4h12',
   globo: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   envelope: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  broto: 'M12 21v-9M12 12C12 8 9 6 5 6c0 4 3 6 7 6zM12 15c0-3 2-5 6-5 0 3-2 5-6 5z',
   usuario: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
   bandeira: 'M5 21V4h11l-2 4 2 4H5',
   reiniciar: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',

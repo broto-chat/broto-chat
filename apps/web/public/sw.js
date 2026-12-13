@@ -1,10 +1,11 @@
 // Service worker só da casca (issue #475): guarda os arquivos estáticos do app (JS, CSS, fontes
 // locais, ícones) para abrir rápido e dar o "instalar". Dados NUNCA passam por aqui: /api, o
 // tempo real e qualquer pedido que não seja GET do mesmo domínio vão direto para a rede.
-const VERSAO = 'casca-v1'
+const VERSAO = 'casca-v2'
 const CASCA = ['/', '/manifest.webmanifest', '/icones/icone-192.png', '/icones/icone-512.png']
 // só arquivos versionados e estáticos entram no cache
-const ESTATICO = /^\/(assets\/|icones\/|chapeus\/|broto-pet\.js$|chapeu3d\.js$|manifest\.webmanifest$)/
+const ESTATICO =
+  /^\/(assets\/|icones\/|chapeus\/|broto-pet\.js$|reacoes\.js$|chapeu3d\.js$|manifest\.webmanifest$)/
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

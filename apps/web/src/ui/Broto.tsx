@@ -1,7 +1,15 @@
-import { ESTADO_BROTO, type EstadoAgente, EXPRESSOES_BROTO, NOME_EXPRESSAO } from '@broto/tipos'
+import { type EstadoAgente, EXPRESSOES_BROTO, NOME_EXPRESSAO } from '@broto/tipos'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
 import { criarAgendador } from './agendador'
+import {
+  aparenciaDasPrefs,
+  cumprimentaHoje,
+  gestoPermitido,
+  poseDoEstado,
+  prefsBroto,
+  usePrefsBroto,
+} from './prefsBroto'
 import { criarReator, type OpcoesReage } from './reator'
 import { temperamento } from './temperamento'
 
@@ -14,6 +22,8 @@ const reator = criarReator()
 const agendador = criarAgendador()
 
 export function reage(agenteId: string, reacao: string, opcoes?: OpcoesReage) {
+  // 'poucas' deixa só o que pede a pessoa e 'nenhuma' cala os gestos (preferência do Broto, #795)
+  if (!gestoPermitido(reacao, prefsBroto().reacoes)) return false
   return reator.reage(agenteId, reacao, opcoes)
 }
 
@@ -53,6 +63,11 @@ function useAcordado(agenteId: string | undefined) {
     () => false,
   )
 }
+
+/** 3 cutucadas em 1,7 s deixam tonto (spec #786); o tonto dura o que a pose dura (3,3 s) */
+const TONTO_CUTUCADAS = 3
+const TONTO_JANELA_MS = 1700
+let cumprimentou = false
 
 /** Brotos vivos no agendador (para o espreguiçar na volta). */
 const vivos = new Set<{ agenteId: string; el: HTMLElement | null }>()
@@ -146,6 +161,8 @@ export function Broto({
   interativo = false,
   agenteId,
   reacao,
+  meu = false,
+  aoMontar,
 }: {
   cor?: string
   estado?: EstadoAgente
@@ -161,16 +178,28 @@ export function Broto({
   agenteId?: string | undefined
   /** reação ao montar (um agente que acabou de nascer, por exemplo) */
   reacao?: string | undefined
+  /** o Broto da própria pessoa (prévia dos ajustes): usa também a cor e o rosto das preferências */
+  meu?: boolean
+  /** entrega o elemento, para quem quer tocar uma pose (ver feliz, tonto, acenar) */
+  aoMontar?: (el: BrotoPetElement | null) => void
 }) {
   const ref = useRef<BrotoPetElement>(null)
+  const prefs = usePrefsBroto()
+  const ap = aparenciaDasPrefs(prefs)
+  const corFinal = meu && ap.cor ? ap.cor : cor
+  const expressaoFinal = meu && ap.expressao ? ap.expressao : expressao
   const caixa = useRef<HTMLSpanElement>(null)
   // a pessoa escrevendo acorda o agente dormindo (só a cara: o estado real não muda)
   const acordado = useAcordado(agenteId)
   const estado = acordado && estadoDoAgente === 'dormindo' ? 'parado' : estadoDoAgente
   const congela = useOcioso() && estado === 'parado' && !interativo
   const foraDaTela = useRef(false)
-  const dados = useRef({ estado, tamanho, congela, expressao })
-  dados.current = { estado, tamanho, congela, expressao }
+  const dados = useRef({ estado, tamanho, congela, expressao: expressaoFinal })
+  dados.current = { estado, tamanho, congela, expressao: expressaoFinal }
+  useEffect(() => {
+    aoMontar?.(ref.current)
+    return () => aoMontar?.(null)
+  }, [aoMontar])
   // reações do agente (eventos, ponteiro, gestos ociosos)
   useEffect(() => {
     if (!agenteId) return
@@ -222,22 +251,32 @@ export function Broto({
       tira()
     }
   }, [agenteId, tamanho, congela])
-  // cliques rápidos (3 em 1 s) no Broto deixam o agente bravo
+  // cutucar: 3 cliques em 1,7 s deixam o Broto tonto por 3,3 s (movimento reduzido e 'nenhuma': sem tonto)
   useEffect(() => {
     const el = ref.current
     if (!agenteId || !interativo || !el) return
     let toques: number[] = []
     const f = () => {
       const t = Date.now()
-      toques = [...toques.filter((x) => t - x < 1000), t]
-      if (toques.length >= 3) {
+      toques = [...toques.filter((x) => t - x < TONTO_JANELA_MS), t]
+      if (toques.length >= TONTO_CUTUCADAS) {
         toques = []
-        reage(agenteId, 'bravo', { so: caixa.current })
+        if (prefsBroto().reacoes !== 'nenhuma') ref.current?.reage?.('tonto')
       }
     }
     el.addEventListener('broto-toque', f)
     return () => el.removeEventListener('broto-toque', f)
   }, [agenteId, interativo])
+  // cumprimento: o primeiro Broto grande e interativo do dia acena ao abrir o app
+  useEffect(() => {
+    if (!agenteId || !interativo || tamanho < 40 || cumprimentou) return
+    const t = setTimeout(() => {
+      if (cumprimentou || prefsBroto().reacoes !== 'todas' || !cumprimentaHoje()) return
+      cumprimentou = true
+      ref.current?.reage?.('acena')
+    }, 900)
+    return () => clearTimeout(t)
+  }, [agenteId, interativo, tamanho])
   useEffect(() => {
     if (!reacao) return
     // o elemento termina de montar no próximo quadro
@@ -255,12 +294,13 @@ export function Broto({
         key={congela ? 'congelado' : 'vivo'}
         ref={ref}
         frozen={congela ? 0 : undefined}
-        color={cor}
-        state={ESTADO_BROTO[estado] ?? 'idle'}
+        color={corFinal}
+        state={poseDoEstado(estado, prefs.reacoes)}
         size={tamanho}
-        follow={seguir || undefined}
+        follow={(seguir && ap.segue) || undefined}
+        {...(ap.acessorio !== 'nenhum' ? { acessorio: ap.acessorio } : {})}
         interactive={interativo || undefined}
-        {...(expressao ? { expression: expressao } : {})}
+        {...(expressaoFinal ? { expression: expressaoFinal } : {})}
         {...(olhar ? { look: olhar } : {})}
         {...(agenteId ? { semente: agenteId } : {})}
       />

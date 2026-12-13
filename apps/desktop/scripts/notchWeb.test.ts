@@ -19,6 +19,7 @@ test('a pasta do notch leva a página, os tokens e o broto-pet.js, tudo local', 
       'tokens.css',
       'broto-pet.js',
       'chapeu3d.js',
+      'reacoes.js',
       'chapeus',
     ])
       expect(f).toContain(nome)
