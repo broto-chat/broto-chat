@@ -3,12 +3,26 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
-import { Freios } from './freios'
+import { Freios, MAX_ALERTAS } from './freios'
 import { Motor } from './motor'
 
 const p = { tetoTrabalhos: 2, janelaTetoMs: 1000, janelaAlertaMs: 500 }
 
 describe('freios', () => {
+  test('mapa de alertas não cresce sem limite com 5000 títulos distintos', () => {
+    const f = new Freios(p)
+    for (let i = 0; i < 5000; i++) f.resumeAlerta('a', `titulo-${i}`, i)
+    expect(f.alertasGuardados).toBeLessThanOrEqual(MAX_ALERTAS)
+    expect(f.resumeAlerta('a', 'titulo-4999', 5000)).toBe(1)
+  })
+
+  test('janelas vencidas são podadas', () => {
+    const f = new Freios(p)
+    for (let i = 0; i < MAX_ALERTAS; i++) f.resumeAlerta('a', `t-${i}`, 0)
+    f.resumeAlerta('a', 'novo', 10_000)
+    expect(f.alertasGuardados).toBe(1)
+  })
+
   test('teto de trabalhos por agente e por janela', () => {
     const f = new Freios(p)
     expect(f.podeIniciar('a', 0)).toBe(true)

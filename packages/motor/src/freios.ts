@@ -15,6 +15,9 @@ export const FREIOS_PADRAO: PoliticaFreios = {
   janelaAlertaMs: 60_000,
 }
 
+/** Teto de origens de alerta guardadas: títulos vêm do webhook público e não podem crescer sem fim. */
+export const MAX_ALERTAS = 1000
+
 /** Memória curta, por processo, do que cada agente iniciou e dos alertas já vistos. */
 export class Freios {
   private readonly inicios = new Map<string, number[]>()
@@ -58,7 +61,26 @@ export class Freios {
       a.suprimidos++
       return a.suprimidos
     }
+    this.alertas.delete(k)
     this.alertas.set(k, { desde: t, suprimidos: 0 })
+    this.poda(t)
     return 0
+  }
+
+  /** Tira janelas vencidas e, se ainda passar do teto, as mais antigas (ordem de inserção). */
+  private poda(t: number): void {
+    if (this.alertas.size <= MAX_ALERTAS) return
+    for (const [k, a] of this.alertas) {
+      if (t - a.desde >= this.p.janelaAlertaMs) this.alertas.delete(k)
+    }
+    for (const k of this.alertas.keys()) {
+      if (this.alertas.size <= MAX_ALERTAS) break
+      this.alertas.delete(k)
+    }
+  }
+
+  /** Quantas origens de alerta estão guardadas (para teste e métricas). */
+  get alertasGuardados(): number {
+    return this.alertas.size
   }
 }
