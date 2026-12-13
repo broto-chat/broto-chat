@@ -323,19 +323,21 @@
 
     function humorAgora() {
       const t = agora()
-      if (e.emote && t < e.emote.ate) return e.emote.humor
-      if (cut.tonto(t)) return 'tonto'
-      if (e.cumprimentoDe && t - e.cumprimentoDe < V.C.CUMPRIMENTO_MS) return 'cumprimento'
-      let h = V.humorDaCena(cena, {
+      if (e.emote && t < e.emote.ate && V.humorPermitido(e.emote.humor, prefs.reacoes)) return e.emote.humor
+      if (cut.tonto(t) && V.humorPermitido('tonto', prefs.reacoes)) return 'tonto'
+      if (
+        e.cumprimentoDe &&
+        t - e.cumprimentoDe < V.C.CUMPRIMENTO_MS &&
+        V.humorPermitido('cumprimento', prefs.reacoes)
+      )
+        return 'cumprimento'
+      return V.humorDaCena(cena, {
         agora: t,
         ultimaAtividade: e.ultimaAtividade,
         mouseLonge: mouseLonge(),
-        terminouAte: prefs.reacoes === 'nenhuma' ? 0 : e.terminouAte,
+        terminouAte: V.humorPermitido('terminou', prefs.reacoes) ? e.terminouAte : 0,
         erroAte: e.erroAte,
       })
-      // "só importantes": terminou e emotes ficam de fora
-      if (prefs.reacoes !== 'todas' && h === 'terminou') h = 'ocioso'
-      return h
     }
 
     // a cena mudou: o que é evento acorda o Broto e interrompe o cumprimento
@@ -370,7 +372,7 @@
         (primeira || (cena.vista === 'aberto' && e.vistaAntes !== 'aberto')) &&
         V.deveCumprimentar(e.cumprimentoDia, dia) !== false
       ) {
-        if (cena.pedidos.length === 0 && prefs.reacoes === 'todas') {
+        if (cena.pedidos.length === 0 && V.humorPermitido('cumprimento', prefs.reacoes)) {
           e.cumprimentoDe = t
           e.cumprimentoDia = dia
           pisca(2)
@@ -385,7 +387,7 @@
     }
 
     function poseNos(el, humor) {
-      const p = V.POSE[humor] || V.POSE.ocioso
+      const p = V.poseDoHumor(humor)
       const set = (k, v) => {
         if (el.getAttribute(k) !== v) el.setAttribute(k, v)
       }
@@ -496,7 +498,7 @@
       ev.stopPropagation()
       e.cumprimentoDe = 0
       e.ultimaAtividade = agora()
-      if (prefs.reacoes === 'nenhuma') return
+      if (!V.humorPermitido('bravo', prefs.reacoes)) return
       setTimeout(() => cutuca(el), V.C.DUPLO_CLIQUE_MS)
     }
 

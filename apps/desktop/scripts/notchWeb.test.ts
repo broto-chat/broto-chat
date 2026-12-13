@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { montaNotchWeb } from './notchWeb'
+import { montaNotchWeb, reacoesComoScript } from './notchWeb'
 
 const raiz = join(import.meta.dir, '..', '..', '..')
 
@@ -53,4 +53,20 @@ test('a página do notch não abre rede nem guarda nada, e não põe texto de fo
   expect(js).not.toMatch(
     /fetch\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|innerHTML|insertAdjacentHTML|eval\(/,
   )
+})
+
+test('o reacoes.js chega ao notch como script comum, com os mesmos nomes do ESM', async () => {
+  const fonte = readFileSync(join(raiz, 'apps', 'web', 'public', 'reacoes.js'), 'utf8')
+  const script = reacoesComoScript(fonte)
+  expect(script).not.toMatch(/^export /m)
+  const g: Record<string, unknown> = {}
+  new Function('window', script)(g)
+  const copia = g.brotoReacoes as Record<string, unknown>
+  const esm = await import(join(raiz, 'apps', 'web', 'public', 'reacoes.js'))
+  expect(Object.keys(copia).sort()).toEqual(Object.keys(esm).sort())
+  // o notch filtra pela mesma regra do app
+  const r = copia.reacaoDoEvento as (e: string, f?: string) => { pose: string } | null
+  expect(r('execucao-terminou', 'poucas')).toBeNull()
+  expect(r('pedido-esperando', 'poucas')?.pose).toBe('arregalado')
+  expect(r('pedido-esperando', 'nenhuma')).toBeNull()
 })

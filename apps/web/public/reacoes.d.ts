@@ -7,6 +7,7 @@ export interface ReacaoCatalogo {
   pose: string
   expressao: string | null
   duracaoMs: number
+  quadroParado: boolean
   importante: boolean
 }
 export const REACOES: Record<string, ReacaoCatalogo>

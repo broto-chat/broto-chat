@@ -87,6 +87,51 @@
     cumprimento: { state: 'idle', expression: 'heureux', segue: false, pulo: true, mao: true },
     // limite de uso (só se a API já avisar): olhos cansados e gota
     cansado: { state: 'idle', expression: 'somnolent', segue: false, gota: true },
+    // pedido aprovado: coração
+    amor: { state: 'idle', expression: 'heureux', segue: false, pulo: true },
+  }
+
+  // ---- catálogo único de reações (reacoes.js, o mesmo do app) ----
+  // Em cada humor, o evento do catálogo que o descreve. Só os humores passageiros passam pelo filtro
+  // de preferência: pedido, erro, trabalhando, ocioso e dormindo são ESTADO (a pessoa precisa ver).
+  const EVENTO_DO_HUMOR = {
+    pedido: 'pedido-esperando',
+    pedidoAlto: 'pedido-risco-alto',
+    erro: 'execucao-falhou',
+    terminou: 'execucao-terminou',
+    cumprimento: 'app-aberto',
+    amor: 'pedido-aprovado',
+    cansado: 'limite-de-uso',
+    bravo: 'cutucou',
+    tonto: 'cutucou-demais',
+  }
+  const PASSAGEIROS = ['terminou', 'cumprimento', 'amor', 'cansado', 'bravo', 'tonto']
+  let catalogo = raiz.brotoReacoes || null
+  /** Liga o catálogo (no WKWebView ele vem do reacoes.js; nos testes, por aqui). */
+  function usaCatalogo(c) {
+    catalogo = c || null
+  }
+
+  /** A reação do catálogo para um humor, já filtrada pela preferência ('todas', 'poucas', 'nenhuma'). */
+  function reacaoDoHumor(humor, filtro) {
+    const evento = EVENTO_DO_HUMOR[humor]
+    if (!catalogo || !evento) return null
+    return catalogo.reacaoDoEvento(evento, filtro || 'todas')
+  }
+
+  /** O humor passageiro vale com esta preferência? Os humores de estado sempre valem. */
+  function humorPermitido(humor, filtro) {
+    if (!PASSAGEIROS.includes(humor)) return true
+    if (!catalogo) return (filtro || 'todas') === 'todas'
+    return reacaoDoHumor(humor, filtro) !== null
+  }
+
+  /** O que o <broto-pet> pede num humor: a pose e a expressão vêm do catálogo quando ele a tem. */
+  function poseDoHumor(humor) {
+    const base = POSE[humor] || POSE.ocioso
+    const r = catalogo && EVENTO_DO_HUMOR[humor] ? catalogo.reacaoDoEvento(EVENTO_DO_HUMOR[humor]) : null
+    if (!r) return base
+    return { ...base, state: r.pose, expression: r.expressao || base.expression }
   }
 
   /**
@@ -251,6 +296,11 @@
     C,
     POSE,
     PRIORIDADE,
+    EVENTO_DO_HUMOR,
+    usaCatalogo,
+    reacaoDoHumor,
+    humorPermitido,
+    poseDoHumor,
     humorDaCena,
     vence,
     reacaoDoAviso,

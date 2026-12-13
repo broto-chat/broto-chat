@@ -4,10 +4,21 @@
  * WKWebView abrir sem rede. O empacotador a põe em Contents/Resources, ao lado do binário. Para testar à mão:
  * `bun apps/desktop/scripts/notchWeb.ts <pasta>` e `broto-notch --web <pasta>`.
  */
-import { cpSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const PASTA_NOTCH_WEB = 'notch-web'
+
+/**
+ * O reacoes.js é ESM (o app o importa); o WKWebView abre a página por arquivo e não carrega módulo
+ * por `file://`. Então o notch recebe o MESMO arquivo como script comum: sem `export`, e os nomes
+ * ficam em `window.brotoReacoes`. Nada é copiado à mão.
+ */
+export function reacoesComoScript(fonte: string): string {
+  const nomes = [...fonte.matchAll(/^export (?:const|function) (\w+)/gm)].map((m) => m[1])
+  const corpo = fonte.replace(/^export (const|function) /gm, '$1 ')
+  return `;((raiz) => {\n${corpo}\nraiz.brotoReacoes = { ${nomes.join(', ')} }\n})(window)\n`
+}
 
 export function montaNotchWeb(raiz: string, destino: string): string {
   rmSync(destino, { recursive: true, force: true })
@@ -19,6 +30,10 @@ export function montaNotchWeb(raiz: string, destino: string): string {
   const publico = join(raiz, 'apps', 'web', 'public')
   for (const f of ['broto-pet.js', 'chapeu3d.js', 'reacoes.js', 'chapeus'])
     cpSync(join(publico, f), join(destino, f), { recursive: true })
+  writeFileSync(
+    join(destino, 'reacoes.js'),
+    reacoesComoScript(readFileSync(join(publico, 'reacoes.js'), 'utf8')),
+  )
   return destino
 }
 

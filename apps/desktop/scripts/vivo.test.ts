@@ -134,3 +134,43 @@ test('todo humor tem pose no mascote e só usa estados e expressões que ele con
   }
   for (const h of V.PRIORIDADE) expect(V.POSE[h] ?? V.POSE.ocioso).toBeDefined()
 })
+
+test('catálogo único: o filtro de reações vale só para os humores passageiros', async () => {
+  const R = await import(join(import.meta.dir, '..', '..', 'web', 'public', 'reacoes.js'))
+  V.usaCatalogo(R)
+  // estado nunca some, nem com 'nenhuma'
+  for (const h of ['pedido', 'pedidoAlto', 'erro', 'trabalhando', 'ocioso', 'dormindo'])
+    expect(V.humorPermitido(h, 'nenhuma')).toBe(true)
+  expect(V.humorPermitido('terminou', 'todas')).toBe(true)
+  expect(V.humorPermitido('terminou', 'poucas')).toBe(false)
+  expect(V.humorPermitido('cansado', 'poucas')).toBe(true)
+  for (const h of ['terminou', 'cumprimento', 'tonto', 'bravo', 'amor', 'cansado'])
+    expect(V.humorPermitido(h, 'nenhuma')).toBe(false)
+  // a pose vem do catálogo
+  expect(V.poseDoHumor('pedido').state).toBe('arregalado')
+  expect(V.poseDoHumor('pedidoAlto').expression).toBe('mefiant')
+  expect(V.poseDoHumor('erro').state).toBe('achatado')
+  expect(V.poseDoHumor('terminou').state).toBe('feliz')
+  expect(V.poseDoHumor('tonto').state).toBe('tonto')
+  expect(V.poseDoHumor('cumprimento').state).toBe('acena')
+  expect(V.poseDoHumor('amor').state).toBe('coracoes')
+  expect(V.poseDoHumor('cansado').state).toBe('gota')
+  expect(V.poseDoHumor('ocioso').state).toBe('idle')
+  // sem catálogo, o notch segue com a pose própria e só 'todas' deixa passar
+  V.usaCatalogo(null)
+  expect(V.poseDoHumor('pedido').state).toBe('esperando')
+  expect(V.humorPermitido('terminou', 'poucas')).toBe(false)
+  expect(V.humorPermitido('terminou', 'todas')).toBe(true)
+  V.usaCatalogo(R)
+})
+
+test('catálogo único: todas as reações dizem se valem como quadro parado', async () => {
+  const R = await import(join(import.meta.dir, '..', '..', 'web', 'public', 'reacoes.js'))
+  for (const r of Object.values(R.REACOES) as { quadroParado: unknown }[])
+    expect(typeof r.quadroParado).toBe('boolean')
+  // o que depende de movimento não vale parado; estados e avisos valem
+  for (const id of ['cumprimento', 'cutucada', 'tonto', 'trabalhando'])
+    expect(R.REACOES[id].quadroParado).toBe(false)
+  for (const id of ['pedido', 'erro', 'terminou', 'aprovou', 'limite-de-uso'])
+    expect(R.REACOES[id].quadroParado).toBe(true)
+})

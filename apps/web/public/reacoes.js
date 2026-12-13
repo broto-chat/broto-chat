@@ -15,7 +15,9 @@ export const HUMORES = ['pedido', 'erro', 'terminou', 'trabalhando', 'ocioso', '
 /**
  * As reações. `pose` vai no `state` do <broto-pet> (as 8 poses de poses.json mais as ações que o
  * motor já tinha), `expressao` no `expression` (null = a do agente), `duracaoMs` é por quanto
- * tempo ela vale (0 = enquanto o humor durar) e `importante` diz se sobrevive ao filtro 'poucas'.
+ * tempo ela vale (0 = enquanto o humor durar), `quadroParado` diz se ela se entende como uma imagem parada
+ * (movimento reduzido: acena, cutucada, tonto e trabalhando dependem do movimento) e `importante` diz se
+ * sobrevive ao filtro 'poucas'.
  */
 export const REACOES = {
   pedido: {
@@ -24,6 +26,7 @@ export const REACOES = {
     pose: 'arregalado',
     expressao: null,
     duracaoMs: 0,
+    quadroParado: true,
     importante: true,
   },
   'pedido-alto': {
@@ -32,15 +35,25 @@ export const REACOES = {
     pose: 'arregalado',
     expressao: 'mefiant',
     duracaoMs: 0,
+    quadroParado: true,
     importante: true,
   },
-  erro: { id: 'erro', nome: 'Erro', pose: 'achatado', expressao: null, duracaoMs: 0, importante: true },
+  erro: {
+    id: 'erro',
+    nome: 'Erro',
+    pose: 'achatado',
+    expressao: null,
+    duracaoMs: 0,
+    quadroParado: true,
+    importante: true,
+  },
   terminou: {
     id: 'terminou',
     nome: 'Terminou',
     pose: 'feliz',
     expressao: null,
     duracaoMs: 2000,
+    quadroParado: true,
     importante: false,
   },
   trabalhando: {
@@ -49,15 +62,25 @@ export const REACOES = {
     pose: 'trabalhando',
     expressao: null,
     duracaoMs: 0,
+    quadroParado: false,
     importante: false,
   },
-  ocioso: { id: 'ocioso', nome: 'Ocioso', pose: 'idle', expressao: null, duracaoMs: 0, importante: false },
+  ocioso: {
+    id: 'ocioso',
+    nome: 'Ocioso',
+    pose: 'idle',
+    expressao: null,
+    duracaoMs: 0,
+    quadroParado: true,
+    importante: false,
+  },
   dormindo: {
     id: 'dormindo',
     nome: 'Dormindo',
     pose: 'dormindo',
     expressao: null,
     duracaoMs: 0,
+    quadroParado: true,
     importante: false,
   },
   descanso: {
@@ -66,6 +89,7 @@ export const REACOES = {
     pose: 'fechado',
     expressao: null,
     duracaoMs: 2000,
+    quadroParado: true,
     importante: false,
   },
   cumprimento: {
@@ -74,6 +98,7 @@ export const REACOES = {
     pose: 'acena',
     expressao: null,
     duracaoMs: 1800,
+    quadroParado: false,
     importante: false,
   },
   aprovou: {
@@ -82,6 +107,7 @@ export const REACOES = {
     pose: 'coracoes',
     expressao: null,
     duracaoMs: 2200,
+    quadroParado: true,
     importante: false,
   },
   'limite-de-uso': {
@@ -90,6 +116,7 @@ export const REACOES = {
     pose: 'gota',
     expressao: null,
     duracaoMs: 2400,
+    quadroParado: true,
     importante: true,
   },
   cutucada: {
@@ -98,9 +125,18 @@ export const REACOES = {
     pose: 'idle',
     expressao: 'mefiant',
     duracaoMs: 800,
+    quadroParado: false,
     importante: false,
   },
-  tonto: { id: 'tonto', nome: 'Tonto', pose: 'tonto', expressao: null, duracaoMs: 3300, importante: false },
+  tonto: {
+    id: 'tonto',
+    nome: 'Tonto',
+    pose: 'tonto',
+    expressao: null,
+    duracaoMs: 3300,
+    quadroParado: false,
+    importante: false,
+  },
 }
 
 /** Evento da plataforma -> id da reação. */
