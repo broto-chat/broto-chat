@@ -53,3 +53,19 @@ Para gerar o mesmo SBOM a partir do código: `bun scripts/sbom.ts`.
 O job `auditoria de dependências` do CI roda `bun audit --audit-level=high` em todo PR, na main e toda segunda. Vulnerabilidade alta ou crítica derruba o CI.
 
 Exceção só com registro: abra uma issue explicando por que o aviso não se aplica (ou até quando fica), e acrescente `--ignore <ID do aviso>` ao comando no `.github/workflows/ci.yml`, com um comentário apontando para a issue. Sem issue, sem exceção.
+
+## Conferir que o servidor sobe (pós-subida)
+
+O lançamento só publica se o servidor empacotado sobe de verdade. O teste de fumaça sobe o binário numa porta e numa pasta de dados temporárias e confere:
+
+- `/api/health` responde 200 e traz o campo `publico`;
+- `/api/mcp/ponte` responde diferente de 404;
+- o nome da agente principal e o front servido.
+
+Cada conferência imprime `ok` ou `FALHA` com o que faltou, e o script sai com erro se algo falhar. Ele não cria tag nem release.
+
+```sh
+bun run smoke:release <caminho do broto-servidor> [pasta da interface]
+```
+
+Na CI, o job `servidor-e-pc` do lançamento roda isso no servidor x64 extraído do `.tar.gz`. Para gerar e conferir na sua máquina: `bun scripts/build-release.ts`.

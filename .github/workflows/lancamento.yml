@@ -35,6 +35,15 @@ jobs:
           ARCH=arm64 bun run scripts/empacota.ts --servidor
           PLATAFORMA=linux ARCH=x64 bun run scripts/empacota.ts
           PLATAFORMA=windows ARCH=x64 bun run scripts/empacota.ts
+      # checklist de pós-subida (#765): sobe o servidor x64 do próprio tar.gz e confere /api/health
+      # (campo publico) e /api/mcp/ponte (diferente de 404). Se falhar, o lançamento não publica.
+      - name: sobe o servidor empacotado e confere
+        run: |
+          rm -rf "$RUNNER_TEMP/servidor-x64" && mkdir "$RUNNER_TEMP/servidor-x64"
+          tar -xzf apps/desktop/build/broto-servidor-linux-x64.tar.gz -C "$RUNNER_TEMP/servidor-x64"
+          BIN="$(find "$RUNNER_TEMP/servidor-x64" -type f -name broto-servidor | head -1)"
+          test -x "$BIN"
+          bun scripts/smoke-release.ts "$BIN" "$(dirname "$BIN")/web"
       - name: SBOM das dependências (CycloneDX)
         run: bun scripts/sbom.ts apps/desktop/build/broto-chat.cdx.json
       - uses: actions/upload-artifact@v7
