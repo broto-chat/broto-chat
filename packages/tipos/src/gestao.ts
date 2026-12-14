@@ -343,6 +343,42 @@ export const NOMES_DE_AGENTE = [
   'Davi',
   'Nico',
   'Lola',
+  'Tito',
+  'Fifi',
+  'Dora',
+  'Beto',
+  'Lia',
+  'Tom',
+  'Juju',
+  'Gil',
+  'Nara',
+  'Vavá',
+  'Kika',
+  'Dudu',
+  'Mara',
+  'Lelo',
+  'Babi',
+  'Rafa',
+  'Tati',
+  'Lino',
+  'Nena',
+  'Pepe',
+  'Zuza',
+  'Cacá',
+  'Dadá',
+  'Mimi',
+  'Fefê',
+  'Lalá',
+  'Toni',
+  'Vivi',
+  'Joca',
+  'Neca',
+  'Bibi',
+  'Didi',
+  'Lulu',
+  'Teca',
+  'Noé',
+  'Clara',
 ]
 
 const PAPEIS =
@@ -358,10 +394,19 @@ export function problemaDoNome(nome: string): string | null {
   return null
 }
 
-/** Nomes livres para sugerir (os que o time ainda não usa). */
-export function sugereNomes(usados: string[], quantos = 4): string[] {
+/**
+ * Nomes livres para sugerir (os que o time ainda não usa), sorteados: cada abertura de Novo agente
+ * mostra outros. Sem `aleatorio`, na ordem da lista.
+ */
+export function sugereNomes(usados: string[], quantos = 4, aleatorio?: () => number): string[] {
   const ja = new Set(usados.map((u) => u.toLowerCase()))
-  return NOMES_DE_AGENTE.filter((n) => !ja.has(n.toLowerCase())).slice(0, quantos)
+  const livres = NOMES_DE_AGENTE.filter((n) => !ja.has(n.toLowerCase()))
+  if (aleatorio)
+    for (let i = livres.length - 1; i > 0; i--) {
+      const j = Math.floor(aleatorio() * (i + 1))
+      ;[livres[i], livres[j]] = [livres[j] as string, livres[i] as string]
+    }
+  return livres.slice(0, quantos)
 }
 
 /** Limpa os ajustes do workspace: só os campos conhecidos, com os valores aceitos. */

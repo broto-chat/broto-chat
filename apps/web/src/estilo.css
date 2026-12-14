@@ -5286,3 +5286,44 @@ kbd {
   gap: 10px;
   margin: 0;
 }
+
+/* Novo agente: o Broto sorteado e a escolha de chapéu */
+.novo-previa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.novo-sortear {
+  font-size: 13px;
+}
+.chapeus-novo {
+  align-self: stretch;
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.chapeus-novo button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  padding: 8px 6px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.chapeus-novo button.sel {
+  border-color: var(--texto-suave);
+  color: var(--texto);
+  background: var(--superficie);
+}

@@ -1,10 +1,13 @@
 import {
   type Agente,
+  CHAPEUS_BROTO,
+  type ChapeuBroto,
   CORES_BROTO,
-  expressaoAutomatica,
+  NOME_CHAPEU,
   nomeModo,
   type Provedor,
   politicaWorkspaceDe,
+  sorteiaBroto,
   sugereNomes,
 } from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
@@ -73,23 +76,42 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)
   const usados = new Set(painel?.agentes.map((a) => a.nome.toLowerCase()))
-  const sugestoes = sugereNomes([...usados], 4)
+  // cada abertura sorteia outros nomes e um Broto novo; tudo dá para trocar antes de criar
+  const [sugestoes] = useState(() => sugereNomes([...usados], 4, Math.random))
+  const doTime = () =>
+    (painel?.agentes ?? []).map((a) => ({
+      nome: a.nome,
+      cor: a.cor,
+      chapeu: a.chapeu,
+      expressao: a.expressao,
+    }))
+  const [sorteio] = useState(() => sorteiaBroto(doTime()))
   const inicial = modeloInicial ? MODELOS.find((m) => m.id === modeloInicial) : undefined
   const [modelo, setModelo] = useState(inicial?.id ?? 'zero')
   const [pista, setPista] = useState('')
   const campoNome = useRef<HTMLInputElement>(null)
   const [faltaNome, setFaltaNome] = useState(false)
   const [nome, setNome] = useState(
-    inicial?.nome && !usados.has(inicial.nome.toLowerCase()) ? inicial.nome : '',
+    inicial?.nome && !usados.has(inicial.nome.toLowerCase()) ? inicial.nome : inicial ? '' : sorteio.nome,
   )
+  // o nome que veio do sorteio: sortear de novo só troca o nome se a pessoa não escreveu outro
+  const [nomeSorteado, setNomeSorteado] = useState(inicial ? '' : sorteio.nome)
   const [funcao, setFuncao] = useState(inicial?.funcao ?? '')
-  const [cor, setCor] = useState<string>(
-    inicial?.cor ?? CORES_BROTO[(painel?.agentes.length ?? 0) % CORES_BROTO.length] ?? 'ouro',
-  )
-  // o rosto é automático: um dos menos usados no time; a cor e o chapéu mudam em "Aparência"
-  const [expressao, setExpressao] = useState<string>(() =>
-    expressaoAutomatica(painel?.agentes.map((a) => a.expressao) ?? []),
-  )
+  const [cor, setCor] = useState<string>(inicial?.cor ?? sorteio.cor)
+  const [chapeu, setChapeu] = useState<ChapeuBroto>(sorteio.chapeu)
+  // o rosto é automático: um dos menos usados no time; o sorteio troca junto com o resto
+  const [expressao, setExpressao] = useState<string>(sorteio.expressao)
+  const sorteia = () => {
+    const s = sorteiaBroto([...doTime(), { nome: nome || nomeSorteado, cor, chapeu, expressao }])
+    if (!nome.trim() || nome === nomeSorteado) {
+      setNome(s.nome)
+      setNomeSorteado(s.nome)
+    }
+    setCor(s.cor)
+    setChapeu(s.chapeu)
+    setExpressao(s.expressao)
+    reage('previa-novo', 'swirl')
+  }
   const [aparencia, setAparencia] = useState(false)
   const [importado, setImportado] = useState<Partial<Agente> | null>(null)
   const [setorId, setSetorId] = useState('')
@@ -126,7 +148,7 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
     const m = MODELOS.find((x) => x.id === id)
     if (!m) return
     setModelo(id)
-    setNome(m.nome && usados.has(m.nome.toLowerCase()) ? '' : m.nome)
+    setNome(m.nome ? (usados.has(m.nome.toLowerCase()) ? '' : m.nome) : nomeSorteado)
     setFuncao(m.funcao)
     setCor(m.cor)
     setInstrucoes(m.instrucoes)
@@ -163,6 +185,7 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
         nome,
         funcao,
         cor,
+        chapeu,
         expressao,
         instrucoes,
         provedor,
@@ -248,15 +271,21 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
         </div>
       </section>
       <form className="novo-centro" onSubmit={cria}>
-        <Broto
-          cor={cor}
-          expressao={expressao}
-          agenteId="previa-novo"
-          tamanho={96}
-          seguir
-          interativo
-          estado={ocupado ? 'pensando' : 'parado'}
-        />
+        <div className="novo-previa">
+          <Broto
+            cor={cor}
+            chapeu={chapeu}
+            expressao={expressao}
+            agenteId="previa-novo"
+            tamanho={96}
+            seguir
+            interativo
+            estado={ocupado ? 'pensando' : 'parado'}
+          />
+          <button type="button" className="botao botao-fantasma botao-p novo-sortear" onClick={sorteia}>
+            <Icone nome="reiniciar" tamanho={14} /> Sortear outro
+          </button>
+        </div>
         <div className="novo-campos">
           <div className="grade-novo">
             <label className="campo-novo">
@@ -291,14 +320,24 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
                   Dê um nome para criar.
                 </span>
               )}
-              {!nome.trim() && sugestoes.length > 0 && (
+              {(!nome.trim() || nome === nomeSorteado) && sugestoes.length > 0 && (
                 <span className="sugestoes-nome">
-                  Nomes curtos, de gente:{' '}
-                  {sugestoes.map((n) => (
-                    <button key={n} type="button" className="link-sutil" onClick={() => setNome(n)}>
-                      {n}
-                    </button>
-                  ))}
+                  {nome.trim() ? 'Ou:' : 'Nomes curtos, de gente:'}{' '}
+                  {sugestoes
+                    .filter((n) => n !== nome)
+                    .map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        className="link-sutil"
+                        onClick={() => {
+                          setNome(n)
+                          setNomeSorteado(n)
+                        }}
+                      >
+                        {n}
+                      </button>
+                    ))}
                 </span>
               )}
             </label>
@@ -386,11 +425,28 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
             >
               <span>Aparência</span>
               <span className="espaco" />
-              <Broto cor={cor} expressao={expressao} tamanho={22} />
+              <Broto cor={cor} chapeu={chapeu} expressao={expressao} tamanho={22} />
               <Icone nome={aparencia ? 'cima' : 'baixo'} tamanho={14} />
             </button>
             {aparencia && (
               <div className="novo-aparencia-corpo">
+                <fieldset className="chapeus-novo" aria-label="Chapéu">
+                  {CHAPEUS_BROTO.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={chapeu === c}
+                      className={chapeu === c ? 'sel' : ''}
+                      onClick={() => {
+                        setChapeu(c)
+                        reage('previa-novo', 'pulinho')
+                      }}
+                    >
+                      <Broto cor={cor} chapeu={c} expressao={expressao} tamanho={34} />
+                      <span>{NOME_CHAPEU[c]}</span>
+                    </button>
+                  ))}
+                </fieldset>
                 <fieldset className="cores-pontos" aria-label="Cor do Broto">
                   {CORES_BROTO.map((c) => (
                     <button
