@@ -378,6 +378,27 @@ describe('ferramentas de rede', () => {
     expect(String(r)).toContain('dentro')
     expect(pedidos).toEqual(['http://localhost:11434/api/tags'])
   })
+  test('chamar_api recusa redirecionamento para IP interno ou metadados (#994)', async () => {
+    for (const destino of ['http://169.254.169.254/latest/api/token', 'http://interno.exemplo/api']) {
+      const pedidos: string[] = []
+      const c = {
+        agente: { sitesLiberados: null },
+        rede: {
+          resolver: async (h: string) => (h === 'api.exemplo' ? ['93.184.216.34'] : ['10.0.0.5']),
+          fetch: async (u: string) => {
+            pedidos.push(u)
+            return new Response(null, { status: 307, headers: { location: destino } })
+          },
+        },
+      } as unknown as Contexto
+      await expect(
+        ferramenta('chamar_api').executa(c, { url: 'https://api.exemplo/v1', metodo: 'POST', corpo: '{}' }),
+      ).rejects.toThrow('rede interna')
+      // só o primeiro salto (público) foi pedido; o destino interno nunca
+      expect(pedidos).toEqual(['https://api.exemplo/v1'])
+    }
+  })
+
   test('navegador_abrir não abre a rede interna, salvo exceção do agente (#994)', async () => {
     const pedidos: string[] = []
     const maquina = {
