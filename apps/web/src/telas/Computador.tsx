@@ -6,6 +6,7 @@ import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { Linha } from './Conta'
+import { partesDoBuild } from './linhaDoBuild'
 import { deveAvisar, relatoDaVolta } from './versaoDesfeita'
 
 /** A ponte do app de computador, quando a página roda dentro dele. */
@@ -66,9 +67,9 @@ export function ComputadorSecao() {
             )}
             {e.modo === 'local'
               ? 'O broto.chat roda aqui'
-              : `Conectado a ${e.endereco.replace(/^https?:\/\//, '')}`}{' '}
-            · versão {e.versao}
+              : `Conectado a ${e.endereco.replace(/^https?:\/\//, '')}`}
           </p>
+          <LinhaDoBuild e={e} />
         </div>
       </header>
       <Segmentado rotulo="Partes" valor={aba} opcoes={abas} muda={setAba} />
@@ -78,6 +79,27 @@ export function ComputadorSecao() {
       {aba === 'atividade' && <Atividade e={e} />}
       {aba === 'app' && <OApp e={e} pc={pc} />}
     </>
+  )
+}
+
+/** Versão, commit curto e data do build, em texto discreto (#862). O que não existe não aparece. */
+function LinhaDoBuild({ e }: { e: EstadoComputador }) {
+  const p = partesDoBuild(e)
+  if (!p) return null
+  return (
+    <p className="discreto pequeno computador-build">
+      {[
+        p.versao && `Versão ${p.versao}`,
+        p.commit && (
+          <span key="c">
+            build <code className="computador-commit">{p.commit}</code>
+          </span>
+        ),
+        p.data,
+      ]
+        .filter(Boolean)
+        .flatMap((x, i) => (i ? [' · ', x] : [x]))}
+    </p>
   )
 }
 

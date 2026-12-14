@@ -13,6 +13,7 @@ if (new URLSearchParams(location.search).has('app')) {
   const e: EstadoComputador = {
     plataforma: 'darwin',
     versao: '0.2.0',
+    build: { commit: 'a1b2c3d', data: '2026-12-12T15:00:00.000Z' },
     nome: 'MacBook Pro do Enrick',
     modo: 'local',
     endereco: 'http://localhost:47821',

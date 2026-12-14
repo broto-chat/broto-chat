@@ -14,6 +14,8 @@ export type AlcanceApp =
 export interface EstadoComputador {
   plataforma: 'darwin' | 'win32' | 'linux'
   versao: string
+  /** commit e data do build instalado (#862). Ausente em build sem essa informação */
+  build?: { commit: string; data: string }
   nome: string
   modo: ModoApp
   /** modo servidor ou nuvem: o endereço; modo local: o do servidor daqui */

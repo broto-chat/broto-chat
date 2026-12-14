@@ -6127,3 +6127,14 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
   flex: 1 1 18rem;
   min-width: 0;
 }
+
+.computador-build {
+  margin: 2px 0 0;
+}
+.computador-commit {
+  font-family: var(--fonte-mono, ui-monospace, monospace);
+  font-size: inherit;
+  background: none;
+  padding: 0;
+  user-select: all;
+}

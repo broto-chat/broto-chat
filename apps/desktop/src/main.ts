@@ -8,7 +8,7 @@
  * Em qualquer modo, este computador também pode servir aos agentes: eles veem a tela e mexem no
  * mouse e no teclado (com as permissões do sistema), pela seção "Este computador".
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 import type { AjustesApp, AlcanceApp, EstadoComputador } from '@broto/tipos'
@@ -447,6 +447,18 @@ async function encontrados() {
   return [...achados, ...(await servidoresNaRede().catch(() => []))]
 }
 
+/** O commit e a data do build, que o empacotamento deixa no package.json do app (#862). */
+function infoDoBuild(): EstadoComputador['build'] {
+  try {
+    const b = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).build
+    return typeof b?.commit === 'string' && typeof b?.data === 'string'
+      ? { commit: b.commit, data: b.data }
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 ipcMain.handle('broto:inicio:info', async () => ({
   versao: app.getVersion(),
   nome: hostname().replace(/\.local$/, ''),
@@ -544,6 +556,7 @@ async function estado(): Promise<EstadoComputador> {
   return {
     plataforma: process.platform as EstadoComputador['plataforma'],
     versao: app.getVersion(),
+    build: infoDoBuild(),
     nome: hostname().replace(/\.local$/, ''),
     modo: c.modo ?? 'local',
     endereco: origem(),

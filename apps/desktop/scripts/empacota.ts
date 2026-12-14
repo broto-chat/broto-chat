@@ -29,6 +29,17 @@ const pkg = JSON.parse(readFileSync(join(aqui, 'package.json'), 'utf8')) as {
   productName: string
   devDependencies: Record<string, string>
 }
+async function infoDoBuild() {
+  const commit =
+    process.env.GITHUB_SHA?.slice(0, 7) ||
+    (
+      await $`git rev-parse --short=7 HEAD`
+        .cwd(raiz)
+        .text()
+        .catch(() => '')
+    ).trim()
+  return commit ? { commit, data: new Date().toISOString() } : undefined
+}
 const passo = (t: string) => console.log(`\n▸ ${t}`)
 
 type Plataforma = 'mac' | 'windows' | 'linux'
@@ -123,6 +134,8 @@ writeFileSync(
     productName: pkg.productName,
     version: pkg.version,
     main: 'dist/main.cjs',
+    // o commit e a data deste build, para a tela Este computador mostrar (#862)
+    build: await infoDoBuild(),
   }),
 )
 
