@@ -45,8 +45,10 @@ const navegador = () => {
     }
   }
   /** Abre o /eventos e devolve uma função que lê até achar `ate` (ou o tempo acabar). */
-  const ouve = async (ws: string) => {
-    const r = await app.app.request(`/api/w/${ws}/eventos`, { headers: { cookie } })
+  const ouve = async (ws: string, ultimoId?: string) => {
+    const r = await app.app.request(`/api/w/${ws}/eventos`, {
+      headers: { cookie, ...(ultimoId ? { 'last-event-id': ultimoId } : {}) },
+    })
     expect(r.status).toBe(200)
     const leitor = (r.body as ReadableStream<Uint8Array>).getReader()
     const dec = new TextDecoder()
@@ -243,6 +245,38 @@ describe('/eventos só entrega o que a pessoa vê (#593)', () => {
     expect((await ana('GET', `/api/w/${ws}/maquinas/${maquinaId}/tela/${agenteId}/uso`)).status).toBe(200)
     // volta a Bia ao escopo de antes
     await ana('PATCH', `/api/w/${ws}/membros/${biaId}`, { escopo: null })
+  })
+
+  test('reconectar com Last-Event-ID reenvia o que faltou pelo mesmo filtro; id estranho pede recarregue (#694)', async () => {
+    const estado = (await ana('GET', `/api/w/${ws}`)).dados
+    const dm = estado.conversas.find((c: Json) => c.tipo !== 'canal')
+    const sse = await bia.ouve(ws)
+    await sse.le('pronto')
+    app.central.avisa(ws, { tipo: 'escopo', conversaId: dm.id, agenteId: 'ag' })
+    const geral = await ana('POST', `/api/w/${ws}/conversas`, { nome: 'canal-retoma-1' })
+    expect(geral.status).toBe(201)
+    const vistos = await sse.le('canal-retoma-1')
+    await sse.fecha()
+    const bloco = vistos.split('\n\n').find((x) => x.includes('canal-retoma-1')) ?? ''
+    const id1 = /^id: (\S+)$/m.exec(bloco)?.[1] ?? ''
+    expect(id1).not.toBe('')
+    // a Bia "caiu" depois do canal 1; enquanto isso saem um aviso reservado e um canal 2
+    app.central.avisa(ws, { tipo: 'escopo', conversaId: dm.id, agenteId: 'ag' })
+    expect((await ana('POST', `/api/w/${ws}/conversas`, { nome: 'canal-retoma-2' })).status).toBe(201)
+    const volta = await bia.ouve(ws, id1)
+    const texto = await volta.le('canal-retoma-2')
+    await volta.fecha()
+    expect(texto).toContain('canal-retoma-2')
+    expect(texto).not.toContain('canal-retoma-1')
+    expect(texto).not.toContain('"tipo":"escopo"')
+    expect(texto).not.toContain(dm.id)
+    expect(texto).not.toContain('recarregue')
+    // id de outro lugar: nada vaza, só o pedido de recarregar
+    const estranho = await bia.ouve(ws, 'deadbeef.1')
+    const t2 = await estranho.le('recarregue')
+    await estranho.fecha()
+    expect(t2).toContain('event: recarregue')
+    expect(t2).not.toContain('canal-retoma')
   })
 
   test('quem sai do time para de receber, mesmo com o SSE aberto', async () => {

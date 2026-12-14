@@ -5715,11 +5715,11 @@ export function criaApp(d: Dependencias) {
       return db.participantes(id).some((x) => x.tipo === 'pessoa' && x.id === eu)
     }
     return streamSSE(c, async (s) => {
-      const fila: Aviso[] = []
+      const fila: { a: Aviso; id: string }[] = []
       let acorda: (() => void) | null = null
       // quem saiu do time para de receber na hora, e a conexão fecha
       let fora = false
-      const para = central.ouve(ws.id, (a) => {
+      const entrega = (a: Aviso, id: string) => {
         if (fora) return
         if (!db.membro(ws.id, eu)) {
           fora = true
@@ -5734,14 +5734,24 @@ export function criaApp(d: Dependencias) {
           // na dúvida, não entrega
         }
         if (!filtrado) return
-        fila.push(filtrado)
+        fila.push({ a: filtrado, id })
         acorda?.()
-      })
+      }
+      // ouvir e pegar o que faltou no mesmo instante: nada some e nada repete (#694)
+      const para = central.ouve(ws.id, entrega)
+      const falta = central.desde(ws.id, c.req.header('last-event-id'))
+      const avisosFaltantes = 'avisos' in falta ? falta.avisos : []
+      // tudo isso é síncrono: nenhum aviso novo entra no meio do reenvio
+      for (const x of avisosFaltantes) entrega(x.a, x.id)
       s.onAbort(() => {
         para()
         acorda?.()
       })
       await s.writeSSE({ event: 'pronto', data: '{}' })
+      if ('motivo' in falta) {
+        // a web relê o painel; o contrato está no ADR 0051
+        await s.writeSSE({ event: 'recarregue', data: JSON.stringify({ motivo: falta.motivo }) })
+      }
       while (!s.aborted && !fora) {
         if (!fila.length) {
           await Promise.race([
@@ -5757,8 +5767,8 @@ export function criaApp(d: Dependencias) {
             continue
           }
         }
-        const a = fila.shift() as Aviso
-        await s.writeSSE({ event: 'aviso', data: JSON.stringify(a) })
+        const x = fila.shift() as { a: Aviso; id: string }
+        await s.writeSSE({ event: 'aviso', id: x.id, data: JSON.stringify(x.a) })
       }
       para()
     })
