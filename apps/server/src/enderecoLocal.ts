@@ -3,6 +3,9 @@
  * com a opção do admin. Link-local (169.254/16, fe80::/10, metadados de nuvem) nunca vale.
  * Nomes de host (fora localhost) não são aceitos: sem resolver DNS não dá para saber para onde vão.
  */
+import { isIP } from 'node:net'
+import { enderecoPrivado } from '@broto/motor'
+
 export type RegraEndereco = { redePrivada: boolean }
 
 const ipv4 = (h: string) => {
@@ -64,4 +67,40 @@ export function recusaEnderecoLocal(v: string, regra: RegraEndereco): string | n
   if (c === 'privado')
     return 'O modelo local precisa estar nesta máquina (127.0.0.1). Rede privada só com a opção do administrador.'
   return 'O endereço do modelo local precisa ser desta máquina (127.0.0.1 ou localhost).'
+}
+
+/**
+ * Endereço de uma conta compatível com OpenAI (nuvem): só https, e IP interno nunca vale por
+ * escrito (loopback, link-local e metadados de nuvem), nem 'localhost'. Rede privada só com a opção
+ * do admin. Nomes de host passam aqui e são conferidos depois de resolver, na chamada (SSRF, #1017).
+ */
+export function recusaEnderecoNuvem(v: string, regra: RegraEndereco): string | null {
+  const msg = 'O endereço compatível com OpenAI precisa ser https://. Modelo local entra como conta local.'
+  let u: URL
+  try {
+    u = new URL(v)
+  } catch {
+    return msg
+  }
+  if (u.protocol !== 'https:' || u.username || u.password) return msg
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  const interno =
+    'O endereço aponta para esta máquina ou para a rede interna. Modelo local entra como conta local.'
+  if (h === 'localhost' || h.endsWith('.localhost')) return interno
+  const c = classe(h)
+  if (c === 'loopback' || c === 'linklocal') return interno
+  if (c === 'privado') return regra.redePrivada ? null : interno
+  // IP literal em faixa reservada que a classe acima não separa (100.64/10, 198.18/15, multicast…)
+  if (isIP(h) && enderecoPrivado(h)) return interno
+  return null
+}
+
+/** Para conta com IP privado liberado pelo admin: o IP escrito vale como exceção na chamada. */
+export function ipPrivadoLiberado(v: string): string | null {
+  try {
+    const h = new URL(v).hostname.replace(/^\[|\]$/g, '')
+    return isIP(h) && classe(h) === 'privado' ? h : null
+  } catch {
+    return null
+  }
 }

@@ -341,6 +341,38 @@ describe('contas de IA', () => {
     await dona('DELETE', `${base()}/${ok.dados.id}`)
   })
 
+  test('compatível com OpenAI: recusa IP interno e localhost (SSRF, #1017)', async () => {
+    for (const enderecoBase of [
+      'https://127.0.0.1/v1',
+      'https://10.0.0.5/v1',
+      'https://192.168.1.2:8443/v1',
+      'https://[::1]/v1',
+      'https://169.254.169.254/v1',
+      'https://localhost/v1',
+      'https://100.64.0.1/v1',
+      'https://[::ffff:127.0.0.1]/v1',
+      'https://[fd00::1]/v1',
+    ])
+      expect(
+        (
+          await dona('POST', base(), {
+            provedor: 'openai',
+            apelido: `I ${enderecoBase}`,
+            credencial: 'k',
+            enderecoBase,
+          })
+        ).status,
+      ).toBe(400)
+    const publico = await dona('POST', base(), {
+      provedor: 'openai',
+      apelido: 'IP público',
+      credencial: 'k',
+      enderecoBase: 'https://8.8.8.8/v1',
+    })
+    expect(publico.status).toBe(201)
+    await dona('DELETE', `${base()}/${publico.dados.id}`)
+  })
+
   test('teto de contas em uso: 409 em português', async () => {
     let r = { status: 201 } as { status: number; dados?: Json }
     for (let i = 0; i < 6 && r.status === 201; i++)

@@ -146,7 +146,7 @@ import {
 } from './avisoVisivel'
 import type { Cifra } from './cifra'
 import { criaEnviador, type Enviador } from './email'
-import { recusaEnderecoLocal } from './enderecoLocal'
+import { ipPrivadoLiberado, recusaEnderecoLocal, recusaEnderecoNuvem } from './enderecoLocal'
 import {
   Bilhetes,
   DURACAO_ENTRADA_LOCAL_MS,
@@ -656,6 +656,11 @@ export function criaApp(d: Dependencias) {
         ? { embeddings: { modelo: cfg.MEMORIA_EMBEDDING_MODELO } }
         : {}),
       openaiBase: cfg.OPENAI_BASE_URL,
+      // conta compatível com OpenAI: confere o IP resolvido a cada chamada e a cada redirecionamento
+      redeContasIa: (base) => {
+        const liberado = cfg.CONTAS_IA_REDE_PRIVADA ? ipPrivadoLiberado(base) : null
+        return { excecoes: liberado ? [liberado] : [] }
+      },
       maquinas,
       cofre: async (id) => {
         const v = db.valorCofre(id)
@@ -4975,15 +4980,8 @@ export function criaApp(d: Dependencias) {
       if (recusa) throw new ErroPedido(400, recusa)
     } else if (b.provedor === 'openai' && b.enderecoBase) {
       // compatível com OpenAI (OpenRouter, Groq…): só https público; local entra como conta local
-      let u: URL | null = null
-      try {
-        u = new URL(b.enderecoBase)
-      } catch {}
-      if (!u || u.protocol !== 'https:' || u.username || u.password)
-        throw new ErroPedido(
-          400,
-          'O endereço compatível com OpenAI precisa ser https://. Modelo local entra como conta local.',
-        )
+      const recusa = recusaEnderecoNuvem(b.enderecoBase, { redePrivada: cfg.CONTAS_IA_REDE_PRIVADA })
+      if (recusa) throw new ErroPedido(400, recusa)
       if (b.runtime || b.modelo) throw new ErroPedido(400, 'Runtime e modelo valem só para conta local.')
     } else if (b.enderecoBase || b.runtime || b.modelo)
       throw new ErroPedido(400, 'Endereço, runtime e modelo valem só para conta local.')

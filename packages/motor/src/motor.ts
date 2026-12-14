@@ -88,6 +88,7 @@ import {
   SISTEMA_AVALIADOR,
   SISTEMA_CURADORIA,
 } from './curadoria'
+import type { OpcoesRede } from './destinoSeguro'
 import { ErroDeConta, logaBruto } from './erroDeConta'
 import { aplicaReducoes } from './escopo'
 import {
@@ -149,6 +150,8 @@ export interface OpcoesMotor {
   ollamaUrl: string
   claudeBin: string
   openaiBase?: string | undefined
+  /** regras de rede das contas compatíveis com OpenAI que têm endereço próprio (SSRF, #1017) */
+  redeContasIa?: ((enderecoBase: string) => OpcoesRede) | undefined
   /** quanto uma chamada ao provedor pode levar (padrão 30 min; o Claude Code trabalha longo) */
   tempoProvedorMs?: number
   /** repetição com recuo em erro transitório do provedor (padrão: 2 repetições, 1 s, teto 30 s) */
@@ -733,7 +736,10 @@ export class Motor {
         return provedorComContas(
           agente,
           this.o.contas,
-          (c) => openai(c.enderecoBase ?? base, c.chave),
+          (c) =>
+            c.enderecoBase && this.o.redeContasIa
+              ? openai(c.enderecoBase, c.chave, { rede: this.o.redeContasIa(c.enderecoBase) })
+              : openai(c.enderecoBase ?? base, c.chave),
           antiga,
           aoUsarConta,
         )

@@ -58,4 +58,34 @@ describe('provedor openai compatível', () => {
     servidor.stop(true)
     await expect(openai(url, undefined, { local: true }).responde(pedido)).rejects.toThrow('não respondeu')
   })
+
+  test('com rede conferida, host que resolve para IP interno é recusado antes de conectar (#1017)', async () => {
+    let chamou = false
+    const rede = {
+      resolver: async () => ['10.0.0.5'],
+      fetch: async () => {
+        chamou = true
+        return new Response('{}')
+      },
+    }
+    await expect(openai('https://nuvem.exemplo/v1', 'k', { rede }).responde(pedido)).rejects.toThrow(
+      /rede interna/,
+    )
+    expect(chamou).toBe(false)
+  })
+
+  test('com rede conferida, redirecionamento para metadados é recusado', async () => {
+    const visto: string[] = []
+    const rede = {
+      resolver: async (h: string) => (h === 'meta.exemplo' ? ['169.254.169.254'] : ['93.184.216.34']),
+      fetch: async (u: string) => {
+        visto.push(u)
+        return new Response(null, { status: 302, headers: { location: 'https://meta.exemplo/x' } })
+      },
+    }
+    await expect(openai('https://nuvem.exemplo/v1', 'k', { rede }).responde(pedido)).rejects.toThrow(
+      /rede interna/,
+    )
+    expect(visto.length).toBe(1)
+  })
 })

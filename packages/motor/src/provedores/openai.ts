@@ -1,3 +1,4 @@
+import { buscaSegura, type OpcoesRede } from '../destinoSeguro'
 import { classificaHttp } from '../erroDeConta'
 import type { Chamada, Pedido, Provedor, Resposta, Turno } from '../historico'
 
@@ -5,7 +6,11 @@ import type { Chamada, Pedido, Provedor, Resposta, Turno } from '../historico'
  * Chat Completions com ferramentas: serve para a OpenAI e para qualquer servidor compatível,
  * incluindo o Ollama local (`http://localhost:11434/v1`).
  */
-export function openai(base: string, chave?: string, opcoes: { local?: boolean } = {}): Provedor {
+export function openai(
+  base: string,
+  chave?: string,
+  opcoes: { local?: boolean; rede?: OpcoesRede } = {},
+): Provedor {
   return {
     async responde(p: Pedido): Promise<Resposta> {
       const corpo: Record<string, unknown> = {
@@ -20,7 +25,7 @@ export function openai(base: string, chave?: string, opcoes: { local?: boolean }
       }
       const url = `${base.replace(/\/$/, '')}/chat/completions`
       const envia = () =>
-        fetch(url, {
+        (opcoes.rede ? (u: string, i: RequestInit) => buscaSegura(u, i, opcoes.rede) : fetch)(url, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
