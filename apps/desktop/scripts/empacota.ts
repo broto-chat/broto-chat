@@ -68,8 +68,10 @@ async function js(destino: string) {
   )
 }
 
+// o commit e a data deste build entram no binário do servidor (e aparecem em /api/health, #862)
+const buildEmbutido = JSON.stringify((await infoDoBuild()) ?? {})
 const compila = (entrada: string, saida: string, alvo = alvoBun) =>
-  $`bun build --compile --minify --target=${alvo} ${entrada} --outfile ${saida}`
+  $`bun build --compile --minify --define __BROTO_BUILD__=${buildEmbutido} --target=${alvo} ${entrada} --outfile ${saida}`
 
 if (process.argv.includes('--so-js')) {
   await js(join(aqui, 'dist'))

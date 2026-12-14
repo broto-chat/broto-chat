@@ -48,6 +48,8 @@ describe('api', () => {
     expect(r.dados.versao).toBe(VERSAO)
     expect(r.dados.versaoMinimaApp).toBe(VERSAO_MINIMA_APP)
     expect(typeof r.dados.publico).toBe('string')
+    // commit e data do build: null fora de um build empacotado, nunca texto solto
+    expect(r.dados.build === null || /^[0-9a-f]{7}$/.test(r.dados.build.commit)).toBe(true)
   })
 
   test('cadastro cria workspace, #geral e a Seiva', async () => {

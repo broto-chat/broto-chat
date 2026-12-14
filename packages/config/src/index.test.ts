@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { conexoesStdio, config, enderecoLocal, soEsteComputador } from './index'
+import { conexoesStdio, config, enderecoLocal, infoDoBuild, soEsteComputador } from './index'
 
 test('usa os padrões quando nada é informado', () => {
   const c = config({})
@@ -91,5 +91,26 @@ describe('conexões por comando local (#691)', () => {
     expect(soEsteComputador('127.0.0.1.exemplo.com')).toBe(false)
     expect(soEsteComputador('10.0.0.1')).toBe(false)
     expect(soEsteComputador('0.0.0.0')).toBe(false)
+  })
+})
+
+describe('infoDoBuild', () => {
+  test('usa o que a compilação embutiu e corta o commit em 7 caracteres', () => {
+    expect(infoDoBuild({}, { commit: 'A1B2C3D4E5F6', data: '2026-12-14T10:00:00Z' })).toEqual({
+      commit: 'a1b2c3d',
+      data: '2026-12-14T10:00:00.000Z',
+    })
+  })
+
+  test('sem embutido, lê as variáveis da imagem', () => {
+    expect(
+      infoDoBuild({ BROTO_BUILD_COMMIT: 'abcdef1234', BROTO_BUILD_DATA: '2026-12-14T10:00:00Z' }, undefined),
+    ).toMatchObject({ commit: 'abcdef1' })
+  })
+
+  test('sem nada, commit estranho ou data ruim: null', () => {
+    expect(infoDoBuild({}, undefined)).toBeNull()
+    expect(infoDoBuild({}, { commit: 'indefinido', data: '2026-12-14T10:00:00Z' })).toBeNull()
+    expect(infoDoBuild({}, { commit: 'abcdef1', data: 'x' })).toBeNull()
   })
 })

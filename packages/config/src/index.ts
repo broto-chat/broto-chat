@@ -4,6 +4,27 @@ import raiz from '../../../package.json'
 /** Versão do produto: vem do package.json da raiz, que o `bun build --compile` embute no binário (`npm_package_version` some lá). O desktop e a tag de release precisam bater com ela. */
 export const VERSAO: string = raiz.version
 
+/** Embutido na compilação (`bun build --define`, ver empacota.ts): commit e data deste build. Fora do binário não existe. */
+declare const __BROTO_BUILD__: { commit?: string; data?: string } | undefined
+
+export type InfoBuild = { commit: string; data: string }
+
+/**
+ * Commit curto (7 caracteres) e data do build, sem nada sensível (#862). Vem do que a compilação embutiu;
+ * sem isso, de BROTO_BUILD_COMMIT e BROTO_BUILD_DATA (imagem Docker). Sem nenhum dos dois, `null`.
+ */
+export function infoDoBuild(
+  env: Record<string, string | undefined> = process.env,
+  embutido: { commit?: string; data?: string } | undefined = typeof __BROTO_BUILD__ === 'undefined'
+    ? undefined
+    : __BROTO_BUILD__,
+): InfoBuild | null {
+  const commit = (embutido?.commit || env.BROTO_BUILD_COMMIT || '').trim()
+  const data = new Date(embutido?.data || env.BROTO_BUILD_DATA || '')
+  if (!/^[0-9a-f]{7,40}$/i.test(commit) || Number.isNaN(data.getTime())) return null
+  return { commit: commit.slice(0, 7).toLowerCase(), data: data.toISOString() }
+}
+
 /**
  * Todas as variáveis de ambiente do broto.chat, num lugar só. Nenhum outro pacote lê
  * `process.env` direto: lê `config()`.
