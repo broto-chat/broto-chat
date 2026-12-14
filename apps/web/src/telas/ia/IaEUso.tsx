@@ -213,13 +213,26 @@ function ContasDeIa() {
                       </span>
                     )}
                     <span className="item-sub">{detalheDaConta(c)}</span>
-                    <span className="item-sub">{nomes(quem)}</span>
+                    {c.motivo && (c.estado === 'invalida' || c.estado === 'limite') ? (
+                      <span
+                        className={`item-sub ${c.estado === 'invalida' ? 'papel-texto-erro' : 'papel-texto-atencao'}`}
+                      >
+                        {c.motivo}
+                      </span>
+                    ) : (
+                      <span className="item-sub">{nomes(quem)}</span>
+                    )}
                   </span>
                   <span className="pilha-brotos" aria-hidden="true">
                     {quem.slice(0, 3).map((a) => (
                       <Broto key={a.id} cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={22} />
                     ))}
                   </span>
+                  {c.provedor === 'claude-code' && c.estado === 'invalida' && podeContas && (
+                    <Botao pequeno onClick={() => setAdicionando({ reentra: c })}>
+                      Entrar de novo
+                    </Botao>
+                  )}
                   <Menu
                     rotulo={`Ações da conta ${c.apelido}`}
                     itens={[

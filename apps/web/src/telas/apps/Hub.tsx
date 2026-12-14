@@ -19,6 +19,9 @@ import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
 
 const chaveDe = (c: Conexao) => `app:${c.id}`
+/** Conexão que nunca terminou de ligar: sem entrar na conta, ou com erro e nenhuma ferramenta ainda. */
+export const semTerminar = (c: Conexao) =>
+  c.estado === 'nova' || c.estado === 'precisa-entrar' || (c.estado === 'erro' && c.ferramentas.length === 0)
 const comAcesso = (agentes: Agente[], c: Conexao) =>
   agentes.filter((a) => (a.acessos[chaveDe(c)] ?? 'nenhum') !== 'nenhum')
 
@@ -109,6 +112,29 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
   }, [])
   const vitrine = CATALOGO_APPS.filter((a) => a.destaque).slice(0, 5)
   const githubFalta = github && github.estado !== 'instalado'
+  // conexão que nunca terminou (OAuth sem entrar, sem ferramentas): fica em Para configurar
+  const pendentes = conexoes.filter(semTerminar)
+  const prontas = conexoes.filter((c) => !semTerminar(c))
+  const [terminando, setTerminando] = useState<string | null>(null)
+  const [entrarEm, setEntrarEm] = useState<Record<string, string>>({})
+  const termina = async (c: Conexao) => {
+    setTerminando(c.id)
+    try {
+      const r = await api.testaConexao(ws, c.id)
+      if (r.entrar) {
+        setEntrarEm((x) => ({ ...x, [c.id]: r.entrar as string }))
+        try {
+          window.open(r.entrar, '_blank', 'noopener')
+        } catch {
+          // o link fica na linha
+        }
+      }
+    } catch {
+      // o estado novo chega pelo aviso da conexão
+    } finally {
+      setTerminando(null)
+    }
+  }
 
   return (
     <>
@@ -126,37 +152,80 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
         </Botao>
       </div>
 
-      {githubFalta && (
+      {(githubFalta || pendentes.length > 0) && (
         <section className="grupo-apps">
           <h3>Para configurar</h3>
-          <button type="button" className="linha-app" onClick={() => ir('/github')}>
-            <IconeApp app="github" nome="GitHub" />
-            <span className="item-textos">
-              <span className="item-nome">App do GitHub deste servidor</span>
-              <span className="item-sub papel-texto-atencao">
-                {github.estado === 'criado' ? 'Falta instalar nos repositórios' : 'Ainda não criado'}
+          <ul className="lista-apps">
+            {pendentes.map((c) => (
+              <li key={c.id} className="linha-conta">
+                <IconeApp app={c.app} nome={c.nome} />
+                <span className="item-textos">
+                  <span className="item-nome">{c.nome}</span>
+                  <span
+                    className={`item-sub ${c.estado === 'erro' ? 'papel-texto-erro' : 'papel-texto-atencao'}`}
+                  >
+                    {c.estado === 'erro'
+                      ? (c.erro ?? 'Não ligou. Tente de novo.')
+                      : c.autenticacao === 'oauth'
+                        ? 'Falta entrar na sua conta para terminar'
+                        : 'Ainda não terminou de conectar'}
+                  </span>
+                  {entrarEm[c.id] && (
+                    <a className="item-sub" href={entrarEm[c.id]} target="_blank" rel="noreferrer">
+                      Abrir a página de entrada
+                    </a>
+                  )}
+                </span>
+                <Botao pequeno tipo="principal" disabled={terminando === c.id} onClick={() => termina(c)}>
+                  {terminando === c.id
+                    ? 'Abrindo…'
+                    : c.autenticacao === 'oauth'
+                      ? 'Entrar'
+                      : 'Tentar de novo'}
+                </Botao>
+                <button
+                  type="button"
+                  className="botao-icone"
+                  aria-label={`Abrir ${c.nome}`}
+                  onClick={() => ir(`/c/${c.id}`)}
+                >
+                  <Icone nome="direita" tamanho={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {githubFalta && (
+            <button type="button" className="linha-app" onClick={() => ir('/github')}>
+              <IconeApp app="github" nome="GitHub" />
+              <span className="item-textos">
+                <span className="item-nome">App do GitHub deste servidor</span>
+                <span className="item-sub papel-texto-atencao">
+                  {github.estado === 'criado' ? 'Falta instalar nos repositórios' : 'Ainda não criado'}
+                </span>
               </span>
-            </span>
-            <span className="botao botao-secundario botao-p">
-              {github.estado === 'criado' ? 'Instalar' : 'Criar no GitHub'}
-            </span>
-            <Icone nome="direita" tamanho={16} />
-          </button>
+              <span className="botao botao-secundario botao-p">
+                {github.estado === 'criado' ? 'Instalar' : 'Criar no GitHub'}
+              </span>
+              <Icone nome="direita" tamanho={16} />
+            </button>
+          )}
         </section>
       )}
 
       <section className="grupo-apps">
         <h3>Conectados</h3>
-        {conexoes.length === 0 ? (
+        {prontas.length === 0 ? (
           <div className="vazio-apps">
-            <p className="discreto">Nenhum app ainda. Na loja, conecte GitHub, Jira, Notion e outros.</p>
+            <p className="discreto">
+              Nenhum app ligado ainda. Na loja, conecte GitHub, Jira, Notion e outros.
+            </p>
             <Botao pequeno icone="mais" onClick={() => ir('/loja')}>
               Conectar um app
             </Botao>
           </div>
         ) : (
           <ul className="lista-apps">
-            {conexoes.map((c) => {
+            {prontas.map((c) => {
               const quem = comAcesso(agentes, c)
               const info = ESTADO[c.estado]
               return (
@@ -487,7 +556,9 @@ function Loja({ voltar }: { voltar: () => void }) {
                   <strong>{a.nome}</strong>
                   <span className="item-sub">{a.descricao}</span>
                 </span>
-                {conexoes.some((c) => c.app === a.id) && <Etiqueta papel="pronto">conectado</Etiqueta>}
+                {conexoes.some((c) => c.app === a.id && !semTerminar(c)) && (
+                  <Etiqueta papel="pronto">conectado</Etiqueta>
+                )}
               </button>
             ))}
           </div>
@@ -538,7 +609,7 @@ function ListaLoja({ apps, abre }: { apps: string[]; abre: (app: string) => void
       {apps.map((id) => {
         const a = CATALOGO_APPS.find((x) => x.id === id)
         if (!a) return null
-        const conectado = conexoes.some((c) => c.app === a.id)
+        const conectado = conexoes.some((c) => c.app === a.id && !semTerminar(c))
         return (
           <li key={a.id}>
             <button type="button" className="linha-app" onClick={() => abre(a.id)}>

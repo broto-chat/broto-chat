@@ -29,7 +29,9 @@ export interface OpcoesContas {
   /** a conta desta chamada, pulando as que já falharam nesta mesma chamada */
   contaPara: (agente: Agente, pular: ReadonlySet<Id>) => EscolhaDeConta
   /** a conta falhou por limite, crédito ou credencial: o servidor marca e para de oferecê-la */
-  marcaConta?: ((contaId: Id, codigo: CodigoErroConta, voltaEm?: number) => void) | undefined
+  marcaConta?:
+    | ((contaId: Id, codigo: CodigoErroConta, voltaEm?: number, erro?: ErroDeConta) => void)
+    | undefined
   /** a conta respondeu: volta a valer se estava no limite */
   contaOk?: ((contaId: Id) => void) | undefined
 }
@@ -90,7 +92,7 @@ export function provedorComContas(
           return r
         } catch (erro) {
           if (!(erro instanceof ErroDeConta) || !TROCA.has(erro.codigo)) throw erro
-          o.marcaConta?.(e.id, erro.codigo, erro.voltaEm)
+          o.marcaConta?.(e.id, erro.codigo, erro.voltaEm, erro)
           pular.add(e.id)
           ultimo = erro
         }

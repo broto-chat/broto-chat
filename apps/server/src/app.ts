@@ -21,6 +21,7 @@ import {
   descobreRuntimes,
   descreve,
   desfaz,
+  type ErroDeConta,
   ErroDecisao,
   type EscolhaDeConta,
   escopoDoMotor,
@@ -508,16 +509,36 @@ export function criaApp(d: Dependencias) {
   }
 
   /** Uma conta falhou: limite e crédito voltam com o tempo; credencial ruim fica inválida até trocar. */
-  const marcaConta = (contaId: Id, codigo: CodigoErroConta, voltaEm?: number) => {
+  const marcaConta = (contaId: Id, codigo: CodigoErroConta, voltaEm?: number, erro?: ErroDeConta) => {
     const conta = db.contaIa(contaId)
     if (!conta) return
+    // o texto cru do provedor só no log do servidor, cortado: é o que explica um "acesso recusado"
+    if (erro) log.warn('conta de IA parou', { contaId, codigo, bruto: erro.bruto.slice(0, 600) })
+    const limite = codigo === 'limite_esgotado' || codigo === 'credito_esgotado'
+    // conta Claude por login: antes de dizer "acesso recusado", confere com o próprio `claude` se o
+    // login caiu mesmo; se ele diz que está logado, foi falha de momento e a conta continua valendo
+    if (!limite && conta.provedor === 'claude-code') {
+      void loginsClaude.status(pastaDaConta(cfg.DATA_DIR, conta.id)).then((st) => {
+        if (st.logado) {
+          log.warn('conta Claude falhou mas segue logada; não marquei como recusada', { contaId, codigo })
+          return
+        }
+        aplicaMarca(conta, codigo, voltaEm, st.motivo ?? erro?.message)
+      })
+      return
+    }
+    aplicaMarca(conta, codigo, voltaEm, erro?.message)
+  }
+  const aplicaMarca = (conta: ContaIa, codigo: CodigoErroConta, voltaEm?: number, motivo?: string) => {
+    const contaId = conta.id
     const nova =
       codigo === 'limite_esgotado' || codigo === 'credito_esgotado'
         ? db.atualizaContaIa(contaId, {
             estado: 'limite',
             limiteAte: voltaEm ?? Date.now() + (codigo === 'credito_esgotado' ? 6 : 1) * 3600_000,
+            motivo: motivo ?? null,
           })
-        : db.atualizaContaIa(contaId, { estado: 'invalida', limiteAte: null })
+        : db.atualizaContaIa(contaId, { estado: 'invalida', limiteAte: null, motivo: motivo ?? null })
     db.registra({
       workspaceId: conta.workspaceId,
       tipo: 'conta_ia.indisponivel',
@@ -4664,7 +4685,7 @@ export function criaApp(d: Dependencias) {
         const atual = db.contaIa(conta.id)
         if (!atual || atual.removidaEm) return
         if (!st.logado && atual.estado !== 'invalida')
-          db.atualizaContaIa(conta.id, { estado: 'invalida', limiteAte: null })
+          db.atualizaContaIa(conta.id, { estado: 'invalida', limiteAte: null, motivo: st.motivo ?? null })
         else if (st.logado && atual.estado === 'invalida') db.atualizaContaIa(conta.id, { estado: 'ativa' })
         else return
         avisa(ws, { tipo: 'contas_ia', workspaceId: ws })

@@ -925,6 +925,8 @@ export interface ContaIa {
   atualizadoEm: number
   /** conta removida que ainda pode voltar; null: não foi removida */
   removidaEm: number | null
+  /** por que a conta parou (acesso recusado, limite), em texto para a pessoa; null quando está pronta */
+  motivo?: string | null
 }
 
 /**

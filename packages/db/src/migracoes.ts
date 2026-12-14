@@ -812,4 +812,8 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE aprovacoes ADD COLUMN resposta TEXT;
   `,
+  // por que uma conta de IA parou, para a tela dizer (acesso recusado, limite)
+  `
+  ALTER TABLE contas_ia ADD COLUMN motivo TEXT;
+  `,
 ]

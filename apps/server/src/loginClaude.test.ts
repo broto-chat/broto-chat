@@ -58,6 +58,12 @@ describe('regras soltas', () => {
     ).toBe(undefined)
   })
 
+  test('status explica por que a conta não vale', () => {
+    expect(leStatus(0, JSON.stringify({ loggedIn: false })).motivo).toContain('saiu do login')
+    expect(leStatus(0, JSON.stringify({ loggedIn: true, authMethod: 'api_key' })).motivo).toContain('api_key')
+    expect(leStatus(0, JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' })).motivo).toBeUndefined()
+  })
+
   test('código: uma linha, sem espaço nem controle, até 2000', () => {
     expect(codigoValido('  abc#def  ')).toBe('abc#def')
     expect(codigoValido('')).toBe(null)
@@ -249,6 +255,16 @@ describe('contas Claude por login', () => {
     expect(r.status).toBe(200)
     expect(r.dados).toMatchObject({ id: conta.id, estado: 'ativa' })
     expect(falso.logados.get(pasta)).toBe('ana@x.co')
+  })
+
+  test('o motivo fica na conta enquanto ela está recusada e some quando volta', async () => {
+    const conta = (await dona('GET', base())).dados.find((x: Json) => x.email === 'ana@x.co')
+    // a conferência marca recusada com o motivo do `claude`; entrar de novo limpa
+    falso.logados.delete(join(dir, 'contas-ia', conta.id))
+    const e = await dona('POST', `${base()}/claude/entrar`, { contaId: conta.id })
+    const r = await dona('POST', `${base()}/claude/entradas/${e.dados.id}/codigo`, { codigo: 'bom#ana@x.co' })
+    expect(r.dados.estado).toBe('ativa')
+    expect(r.dados.motivo ?? null).toBeNull()
   })
 
   test('no máximo quatro entradas ao mesmo tempo', async () => {

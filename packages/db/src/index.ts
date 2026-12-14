@@ -535,6 +535,7 @@ const paraContaIa = (l: Linha): ContaIa => ({
   criadoEm: n(l.criado_em),
   atualizadoEm: n(l.atualizado_em),
   removidaEm: l.removida_em == null ? null : n(l.removida_em),
+  motivo: l.motivo == null ? null : s(l.motivo),
 })
 
 const paraItemCofre = (l: Linha): ItemCofre => ({
@@ -3722,18 +3723,26 @@ export class Banco {
 
   atualizaContaIa(
     id: Id,
-    d: Partial<Pick<ContaIa, 'apelido' | 'email' | 'plano' | 'estado' | 'limiteAte'>>,
+    d: Partial<Pick<ContaIa, 'apelido' | 'email' | 'plano' | 'estado' | 'limiteAte' | 'motivo'>>,
   ): ContaIa | null {
     const c = this.contaIa(id)
     if (!c) return null
     const x = { ...c, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) }
+    // voltou a valer (ou foi pausada pela pessoa): o motivo antigo não vale mais
+    const motivo =
+      d.motivo !== undefined
+        ? d.motivo
+        : x.estado === 'ativa' || x.estado === 'desativada'
+          ? null
+          : (c.motivo ?? null)
     this.roda(
-      'UPDATE contas_ia SET apelido = ?, email = ?, plano = ?, estado = ?, limite_ate = ?, atualizado_em = ? WHERE id = ?',
+      'UPDATE contas_ia SET apelido = ?, email = ?, plano = ?, estado = ?, limite_ate = ?, motivo = ?, atualizado_em = ? WHERE id = ?',
       x.apelido,
       x.email,
       x.plano,
       x.estado,
       x.limiteAte,
+      motivo,
       Date.now(),
       id,
     )
@@ -3743,7 +3752,7 @@ export class Banco {
   /** Credencial nova: guarda os últimos 4 e a conta volta a valer (ativa, sem limite). */
   trocaCredencialContaIa(id: Id, ultimos4: string): ContaIa | null {
     this.roda(
-      "UPDATE contas_ia SET ultimos4 = ?, estado = 'ativa', limite_ate = NULL, atualizado_em = ? WHERE id = ?",
+      "UPDATE contas_ia SET ultimos4 = ?, estado = 'ativa', limite_ate = NULL, motivo = NULL, atualizado_em = ? WHERE id = ?",
       ultimos4,
       Date.now(),
       id,

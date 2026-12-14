@@ -54,6 +54,8 @@ export interface StatusClaude {
   plano?: string
   /** o `claude` não respondeu algo que dê para ler: não se conclui nada */
   incerto?: boolean
+  /** quando não está logado pela assinatura: por quê, em texto para a pessoa */
+  motivo?: string
 }
 
 /** Lê `claude auth status --json`. Sem `loggedIn` booleano, nada é certo. */
@@ -71,10 +73,20 @@ export function leStatus(codigo: number | null, saida: string): StatusClaude {
     typeof o.subscriptionType === 'string' && /^[a-z0-9_ -]{1,30}$/i.test(o.subscriptionType)
       ? o.subscriptionType
       : undefined
+  const logado = o.loggedIn === true && codigo === 0 && o.authMethod === 'claude.ai'
+  const metodo = typeof o.authMethod === 'string' ? o.authMethod.slice(0, 40) : ''
+  const motivo = logado
+    ? undefined
+    : o.loggedIn !== true
+      ? 'O Claude Code desta conta saiu do login. Entre de novo.'
+      : metodo && metodo !== 'claude.ai'
+        ? `O Claude Code desta conta está entrando por ${metodo}, não pela assinatura. Entre de novo.`
+        : 'O Claude Code não confirmou o login desta conta. Entre de novo.'
   return {
-    logado: o.loggedIn === true && codigo === 0 && o.authMethod === 'claude.ai',
+    logado,
     ...(email ? { email } : {}),
     ...(plano ? { plano } : {}),
+    ...(motivo ? { motivo } : {}),
   }
 }
 
