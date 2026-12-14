@@ -787,4 +787,15 @@ export const MIGRACOES: string[] = [
   `
   UPDATE agentes SET chapeu = 'nenhum', chapeu_cor = 'natural' WHERE chapeu NOT IN ('nenhum', 'natal', 'bruxa');
   `,
+  // quando a pessoa devolveu a tela de um agente, por máquina e agente: o motor relê a tela depois (#651)
+  `
+  CREATE TABLE tela_devolucoes (
+    maquina_id TEXT NOT NULL REFERENCES maquinas(id) ON DELETE CASCADE,
+    agente_id TEXT NOT NULL REFERENCES agentes(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    pessoa_id TEXT REFERENCES pessoas(id) ON DELETE SET NULL,
+    devolvida_em INTEGER NOT NULL,
+    PRIMARY KEY (maquina_id, agente_id)
+  );
+  `,
 ]

@@ -201,7 +201,14 @@ export class CentralMaquinas {
     const assistindo = [...this.sessoes.values()].filter(
       (s) => s.maquinaId === maquinaId && s.agenteId === agenteId && s.pessoa,
     ).length
-    return { maquinaId, agenteId, assumidaPor: this.assumidaPor(maquinaId, agenteId), assistindo }
+    const wsId = this.o.db.maquina(maquinaId)?.workspaceId
+    return {
+      maquinaId,
+      agenteId,
+      assumidaPor: this.assumidaPor(maquinaId, agenteId),
+      assistindo,
+      devolucao: wsId ? this.o.db.devolucaoTela(wsId, maquinaId, agenteId) : null,
+    }
   }
 
   private avisaTela(s: Sessao) {
@@ -352,7 +359,25 @@ export class CentralMaquinas {
     s.pessoa?.close()
     s.maquina?.close()
     const chave = `${s.maquinaId}:${s.agenteId}`
-    if (!s.somenteVer && this.assumidas.get(chave) === s.pessoaId) this.assumidas.delete(chave)
+    if (!s.somenteVer && this.assumidas.get(chave) === s.pessoaId) {
+      this.assumidas.delete(chave)
+      const em = Date.now()
+      this.o.db.registraDevolucaoTela({
+        workspaceId: s.workspaceId,
+        maquinaId: s.maquinaId,
+        agenteId: s.agenteId,
+        pessoaId: s.pessoaId,
+        em,
+      })
+      this.o.db.registra({
+        workspaceId: s.workspaceId,
+        tipo: 'tela.devolvida',
+        atorTipo: 'pessoa',
+        atorId: s.pessoaId,
+        resumo: 'Devolveu a tela de um agente',
+        dados: { maquinaId: s.maquinaId, agenteId: s.agenteId },
+      })
+    }
     const m: DoServidor = { t: 'fecha-tela', sessao }
     this.ligadas.get(s.maquinaId)?.ws.send(JSON.stringify(m))
     this.avisaTela(s)

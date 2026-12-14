@@ -20,6 +20,7 @@ import {
   type Conversa,
   type Convite,
   type Delegacao,
+  type DevolucaoTela,
   type Efeito,
   type Entrega,
   type Escopo,
@@ -3522,6 +3523,32 @@ export class Banco {
       Date.now(),
     )
     return this.maquina(id) as Maquina
+  }
+
+  /** Grava o momento em que a pessoa devolveu a tela do agente (só o último vale). */
+  registraDevolucaoTela(d: { workspaceId: Id; maquinaId: Id; agenteId: Id; pessoaId: Id; em: number }) {
+    this.roda(
+      `INSERT INTO tela_devolucoes (maquina_id, agente_id, workspace_id, pessoa_id, devolvida_em)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (maquina_id, agente_id) DO UPDATE SET workspace_id = excluded.workspace_id,
+        pessoa_id = excluded.pessoa_id, devolvida_em = excluded.devolvida_em`,
+      d.maquinaId,
+      d.agenteId,
+      d.workspaceId,
+      d.pessoaId,
+      d.em,
+    )
+  }
+
+  /** A última devolução da tela deste agente nesta máquina; só dentro do workspace pedido. */
+  devolucaoTela(workspaceId: Id, maquinaId: Id, agenteId: Id): DevolucaoTela | null {
+    const l = this.um(
+      'SELECT pessoa_id, devolvida_em FROM tela_devolucoes WHERE workspace_id = ? AND maquina_id = ? AND agente_id = ?',
+      workspaceId,
+      maquinaId,
+      agenteId,
+    ) as { pessoa_id: string | null; devolvida_em: number } | null
+    return l ? { pessoaId: l.pessoa_id, em: l.devolvida_em } : null
   }
 
   maquina(id: Id): Maquina | null {

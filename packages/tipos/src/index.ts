@@ -853,12 +853,21 @@ export interface NuvemDaMaquina {
 }
 
 /** Quem está com a tela de um agente: ninguém (o agente usa) ou uma pessoa (assumiu). */
+/** Quando a pessoa devolveu a tela de um agente (a última vez). */
+export interface DevolucaoTela {
+  /** quem estava no controle (null se a conta saiu) */
+  pessoaId: Id | null
+  em: number
+}
+
 export interface EstadoTela {
   maquinaId: Id
   agenteId: Id
   assumidaPor: Id | null
   /** quantas pessoas assistem agora */
   assistindo: number
+  /** a última devolução da tela; null se nunca foi assumida */
+  devolucao?: DevolucaoTela | null
 }
 
 /** Um uso da tela de um agente (vindo da máquina), com o título só se a pessoa pode ver a conversa. */

@@ -213,6 +213,47 @@ describe('máquinas', () => {
     expect(e?.dados).toMatchObject({ maquinaId: id, agenteId: ag })
   })
 
+  test('devolver a tela grava o momento e quem estava no controle; só ver não grava (#651)', async () => {
+    const id = (await pede('GET', `/api/w/${ws}/maquinas`)).dados[0].id
+    const ag = banco.agentes(ws)[0]?.id ?? ''
+    const abre = async (modo: string) => {
+      const v = new WebSocket(
+        `${base.replace('http', 'ws')}/api/w/${ws}/maquinas/${id}/tela/${ag}?modo=${modo}`,
+        { headers: { cookie } } as never,
+      )
+      await new Promise<void>((ok, falha) => {
+        v.onopen = () => ok()
+        v.onerror = () => falha(new Error('ws'))
+      })
+      return v
+    }
+    const antes = banco.devolucaoTela(ws, id, ag)
+    const nEventos = banco.eventos(ws, 50, { tipo: 'tela.devolvida' }).length
+    const ver = await abre('ver')
+    ver.close()
+    await Bun.sleep(200)
+    expect(banco.devolucaoTela(ws, id, ag)).toEqual(antes)
+    await Bun.sleep(5)
+    const a1 = await abre('assumir')
+    await Bun.sleep(100)
+    a1.close()
+    expect(await ate(() => (banco.devolucaoTela(ws, id, ag)?.em ?? 0) > (antes?.em ?? 0))).toBe(true)
+    const d1 = banco.devolucaoTela(ws, id, ag)
+    expect(d1?.pessoaId).toBeTruthy()
+    await Bun.sleep(20)
+    const a2 = await abre('assumir')
+    await Bun.sleep(100)
+    a2.close()
+    expect(await ate(() => (banco.devolucaoTela(ws, id, ag)?.em ?? 0) > (d1?.em ?? 0))).toBe(true)
+    const r = await pede('GET', `/api/w/${ws}/maquinas/${id}/tela/${ag}`)
+    expect(r.dados.devolucao.em).toBe(banco.devolucaoTela(ws, id, ag)?.em)
+    expect(banco.eventos(ws, 50, { tipo: 'tela.devolvida' }).length).toBe(nEventos + 2)
+    // outro workspace, outra máquina ou outro agente: nada
+    expect(banco.devolucaoTela('outro-ws', id, ag)).toBeNull()
+    expect(banco.devolucaoTela(ws, 'outra-maquina', ag)).toBeNull()
+    expect(banco.devolucaoTela(ws, id, 'outro-agente')).toBeNull()
+  })
+
   test('o filtro de só ver deixa passar pedidos de tela e descarta teclado e mouse', () => {
     const f = filtroSomenteVer()
     const inicio = Buffer.concat([Buffer.from('RFB 003.008\n'), Buffer.from([1]), Buffer.from([1])])
