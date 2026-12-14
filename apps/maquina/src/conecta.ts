@@ -2,6 +2,7 @@ import { statfs } from 'node:fs/promises'
 import { cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime } from 'node:os'
 import { ambienteSeguro, type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@broto/tipos'
 import { rodaComLimites } from '@broto/tipos/comando'
+import { atualizaPrograma } from './atualiza'
 import { Computador, recursosDoComputador } from './computador'
 import { Retratos } from './retratos'
 import { Andamento, vigiaSono } from './sono'
@@ -24,6 +25,8 @@ export interface OpcoesMaquina {
   computador?: boolean
   /** no modo computador: avisa quem está usando agora (o app mostra e deixa parar) */
   usa?: (agente: string, acao: string) => void
+  /** se o programa rodando é um arquivo baixado do servidor: ao ligar, troca por um mais novo e reinicia (#466) */
+  atualiza?: { arquivo: string; reinicia: () => void }
 }
 
 const LIMITE_SAIDA = 20_000
@@ -226,6 +229,8 @@ export function conectaMaquina(op: OpcoesMaquina) {
         },
       })
       log(`ligada em ${op.servidor}`)
+      const at = op.atualiza
+      if (at) void atualizaPrograma({ servidor: op.servidor, ...at, log })
     }
     s.onmessage = async (e) => {
       let m: DoServidor

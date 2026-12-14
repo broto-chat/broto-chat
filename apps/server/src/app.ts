@@ -102,6 +102,7 @@ import {
   TODAS_PERMISSOES,
   urlSemSegredo,
   VERSAO_PRECOS,
+  VERSAO_PROTOCOLO,
   type Workspace,
 } from '@broto/tipos'
 import { type Context, Hono } from 'hono'
@@ -795,7 +796,7 @@ export function criaApp(d: Dependencias) {
     c.header('content-type', 'text/x-shellscript; charset=utf-8')
     return c.body(sh.replaceAll('__SERVIDOR__', cfg.PUBLIC_URL.replace(/\/$/, '')))
   })
-  app.get('/api/maquina/programa.js', async (c) => {
+  const programaPronto = async () => {
     programa ??= Bun.build({
       entrypoints: [join(DIR_MAQUINA, 'src', 'main.ts')],
       target: 'bun',
@@ -806,12 +807,23 @@ export function criaApp(d: Dependencias) {
         throw new Error(r.logs.map(String).join('\n') || 'não deu para montar o programa')
       return saida.text()
     })
-    const js = await programa.catch((e) => {
+    return programa.catch((e) => {
       programa = null
       throw e
     })
+  }
+  app.get('/api/maquina/programa.js', async (c) => {
+    const js = await programaPronto()
     c.header('content-type', 'text/javascript; charset=utf-8')
     return c.body(js)
+  })
+  /** Qual é o programa de agora: a máquina compara com o dela e se atualiza sozinha (#466). */
+  app.get('/api/maquina/programa.json', async (c) => {
+    const js = await programaPronto()
+    return c.json({
+      protocolo: VERSAO_PROTOCOLO,
+      sha256: new Bun.CryptoHasher('sha256').update(js).digest('hex'),
+    })
   })
 
   // ---- conta

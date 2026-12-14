@@ -71,6 +71,10 @@ describe('máquinas na nuvem', () => {
     expect(js.status).toBe(200)
     expect(js.dados).toContain('broto-maquina')
     expect(js.dados).not.toContain('@broto/tipos')
+    const man = await pede('GET', '/api/maquina/programa.json')
+    expect(man.status).toBe(200)
+    expect(man.dados.sha256).toBe(new Bun.CryptoHasher('sha256').update(js.dados).digest('hex'))
+    expect(man.dados.protocolo).toBeGreaterThan(0)
   })
 
   test('sem a chave no cofre, pede para guardar antes', async () => {
