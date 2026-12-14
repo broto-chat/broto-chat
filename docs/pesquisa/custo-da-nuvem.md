@@ -98,6 +98,8 @@ noturna fora da VPS, monitoramento e o nosso tempo de suporte.
   de nuvem precisa tentar outra região ou outro plano.
 - Suporte: com VPS por cliente, atualizar 100 VPS é 100 atualizações. Antes da nuvem própria,
   falta atualização automática das VPS e um painel nosso que mostre a versão de cada uma.
+  (Atualização: cada VPS se atualiza sozinha desde o ADR 0058. O painel com a versão de todas
+  continua faltando.)
 
 ## Recomendação
 

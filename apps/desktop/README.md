@@ -27,7 +27,9 @@ Em Ajustes › Este computador (só no app):
 - **Cópias**: toda noite na hora escolhida, as 14 mais novas, uma cópia também numa outra pasta
   (iCloud Drive, OneDrive…), copiar agora e restaurar.
 - **Sempre pronto**: abrir ao ligar o computador, não dormir enquanto os agentes trabalham,
-  atualizar sozinho de madrugada (e voltar para a versão de antes se a nova não abrir).
+  atualizar sozinho de madrugada (e voltar para a versão de antes se a nova não abrir). O app
+  procura versão nova de 6 em 6 horas, avisa uma vez por versão e mostra uma faixa no alto com
+  **Atualizar agora**.
 - **Pastas e ferramentas**, **Atividade** e **O app** (versão, atualização, trocar onde roda).
 
 Os dados ficam na pasta do app (`~/Library/Application Support/broto.chat` no Mac,

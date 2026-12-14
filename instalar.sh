@@ -14,6 +14,10 @@
 #                      não ligar, volta sozinho para a anterior
 #   (a cópia noturna do banco entra na instalação completa, não no --atualizar; ver docs/copia-na-vps.md)
 #
+# Depois de instalado, versão nova aparece na tela com o botão Atualizar e entra sozinha de
+# madrugada: o instalador deixa o atualizador (broto-chat-atualiza) esperando o pedido do servidor.
+# Guia completo: docs/vps.md. Como funciona: docs/adr/0058-versao-nova-do-servidor.md.
+#
 # Sem --tailscale nem --dominio, o servidor escuta só em 127.0.0.1 (nenhuma porta pública). No fim o
 # instalador mostra o túnel SSH para o primeiro acesso. Para o time, use --dominio ou --tailscale.
 set -eu

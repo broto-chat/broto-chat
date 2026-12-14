@@ -80,6 +80,23 @@ xvfb-run -a ./broto.chat --remote-debugging-port=9222
 Com o Playwright em `connectOverCDP('http://127.0.0.1:9222')` dá para clicar as boas-vindas,
 ligar o servidor local, chamar `window.brotoApp.computador` e conferir a cópia do banco.
 
+## 8. Atualização numa VPS
+
+Numa VPS de teste (nunca na do time), instale uma versão antiga e veja a nova entrar pela tela:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh -s -- --versao 0.2.0
+```
+
+1. Entre como dono. Em até 6 horas a faixa aparece; para não esperar, use **Procurar agora** em
+   Configurações › Servidor.
+2. **Atualizar agora**: a página mostra "Atualizando…" e recarrega na versão nova.
+3. Confira `sudo cat /var/lib/broto-chat/atualizar.log` e `journalctl -u broto-chat-atualiza -n 30`.
+4. Para testar a volta: pare o serviço no meio (`sudo systemctl stop broto-chat` logo depois do
+   clique). A anterior tem de voltar e a tela tem de dizer que não deu certo.
+
+Guia de quem instala: [vps.md](vps.md).
+
 ## Roteiro mínimo de regressão
 
 - [ ] Criar conta, conversar com a Lia, receber resposta.
@@ -90,3 +107,4 @@ ligar o servidor local, chamar `window.brotoApp.computador` e conferir a cópia 
 - [ ] Pessoa com escopo "só os seus agentes" não vê agente de outro.
 - [ ] App: boas-vindas, neste computador, liberar o computador, o agente tira foto da tela.
 - [ ] Tema claro e escuro, e celular (abaixo de 64rem).
+- [ ] Servidor com versão nova: faixa para o dono, Atualizar agora, a página volta na versão nova.

@@ -61,7 +61,7 @@ bun run dev          # servidor em :3000 e front em :5173; abra http://localhost
 
 Crie a conta na primeira tela: vem com o canal `#geral` e a agente **Seiva**. Sem chave, a Seiva roda
 em modo demonstração; com `ANTHROPIC_API_KEY` no ambiente (ou um Ollama rodando) ela usa o modelo
-de verdade. As chaves também podem ser cadastradas em **Configurações → Provedores**, cifradas no
+de verdade. As chaves também podem ser cadastradas em **Configurações › IA e uso**, cifradas no
 banco.
 
 Os dados ficam em `.broto/` (banco SQLite, segredo e a pasta de cada agente).
@@ -89,9 +89,13 @@ curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar
 # com HTTPS para o time: ... | sh -s -- --dominio broto.suaempresa.com   (ou --tailscale)
 ```
 
-O antigo `scripts/instalar-vps.sh` continua funcionando: ele chama este.
+Versão nova aparece na tela para o dono do servidor, com **Atualizar agora**, e entra sozinha de
+madrugada se nenhum agente estiver trabalhando. Opções, onde fica cada coisa, atualizar pelo
+terminal e o que fazer quando algo falha: [docs/vps.md](docs/vps.md). O antigo
+`scripts/instalar-vps.sh` continua funcionando: ele chama este.
 
-Com Docker: `docker compose up -d` (os dados ficam no volume `dados`). À mão, um processo só:
+Com Docker: `docker compose up -d` (os dados ficam no volume `dados`); para atualizar,
+`git pull && docker compose up -d --build`. À mão, um processo só:
 `bun run --filter '@broto/web' build` e `WEB_DIR=apps/web/dist bun apps/server/src/main.ts`.
 
 ### Máquinas dos agentes
