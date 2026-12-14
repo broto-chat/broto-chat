@@ -567,3 +567,30 @@ describe('braço direito: canais', () => {
     expect(() => desfaz(db, m.id, dona.id, () => {})).toThrow('não volta')
   })
 })
+
+describe('agente criado pelo braço direito', () => {
+  test('cada um ganha o seu Broto: cores diferentes, chapéu e rosto sorteados (não todos iguais)', () => {
+    const db = new Banco()
+    const dona = db.criaPessoa('ana@a.com', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', dona.id)
+    const autor = { tipo: 'pessoa' as const, id: dona.id, emNomeDe: dona.id }
+    const nomes = ['Max', 'Lia', 'Bento', 'Duda', 'Caio']
+    for (const nome of nomes)
+      aplicaItem(db, w, { tipo: 'criar_agente', dados: { nome, funcao: 'Vendas' } } as never, autor, () => {})
+    const criados = nomes.map((n) => db.agentePorNome(w.id, n))
+    const cores = new Set(criados.map((a) => a?.cor))
+    expect(cores.size).toBe(nomes.length)
+    expect(criados.every((a) => a?.expressao)).toBe(true)
+    // a cor pedida continua valendo; uma que não existe cai no sorteio
+    aplicaItem(db, w, { tipo: 'criar_agente', dados: { nome: 'Rui', cor: 'rose' } } as never, autor, () => {})
+    aplicaItem(
+      db,
+      w,
+      { tipo: 'criar_agente', dados: { nome: 'Zé', cor: 'xadrez' } } as never,
+      autor,
+      () => {},
+    )
+    expect(db.agentePorNome(w.id, 'Rui')?.cor).toBe('rose')
+    expect(db.agentePorNome(w.id, 'Zé')?.cor).not.toBe('xadrez')
+  })
+})

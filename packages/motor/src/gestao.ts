@@ -16,6 +16,7 @@ import {
   type AlvoMudanca,
   type Aviso,
   type CargoTime,
+  CORES_BROTO,
   type Conexao,
   type Conversa,
   type Convite,
@@ -33,6 +34,7 @@ import {
   podeNoCanal,
   resumoDaMudanca,
   type Setor,
+  sorteiaBroto,
   type Workspace,
 } from '@broto/tipos'
 import { proxima, valida } from '@broto/tipos/cron'
@@ -338,10 +340,18 @@ function aplicaNoBanco(
     case 'criar_agente': {
       const d = item.dados
       const cerebro = ws.ajustes.cerebroPadrao
+      // cada agente com o seu Broto: cor menos usada no time, chapéu e rosto sorteados, como na tela
+      const sorteio = sorteiaBroto(
+        db
+          .agentes(ws.id)
+          .map((x) => ({ nome: x.nome, cor: x.cor, chapeu: x.chapeu, expressao: x.expressao })),
+      )
       const a = db.criaAgente(ws.id, {
         nome: d.nome,
         funcao: d.funcao ?? '',
-        cor: d.cor ?? 'ouro',
+        cor: d.cor && (CORES_BROTO as readonly string[]).includes(d.cor) ? d.cor : sorteio.cor,
+        chapeu: sorteio.chapeu,
+        expressao: sorteio.expressao,
         instrucoes: d.instrucoes ?? '',
         provedor: d.provedor ?? cerebro?.provedor ?? 'demo',
         modelo: d.modelo ?? cerebro?.modelo ?? 'demo',
