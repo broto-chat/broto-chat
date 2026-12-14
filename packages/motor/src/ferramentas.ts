@@ -20,6 +20,8 @@ import {
   mesmaLembranca,
   type PaginaWiki,
   type Parte,
+  type RespostaBaixado,
+  type RespostaBaixados,
   type RespostaExec,
   type RespostaPagina,
   type RespostaTela,
@@ -1120,6 +1122,8 @@ export const DA_MAQUINA = new Set([
   'navegador_clicar',
   'navegador_preencher',
   'pedir_ajuda_na_tela',
+  'navegador_baixados',
+  'entregar_baixado',
 ])
 
 FERRAMENTAS.push(
@@ -1524,6 +1528,87 @@ FERRAMENTAS.push({
       : `Guardada no cofre: ${it.nome}. Use em rodar_comando com segredos: ["${it.nome}"], ou cofre_digitar.`
   },
 })
+
+const tamanhoLegivel = (b: number) =>
+  b < 1024 ? `${b} B` : b < 1024 ** 2 ? `${Math.round(b / 1024)} KB` : `${(b / 1024 ** 2).toFixed(1)} MB`
+
+/** Nome seguro para gravar na pasta do agente no servidor (o da máquina pode trazer qualquer coisa). */
+const nomeDeArquivo = (n: string) =>
+  n
+    .replace(/[/\\\0]/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 120) || 'arquivo'
+
+FERRAMENTAS.push(
+  {
+    nome: 'navegador_baixados',
+    grupo: 'computador',
+    nivel: 'ler',
+    descricao:
+      'Lista o que o seu navegador baixou (planilhas, PDFs, relatórios), do mais novo ao mais velho. Depois de clicar em baixar, espere uns segundos e confira aqui.',
+    parametros: obj({}),
+    risco: () => 'baixo',
+    titulo: () => 'Ver os downloads',
+    async executa(ctx) {
+      const m = ctx.maquina
+      if (!m) throw new Error('você não tem uma máquina')
+      const r = await m.central.pede<RespostaBaixados>(
+        m.id,
+        { tipo: 'baixados', agente: ctx.agente.id },
+        20_000,
+      )
+      if (!r.arquivos.length)
+        return 'Nenhum download terminado ainda. Se acabou de clicar em baixar, espere uns segundos e olhe de novo.'
+      const agora = Date.now()
+      return r.arquivos
+        .map(
+          (a) =>
+            `- ${a.nome} · ${tamanhoLegivel(a.tamanho)} · há ${Math.max(0, Math.round((agora - a.em) / 60_000))} min`,
+        )
+        .join('\n')
+    },
+  },
+  {
+    nome: 'entregar_baixado',
+    grupo: 'computador',
+    nivel: 'ler',
+    descricao:
+      'Entrega na conversa um arquivo que o seu navegador baixou (veja o nome em navegador_baixados). Ele vira um cartão para a pessoa abrir e baixar, e fica também na sua pasta, em baixados/. Até 10 MB.',
+    parametros: obj(
+      { nome: str('o nome do arquivo, como aparece em navegador_baixados'), titulo: str('título curto') },
+      ['nome'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Entregar ${texto(a.titulo, texto(a.nome))}`,
+    async executa(ctx, a) {
+      const m = ctx.maquina
+      if (!m) throw new Error('você não tem uma máquina')
+      const r = await m.central.pede<RespostaBaixado>(
+        m.id,
+        { tipo: 'baixado', agente: ctx.agente.id, nome: texto(a.nome) },
+        60_000,
+      )
+      const caminho = `baixados/${nomeDeArquivo(r.nome)}`
+      const alvo = dentro(ctx.pasta, caminho)
+      await mkdir(dirname(alvo), { recursive: true })
+      const bytes = Buffer.from(r.base64, 'base64')
+      await writeFile(alvo, bytes)
+      const formato = extname(caminho).slice(1).toLowerCase() || 'bin'
+      const e = ctx.db.criaEntrega({
+        workspaceId: ctx.agente.workspaceId,
+        agenteId: ctx.agente.id,
+        execucaoId: ctx.execucao.id,
+        titulo: texto(a.titulo, r.nome),
+        formato,
+        caminho,
+        tamanho: bytes.length,
+      })
+      ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: '' })
+      ctx.avisa({ tipo: 'entrega', entrega: e })
+      return `Entrega criada: ${e.titulo} (${tamanhoLegivel(bytes.length)}). A pessoa já pode abrir na conversa.`
+    },
+  },
+)
 
 /** Espera a pessoa largar a tela (o cartão responde antes de a sessão fechar), por até `ms`. */
 async function esperaTelaLivre(ctx: Contexto, ms = 15_000) {

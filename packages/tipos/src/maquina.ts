@@ -43,12 +43,27 @@ export type Ordem =
       | { acao: 'voltar'; id: string }
       | { acao: 'apagar' }
     ))
+  /** o que o navegador do agente baixou (ADR 0060) */
+  | { tipo: 'baixados'; agente: Id }
+  /** um arquivo baixado, pelo nome, em base64 (até 10 MB) */
+  | { tipo: 'baixado'; agente: Id; nome: string }
   /** quem usou a tela do agente (último uso e usos dos últimos 120 s), só para aviso */
   | { tipo: 'uso-tela'; agente: Id }
   /** como a máquina está agora: carga, memória e disco */
   | { tipo: 'saude' }
   /** fecha todas as telas e navegadores e reconecta (os agentes voltam limpos) */
   | { tipo: 'reinicia' }
+
+/** Um arquivo que o navegador do agente baixou. */
+export interface ArquivoBaixado {
+  nome: string
+  tamanho: number
+  em: number
+}
+
+/** O que as ordens baixados e baixado devolvem. */
+export type RespostaBaixados = { arquivos: ArquivoBaixado[] }
+export type RespostaBaixado = ArquivoBaixado & { base64: string }
 
 export interface RespostaSaude {
   /** carga média do último minuto dividida pelos núcleos (1 = todos ocupados) */

@@ -18,6 +18,9 @@ const NOTAS: Record<string, string[]> = {
     'Quando só você pode fazer algo na tela, o agente pede: você assume, faz e devolve, e ele segue.',
     'Só quem cuida de um agente assume a tela dele.',
   ],
+  '0.2.3': [
+    'O que o navegador do agente baixa (planilhas, PDFs, relatórios) chega na conversa para você abrir.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */

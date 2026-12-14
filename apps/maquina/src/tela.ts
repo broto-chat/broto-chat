@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { type Subprocess, spawn, spawnSync } from 'bun'
+import { preparaDownloads } from './baixados'
 import { type AcaoPagina, lancaNavegador, type Navegador, naPagina } from './pagina'
 
 /**
@@ -186,6 +187,7 @@ export class Telas {
       // já aberto: abre o endereço numa aba nova da mesma janela
       await d.navegador.abre(url)
     } else {
+      preparaDownloads(perfil, this.pasta(agente))
       d.navegador = lancaNavegador(r.navegador, args, this.env(d, agente))
       await Bun.sleep(1500)
     }

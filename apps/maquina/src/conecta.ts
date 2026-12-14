@@ -3,6 +3,7 @@ import { cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime }
 import { ambienteSeguro, type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@broto/tipos'
 import { rodaComLimites } from '@broto/tipos/comando'
 import { atualizaPrograma } from './atualiza'
+import { leBaixado, listaBaixados } from './baixados'
 import { Computador, recursosDoComputador } from './computador'
 import { Retratos } from './retratos'
 import { Andamento, vigiaSono } from './sono'
@@ -102,6 +103,14 @@ export function conectaMaquina(op: OpcoesMaquina) {
     switch (o.tipo) {
       case 'uso-tela':
         return usos.usos(o.agente)
+      case 'baixados':
+      case 'baixado':
+        // no computador da pessoa o navegador baixa na pasta dela: o agente não lista nem leva nada de lá
+        if (computador)
+          throw new Error('neste computador os downloads vão para a pasta da pessoa: peça o arquivo a ela')
+        return o.tipo === 'baixados'
+          ? { arquivos: listaBaixados(telas.pasta(o.agente)) }
+          : leBaixado(telas.pasta(o.agente), o.nome)
       case 'exec':
         op.usa?.(o.agente, `comando: ${o.comando.slice(0, 80)}`)
         {
