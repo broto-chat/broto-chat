@@ -804,4 +804,8 @@ export const MIGRACOES: string[] = [
   ALTER TABLE agentes DROP COLUMN cor_livre;
   ALTER TABLE agentes DROP COLUMN chapeu_cor;
   `,
+  // conta de IA fixa por agente (ADR 0029); nula: automática pela ordem
+  `
+  ALTER TABLE agentes ADD COLUMN conta_ia_id TEXT REFERENCES contas_ia(id) ON DELETE SET NULL;
+  `,
 ]

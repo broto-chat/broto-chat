@@ -6,6 +6,7 @@ import { avisa } from '../ui/Avisos'
 import { Botao, Etiqueta, quando } from '../ui/base'
 import { Esqueleto, Falha } from '../ui/Estados'
 import { Menu } from '../ui/Menu'
+import { AdicionaConta } from './AdicionaConta'
 import { ModelosLocais } from './ModelosLocais'
 
 const NOME_PROVEDOR: Record<string, string> = {
@@ -57,12 +58,18 @@ export function CartaoConta({
   aoRenomear,
   aoAlternar,
   aoRemover,
+  aoMover,
+  aoReentrar,
 }: {
   conta: ContaIa
   posicao: number
   aoRenomear: (nome: string) => Promise<void>
   aoAlternar: () => void
   aoRemover: () => void
+  /** -1 sobe, 1 desce; sem a função, a conta não sai do lugar */
+  aoMover?: { sobe?: () => void; desce?: () => void }
+  /** conta Claude: entrar de novo na mesma conta */
+  aoReentrar?: () => void
 }) {
   const [editando, setEditando] = useState(false)
   const [nome, setNome] = useState(conta.apelido)
@@ -139,6 +146,9 @@ export function CartaoConta({
               setEditando(true)
             },
           },
+          ...(aoReentrar ? [{ rotulo: 'Entrar de novo', icone: 'chave', faz: aoReentrar }] : []),
+          ...(aoMover?.sobe ? [{ rotulo: 'Usar antes', icone: 'cima', faz: aoMover.sobe }] : []),
+          ...(aoMover?.desce ? [{ rotulo: 'Usar depois', icone: 'baixo', faz: aoMover.desce }] : []),
           {
             rotulo: conta.estado === 'desativada' ? 'Voltar a usar' : 'Pausar',
             icone: conta.estado === 'desativada' ? 'play' : 'pausa',
@@ -152,13 +162,16 @@ export function CartaoConta({
 }
 
 /**
- * Contas de IA: a lista das contas do workspace, na ordem de uso. Aqui: ver, renomear, pausar e
- * remover (com Desfazer por alguns minutos). Adicionar e o rodízio vêm com o ADR 0026.
+ * Contas de IA: a lista das contas do workspace, na ordem de uso. Os agentes usam a primeira que
+ * pode e passam para a próxima quando uma fica sem limite (ADR 0053). Aqui: adicionar (conta
+ * Claude pelo login da Anthropic, ou chave de API), mudar a ordem, entrar de novo, renomear,
+ * pausar e remover (com Desfazer por alguns minutos).
  */
 export function ContasIaSecao() {
   const ws = useEstado((e) => e.ws) as string
   const [contas, setContas] = useState<ContaIa[] | null>(null)
   const [falhou, setFalhou] = useState(false)
+  const [adicionando, setAdicionando] = useState<{ reentra?: ContaIa } | null>(null)
   const carrega = useCallback(() => {
     setFalhou(false)
     api
@@ -190,12 +203,39 @@ export function ContasIaSecao() {
     })
 
   const visiveis = (contas ?? []).filter((c) => !c.removidaEm)
+  const move = (i: number, para: number) =>
+    tenta(() => {
+      const ids = (contas ?? []).map((c) => c.id)
+      const a = visiveis[i]?.id
+      const b = visiveis[para]?.id
+      const ia = a ? ids.indexOf(a) : -1
+      const ib = b ? ids.indexOf(b) : -1
+      if (ia < 0 || ib < 0) return Promise.resolve()
+      ;[ids[ia], ids[ib]] = [ids[ib] as string, ids[ia] as string]
+      return api.reordenaContasIa(ws, ids)
+    })
   return (
     <>
       <header className="ajustes-topo">
         <h2>Contas de IA</h2>
-        <p className="discreto">As contas que os agentes usam. O acesso fica no cofre.</p>
+        <Botao pequeno tipo="principal" icone="mais" onClick={() => setAdicionando({})}>
+          Adicionar conta
+        </Botao>
+        <p className="discreto">
+          As contas que os agentes usam, na ordem. Quando uma fica sem limite, eles passam para a próxima.
+        </p>
       </header>
+      {adicionando && (
+        <AdicionaConta
+          ws={ws}
+          {...(adicionando.reentra ? { reentra: adicionando.reentra } : {})}
+          fecha={() => setAdicionando(null)}
+          pronta={(c) => {
+            avisa(adicionando.reentra ? `${c.apelido} conectada de novo` : `Conta ${c.apelido} adicionada`)
+            carrega()
+          }}
+        />
+      )}
       <section className="grupo-ajustes">
         {falhou ? (
           <Falha nivel="h3" titulo="Não deu para carregar as contas" aoTentar={carrega} />
@@ -204,7 +244,10 @@ export function ContasIaSecao() {
         ) : visiveis.length === 0 ? (
           <div className="vazio-contas">
             <h3>Nenhuma conta ainda</h3>
-            <p className="discreto">Quando você adicionar uma conta, ela aparece aqui.</p>
+            <p className="discreto">
+              Sem conta, os agentes usam o login do Claude Code desta máquina, se houver. Adicione sua conta
+              Claude ou uma chave de API.
+            </p>
           </div>
         ) : (
           <ul className="contas-ia" aria-label="Contas de IA">
@@ -223,6 +266,13 @@ export function ContasIaSecao() {
                   )
                 }
                 aoRemover={() => remove(c)}
+                aoMover={{
+                  ...(i > 0 ? { sobe: () => move(i, i - 1) } : {}),
+                  ...(i < visiveis.length - 1 ? { desce: () => move(i, i + 1) } : {}),
+                }}
+                {...(c.provedor === 'claude-code'
+                  ? { aoReentrar: () => setAdicionando({ reentra: c }) }
+                  : {})}
               />
             ))}
           </ul>

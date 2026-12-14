@@ -1,6 +1,7 @@
 export { descreve, interpreta, proxima, valida } from '@broto/tipos/cron'
 export { Apps, type Cofre, type OpcoesApps, STDIO_DESLIGADO, segredosDaConexao } from './apps'
 export * from './barra'
+export { type EscolhaDeConta, type OpcoesContas, provedorComContas } from './contas'
 export { type CodigoErroConta, ErroDeConta } from './erroDeConta'
 export { acessoNoMotor, aplicaReducoes, escopoDoMotor } from './escopo'
 export {

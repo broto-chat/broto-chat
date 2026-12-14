@@ -659,6 +659,7 @@ function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): 
     pausado: d.pausado ?? false,
     somenteLocal: false,
     modeloReserva: [],
+    contaIaId: null,
     politicaTroca: 'perguntar',
     limiteMensal: d.limiteMensal ?? null,
     limiteExecucoes: d.limiteExecucoes ?? null,

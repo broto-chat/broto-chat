@@ -6,13 +6,30 @@ import type { Pedido, Provedor, Resposta } from '../historico'
  * e roda na pasta do agente; as do broto (criar agentes, tarefas, memória, cofre, mandar
  * trabalho…) chegam pela ponte MCP desta execução, com as mesmas regras de autonomia.
  */
-export function claudeCode(bin: string): Provedor {
+/** O que muda o login do `claude` de fora: com isso ele pensaria com outra conta. */
+const LOGIN_DE_FORA = [
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'CLAUDE_CONFIG_DIR',
+]
+
+/** Nível de raciocínio do broto para o `--effort` do Claude Code. */
+const ESFORCO: Record<string, string> = { baixo: 'low', medio: 'medium', alto: 'high' }
+
+/**
+ * O Claude Code (`claude -p`). Com `pasta`, usa o login daquela conta (CLAUDE_CONFIG_DIR): o login
+ * foi feito pelo próprio `claude`, e o token fica só nessa pasta, nunca no broto.
+ */
+export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
   return {
     async responde(p: Pedido): Promise<Resposta> {
       const ultimo = [...p.turnos].reverse().find((t) => t.papel === 'usuario')
       const prompt = `${p.sistema}\n\n${ultimo && ultimo.papel === 'usuario' ? ultimo.texto : ''}`
       const args = [bin, '-p', prompt, '--output-format', 'json', '--permission-mode', 'acceptEdits']
       if (p.modelo && p.modelo !== 'padrão') args.push('--model', p.modelo)
+      const esforco = p.esforco ? ESFORCO[p.esforco] : undefined
+      if (esforco) args.push('--effort', esforco)
       if (p.ponte) {
         const mcp = {
           mcpServers: {
@@ -27,7 +44,13 @@ export function claudeCode(bin: string): Provedor {
         stdout: 'pipe',
         stderr: 'pipe',
         // uma aprovação pode levar minutos: a chamada da ferramenta espera até 30
-        env: { ...process.env, MCP_TOOL_TIMEOUT: String(30 * 60_000 + 30_000) },
+        env: {
+          ...(o.pasta
+            ? Object.fromEntries(Object.entries(process.env).filter(([k]) => !LOGIN_DE_FORA.includes(k)))
+            : process.env),
+          ...(o.pasta ? { CLAUDE_CONFIG_DIR: o.pasta } : {}),
+          MCP_TOOL_TIMEOUT: String(30 * 60_000 + 30_000),
+        },
       })
       if (p.sinal?.aborted) proc.kill()
       else p.sinal?.addEventListener('abort', () => proc.kill(), { once: true })

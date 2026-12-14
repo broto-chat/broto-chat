@@ -4930,3 +4930,24 @@ kbd {
   font-variant-numeric: tabular-nums;
   font-family: var(--fonte-mono, ui-monospace, monospace);
 }
+
+/* Adicionar conta › Conta Claude: os dois passos do login da Anthropic */
+.passos-entrada {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.passos-entrada li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.passos-entrada input {
+  width: 100%;
+}
+.passos-entrada .quebra {
+  overflow-wrap: anywhere;
+}

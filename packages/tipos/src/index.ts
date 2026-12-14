@@ -307,6 +307,11 @@ export interface Agente {
   somenteLocal: boolean
   /** reservas em ordem (até 3): entram quando o principal pausa ou falha; conta opcional */
   modeloReserva: { provedor: Provedor; modelo: string; contaId?: string | null }[]
+  /**
+   * conta de IA fixa (ADR 0029): só ela atende; no limite, espera em vez de cair para outra.
+   * null: automática (a primeira da ordem com folga)
+   */
+  contaIaId: Id | null
   /** o que fazer ao trocar: perguntar (padrão), automatico ou nunca */
   politicaTroca: 'perguntar' | 'automatico' | 'nunca'
   /** teto de gasto do mês deste agente em US$; null: sem teto */

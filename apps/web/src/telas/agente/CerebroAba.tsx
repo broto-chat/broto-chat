@@ -1,4 +1,4 @@
-import type { Agente as Ag, Provedor } from '@broto/tipos'
+import type { Agente as Ag, ContaIa, Provedor } from '@broto/tipos'
 import { useEffect, useState } from 'react'
 import { api, type Provedores } from '../../api'
 import { recarrega, useEstado } from '../../store'
@@ -12,14 +12,23 @@ export function CerebroAba({ agente }: { agente: Ag }) {
   const ws = useEstado((e) => e.ws) as string
   const provedores = useEstado((e) => e.painel?.provedores)
   const [prov, setProv] = useState<Provedores | null>(null)
+  const [contas, setContas] = useState<ContaIa[]>([])
   const { salva, estado } = useSalva(agente)
   useEffect(() => {
     api
       .provedores(ws)
       .then(setProv)
       .catch(() => {})
+    // só quem cuida das contas lista; sem permissão, o agente usa a ordem automática
+    api
+      .contasIa(ws)
+      .then((cs) => setContas(cs.filter((c) => !c.removidaEm)))
+      .catch(() => {})
   }, [ws])
+  const contasDe = (p: Provedor) => contas.filter((c) => c.provedor === p && c.estado !== 'desativada')
   const status = (p: Provedor) => {
+    const n = contasDe(p).length
+    if (n) return n === 1 ? '1 conta' : `${n} contas, na ordem`
     if (!prov) return ''
     if (p === 'ollama')
       return prov.ollama.ligado
@@ -54,7 +63,9 @@ export function CerebroAba({ agente }: { agente: Ag }) {
                 type="button"
                 aria-pressed={agente.provedor === p.id}
                 className={agente.provedor === p.id ? 'sel' : ''}
-                onClick={() => salva({ provedor: p.id, modelo: modelos(p.id)[0] ?? p.modelos[0] ?? '' })}
+                onClick={() =>
+                  salva({ provedor: p.id, modelo: modelos(p.id)[0] ?? p.modelos[0] ?? '', contaIaId: null })
+                }
               >
                 <Icone nome={p.local ? 'computador' : 'ia'} tamanho={18} />
                 <span className="item-textos">
@@ -94,6 +105,29 @@ export function CerebroAba({ agente }: { agente: Ag }) {
             muda={(v) => salva({ esforco: v })}
           />
         </section>
+        {contasDe(agente.provedor).length > 0 && (
+          <section className="cartao">
+            <h2>Conta</h2>
+            <p className="discreto">
+              Na automática, {agente.nome} usa a primeira conta com limite e passa para a próxima quando uma
+              acaba. Fixada, usa só aquela.
+            </p>
+            <Escolha
+              rotulo="Conta"
+              cheia
+              valor={agente.contaIaId ?? ''}
+              opcoes={[
+                { valor: '', rotulo: 'Automática', sub: 'Na ordem de Contas de IA' },
+                ...contasDe(agente.provedor).map((c) => ({
+                  valor: c.id,
+                  rotulo: c.apelido,
+                  ...(c.plano ? { sub: c.plano } : {}),
+                })),
+              ]}
+              muda={(id) => salva({ contaIaId: id || null })}
+            />
+          </section>
+        )}
         <section className="cartao">
           <h2>Cérebro de reserva</h2>
           <p className="discreto">

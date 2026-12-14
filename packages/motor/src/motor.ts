@@ -77,6 +77,7 @@ import {
   separa,
   textoDaBusca,
 } from './buscaFerramentas'
+import { type OpcoesContas, provedorComContas } from './contas'
 import { envelope, REGRA_ENVELOPE } from './conteudoDeFora'
 import {
   CURAR_A_CADA_MS,
@@ -143,6 +144,8 @@ export interface OpcoesMotor {
   avisa: (workspaceId: Id, aviso: Aviso) => void
   /** chave de um provedor: do workspace (cifrada no banco) ou do ambiente */
   chave: (workspaceId: Id, nome: string) => string | undefined
+  /** contas de IA do workspace (ADR 0028, 0029): escolha, troca no limite e marca */
+  contas?: OpcoesContas | undefined
   ollamaUrl: string
   claudeBin: string
   openaiBase?: string | undefined
@@ -703,28 +706,52 @@ export class Motor {
     }
   }
 
-  provedor(agente: Agente): Provedor {
+  provedor(agente: Agente, aoUsarConta?: (contaId: Id) => void): Provedor {
     if (this.o.provedorDe) return this.o.provedorDe(agente)
     const ws = agente.workspaceId
     switch (agente.provedor) {
       case 'demo':
         return demo()
       case 'anthropic': {
-        const k = this.o.chave(ws, 'ANTHROPIC_API_KEY')
-        if (!k) throw new ErroDeConta('sem_conta', 'Anthropic', 'sem ANTHROPIC_API_KEY')
-        return anthropic(k)
+        const antiga = () => {
+          const k = this.o.chave(ws, 'ANTHROPIC_API_KEY')
+          if (!k) throw new ErroDeConta('sem_conta', 'Anthropic', 'sem ANTHROPIC_API_KEY')
+          return anthropic(k)
+        }
+        if (!this.o.contas) return antiga()
+        return provedorComContas(agente, this.o.contas, (c) => anthropic(c.chave), antiga, aoUsarConta)
       }
       case 'openai': {
-        const k = this.o.chave(ws, 'OPENAI_API_KEY')
         const base = this.o.chave(ws, 'OPENAI_BASE_URL') ?? this.o.openaiBase ?? 'https://api.openai.com/v1'
-        if (!k && base.includes('openai.com'))
-          throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
-        return openai(base, k)
+        const antiga = () => {
+          const k = this.o.chave(ws, 'OPENAI_API_KEY')
+          if (!k && base.includes('openai.com'))
+            throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
+          return openai(base, k)
+        }
+        if (!this.o.contas) return antiga()
+        return provedorComContas(
+          agente,
+          this.o.contas,
+          (c) => openai(c.enderecoBase ?? base, c.chave),
+          antiga,
+          aoUsarConta,
+        )
       }
       case 'ollama':
         return openai(`${this.o.chave(ws, 'OLLAMA_URL') ?? this.o.ollamaUrl}/v1`, undefined, { local: true })
-      case 'claude-code':
-        return claudeCode(this.o.claudeBin)
+      case 'claude-code': {
+        // sem conta de login no workspace, vale o login do próprio computador
+        const daMaquina = () => claudeCode(this.o.claudeBin)
+        if (!this.o.contas) return daMaquina()
+        return provedorComContas(
+          agente,
+          this.o.contas,
+          (c) => claudeCode(this.o.claudeBin, c.pasta ? { pasta: c.pasta } : {}),
+          daMaquina,
+          aoUsarConta,
+        )
+      }
     }
   }
 
@@ -1404,6 +1431,16 @@ export class Motor {
         : agente.reserva
           ? [{ ...agente.reserva, contaId: null }]
           : []
+      // a conta que de fato atendeu fica na execução (uso por conta e "trocou para")
+      let contaUsada: Id | null = e.contaId ?? null
+      const usouConta = (id: Id) => {
+        if (id === contaUsada) return
+        const antes = contaUsada ? db.contaIa(contaUsada)?.apelido : null
+        contaUsada = id
+        db.atualizaExecucao(e.id, { contaId: id })
+        const nova = db.contaIa(id)?.apelido
+        if (antes && nova) passo(`Trocou para a conta ${nova} (${antes} sem limite ou sem acesso)`, 'feito')
+      }
       const trocaParaReserva = (erro: Error) => {
         if (trocou || !reservas.length || agente.politicaTroca === 'nunca') throw erro
         // ADR 0028: quem roda no local nunca cai para a nuvem, nem por erro nem por limite.
@@ -1420,18 +1457,24 @@ export class Motor {
           throw erro
         }
         trocou = true
-        cerebro = { ...agente, provedor: alvo.provedor, modelo: alvo.modelo }
-        provedor = this.provedor(cerebro)
+        // a conta da reserva (quando a reserva escolheu uma) fica fixa para este cérebro
+        cerebro = {
+          ...agente,
+          provedor: alvo.provedor,
+          modelo: alvo.modelo,
+          ...(alvo.contaId ? { contaIaId: alvo.contaId } : {}),
+        }
+        provedor = this.provedor(cerebro, usouConta)
         // o contaId vem só do item da reserva, já validado pelo servidor; nunca de dado externo.
         // o cérebro principal segue sem conta (conta nula no agregado)
         db.atualizaExecucao(e.id, { provedor: alvo.provedor, modelo: alvo.modelo, contaId: alvo.contaId })
         passo(`Troquei para o cérebro de reserva (${cerebro.modelo}): ${erro.message.slice(0, 80)}`, 'feito')
       }
       try {
-        provedor = this.provedor(agente)
+        provedor = this.provedor(agente, usouConta)
       } catch (erro) {
         trocaParaReserva(erro as Error)
-        provedor = this.provedor(cerebro)
+        provedor = this.provedor(cerebro, usouConta)
       }
       // a lista de cada volta: o Anthropic recebe todas, com as adiadas marcadas (a lista não muda
       // e o cache de prompt segue valendo); os outros, só as carregadas mais as já liberadas

@@ -473,6 +473,23 @@ export const api = {
   removeContaIa: (ws: string, id: string) =>
     pede<{ ok: true; voltaAte: number }>('DELETE', w(ws, `/contas-ia/${id}`)),
   restauraContaIa: (ws: string, id: string) => pede<ContaIa>('POST', w(ws, `/contas-ia/${id}/restaurar`)),
+  criaContaIa: (ws: string, d: { provedor: 'anthropic' | 'openai'; apelido: string; credencial: string }) =>
+    pede<ContaIa>('POST', w(ws, '/contas-ia'), d),
+  reordenaContasIa: (ws: string, ids: string[]) =>
+    pede<unknown>('PATCH', w(ws, '/contas-ia/reordenar'), { ids }),
+  entraClaude: (ws: string, contaId?: string) =>
+    pede<{ id: string; url: string; estado: string }>(
+      'POST',
+      w(ws, '/contas-ia/claude/entrar'),
+      contaId ? { contaId } : {},
+    ),
+  codigoClaude: (ws: string, entrada: string, codigo: string, apelido?: string) =>
+    pede<ContaIa>('POST', w(ws, `/contas-ia/claude/entradas/${entrada}/codigo`), {
+      codigo,
+      ...(apelido ? { apelido } : {}),
+    }),
+  cancelaEntradaClaude: (ws: string, entrada: string) =>
+    pede<unknown>('DELETE', w(ws, `/contas-ia/claude/entradas/${entrada}`)),
 
   provedores: (ws: string) => pede<Provedores>('GET', w(ws, '/provedores')),
   salvaSegredo: (ws: string, nome: string, valor: string) =>

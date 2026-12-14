@@ -14,6 +14,7 @@ import type { Banco } from '@broto/db'
 import {
   Apps,
   aplicaItem,
+  type CodigoErroConta,
   confereDesfazer,
   confereItem,
   dentro,
@@ -21,6 +22,7 @@ import {
   descreve,
   desfaz,
   ErroDecisao,
+  type EscolhaDeConta,
   escopoDoMotor,
   type GanchosGestao,
   Motor,
@@ -51,6 +53,7 @@ import {
   CHAPEUS_BROTO,
   CORES_BROTO,
   type Conexao,
+  type ContaIa,
   type ContextoPermissao,
   type Conversa,
   chaveApp,
@@ -152,6 +155,7 @@ import {
 import { Central } from './eventos'
 import { rotasGithubApp } from './githubApp'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
+import { type Entrada, LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
 import { catalogoDaPessoa, respondeMcp } from './mcp'
 import { notasDaVersao } from './notasVersao'
@@ -209,6 +213,8 @@ export interface Dependencias {
   buscaLocal?: typeof fetch
   /** troca o fetch do GitHub App (testes) */
   buscaGithub?: typeof fetch
+  /** entradas das contas Claude por login (testes trocam o `claude` por um falso) */
+  loginsClaude?: LoginsClaude
   /** troca a consulta de registros TXT da prova de domínio do SSO (testes) */
   txt?: (nome: string) => Promise<string[][]>
   /** troca o envio de e-mail (testes) */
@@ -380,6 +386,8 @@ const esquemaAgente = z.object({
     .max(3)
     .optional(),
   politicaTroca: z.enum(['perguntar', 'automatico', 'nunca']).optional(),
+  /** conta de IA fixa (ADR 0029); null volta para automática */
+  contaIaId: z.string().max(80).nullable().optional(),
   somenteLocal: z.boolean().optional(),
   limiteMensal: z.number().positive().max(1_000_000).nullable().optional(),
   limiteExecucoes: z.number().int().positive().max(10_000_000).nullable().optional(),
@@ -434,6 +442,9 @@ export function criaApp(d: Dependencias) {
   const central = new Central()
   registraVersao(db, VERSAO)
   const chaves = new Map<string, string>()
+  const loginsClaude =
+    d.loginsClaude ??
+    new LoginsClaude({ dataDir: cfg.DATA_DIR, bin: cfg.CLAUDE_BIN, novoId: () => aleatorio(12) })
 
   const carregaChaves = async (ws: Id) => {
     for (const n of SEGREDOS) {
@@ -441,6 +452,87 @@ export function criaApp(d: Dependencias) {
       if (v) chaves.set(`${ws}:${n}`, await cifra.decifra(v).catch(() => ''))
       else chaves.delete(`${ws}:${n}`)
     }
+    // a chave de cada conta de IA (ADR 0029): só em memória, para o motor escolher na hora
+    for (const k of [...chaves.keys()]) if (k.startsWith(`${ws}:conta-ia:`)) chaves.delete(k)
+    for (const conta of db.contasIa(ws)) {
+      const v = db.segredo(ws, `conta-ia:${conta.id}`)
+      if (v) chaves.set(`${ws}:conta-ia:${conta.id}`, await cifra.decifra(v).catch(() => ''))
+    }
+  }
+  // no arranque: rotinas e passagens rodam antes de alguém abrir o app
+  void (async () => {
+    for (const w of db.todosWorkspaces()) {
+      await carregaChaves(w.id).catch(() => {})
+      chaves.set(`${w.id}:carregado`, '1')
+    }
+  })()
+
+  /** Conta de IA de uma chamada do motor (ADR 0028, 0029): a fixa do agente ou a primeira da ordem com folga. */
+  const contaPara = (agente: Agente, pular: ReadonlySet<Id>): EscolhaDeConta => {
+    const ws = agente.workspaceId
+    if (agente.provedor !== 'anthropic' && agente.provedor !== 'openai' && agente.provedor !== 'claude-code')
+      return { tipo: 'nenhuma' }
+    const agora = Date.now()
+    // removida e pausada não contam: com todas pausadas, vale o caminho antigo (chave do cofre ou login da máquina)
+    const contas = db
+      .contasIa(ws)
+      .filter((x) => x.provedor === agente.provedor && !x.removidaEm && x.estado !== 'desativada')
+    if (!contas.length) return { tipo: 'nenhuma' }
+    const chaveDe = (id: Id) => chaves.get(`${ws}:conta-ia:${id}`) || ''
+    // conta de login do Claude Code não tem chave: vale a pasta dela
+    const login = (x: ContaIa) => x.provedor === 'claude-code'
+    const livre = (x: ContaIa) =>
+      !pular.has(x.id) &&
+      (login(x) || !!chaveDe(x.id)) &&
+      (x.estado === 'ativa' || (x.estado === 'limite' && (x.limiteAte ?? 0) <= agora))
+    const escolhe = (x: ContaIa): EscolhaDeConta => ({
+      tipo: 'conta',
+      id: x.id,
+      apelido: x.apelido,
+      chave: login(x) ? '' : chaveDe(x.id),
+      ...(x.enderecoBase ? { enderecoBase: x.enderecoBase } : {}),
+      ...(login(x) ? { pasta: pastaDaConta(cfg.DATA_DIR, x.id) } : {}),
+    })
+    const fixa = agente.contaIaId ? contas.find((x) => x.id === agente.contaIaId) : undefined
+    if (fixa)
+      return livre(fixa)
+        ? escolhe(fixa)
+        : { tipo: 'fixa', apelido: fixa.apelido, voltaEm: fixa.limiteAte ?? undefined }
+    const conta = contas.find(livre)
+    if (conta) return escolhe(conta)
+    const volta = contas
+      .map((x) => x.limiteAte ?? 0)
+      .filter((t) => t > agora)
+      .sort((a, b) => a - b)[0]
+    return { tipo: 'esgotadas', voltaEm: volta }
+  }
+
+  /** Uma conta falhou: limite e crédito voltam com o tempo; credencial ruim fica inválida até trocar. */
+  const marcaConta = (contaId: Id, codigo: CodigoErroConta, voltaEm?: number) => {
+    const conta = db.contaIa(contaId)
+    if (!conta) return
+    const nova =
+      codigo === 'limite_esgotado' || codigo === 'credito_esgotado'
+        ? db.atualizaContaIa(contaId, {
+            estado: 'limite',
+            limiteAte: voltaEm ?? Date.now() + (codigo === 'credito_esgotado' ? 6 : 1) * 3600_000,
+          })
+        : db.atualizaContaIa(contaId, { estado: 'invalida', limiteAte: null })
+    db.registra({
+      workspaceId: conta.workspaceId,
+      tipo: 'conta_ia.indisponivel',
+      atorTipo: 'sistema',
+      atorId: null,
+      resumo: `A conta de IA ${conta.apelido} ficou ${nova?.estado === 'invalida' ? 'sem acesso' : 'no limite'}`,
+      dados: { contaId, codigo },
+    })
+    avisa(conta.workspaceId, { tipo: 'contas_ia', workspaceId: conta.workspaceId })
+  }
+  const contaOk = (contaId: Id) => {
+    const conta = db.contaIa(contaId)
+    if (conta?.estado !== 'limite') return
+    db.atualizaContaIa(contaId, { estado: 'ativa', limiteAte: null })
+    avisa(conta.workspaceId, { tipo: 'contas_ia', workspaceId: conta.workspaceId })
   }
   const ambiente: Record<string, string | undefined> = {
     ANTHROPIC_API_KEY: cfg.ANTHROPIC_API_KEY,
@@ -523,6 +615,7 @@ export function criaApp(d: Dependencias) {
         chaves.get(`${ws}:${n}`) ||
         ambiente[n] ||
         undefined,
+      contas: { contaPara, marcaConta, contaOk },
       ollamaUrl: cfg.OLLAMA_URL,
       claudeBin: cfg.CLAUDE_BIN,
       repeticao: {
@@ -2348,6 +2441,20 @@ export function criaApp(d: Dependencias) {
     if (final.somenteLocal) validaSomenteLocal(final.provedor, final.reserva, final.modeloReserva)
     validaModeloReserva(mudancas.modeloReserva)
     validaContasReserva(ws, mudancas.modeloReserva)
+    // trocou de provedor: a conta fixa era do outro
+    if (mudancas.provedor && mudancas.provedor !== antes.provedor && mudancas.contaIaId === undefined)
+      mudancas.contaIaId = null
+    if (mudancas.contaIaId) {
+      exige(c, 'chaves.ia')
+      const conta = db.contaIa(mudancas.contaIaId)
+      if (!conta || conta.workspaceId !== ws.id || conta.removidaEm)
+        throw new ErroPedido(400, 'Essa conta de IA não existe neste workspace.')
+      if (conta.provedor !== final.provedor)
+        throw new ErroPedido(
+          400,
+          'A conta é de outro provedor. Troque o provedor do agente ou escolha outra conta.',
+        )
+    }
     const a = db.atualizaAgente(antes.id, mudancas) as Agente
     const campos = Object.keys(mudancas).join(', ')
     const mudou = Object.keys(mudancas).filter(
@@ -4522,8 +4629,30 @@ export function criaApp(d: Dependencias) {
   /** quanto tempo uma conta removida pode voltar antes de a credencial ser apagada de vez */
   const VOLTA_CONTA_MS = 10 * 60_000
   const purgaContas = () => {
-    for (const velha of db.purgaContasIaRemovidas(Date.now() - VOLTA_CONTA_MS))
+    for (const velha of db.purgaContasIaRemovidas(Date.now() - VOLTA_CONTA_MS)) {
       db.apagaSegredo(velha.workspaceId, nomeSegredoConta(velha.id))
+      // conta de login: sai do login do `claude` e apaga a pasta dela
+      if (velha.provedor === 'claude-code') void loginsClaude.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
+    }
+  }
+  /** a última conferência do login de cada conta Claude (a conferência roda o `claude`, então no máximo a cada 10 min) */
+  const conferidaEm = new Map<Id, number>()
+  const confereLogins = (ws: Id) => {
+    for (const conta of db.contasIa(ws)) {
+      if (conta.provedor !== 'claude-code' || conta.estado === 'desativada') continue
+      if (Date.now() - (conferidaEm.get(conta.id) ?? 0) < 10 * 60_000) continue
+      conferidaEm.set(conta.id, Date.now())
+      void loginsClaude.status(pastaDaConta(cfg.DATA_DIR, conta.id)).then((st) => {
+        if (st.incerto) return
+        const atual = db.contaIa(conta.id)
+        if (!atual || atual.removidaEm) return
+        if (!st.logado && atual.estado !== 'invalida')
+          db.atualizaContaIa(conta.id, { estado: 'invalida', limiteAte: null })
+        else if (st.logado && atual.estado === 'invalida') db.atualizaContaIa(conta.id, { estado: 'ativa' })
+        else return
+        avisa(ws, { tipo: 'contas_ia', workspaceId: ws })
+      })
+    }
   }
   // a credencial de uma conta removida não pode esperar alguém abrir a lista: o servidor limpa sozinho
   setInterval(purgaContas, 60_000).unref()
@@ -4565,7 +4694,113 @@ export function criaApp(d: Dependencias) {
   w.get('/contas-ia', (c) => {
     exige(c, 'chaves.ia')
     purgaContas()
+    confereLogins(c.get('workspace').id)
     return c.json(db.contasIa(c.get('workspace').id))
+  })
+
+  // ---- contas Claude por login (ADR 0053): o login é o do próprio `claude`, na página da Anthropic
+
+  /** Começa a entrada de uma conta Claude nova ou de uma que precisa entrar de novo. */
+  w.post('/contas-ia/claude/entrar', async (c) => {
+    exige(c, 'chaves.ia')
+    const ws = c.get('workspace')
+    const b = await corpo(c, z.object({ contaId: z.string().max(80).optional() }))
+    if (b.contaId) {
+      const conta = doWs(db.contaIa(b.contaId), ws)
+      if (conta.removidaEm || conta.provedor !== 'claude-code') throw new ErroPedido(404, 'Não encontrado.')
+    } else exigeVagaConta(ws.id)
+    try {
+      const e = await loginsClaude.comeca(ws.id, c.get('pessoa').id, b.contaId ?? null)
+      return c.json({ id: e.id, url: e.url, estado: e.estado }, 201)
+    } catch (erro) {
+      throw new ErroPedido(409, (erro as Error).message)
+    }
+  })
+
+  /** A entrada de quem pede, neste workspace (outra pessoa não vê nem continua a entrada de ninguém). */
+  const entradaDe = (c: Context<{ Variables: Vars }>) => {
+    const e = loginsClaude.entrada(c.req.param('entrada') ?? '')
+    if (!e || e.workspaceId !== c.get('workspace').id || e.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Essa entrada não existe mais. Comece de novo.')
+    return e
+  }
+
+  w.get('/contas-ia/claude/entradas/:entrada', (c) => {
+    exige(c, 'chaves.ia')
+    const e = entradaDe(c)
+    return c.json({ id: e.id, url: e.url, estado: e.estado, erro: e.erro ?? null })
+  })
+
+  w.delete('/contas-ia/claude/entradas/:entrada', (c) => {
+    exige(c, 'chaves.ia')
+    loginsClaude.cancela(entradaDe(c).id)
+    return c.json({ ok: true })
+  })
+
+  /** O código da página da Anthropic: vai direto para o `claude` e não fica em lugar nenhum. */
+  w.post('/contas-ia/claude/entradas/:entrada/codigo', async (c) => {
+    exige(c, 'chaves.ia')
+    const ws = c.get('workspace')
+    const e = entradaDe(c)
+    const b = await corpo(
+      c,
+      z.object({ codigo: z.string().min(1).max(2000), apelido: z.string().trim().min(1).max(80).optional() }),
+    )
+    let feita: Entrada
+    try {
+      feita = await loginsClaude.codigo(e.id, b.codigo)
+    } catch (erro) {
+      throw new ErroPedido(400, (erro as Error).message)
+    }
+    if (feita.estado !== 'pronta' || !feita.status)
+      throw new ErroPedido(400, feita.erro ?? 'A entrada falhou.')
+    const email = feita.status.email ?? ''
+    // a mesma conta Claude duas vezes não soma limite: recusa e desfaz a entrada
+    const repetida = email
+      ? db
+          .contasIa(ws.id)
+          .find(
+            (x) =>
+              x.provedor === 'claude-code' &&
+              x.id !== feita.contaId &&
+              x.email.toLowerCase() === email.toLowerCase(),
+          )
+      : undefined
+    if (repetida) {
+      if (!feita.contaId) await loginsClaude.remove(feita.pasta)
+      loginsClaude.fecha(e.id)
+      throw new ErroPedido(409, `Essa conta Claude já está conectada como ${repetida.apelido}.`)
+    }
+    let conta: ContaIa
+    if (feita.contaId) {
+      conta = db.atualizaContaIa(feita.contaId, {
+        estado: 'ativa',
+        limiteAte: null,
+        ...(email ? { email } : {}),
+        ...(feita.status.plano ? { plano: feita.status.plano } : {}),
+      }) as ContaIa
+      eventoConta(c, 'conta_ia.entrou', `Entrou de novo na conta Claude ${conta.apelido}`, conta.id)
+    } else {
+      const base = b.apelido || (email ? `Claude ${email.split('@')[0]}` : 'Claude')
+      let apelido = base
+      for (let i = 2; db.contasIa(ws.id).some((x) => x.apelido.toLowerCase() === apelido.toLowerCase()); i++)
+        apelido = `${base} ${i}`
+      conta = db.criaContaIa({
+        workspaceId: ws.id,
+        provedor: 'claude-code',
+        apelido,
+        email,
+        plano: feita.status.plano ?? '',
+        ultimos4: '',
+        criadoPor: c.get('pessoa').id,
+      })
+      loginsClaude.fixaPasta(e.id, conta.id)
+      eventoConta(c, 'conta_ia.criada', `Conectou a conta Claude ${conta.apelido}`, conta.id)
+    }
+    loginsClaude.fecha(e.id)
+    conferidaEm.set(conta.id, Date.now())
+    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
+    return c.json(conta, feita.contaId ? 200 : 201)
   })
 
   /**
@@ -4596,6 +4831,11 @@ export function criaApp(d: Dependencias) {
     exige(c, 'chaves.ia')
     const ws = c.get('workspace')
     const b = await corpo(c, esquemaConta)
+    if (b.provedor === 'claude-code')
+      throw new ErroPedido(
+        400,
+        'Conta Claude entra pelo login da Anthropic: use Adicionar conta › Conta Claude.',
+      )
     if ((b.provedor === 'anthropic' || b.provedor === 'openai') && !b.credencial)
       throw new ErroPedido(400, 'Falta a chave da conta.')
     if (b.provedor === 'ollama') {
@@ -4616,6 +4856,7 @@ export function criaApp(d: Dependencias) {
       criadoPor: c.get('pessoa').id,
     })
     if (credencial) db.guardaSegredo(ws.id, nomeSegredoConta(conta.id), await cifra.cifra(credencial))
+    await carregaChaves(ws.id)
     eventoConta(c, 'conta_ia.criada', `Adicionou a conta de IA ${conta.apelido}`, conta.id)
     avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
     return c.json(conta, 201)
@@ -4678,6 +4919,7 @@ export function criaApp(d: Dependencias) {
     const b = await corpo(c, z.object({ credencial: esquemaConta.shape.credencial.unwrap() }))
     db.guardaSegredo(ws.id, nomeSegredoConta(conta.id), await cifra.cifra(b.credencial))
     const nova = db.trocaCredencialContaIa(conta.id, ultimos4De(b.credencial))
+    await carregaChaves(ws.id)
     eventoConta(
       c,
       'conta_ia.credencial_trocada',

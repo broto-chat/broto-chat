@@ -174,6 +174,7 @@ const paraAgente = (l: Linha): Agente => ({
   pausado: Boolean(l.pausado),
   somenteLocal: Boolean(l.somente_local),
   modeloReserva: json<Agente['modeloReserva']>(l.modelo_reserva, []),
+  contaIaId: ou(l.conta_ia_id),
   politicaTroca: (l.politica_troca as Agente['politicaTroca']) ?? 'perguntar',
   limiteMensal: l.limite_mensal === null || l.limite_mensal === undefined ? null : Number(l.limite_mensal),
   limiteExecucoes:
@@ -1476,6 +1477,7 @@ export class Banco {
       pausado: 'pausado',
       somenteLocal: 'somente_local',
       modeloReserva: 'modelo_reserva',
+      contaIaId: 'conta_ia_id',
       politicaTroca: 'politica_troca',
       limiteMensal: 'limite_mensal',
       limiteExecucoes: 'limite_execucoes',

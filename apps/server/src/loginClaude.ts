@@ -1,0 +1,342 @@
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Id } from '@broto/tipos'
+
+/**
+ * Várias contas Claude por login (ADR 0053). Cada conta é uma pasta só dela (modo 700), usada
+ * como `CLAUDE_CONFIG_DIR`: o login é o do próprio `claude` (`claude auth login`), na página da
+ * Anthropic, e o `claude` guarda o próprio login nessa pasta. O broto nunca lê essa pasta, nunca
+ * guarda token e nunca o manda para lugar nenhum; ele só repassa ao `claude` o código que a pessoa
+ * cola, e conferi o resultado com `claude auth status --json`.
+ */
+
+/** Tudo que faria o `claude` pensar com outro login que não o da pasta: chave, token, outro endereço ou nuvem. */
+const LOGIN_DE_FORA =
+  /^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|IDENTITY_TOKEN\w*)|CLAUDE_CODE_(OAUTH_\w+|USE_\w+|HOST_\w+|CUSTOM_OAUTH_URL|FORCE_WINDOWS_CREDMAN|\w+_FILE_DESCRIPTOR)|CLAUDE_SECURESTORAGE_CONFIG_DIR|CLAUDE_CONFIG_DIR|USE_STAGING_OAUTH|USE_LOCAL_OAUTH)$/
+
+/** O ambiente do `claude` de uma conta: sem nenhum outro login e com a pasta da conta. */
+export function ambienteDaConta(pasta: string, base: Record<string, string | undefined> = process.env) {
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(base)) if (v !== undefined && !LOGIN_DE_FORA.test(k)) env[k] = v
+  env.CLAUDE_CONFIG_DIR = pasta
+  // no servidor não há navegador: o `claude` só imprime o endereço
+  env.BROWSER = 'none'
+  return env
+}
+
+/** A pasta de uma conta: `<dados>/contas-ia/<id>`. */
+export const pastaDaConta = (dataDir: string, id: string) => join(dataDir, 'contas-ia', id)
+
+/** Quanto uma entrada pode esperar a pessoa colar o código antes de ser cancelada. */
+export const ENTRADA_VALE_MS = 15 * 60_000
+/** Quanto se espera o `claude` mostrar o endereço da Anthropic. */
+const ESPERA_ENDERECO_MS = 15_000
+/** Quanto se espera o `claude` terminar depois do código. */
+const ESPERA_FIM_MS = 60_000
+/** Status e saída: mais que isso, o comando é morto. */
+const ESPERA_STATUS_MS = 10_000
+/** Entradas ao mesmo tempo no servidor. */
+const ENTRADAS_AO_MESMO_TEMPO = 4
+/** O código da Anthropic tem poucas dezenas de caracteres. */
+const MAIOR_CODIGO = 2000
+const GUARDA_SAIDA = 16_000
+const EMAIL = /^[^\s@]+@[^\s@]+$/
+/** O endereço de entrada que o `claude` imprime: só da Anthropic. */
+const ENDERECO = /https:\/\/(?:claude\.ai|claude\.com|console\.anthropic\.com)\/[^\s"'<>]+/
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: tira as cores (ESC [ ... ) da saída do terminal
+const tiraAnsi = (t: string) => t.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+
+export interface StatusClaude {
+  /** entrou pela assinatura (claude.ai); chave de API na pasta não conta como login da conta */
+  logado: boolean
+  email?: string
+  plano?: string
+  /** o `claude` não respondeu algo que dê para ler: não se conclui nada */
+  incerto?: boolean
+}
+
+/** Lê `claude auth status --json`. Sem `loggedIn` booleano, nada é certo. */
+export function leStatus(codigo: number | null, saida: string): StatusClaude {
+  let o: Record<string, unknown>
+  try {
+    o = JSON.parse(saida.trim() || 'null') as Record<string, unknown>
+  } catch {
+    return { logado: false, incerto: true }
+  }
+  if (!o || typeof o !== 'object' || typeof o.loggedIn !== 'boolean') return { logado: false, incerto: true }
+  const email =
+    typeof o.email === 'string' && o.email.length <= 254 && EMAIL.test(o.email) ? o.email : undefined
+  const plano =
+    typeof o.subscriptionType === 'string' && /^[a-z0-9_ -]{1,30}$/i.test(o.subscriptionType)
+      ? o.subscriptionType
+      : undefined
+  return {
+    logado: o.loggedIn === true && codigo === 0 && o.authMethod === 'claude.ai',
+    ...(email ? { email } : {}),
+    ...(plano ? { plano } : {}),
+  }
+}
+
+/** O código que a pessoa cola: uma linha, sem espaço, sem caractere de controle, de tamanho razoável. */
+export function codigoValido(codigo: string): string | null {
+  const c = codigo.trim()
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: recusar caractere de controle é o objetivo
+  if (!c || c.length > MAIOR_CODIGO || /[\s\x00-\x1f\x7f]/.test(c)) return null
+  return c
+}
+
+type EstadoEntrada = 'esperando-codigo' | 'conferindo' | 'pronta' | 'falhou' | 'expirou'
+
+export interface Entrada {
+  id: string
+  workspaceId: Id
+  pessoaId: Id
+  /** conta que está entrando de novo; null: conta nova */
+  contaId: Id | null
+  pasta: string
+  url: string
+  estado: EstadoEntrada
+  erro?: string
+  status?: StatusClaude
+  criadaEm: number
+}
+
+interface Processo {
+  escreve(texto: string): void
+  mata(): void
+  saida(): string
+  fim: Promise<number>
+}
+
+/** Roda um comando com as pipes simples (sem terminal). Testes trocam por um falso. */
+export type Executa = (args: string[], env: Record<string, string>) => Processo
+
+export const executaDeVerdade: Executa = (args, env) => {
+  const proc = Bun.spawn(args, { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', env })
+  let texto = ''
+  const le = async (s: ReadableStream<Uint8Array>) => {
+    const dec = new TextDecoder()
+    for await (const parte of s) {
+      texto += dec.decode(parte, { stream: true })
+      if (texto.length > GUARDA_SAIDA) texto = texto.slice(-GUARDA_SAIDA)
+    }
+  }
+  void le(proc.stdout)
+  void le(proc.stderr)
+  return {
+    escreve: (t) => {
+      proc.stdin.write(t)
+      proc.stdin.flush()
+    },
+    mata: () => proc.kill(),
+    saida: () => texto,
+    fim: proc.exited,
+  }
+}
+
+const dorme = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function comPrazo<T>(p: Promise<T>, ms: number, aoVencer: () => void): Promise<T | null> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const venceu = new Promise<null>((r) => {
+    t = setTimeout(() => {
+      aoVencer()
+      r(null)
+    }, ms)
+  })
+  const r = await Promise.race([p, venceu])
+  clearTimeout(t)
+  return r
+}
+
+/** As entradas em andamento (só em memória: um reinício cancela a entrada, a conta não muda). */
+export class LoginsClaude {
+  private entradas = new Map<
+    string,
+    Entrada & { proc: Processo | null; vence: ReturnType<typeof setTimeout> }
+  >()
+
+  constructor(
+    private readonly o: {
+      dataDir: string
+      bin: string
+      executa?: Executa
+      novoId: () => string
+    },
+  ) {}
+
+  private get executa() {
+    return this.o.executa ?? executaDeVerdade
+  }
+
+  /** `claude auth status --json` numa pasta. */
+  async status(pasta: string): Promise<StatusClaude> {
+    if (!existsSync(pasta)) return { logado: false }
+    const p = this.executa([this.o.bin, 'auth', 'status', '--json'], ambienteDaConta(pasta))
+    const codigo = await comPrazo(p.fim, ESPERA_STATUS_MS, () => p.mata())
+    if (codigo === null) return { logado: false, incerto: true }
+    return leStatus(codigo, p.saida())
+  }
+
+  /** Sai do login (o melhor possível) e apaga a pasta. */
+  async remove(pasta: string) {
+    if (existsSync(pasta)) {
+      const p = this.executa([this.o.bin, 'auth', 'logout'], ambienteDaConta(pasta))
+      await comPrazo(p.fim, ESPERA_STATUS_MS, () => p.mata())
+    }
+    rmSync(pasta, { recursive: true, force: true })
+  }
+
+  /**
+   * Começa a entrada: roda `claude auth login` numa pasta e espera o endereço da Anthropic. Conta
+   * nova entra numa pasta temporária, que vira a da conta só quando o login dá certo.
+   */
+  async comeca(workspaceId: Id, pessoaId: Id, contaId: Id | null): Promise<Entrada> {
+    const ativas = [...this.entradas.values()].filter(
+      (e) => e.estado === 'esperando-codigo' || e.estado === 'conferindo',
+    )
+    if (ativas.length >= ENTRADAS_AO_MESMO_TEMPO)
+      throw new Error('Já há entradas demais em andamento. Termine uma ou espere alguns minutos.')
+    for (const e of ativas) if (contaId && e.contaId === contaId) this.cancela(e.id)
+    const id = this.o.novoId()
+    const pasta = contaId
+      ? pastaDaConta(this.o.dataDir, contaId)
+      : pastaDaConta(this.o.dataDir, `entrando-${id}`)
+    mkdirSync(pasta, { recursive: true, mode: 0o700 })
+    chmodSync(pasta, 0o700)
+    const proc = this.executa([this.o.bin, 'auth', 'login', '--claudeai'], ambienteDaConta(pasta))
+    let url = ''
+    const ate = Date.now() + ESPERA_ENDERECO_MS
+    while (!url && Date.now() < ate) {
+      url = ENDERECO.exec(tiraAnsi(proc.saida()))?.[0] ?? ''
+      if (!url) await dorme(150)
+    }
+    if (!url) {
+      proc.mata()
+      if (!contaId) rmSync(pasta, { recursive: true, force: true })
+      throw new Error(
+        'O Claude Code não mostrou o endereço de entrada. Confira se o `claude` está instalado neste servidor.',
+      )
+    }
+    const entrada = {
+      id,
+      workspaceId,
+      pessoaId,
+      contaId,
+      pasta,
+      url,
+      estado: 'esperando-codigo' as EstadoEntrada,
+      criadaEm: Date.now(),
+      proc,
+      vence: setTimeout(() => this.expira(id), ENTRADA_VALE_MS),
+    }
+    this.entradas.set(id, entrada)
+    void proc.fim.then(() => {
+      // saiu sozinho antes do código: deu errado
+      const e = this.entradas.get(id)
+      if (e?.estado === 'esperando-codigo')
+        this.falha(id, 'O Claude Code parou antes do código. Comece de novo.')
+    })
+    return this.publica(entrada)
+  }
+
+  /** A entrada vista de fora: sem o processo. */
+  private publica(e: Entrada): Entrada {
+    const { id, workspaceId, pessoaId, contaId, pasta, url, estado, erro, status, criadaEm } = e
+    return {
+      id,
+      workspaceId,
+      pessoaId,
+      contaId,
+      pasta,
+      url,
+      estado,
+      ...(erro ? { erro } : {}),
+      ...(status ? { status } : {}),
+      criadaEm,
+    }
+  }
+
+  entrada(id: string): Entrada | null {
+    const e = this.entradas.get(id)
+    return e ? this.publica(e) : null
+  }
+
+  /** Repassa o código ao `claude` (nunca guardado nem registrado) e confere o login. */
+  async codigo(id: string, bruto: string): Promise<Entrada> {
+    const e = this.entradas.get(id)
+    if (!e || e.estado !== 'esperando-codigo' || !e.proc)
+      throw new Error('Essa entrada não está esperando código. Comece de novo.')
+    const codigo = codigoValido(bruto)
+    if (!codigo) throw new Error('Esse código não parece o da página da Anthropic. Copie o código inteiro.')
+    e.estado = 'conferindo'
+    e.proc.escreve(`${codigo}\n`)
+    const fim = await comPrazo(e.proc.fim, ESPERA_FIM_MS, () => e.proc?.mata())
+    e.proc = null
+    if (fim === null) return this.falha(id, 'O Claude Code não terminou a entrada a tempo. Comece de novo.')
+    const st = await this.status(e.pasta)
+    if (!st.logado)
+      return this.falha(
+        id,
+        st.incerto
+          ? 'Não deu para conferir a entrada. Comece de novo.'
+          : 'A Anthropic não aceitou esse código. Comece de novo e cole o código inteiro.',
+      )
+    clearTimeout(e.vence)
+    e.estado = 'pronta'
+    e.status = st
+    return this.publica(e)
+  }
+
+  /** A pasta temporária de uma conta nova vira a pasta da conta criada. */
+  fixaPasta(id: string, contaId: Id): string {
+    const e = this.entradas.get(id)
+    if (!e) throw new Error('entrada sumiu')
+    if (e.contaId) return e.pasta
+    const destino = pastaDaConta(this.o.dataDir, contaId)
+    rmSync(destino, { recursive: true, force: true })
+    renameSync(e.pasta, destino)
+    e.pasta = destino
+    e.contaId = contaId
+    return destino
+  }
+
+  /** Esquece a entrada (depois de usada). */
+  fecha(id: string) {
+    const e = this.entradas.get(id)
+    if (!e) return
+    clearTimeout(e.vence)
+    this.entradas.delete(id)
+  }
+
+  cancela(id: string) {
+    const e = this.entradas.get(id)
+    if (!e) return
+    e.proc?.mata()
+    clearTimeout(e.vence)
+    if (!e.contaId) rmSync(e.pasta, { recursive: true, force: true })
+    this.entradas.delete(id)
+  }
+
+  private falha(id: string, erro: string): Entrada {
+    const e = this.entradas.get(id)
+    if (!e) throw new Error(erro)
+    e.proc?.mata()
+    e.proc = null
+    clearTimeout(e.vence)
+    if (!e.contaId) rmSync(e.pasta, { recursive: true, force: true })
+    e.estado = 'falhou'
+    e.erro = erro
+    // o resultado fica um pouco, para a tela que pergunta depois saber o que houve
+    setTimeout(() => this.entradas.delete(id), 5 * 60_000).unref?.()
+    return this.publica(e)
+  }
+
+  private expira(id: string) {
+    const e = this.entradas.get(id)
+    if (!e || (e.estado !== 'esperando-codigo' && e.estado !== 'conferindo')) return
+    this.falha(id, 'A entrada venceu. Comece de novo.')
+    e.estado = 'expirou'
+  }
+}
