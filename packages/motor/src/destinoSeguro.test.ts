@@ -378,4 +378,27 @@ describe('ferramentas de rede', () => {
     expect(String(r)).toContain('dentro')
     expect(pedidos).toEqual(['http://localhost:11434/api/tags'])
   })
+  test('navegador_abrir não abre a rede interna, salvo exceção do agente (#994)', async () => {
+    const pedidos: string[] = []
+    const maquina = {
+      id: 'm1',
+      central: {
+        ligada: () => true,
+        assumidaPor: () => null,
+        pede: async (_id: string, o: { url?: string }) => {
+          pedidos.push(String(o.url))
+          return { largura: 1, altura: 1, png: '' }
+        },
+      },
+    }
+    const comMaquina = (sites: string[] | null) =>
+      ({ ...ctx(sites, []), maquina, execucao: {} }) as unknown as Contexto
+    await expect(
+      ferramenta('navegador_abrir').executa(comMaquina(null), { url: 'http://169.254.169.254/latest' }),
+    ).rejects.toThrow('rede interna')
+    await expect(
+      ferramenta('navegador_abrir').executa(comMaquina(null), { url: 'http://nome.exemplo/x' }),
+    ).rejects.toThrow('rede interna')
+    expect(pedidos).toHaveLength(0)
+  })
 })

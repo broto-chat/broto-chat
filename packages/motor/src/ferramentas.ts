@@ -31,7 +31,7 @@ import {
 } from '@broto/tipos'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
 import { htmlParaTexto } from './conteudoDeFora'
-import { buscaSegura, type OpcoesRede } from './destinoSeguro'
+import { buscaSegura, conferirDestino, type OpcoesRede, resolverDoSistema } from './destinoSeguro'
 import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
 import type { GanchosGestao } from './gestao'
 import type { DefinicaoFerramenta } from './historico'
@@ -1120,6 +1120,10 @@ FERRAMENTAS.push(
       const url = texto(a.url)
       if (!/^https?:\/\//.test(url)) throw new Error('o endereço precisa começar com http:// ou https://')
       confereSite(ctx, url)
+      // o navegador é da pessoa e enxerga a rede dela: mesma regra do abrir_pagina (#994)
+      const o = rede(ctx)
+      const d = await conferirDestino(url, o.resolver ?? resolverDoSistema, o.excecoes, o.proibidos)
+      if (!d.ok) throw new Error(d.motivo)
       await m.central.pede(m.id, { tipo: 'navegador', agente: ctx.agente.id, ...conv(ctx), url }, 60_000)
       return foto(ctx, `Abri ${url}.`)
     },
