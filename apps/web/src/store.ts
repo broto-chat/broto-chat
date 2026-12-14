@@ -52,6 +52,7 @@ export function useEstado<T>(sel: (e: Estado) => T): T {
       return () => ouvintes.delete(f)
     },
     () => sel(estado),
+    () => sel(estado),
   )
 }
 

@@ -1,6 +1,8 @@
 import { type EstadoAgente, EXPRESSOES_BROTO, NOME_EXPRESSAO } from '@broto/tipos'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { CHAPEUS } from '../../public/reacoes.js'
 import type { BrotoPetElement } from '../broto.d'
+import { useEstado } from '../store'
 import { criarAgendador } from './agendador'
 import {
   aparenciaDasPrefs,
@@ -161,7 +163,8 @@ export function Broto({
   interativo = false,
   agenteId,
   reacao,
-  meu = false,
+  chapeu,
+  chapeuCor,
   aoMontar,
 }: {
   cor?: string
@@ -178,16 +181,22 @@ export function Broto({
   agenteId?: string | undefined
   /** reação ao montar (um agente que acabou de nascer, por exemplo) */
   reacao?: string | undefined
-  /** o Broto da própria pessoa (prévia dos ajustes): usa também a cor e o rosto das preferências */
-  meu?: boolean
+  /** chapéu (id do catálogo) e cor do chapéu; sem eles vale o do agente (#907: aparência é por agente) */
+  chapeu?: string | undefined
+  chapeuCor?: string | undefined
   /** entrega o elemento, para quem quer tocar uma pose (ver feliz, tonto, acenar) */
   aoMontar?: (el: BrotoPetElement | null) => void
 }) {
   const ref = useRef<BrotoPetElement>(null)
   const prefs = usePrefsBroto()
   const ap = aparenciaDasPrefs(prefs)
-  const corFinal = meu && ap.cor ? ap.cor : cor
-  const expressaoFinal = meu && ap.expressao ? ap.expressao : expressao
+  const doAgente = useEstado((e) => (agenteId ? e.painel?.agentes.find((a) => a.id === agenteId) : undefined))
+  // a cor livre #rrggbb do agente (#887) vale mais que a da paleta
+  const corFinal = doAgente?.corLivre ?? cor
+  const expressaoFinal = expressao
+  const idChapeu = chapeu ?? doAgente?.chapeu ?? 'nenhum'
+  const acessorio = CHAPEUS.find((c) => c.id === idChapeu)?.acessorio ?? 'nenhum'
+  const corDoChapeu = chapeuCor ?? doAgente?.chapeuCor ?? 'natural'
   const caixa = useRef<HTMLSpanElement>(null)
   // a pessoa escrevendo acorda o agente dormindo (só a cara: o estado real não muda)
   const acordado = useAcordado(agenteId)
@@ -298,7 +307,7 @@ export function Broto({
         state={poseDoEstado(estado, prefs.reacoes)}
         size={tamanho}
         follow={(seguir && ap.segue) || undefined}
-        {...(ap.acessorio !== 'nenhum' ? { acessorio: ap.acessorio } : {})}
+        {...(acessorio !== 'nenhum' ? { acessorio, 'chapeu-cor': corDoChapeu } : {})}
         interactive={interativo || undefined}
         {...(expressaoFinal ? { expression: expressaoFinal } : {})}
         {...(olhar ? { look: olhar } : {})}

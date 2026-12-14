@@ -7,6 +7,7 @@ import { Broto, reage } from '../ui/Broto'
 import { Botao, duracao, ESTADO_INFO, Vazio } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { AcessoAba } from './agente/Acesso'
+import { Aparencia } from './agente/Aparencia'
 import { CerebroAba } from './agente/CerebroAba'
 import { ComputadorAba } from './agente/ComputadorAba'
 import { exportaAgente } from './agente/exporta'
@@ -19,6 +20,7 @@ import { gerencio } from './equipe/comum'
 const ABAS: [string, string][] = [
   ['visao', 'Visão geral'],
   ['instrucoes', 'Instruções'],
+  ['aparencia', 'Aparência'],
   ['memoria', 'Memória'],
   ['acesso', 'Acesso'],
   ['cerebro', 'Cérebro'],
@@ -196,6 +198,7 @@ export function Agente({ id, aba }: { id: string; aba: string }) {
       )}
       {aba === 'visao' && <Visao agente={agente} execucoes={execucoes} uso={uso} />}
       {aba === 'instrucoes' && <Instrucoes agente={agente} />}
+      {aba === 'aparencia' && <Aparencia agente={agente} />}
       {aba === 'memoria' && <MemoriaAba agente={agente} />}
       {aba === 'acesso' && <AcessoAba agente={agente} />}
       {aba === 'cerebro' && <CerebroAba agente={agente} />}

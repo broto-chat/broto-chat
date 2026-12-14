@@ -38,7 +38,7 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
     itens: [
       ['conta', 'Sua conta', 'usuario'],
       ['notificacoes', 'Notificações', 'sino'],
-      ['broto', 'Broto', 'broto'],
+      ['broto', 'Notch e reações', 'broto'],
       ['claude', 'Conectar ao Claude', 'ia'],
     ],
   },

@@ -1,8 +1,7 @@
-import { type Agente as Ag, CORES_BROTO } from '@broto/tipos'
+import type { Agente as Ag } from '@broto/tipos'
 import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { useEstado } from '../../store'
-import { Broto, EscolheExpressao, reage } from '../../ui/Broto'
 import { Botao, Campo, quando } from '../../ui/base'
 import { Icone } from '../../ui/Icone'
 import { Salvar, useSalva } from './comum'
@@ -11,15 +10,8 @@ export function Instrucoes({ agente }: { agente: Ag }) {
   const [texto, setTexto] = useState(agente.instrucoes)
   const [nome, setNome] = useState(agente.nome)
   const [funcao, setFuncao] = useState(agente.funcao)
-  const [cor, setCor] = useState(agente.cor)
-  const [expressao, setExpressao] = useState(agente.expressao)
   const { salva, estado } = useSalva(agente)
-  const mudou =
-    texto !== agente.instrucoes ||
-    nome !== agente.nome ||
-    funcao !== agente.funcao ||
-    cor !== agente.cor ||
-    expressao !== agente.expressao
+  const mudou = texto !== agente.instrucoes || nome !== agente.nome || funcao !== agente.funcao
   const atalhos = [
     ['O que fazer', '\n\nO QUE FAZER\n- '],
     ['O que evitar', '\n\nO QUE EVITAR\n- '],
@@ -44,7 +36,7 @@ export function Instrucoes({ agente }: { agente: Ag }) {
             tipo="principal"
             pequeno
             disabled={!mudou || estado.salvando}
-            onClick={() => salva({ instrucoes: texto, nome, funcao, cor, expressao })}
+            onClick={() => salva({ instrucoes: texto, nome, funcao })}
           >
             Salvar
           </Botao>
@@ -69,32 +61,6 @@ export function Instrucoes({ agente }: { agente: Ag }) {
           <Campo rotulo="Função">
             <input value={funcao} onChange={(e) => setFuncao(e.target.value)} />
           </Campo>
-          <fieldset className="cores" aria-label="Cor do Broto">
-            {CORES_BROTO.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={cor === c}
-                aria-label={c}
-                className={cor === c ? 'sel' : ''}
-                onClick={() => {
-                  setCor(c)
-                  reage(agente.id, 'rodopio')
-                }}
-              >
-                <Broto cor={c} tamanho={26} />
-              </button>
-            ))}
-          </fieldset>
-          <p className="campo-rotulo">Personalidade</p>
-          <EscolheExpressao
-            cor={cor}
-            valor={expressao}
-            muda={(e) => {
-              setExpressao(e)
-              reage(agente.id, e)
-            }}
-          />
         </section>
       </div>
     </div>

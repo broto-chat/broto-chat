@@ -4949,3 +4949,10 @@ kbd {
   height: 12px;
   border-radius: 50%;
 }
+
+/* Agentes › Aparência (#907): campo da cor livre */
+.campo-hex {
+  width: 7.5rem;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--fonte-mono, ui-monospace, monospace);
+}
