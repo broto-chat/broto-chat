@@ -38,13 +38,23 @@ e senhas fica no cofre do sistema (Keychain, DPAPI, libsecret).
 
 O app ainda não tem assinatura da Apple nem da Microsoft.
 
-**Mac** (no Terminal, na pasta do .zip):
+**Mac** (Apple Silicon; no Intel baixe o zip `x64`). Primeiro abrir, passo a passo:
+
+1. Baixe `broto.chat-<versão>-mac-arm64.zip` e confira o `SHA256SUMS` da release
+   (`shasum -a 256 broto.chat-*.zip`).
+2. Descompacte com um duplo clique no zip (ou, no Terminal, `ditto -x -k broto.chat-*.zip .`).
+   Não use `unzip`: ele pode quebrar a assinatura do app.
+3. Arraste `broto.chat.app` para a pasta Aplicativos.
+4. Como o app ainda não é notarizado, o macOS bloqueia a primeira abertura. Tire a quarentena e abra:
 
 ```sh
-unzip -q broto.chat-0.2.0-mac-arm64.zip
-xattr -dr com.apple.quarantine broto.chat.app
-mv broto.chat.app /Applications/ && open /Applications/broto.chat.app
+xattr -dr com.apple.quarantine /Applications/broto.chat.app
+open /Applications/broto.chat.app
 ```
+
+5. Na tela de boas-vindas escolha "Neste computador". O servidor sobe sozinho; se a janela ficar em
+   branco por mais de um minuto, aceite o pedido de acesso ao Chaveiro (Keychain) se aparecer.
+6. Conferência opcional: `curl -s http://127.0.0.1:47821/api/health` traz o campo `publico`.
 
 Sem a assinatura da Apple, o macOS pode pedir de novo as permissões (Gravação de tela,
 Acessibilidade) depois de cada atualização.
