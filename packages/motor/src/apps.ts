@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import type { Banco } from '@broto/db'
-import { type Agente, type Aviso, type Conexao, chaveApp, type FerramentaApp, type Id } from '@broto/tipos'
+import {
+  type Agente,
+  type Aviso,
+  CATALOGO_APPS,
+  type Conexao,
+  chaveApp,
+  type FerramentaApp,
+  type Id,
+} from '@broto/tipos'
 import { auth, type OAuthClientProvider, UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
@@ -77,6 +85,34 @@ function jsonEstavel(v: unknown): string {
       .map(([k, x]) => `${JSON.stringify(k)}:${jsonEstavel(x)}`)
       .join(',')}}`
   return JSON.stringify(v) ?? 'null'
+}
+
+/**
+ * App oficial (ADR 0061): do catálogo e ligado no endereço do próprio fornecedor (GitHub, Atlassian…),
+ * ou o GitHub pelo app do broto. Só nele a marcação de leitura do servidor vale sem a pessoa marcar.
+ */
+export function appOficial(c: Pick<Conexao, 'app' | 'url' | 'transporte' | 'autenticacao'>): boolean {
+  if (c.autenticacao === 'github-app') return true
+  if (c.transporte !== 'http' || c.app === 'mcp') return false
+  const cat = CATALOGO_APPS.find((x) => x.id === c.app)
+  if (!cat || cat.transporte !== 'http') return false
+  try {
+    const a = new URL(c.url)
+    const b = new URL(cat.url)
+    return a.protocol === 'https:' && a.origin === b.origin
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Vale como leitura: a pessoa marcou, ou o app é oficial e o servidor diz que só lê e não apaga.
+ * Desmarcar (leituraDaPessoa false) sempre vence; a marcação da pessoa cai se a definição mudou.
+ */
+export function valeLeitura(c: Conexao, t: FerramentaApp): boolean {
+  if (t.leituraDaPessoa === false || !t.impressao) return false
+  if (t.leituraDaPessoa && !t.alterada) return true
+  return appOficial(c) && t.soLeitura && !t.destrutiva
 }
 
 /** Impressão (SHA-256) da definição inteira que o servidor mandou (ADR 0047). */
@@ -302,7 +338,10 @@ export class Apps {
           if (antes && !igual) mudou.push(t.name)
           lista.push({
             impressao,
-            ...(igual && antes?.leituraDaPessoa ? { leituraDaPessoa: true } : {}),
+            // a decisão da pessoa (marcou ou desmarcou) fica enquanto a definição for a mesma
+            ...(igual && antes?.leituraDaPessoa !== undefined
+              ? { leituraDaPessoa: antes.leituraDaPessoa }
+              : {}),
             ...(antes && !igual ? { alterada: true } : {}),
             nome: t.name,
             titulo: t.title ?? t.annotations?.title ?? t.name,
@@ -350,7 +389,7 @@ export class Apps {
       const acesso = agente.acessos[chaveApp(c.id)] ?? 'nenhum'
       if (acesso === 'nenhum') continue
       for (const t of c.ferramentas) {
-        const leitura = Boolean(t.leituraDaPessoa && t.impressao && !t.alterada)
+        const leitura = valeLeitura(c, t)
         if (acesso === 'ler' && !leitura) continue
         saida.push({
           ...(t.impressao ? { impressao: t.impressao } : {}),

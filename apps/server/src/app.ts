@@ -3650,6 +3650,17 @@ export function criaApp(d: Dependencias) {
         const novo = db.atualizaAgente(a.id, { sempreAprovado: [...a.sempreAprovado, chave] })
         if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
       }
+      // "aprovar sempre" vale também para os pedidos iguais que já estão esperando (o agente pode ter
+      // pedido vários de uma vez): mesma ferramenta, mesmo agente, mesma impressão (ADR 0061)
+      if (a && confere)
+        for (const x of db.aprovacoes(ws.id, 'pendente')) {
+          if (x.id === ap.id || x.agenteId !== ap.agenteId || x.ferramenta !== ap.ferramenta) continue
+          if (!x.liberavel || x.irreversivel) continue
+          if (ehApp && motor.impressaoDaAprovacao(x.id) !== doPedido) continue
+          try {
+            motor.decide(x.id, 'aprovada', c.get('pessoa').id, b.onde, { metodo: 'toque' })
+          } catch {}
+        }
     }
     return c.json(feita)
   })

@@ -62,3 +62,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0058](0058-versao-nova-do-servidor.md) | Versão nova do servidor: aviso na tela, botão Atualizar e madrugada, com o root disparado só por um gatilho na pasta de dados (aceito) |
 | [0059](0059-maquina-do-time-e-ajuda-na-tela.md) | Máquina do time para todo agente (na VPS, "Este servidor" liga sozinho), o agente pede a mão da pessoa na tela, e só quem cuida do agente assume (aceito) |
 | [0060](0060-entregar-o-que-o-navegador-baixou.md) | O agente lista o que o navegador baixou e entrega na conversa (até 10 MB); o Chrome baixa direto na pasta dele (aceito) |
+| [0061](0061-leituras-de-apps-oficiais-e-aprovar-sempre.md) | Leituras de apps oficiais (catálogo, no endereço do fornecedor) não pedem ok; "aprovar sempre" resolve os pedidos iguais que esperam (aceito, muda a 0047) |

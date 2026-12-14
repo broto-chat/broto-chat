@@ -7,7 +7,7 @@ import { type Aviso, chaveApp, kitDaExecucao } from '@broto/tipos'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { Apps, impressaoDaDefinicao, STDIO_DESLIGADO } from './apps'
+import { Apps, appOficial, impressaoDaDefinicao, STDIO_DESLIGADO, valeLeitura } from './apps'
 import { sempreValido } from './ferramentas'
 import type { Provedor } from './historico'
 import { Motor } from './motor'
@@ -512,6 +512,56 @@ describe('conexão pelo app do GitHub', () => {
     expect(depois.estado).toBe('erro')
     expect(depois.erro).toContain('servidor MCP do GitHub')
     expect(pedidos).toBe(0)
+    await apps.encerra()
+  })
+})
+
+describe('apps oficiais (ADR 0061)', () => {
+  const base = { transporte: 'http' as const, autenticacao: 'token' as const }
+  test('oficial é do catálogo e no endereço do fornecedor, ou o GitHub pelo app do broto', () => {
+    expect(appOficial({ ...base, app: 'github', url: 'https://api.githubcopilot.com/mcp/' })).toBe(true)
+    expect(appOficial({ ...base, app: 'github', url: 'https://api.githubcopilot.com/mcp/x/repos' })).toBe(
+      true,
+    )
+    expect(appOficial({ ...base, app: 'github', url: 'https://mal.exemplo/mcp/' })).toBe(false)
+    expect(appOficial({ ...base, app: 'github', url: 'http://api.githubcopilot.com/mcp/' })).toBe(false)
+    expect(appOficial({ ...base, app: 'mcp', url: 'https://api.githubcopilot.com/mcp/' })).toBe(false)
+    expect(appOficial({ ...base, app: 'nao-existe', url: 'https://x.y/' })).toBe(false)
+    expect(appOficial({ ...base, app: 'mcp', url: 'https://x.y/', autenticacao: 'github-app' })).toBe(true)
+  })
+
+  test('num app oficial, leitura do servidor vale; desmarcar vence; destrutiva nunca', () => {
+    const c = { ...base, app: 'github', url: 'https://api.githubcopilot.com/mcp/' } as never
+    const t = { nome: 'list_branches', titulo: '', descricao: '', parametros: {}, impressao: 'i' }
+    expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: false })).toBe(true)
+    expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: false, leituraDaPessoa: false })).toBe(false)
+    expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: true })).toBe(false)
+    expect(valeLeitura(c, { ...t, soLeitura: false, destrutiva: false })).toBe(false)
+    const proprio = { ...base, app: 'mcp', url: 'https://x.y/mcp' } as never
+    expect(valeLeitura(proprio, { ...t, soLeitura: true, destrutiva: false })).toBe(false)
+    expect(valeLeitura(proprio, { ...t, soLeitura: false, destrutiva: false, leituraDaPessoa: true })).toBe(
+      true,
+    )
+  })
+
+  test('leitura de app oficial roda sem pedir ok no modo equilibrado', async () => {
+    const { db, apps, motor, agente, conversa, pede } = prepara(chamaUmaVez('gh__buscar', { texto: 'x' }))
+    const gh = db.criaConexao({
+      workspaceId: agente.workspaceId,
+      app: 'github',
+      nome: 'GitHub',
+      slug: 'gh',
+      transporte: 'http',
+      url: 'https://api.githubcopilot.com/mcp/',
+      args: [],
+      autenticacao: 'nenhuma',
+    })
+    db.atualizaAgente(agente.id, { acessos: { ...agente.acessos, [chaveApp(gh.id)]: 'escrever' } })
+    await apps.testa(gh)
+    const e = pede('procure')
+    await motor.ocioso()
+    expect(db.aprovacoes(db.execucao(e.id)?.workspaceId ?? '', 'pendente')).toHaveLength(0)
+    expect(db.mensagens(conversa.id).at(-1)?.texto).toContain('achei 2 issues')
     await apps.encerra()
   })
 })

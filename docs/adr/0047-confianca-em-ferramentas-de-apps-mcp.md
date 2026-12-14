@@ -1,6 +1,6 @@
 # 0047. Confiança em ferramentas de apps MCP: anotações não decidem e a definição fica presa por impressão
 
-- Status: proposto
+- Status: proposto; o item 1 foi mudado pela ADR 0061 para apps oficiais
 - Data: 2026-12-12
 - Tarefa: #718 (a tela é a #720)
 
