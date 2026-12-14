@@ -195,16 +195,11 @@ export function humorVencedor(ids) {
  * (CHAPEUS_BROTO, CHAPEU_CORES_BROTO, EXPRESSOES_BROTO, CORES_BROTO) e um teste confere as duas.
  */
 
-/** Chapéus do mascote. `nenhum` tira a peça. */
+/** Chapéus oferecidos: só nenhum, natal e bruxa. `nenhum` tira a peça. */
 export const CHAPEUS = [
   { id: 'nenhum', nome: 'Nenhum', acessorio: 'nenhum' },
   { id: 'natal', nome: 'Natal', acessorio: 'natal' },
   { id: 'bruxa', nome: 'Bruxa', acessorio: 'bruxa' },
-  { id: 'bone', nome: 'Boné', acessorio: 'bone' },
-  { id: 'gorro', nome: 'Gorro', acessorio: 'gorro' },
-  { id: 'cartola', nome: 'Cartola', acessorio: 'cartola' },
-  { id: 'palha', nome: 'Palha', acessorio: 'palha' },
-  { id: 'festa', nome: 'Festa', acessorio: 'festa' },
 ]
 
 /** Cores do chapéu (CHAPEU_CORES do mascote). */
@@ -284,7 +279,6 @@ export const PREFS_PADRAO = {
 
 /**
  * Chapéu da estação para `data` (mês 1 a 12), ou 'nenhum':
- * - festa: 31/12 e 1 a 2/1;
  * - natal: de 1/12 até 26/12;
  * - bruxa: outubro.
  * (Páscoa e óculos de verão ainda não têm modelo 3D: ficam sem chapéu.)
@@ -292,7 +286,6 @@ export const PREFS_PADRAO = {
 export function chapeuDaEstacao(data) {
   const m = data.getMonth() + 1
   const d = data.getDate()
-  if ((m === 12 && d === 31) || (m === 1 && d <= 2)) return 'festa'
   if (m === 12 && d <= 26) return 'natal'
   if (m === 10) return 'bruxa'
   return 'nenhum'

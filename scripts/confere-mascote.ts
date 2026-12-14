@@ -45,16 +45,17 @@ const dif = (nome: string, app: readonly string[], mascote: readonly string[]): 
   ]
 }
 
-/** Diferenças entre os ids do app e os do mascote (lista vazia = iguais). O app tem 'automatico' a mais nos chapéus. */
+function difSubconjunto(nome: string, app: readonly string[], mascote: readonly string[]): string[] {
+  const sobra = app.filter((x) => !mascote.includes(x))
+  return sobra.length ? [`${nome}: no app e não no mascote: ${sobra.join(', ')}`] : []
+}
+
+/** Diferenças entre os ids do app e os do mascote (lista vazia = iguais). Chapéus: o app oferece só nenhum, natal e bruxa (regra do Enrick, #917); basta serem ids do mascote. */
 export function comparaIds(m: IdsMascote): string[] {
   return [
     ...dif('cores (CORES_BROTO)', CORES_BROTO, m.cores),
     ...dif('cores do notch (CORES_AGENTE_NOTCH)', CORES_AGENTE_NOTCH, m.cores),
-    ...dif(
-      'chapéus (CHAPEUS_BROTO)',
-      CHAPEUS_BROTO.filter((c) => c !== 'automatico'),
-      m.chapeus,
-    ),
+    ...difSubconjunto('chapéus (CHAPEUS_BROTO)', CHAPEUS_BROTO, m.chapeus),
     ...dif('expressões (EXPRESSOES_BROTO)', EXPRESSOES_BROTO, m.expressoes),
   ]
 }

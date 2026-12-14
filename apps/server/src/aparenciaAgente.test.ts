@@ -60,12 +60,12 @@ test('agente novo ganha chapéu e cor que ninguém usa; o que a pessoa escolhe v
   expect(livre.cor).toBe('rose')
 
   const mudou = await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, {
-    chapeu: 'cartola',
+    chapeu: 'bruxa',
     expressao: 'heureux',
     corLivre: '#aabbcc',
   })
   expect(mudou.status).toBe(200)
-  expect(mudou.dados.chapeu).toBe('cartola')
+  expect(mudou.dados.chapeu).toBe('bruxa')
   expect(mudou.dados.corLivre).toBe('#aabbcc')
   // não mexe nos outros agentes
   const outro = (await pede('GET', `/api/w/${ws}/agentes/${a2.id}`)).dados.agente
@@ -74,6 +74,10 @@ test('agente novo ganha chapéu e cor que ninguém usa; o que a pessoa escolhe v
 
   expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { corLivre: 'vermelho' })).status).toBe(400)
   expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { chapeu: '../x' })).status).toBe(400)
+  // chapéus que o app não oferece (saíram do mascote do app) dão 400, um a um
+  for (const fora of ['bone', 'gorro', 'cartola', 'palha', 'festa']) {
+    expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { chapeu: fora })).status).toBe(400)
+  }
   const limpa = await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { corLivre: null })
   expect(limpa.dados.corLivre).toBeNull()
 })

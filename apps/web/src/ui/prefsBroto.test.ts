@@ -25,9 +25,9 @@ afterEach(() => {
 
 describe('preferências do Broto (broto:prefs:v1)', () => {
   test('o que o servidor manda vira a preferência e fica guardado neste aparelho', () => {
-    m.recebePrefs({ tamanho: 'grande', chapeu: 'cartola', reacoes: 'poucas' })
-    expect(m.prefsBroto()).toMatchObject({ tamanho: 'grande', chapeu: 'cartola', reacoes: 'poucas' })
-    expect(JSON.parse(guardado.get(m.CHAVE_PREFS) ?? '{}').chapeu).toBe('cartola')
+    m.recebePrefs({ tamanho: 'grande', chapeu: 'bruxa', reacoes: 'poucas' })
+    expect(m.prefsBroto()).toMatchObject({ tamanho: 'grande', chapeu: 'bruxa', reacoes: 'poucas' })
+    expect(JSON.parse(guardado.get(m.CHAVE_PREFS) ?? '{}').chapeu).toBe('bruxa')
   })
 
   test('id que o catálogo não conhece cai no padrão', () => {
@@ -47,7 +47,7 @@ describe('preferências do Broto (broto:prefs:v1)', () => {
       enviado = p as { cor?: string }
       return { prefs: p }
     }
-    await m.salvaPrefsBroto({ chapeu: 'gorro' })
+    await m.salvaPrefsBroto({ chapeu: 'natal' })
     api.salvaBrotoPrefs = antigo
     expect(enviado.cor).toBe('#A1b2C3')
     expect(m.prefsBroto().cor).toBe('#A1b2C3')
@@ -60,14 +60,14 @@ describe('preferências do Broto (broto:prefs:v1)', () => {
     const antigo = api.salvaBrotoPrefs
     const soltas: Array<() => void> = []
     api.salvaBrotoPrefs = (p) => new Promise((ok) => soltas.push(() => ok({ prefs: p })))
-    const a = m.salvaPrefsBroto({ chapeu: 'gorro' })
-    const b = m.salvaPrefsBroto({ chapeu: 'cartola' })
+    const a = m.salvaPrefsBroto({ chapeu: 'natal' })
+    const b = m.salvaPrefsBroto({ chapeu: 'bruxa' })
     soltas[1]?.()
     await b
     soltas[0]?.()
     await a
     api.salvaBrotoPrefs = antigo
-    expect(m.prefsBroto().chapeu).toBe('cartola')
+    expect(m.prefsBroto().chapeu).toBe('bruxa')
   })
 
   test('salvar vale na hora; se o servidor recusar volta ao que era', async () => {
@@ -79,18 +79,18 @@ describe('preferências do Broto (broto:prefs:v1)', () => {
   })
 
   test('salvar guarda o que o servidor devolveu', async () => {
-    resposta = async () => ({ prefs: { ...m.prefsBroto(), chapeu: 'gorro', olhosSeguem: false } })
-    await m.salvaPrefsBroto({ chapeu: 'gorro', olhosSeguem: false })
-    expect(m.prefsBroto()).toMatchObject({ chapeu: 'gorro', olhosSeguem: false })
+    resposta = async () => ({ prefs: { ...m.prefsBroto(), chapeu: 'natal', olhosSeguem: false } })
+    await m.salvaPrefsBroto({ chapeu: 'natal', olhosSeguem: false })
+    expect(m.prefsBroto()).toMatchObject({ chapeu: 'natal', olhosSeguem: false })
   })
 
   test('sem rede, carregar deixa a cópia local', async () => {
-    m.recebePrefs({ chapeu: 'palha' })
+    m.recebePrefs({ chapeu: 'bruxa' })
     resposta = async () => {
       throw new Error('sem rede')
     }
     await m.carregaPrefsBroto()
-    expect(m.prefsBroto().chapeu).toBe('palha')
+    expect(m.prefsBroto().chapeu).toBe('bruxa')
   })
 
   test('humor: pedido, erro e terminou usam as poses novas; poucas e nenhuma ficam com o que já era', () => {

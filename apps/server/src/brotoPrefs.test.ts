@@ -82,7 +82,7 @@ test('o catálogo reacoes.js usa os mesmos ids de packages/tipos (que são os do
   expect(ids(CHAPEU_CORES)).toEqual([...CHAPEU_CORES_BROTO])
   expect(ids(ROSTOS)).toEqual(['padrao', ...EXPRESSOES_BROTO])
   expect(ids(CORES)).toEqual(['padrao', ...CORES_BROTO])
-  expect(CHAPEUS_BROTO).not.toContain('automatico')
+  expect(CHAPEUS_BROTO).toEqual(['nenhum', 'natal', 'bruxa'])
   expect(CORES_BROTO).toHaveLength(13)
   expect(EXPRESSOES_BROTO).toHaveLength(16)
 })

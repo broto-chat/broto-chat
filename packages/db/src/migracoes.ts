@@ -783,4 +783,8 @@ export const MIGRACOES: string[] = [
   );
   UPDATE broto_prefs SET dados = json_remove(dados, '$.chapeu', '$.chapeuCor', '$.rosto', '$.cor');
   `,
+  // o app só oferece os chapéus nenhum, natal e bruxa: os outros gravados viram nenhum (#917)
+  `
+  UPDATE agentes SET chapeu = 'nenhum', chapeu_cor = 'natural' WHERE chapeu NOT IN ('nenhum', 'natal', 'bruxa');
+  `,
 ]

@@ -1329,17 +1329,8 @@ export const CORES_BROTO = [
 ] as const
 export type CorBroto = (typeof CORES_BROTO)[number]
 
-/** Chapéus do mascote (src/motor/acessorios.ts, AcessorioId), mesmos ids e ordem. */
-export const CHAPEUS_BROTO = [
-  'nenhum',
-  'natal',
-  'bruxa',
-  'bone',
-  'gorro',
-  'cartola',
-  'palha',
-  'festa',
-] as const
+/** Chapéus que o app oferece: só os do mascote original (nenhum, natal, bruxa). Os demais não contam (#917). */
+export const CHAPEUS_BROTO = ['nenhum', 'natal', 'bruxa'] as const
 export type ChapeuBroto = (typeof CHAPEUS_BROTO)[number]
 
 /** Cores do chapéu do mascote (CHAPEU_CORES em acessorios.ts); 'natural' é o padrão. */

@@ -147,7 +147,7 @@ test('aparência por pessoa passa para os agentes da dona e sai das prefs (#917)
       ('p1', '{"tamanho":"grande","chapeu":"cartola","chapeuCor":"azul","rosto":"feliz","cor":"#aabbcc"}', 1),
       ('p2', '{"chapeu":"automatico","rosto":"padrao","cor":"padrao"}', 1);
   `)
-  sql.exec(MIGRACOES[MIGRACOES.length - 1] as string)
+  sql.exec(MIGRACOES[MIGRACOES.length - 2] as string)
   const a1 = sql.query('SELECT chapeu, chapeu_cor, expressao, cor_livre FROM agentes WHERE id = ?').get('a1')
   expect(a1).toEqual({ chapeu: 'cartola', chapeu_cor: 'azul', expressao: 'heureux', cor_livre: '#aabbcc' })
   // p2 não é dono de w1 e só tinha padrão em w2: a2 não muda
@@ -162,13 +162,39 @@ test('rosto fora dos ids do mascote não migra e o agente fica no neutro (#917)'
   sql.exec('PRAGMA foreign_keys = ON')
   semeia0(sql)
   sql.exec(`INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES ('p1', '{"rosto":"xyz"}', 1);`)
-  sql.exec(MIGRACOES[MIGRACOES.length - 1] as string)
+  sql.exec(MIGRACOES[MIGRACOES.length - 2] as string)
   const a1 = sql.query('SELECT expressao FROM agentes WHERE id = ?').get('a1')
   expect(a1).toEqual({ expressao: 'neutre' })
 })
 
+test('chapéu que o app não oferece volta para nenhum e a cor do chapéu para natural (#917)', () => {
+  const sql = new Database(':memory:')
+  sql.exec('PRAGMA foreign_keys = ON')
+  semeia0(sql)
+  sql.exec(
+    `INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES ('p1', '{"chapeu":"cartola","chapeuCor":"azul"}', 1);`,
+  )
+  sql.exec(MIGRACOES[MIGRACOES.length - 2] as string)
+  sql.exec(`UPDATE agentes SET chapeu = 'festa', chapeu_cor = 'rosa' WHERE id = 'a2'`)
+  const antes = sql.query('SELECT chapeu FROM agentes WHERE id = ?').get('a1')
+  expect(antes).toEqual({ chapeu: 'cartola' })
+  sql.exec(MIGRACOES[MIGRACOES.length - 1] as string)
+  for (const id of ['a1', 'a2']) {
+    expect(sql.query('SELECT chapeu, chapeu_cor FROM agentes WHERE id = ?').get(id)).toEqual({
+      chapeu: 'nenhum',
+      chapeu_cor: 'natural',
+    })
+  }
+  sql.exec(`UPDATE agentes SET chapeu = 'bruxa', chapeu_cor = 'verde' WHERE id = 'a1'`)
+  sql.exec(MIGRACOES[MIGRACOES.length - 1] as string)
+  expect(sql.query('SELECT chapeu, chapeu_cor FROM agentes WHERE id = ?').get('a1')).toEqual({
+    chapeu: 'bruxa',
+    chapeu_cor: 'verde',
+  })
+})
+
 function semeia0(sql: Database) {
-  // esquema até a penúltima migração, com os mesmos dados de exemplo
-  for (let i = 0; i < MIGRACOES.length - 1; i++) sql.exec(MIGRACOES[i] as string)
+  // esquema até a migração anterior à de aparência (a antepenúltima), com os mesmos dados de exemplo
+  for (let i = 0; i < MIGRACOES.length - 2; i++) sql.exec(MIGRACOES[i] as string)
   semeia(sql)
 }
