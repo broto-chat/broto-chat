@@ -28,7 +28,7 @@ export function Governanca() {
         <p className="discreto">
           Quanto cada pessoa usa dos agentes, e os limites.{' '}
           {painel.permissoes.includes('custos.ver') && (
-            <button type="button" className="link-botao" onClick={() => vai(`/w/${ws}/ajustes/uso`)}>
+            <button type="button" className="link-botao" onClick={() => vai(`/w/${ws}/ajustes/ia/uso`)}>
               Uso por agente nas Configurações <Icone nome="direita" tamanho={12} />
             </button>
           )}

@@ -21,7 +21,7 @@ export function ErroConta({
       <Icone nome="aviso" tamanho={compacto ? 14 : 16} />
       <span className="erro-conta-texto">{textoDoErro(texto, codigo)}</span>
       {acao && (
-        <Botao pequeno onClick={() => vai(`/w/${ws}/ajustes/contas`)}>
+        <Botao pequeno onClick={() => vai(`/w/${ws}/ajustes/ia`)}>
           {acao.rotulo}
         </Botao>
       )}

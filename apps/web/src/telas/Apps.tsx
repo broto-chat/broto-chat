@@ -6,6 +6,7 @@ import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao, BotaoIcone, Campo, Etiqueta, Interruptor, type Papel, quando, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
+import { Logo, temLogo } from '../ui/Logo'
 
 export const ESTADO: Record<Conexao['estado'], { papel: Papel; texto: string }> = {
   nova: { papel: 'neutro', texto: 'nova' },
@@ -24,7 +25,13 @@ export function IconeApp({ app, nome, tamanho = 36 }: { app: string; nome: strin
       style={{ width: tamanho, height: tamanho, '--cor-app': cor } as never}
       aria-hidden="true"
     >
-      {app === 'mcp' ? <Icone nome="tomada" tamanho={tamanho * 0.5} /> : nome.charAt(0)}
+      {app === 'mcp' ? (
+        <Icone nome="tomada" tamanho={tamanho * 0.5} />
+      ) : temLogo(app) ? (
+        <Logo id={app} tamanho={Math.round(tamanho * 0.55)} />
+      ) : (
+        nome.charAt(0)
+      )}
     </span>
   )
 }

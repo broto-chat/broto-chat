@@ -4848,6 +4848,18 @@ export function criaApp(d: Dependencias) {
       if (!b.enderecoBase) throw new ErroPedido(400, 'Falta o endereço do modelo local.')
       const recusa = recusaEndereco(b.enderecoBase)
       if (recusa) throw new ErroPedido(400, recusa)
+    } else if (b.provedor === 'openai' && b.enderecoBase) {
+      // compatível com OpenAI (OpenRouter, Groq…): só https público; local entra como conta local
+      let u: URL | null = null
+      try {
+        u = new URL(b.enderecoBase)
+      } catch {}
+      if (!u || u.protocol !== 'https:' || u.username || u.password)
+        throw new ErroPedido(
+          400,
+          'O endereço compatível com OpenAI precisa ser https://. Modelo local entra como conta local.',
+        )
+      if (b.runtime || b.modelo) throw new ErroPedido(400, 'Runtime e modelo valem só para conta local.')
     } else if (b.enderecoBase || b.runtime || b.modelo)
       throw new ErroPedido(400, 'Endereço, runtime e modelo valem só para conta local.')
     if (db.contasIa(ws.id).some((x) => x.apelido.toLowerCase() === b.apelido.toLowerCase()))

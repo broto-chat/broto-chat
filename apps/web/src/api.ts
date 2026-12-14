@@ -486,8 +486,17 @@ export const api = {
   removeContaIa: (ws: string, id: string) =>
     pede<{ ok: true; voltaAte: number }>('DELETE', w(ws, `/contas-ia/${id}`)),
   restauraContaIa: (ws: string, id: string) => pede<ContaIa>('POST', w(ws, `/contas-ia/${id}/restaurar`)),
-  criaContaIa: (ws: string, d: { provedor: 'anthropic' | 'openai'; apelido: string; credencial: string }) =>
-    pede<ContaIa>('POST', w(ws, '/contas-ia'), d),
+  criaContaIa: (
+    ws: string,
+    d: {
+      provedor: 'anthropic' | 'openai' | 'ollama'
+      apelido: string
+      credencial?: string
+      enderecoBase?: string
+      runtime?: 'ollama' | 'lmstudio' | 'outro'
+      modelo?: string
+    },
+  ) => pede<ContaIa>('POST', w(ws, '/contas-ia'), d),
   reordenaContasIa: (ws: string, ids: string[]) =>
     pede<unknown>('PATCH', w(ws, '/contas-ia/reordenar'), { ids }),
   entraClaude: (ws: string, contaId?: string) =>

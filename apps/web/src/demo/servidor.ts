@@ -9,6 +9,7 @@ import {
   CATALOGO_APPS,
   type CargoTime,
   type Conexao,
+  type ContaIa,
   type Conversa,
   type Convite,
   categoriaDe,
@@ -471,6 +472,42 @@ const discos = new Map<string, Map<string, string>>()
 const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
 const segredos = new Set(['ANTHROPIC_API_KEY'])
+// contas de IA de exemplo: duas contas Claude e uma chave (a demonstração não faz login de verdade)
+const contaDemo = (o: Partial<ContaIa> & Pick<ContaIa, 'id' | 'provedor' | 'apelido'>): ContaIa => ({
+  workspaceId: 'w-demo',
+  email: '',
+  plano: '',
+  ordem: 0,
+  estado: 'ativa',
+  limiteAte: null,
+  ultimos4: '',
+  criadoPor: null,
+  criadoEm: Date.now() - 20 * 86_400_000,
+  atualizadoEm: Date.now(),
+  removidaEm: null,
+  ...o,
+})
+const contasIa: ContaIa[] = [
+  contaDemo({
+    id: 'ci-1',
+    provedor: 'claude-code',
+    apelido: 'Claude do trabalho',
+    email: 'enrick@broto.chat',
+    plano: 'max',
+    ordem: 0,
+  }),
+  contaDemo({
+    id: 'ci-2',
+    provedor: 'claude-code',
+    apelido: 'Claude pessoal',
+    email: 'enrick@gmail.com',
+    plano: 'pro',
+    ordem: 1,
+    estado: 'limite',
+    limiteAte: Date.now() + 2 * 3_600_000,
+  }),
+  contaDemo({ id: 'ci-3', provedor: 'anthropic', apelido: 'API do time', ordem: 2 }),
+]
 const conexoes: Conexao[] = []
 const caixaEstado = { vistaEm: agora() - 5 * HORA, arquivadas: [] as string[] }
 
@@ -4918,6 +4955,39 @@ function trata(p: Pedido): [number, unknown] {
           .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
           .slice(0, 100),
       ]
+
+    case 'contas-ia': {
+      if (!r3) {
+        if (m === 'POST') {
+          const c = contaDemo({
+            id: `ci-${contasIa.length + 1}`,
+            provedor: b.provedor as ContaIa['provedor'],
+            apelido: String(b.apelido ?? 'Conta'),
+            ordem: contasIa.length,
+            ...(typeof b.enderecoBase === 'string' ? { enderecoBase: b.enderecoBase } : {}),
+          })
+          contasIa.push(c)
+          avisa({ tipo: 'contas_ia', workspaceId: ws.id })
+          return [201, c]
+        }
+        return [200, contasIa]
+      }
+      if (r3 === 'reordenar') {
+        const ids = b.ids as string[]
+        contasIa.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id))
+        contasIa.forEach((c, i) => {
+          c.ordem = i
+        })
+        return [200, { ok: true }]
+      }
+      if (r3 === 'claude') throw new ErroPedido(409, 'Na demonstração não há login de verdade.')
+      const c = exige(contasIa.find((x) => x.id === r3))
+      if (m === 'PATCH') Object.assign(c, b)
+      if (m === 'DELETE') c.removidaEm = Date.now()
+      if (r4 === 'restaurar') c.removidaEm = null
+      avisa({ tipo: 'contas_ia', workspaceId: ws.id })
+      return [200, c]
+    }
 
     case 'provedores':
       return [

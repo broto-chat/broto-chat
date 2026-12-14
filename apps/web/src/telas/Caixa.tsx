@@ -100,7 +100,7 @@ export function Inicio() {
     if (c) muda(() => ({ caixa: c }))
   }
   const abre = (i: ItemCaixa | ItemAgrupado) => {
-    if ('semConta' in i && i.semConta) return vai(`/w/${ws}/ajustes/contas`)
+    if ('semConta' in i && i.semConta) return vai(`/w/${ws}/ajustes/ia`)
     const a = i.alvo
     if (a.tela === 'conversa') vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
     else if (a.tela === 'aprovar') {

@@ -318,6 +318,29 @@ describe('contas de IA', () => {
     await outra('DELETE', `${lista}/${c.dados.id}`)
   })
 
+  test('compatível com OpenAI: só https e sem runtime', async () => {
+    const ok = await dona('POST', base(), {
+      provedor: 'openai',
+      apelido: 'OpenRouter',
+      credencial: 'sk-or-teste-1234',
+      enderecoBase: 'https://openrouter.ai/api/v1',
+    })
+    expect(ok.status).toBe(201)
+    expect(ok.dados.enderecoBase).toBe('https://openrouter.ai/api/v1')
+    for (const enderecoBase of ['http://openrouter.ai/api/v1', 'https://x:y@openrouter.ai/v1', 'nada'])
+      expect(
+        (
+          await dona('POST', base(), {
+            provedor: 'openai',
+            apelido: `C ${enderecoBase}`,
+            credencial: 'k',
+            enderecoBase,
+          })
+        ).status,
+      ).toBe(400)
+    await dona('DELETE', `${base()}/${ok.dados.id}`)
+  })
+
   test('teto de contas em uso: 409 em português', async () => {
     let r = { status: 201 } as { status: number; dados?: Json }
     for (let i = 0; i < 6 && r.status === 201; i++)

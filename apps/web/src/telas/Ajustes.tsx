@@ -24,9 +24,9 @@ import { AppsSecao } from './apps/Hub'
 import { ClaudeSecao } from './ClaudeSecao'
 import { ComputadorSecao, ponteDoApp } from './Computador'
 import { AvatarPessoa, ContaSecao, Linha, NotificacoesSecao, PessoasSecao, WorkspaceSecao } from './Conta'
-import { ContasIaSecao } from './ContasIaSecao'
 import { CargosSecao } from './equipe/Cargos'
 import { HistoricoSecao } from './HistoricoSecao'
+import { IaSecao } from './ia/IaEUso'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
 import { SsoSecao } from './SsoSecao'
@@ -46,12 +46,10 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
     itens: [
       ['geral', 'Geral', 'ajustes'],
       ['autonomia', 'Autonomia', 'escudo'],
-      ['provedores', 'Provedores de IA', 'ia'],
-      ['contas', 'Contas de IA', 'usuario'],
+      ['ia', 'IA e uso', 'ia'],
       ['apps', 'Apps', 'tomada'],
       ['maquinas', 'Máquinas', 'computador'],
       ['cofre', 'Cofre', 'cadeado'],
-      ['uso', 'Uso e custo', 'grafico'],
     ],
   },
   {
@@ -131,13 +129,12 @@ export function Ajustes({
         {secao === 'claude' && <ClaudeSecao />}
         {secao === 'geral' && <Geral />}
         {secao === 'autonomia' && <AutonomiaSecao />}
-        {secao === 'provedores' && <ProvedoresSecao />}
-        {secao === 'contas' && pode('contas') && <ContasIaSecao />}
+        {(secao === 'ia' || secao === 'provedores' || secao === 'contas') && <IaSecao sub={sub} />}
         {secao === 'apps' && <AppsSecao sub={sub} id={id} />}
         {secao === 'github' && <AppsSecao sub="github" />}
         {secao === 'maquinas' && <MaquinasSecao />}
         {secao === 'cofre' && <CofreSecao />}
-        {secao === 'uso' && pode('uso') && <Uso />}
+        {secao === 'uso' && <IaSecao sub="uso" />}
         {secao === 'pessoas' && <PessoasSecao />}
         {secao === 'cargos' && <CargosSecao />}
         {secao === 'sso' && <SsoSecao />}
@@ -295,214 +292,7 @@ const NOMES: Record<string, [string, string]> = {
   OLLAMA_URL: ['Endereço do Ollama', 'Padrão: http://localhost:11434'],
 }
 
-/** O cérebro que todo agente novo já traz (dá para trocar em cada um depois). */
-function CerebroPadrao({ provedores: p }: { provedores: Provedores | null }) {
-  const painel = useEstado((e) => e.painel)
-  const [erro, setErro] = useState('')
-  if (!painel) return null
-  const atual = painel.workspace.ajustes.cerebroPadrao
-  const pode = painel.cargo !== 'membro'
-  const modelosDe = (id: string) =>
-    id === 'ollama'
-      ? p?.ollama.modelos.length
-        ? p.ollama.modelos
-        : ['llama3.2']
-      : (painel.provedores.find((x) => x.id === id)?.modelos ?? [])
-  const muda = async (provedor: string, modelo: string) => {
-    setErro('')
-    try {
-      await api.ajusta(painel.workspace.id, {
-        ajustes: {
-          cerebroPadrao: provedor ? { provedor: provedor as Provedor, modelo } : null,
-        },
-      })
-      await recarrega()
-    } catch (e) {
-      setErro((e as Error).message)
-    }
-  }
-  return (
-    <section className="grupo-ajustes">
-      <h3>Para agentes novos</h3>
-      <div className="lista-ajustes">
-        <Linha titulo="Cérebro padrão" texto="O que um agente novo já traz. Cada um pode trocar depois.">
-          <span className="linha">
-            <Escolha
-              rotulo="Provedor padrão"
-              desativado={!pode}
-              valor={atual?.provedor ?? ''}
-              opcoes={[
-                { valor: '', rotulo: 'O melhor disponível' },
-                ...painel.provedores
-                  .filter((x) => x.id !== 'demo')
-                  .map((x) => ({ valor: x.id, rotulo: x.nome })),
-              ]}
-              muda={(v) => muda(v, modelosDe(v)[0] ?? '')}
-            />
-            {atual && modelosDe(atual.provedor).length > 1 && (
-              <Escolha
-                rotulo="Modelo padrão"
-                desativado={!pode}
-                valor={atual.modelo}
-                opcoes={modelosDe(atual.provedor).map((m) => ({
-                  valor: m,
-                  rotulo: nomeDoModelo(atual.provedor, m),
-                }))}
-                muda={(m) => muda(atual.provedor, m)}
-              />
-            )}
-          </span>
-        </Linha>
-      </div>
-      {erro && <p className="erro-texto">{erro}</p>}
-    </section>
-  )
-}
-
-function ProvedoresSecao() {
-  const ws = useEstado((e) => e.ws) as string
-  const cargo = useEstado((e) => e.painel?.cargo)
-  const [p, setP] = useState<Provedores | null>(null)
-  const [editando, setEditando] = useState<string | null>(null)
-  const [valor, setValor] = useState('')
-  const [erro, setErro] = useState('')
-  const carrega = useCallback(
-    () =>
-      api
-        .provedores(ws)
-        .then(setP)
-        .catch(() => {}),
-    [ws],
-  )
-  useEffect(() => {
-    carrega()
-  }, [carrega])
-  const salva = async (nome: string) => {
-    setErro('')
-    try {
-      await api.salvaSegredo(ws, nome, valor)
-      setEditando(null)
-      setValor('')
-      carrega()
-    } catch (e) {
-      setErro((e as Error).message)
-    }
-  }
-  return (
-    <>
-      <TopoAjustes
-        titulo="Provedores de IA"
-        texto="Quem pensa pelos agentes. Os locais rodam na sua máquina, sem nuvem."
-      />
-      <CerebroPadrao provedores={p} />
-      <section className="grupo-ajustes">
-        <h3>Na sua máquina</h3>
-        <div className="lista-ajustes">
-          <Linha
-            titulo="Ollama"
-            texto={
-              p?.ollama.ligado
-                ? `Ligado em ${p.ollama.url} · ${p.ollama.modelos.join(', ') || 'nenhum modelo baixado'}`
-                : `Não encontrei em ${p?.ollama.url ?? '…'}. Instale em ollama.com e rode “ollama pull llama3.2”.`
-            }
-          >
-            <Etiqueta papel={p?.ollama.ligado ? 'pronto' : 'neutro'}>
-              {p?.ollama.ligado ? 'ligado' : 'desligado'}
-            </Etiqueta>
-          </Linha>
-          <Linha
-            titulo="Claude Code"
-            texto={
-              p?.claudeCode.instalado
-                ? 'O CLI está instalado: agentes podem rodar com ele, na pasta de cada um.'
-                : 'Instale o Claude Code CLI para usar sua assinatura nos agentes.'
-            }
-          >
-            <Etiqueta papel={p?.claudeCode.instalado ? 'pronto' : 'neutro'}>
-              {p?.claudeCode.instalado ? 'instalado' : 'não instalado'}
-            </Etiqueta>
-          </Linha>
-        </div>
-      </section>
-      <section className="grupo-ajustes">
-        <h3>Chaves</h3>
-        {erro && <p className="erro-texto">{erro}</p>}
-        <div className="lista-ajustes">
-          {p?.segredos.map((s) => {
-            const [nome, texto] = NOMES[s.nome] ?? [s.nome, '']
-            return (
-              <Linha key={s.nome} titulo={nome} texto={texto}>
-                {editando === s.nome ? (
-                  <form
-                    className="linha"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      salva(s.nome)
-                    }}
-                  >
-                    <input
-                      type={s.nome.endsWith('KEY') ? 'password' : 'text'}
-                      value={valor}
-                      onChange={(e) => setValor(e.target.value)}
-                      autoFocus
-                      aria-label={nome}
-                      autoComplete="off"
-                    />
-                    <Botao pequeno tipo="principal" type="submit" disabled={!valor.trim()}>
-                      Salvar
-                    </Botao>
-                    <Botao pequeno tipo="fantasma" onClick={() => setEditando(null)}>
-                      Cancelar
-                    </Botao>
-                  </form>
-                ) : (
-                  <div className="linha">
-                    {s.guardado ? (
-                      <Etiqueta papel="pronto" icone="cadeado">
-                        guardada
-                      </Etiqueta>
-                    ) : s.noAmbiente ? (
-                      <Etiqueta papel="neutro">do ambiente</Etiqueta>
-                    ) : null}
-                    {cargo !== 'membro' && (
-                      <Botao
-                        pequeno
-                        onClick={() => {
-                          setEditando(s.nome)
-                          setValor('')
-                        }}
-                      >
-                        {s.guardado ? 'Trocar' : 'Adicionar'}
-                      </Botao>
-                    )}
-                    {s.guardado && cargo !== 'membro' && (
-                      <button
-                        type="button"
-                        className="botao-icone"
-                        aria-label={`Apagar ${nome}`}
-                        onClick={async () => {
-                          await api.apagaSegredo(ws, s.nome)
-                          carrega()
-                        }}
-                      >
-                        <Icone nome="lixo" tamanho={15} />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </Linha>
-            )
-          })}
-        </div>
-        <p className="discreto pequeno">
-          As chaves ficam cifradas (AES-256-GCM) no banco, na sua pasta de dados.
-        </p>
-      </section>
-    </>
-  )
-}
-
-export function Uso() {
+export function Uso({ semTopo = false }: { semTopo?: boolean } = {}) {
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
@@ -566,7 +356,7 @@ export function Uso() {
   return (
     <>
       <header className="ajustes-topo">
-        <h2>Uso e custo</h2>
+        {semTopo ? <span className="espaco" /> : <h2>Uso e custo</h2>}
         <span className="linha">
           <Segmentado
             rotulo="Período"
