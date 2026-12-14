@@ -122,6 +122,12 @@ export const esquema = z.object({
    * deste computador (app de computador); num servidor exposto ficam desligadas.
    */
   CONEXOES_STDIO: z.enum(['ligado', 'desligado']).optional(),
+  /**
+   * como este servidor foi instalado (ADR 0058): "vps" (instalar.sh, atualiza pelo botão e de
+   * madrugada) ou "docker" (mostra o comando). Sem valor: não procura versão nova (app de
+   * computador, que se atualiza sozinho, desenvolvimento e testes).
+   */
+  BROTO_INSTALACAO: z.enum(['vps', 'docker']).optional(),
   /** busca por embeddings na memória: desligada por padrão, só por escolha da pessoa */
   MEMORIA_EMBEDDINGS: z.enum(['ligado', 'desligado']).default('desligado'),
   /** modelo de embedding do Ollama usado na busca por similaridade da memória */

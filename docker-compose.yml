@@ -9,6 +9,8 @@ services:
         required: false
     environment:
       DATA_DIR: /dados
+      # a tela Servidor avisa da versão nova e mostra o comando para atualizar (ADR 0058)
+      BROTO_INSTALACAO: docker
       # Ollama rodando no computador hospedeiro
       OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"
     extra_hosts:

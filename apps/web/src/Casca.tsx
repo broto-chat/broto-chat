@@ -13,6 +13,7 @@ import { Conversa } from './telas/Conversa'
 import { Equipe } from './telas/Equipe'
 import { NovoAgente } from './telas/NovoAgente'
 import { rascunhos } from './telas/rascunhoNoAparelho'
+import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
 import { Trabalho } from './telas/Trabalho'
 import { Broto } from './ui/Broto'
 import { iniciais } from './ui/base'
@@ -512,6 +513,7 @@ export function Casca({ caminho }: { caminho: string }) {
         )}
         <main className="app-conteudo">
           <FaixaSemHttps />
+          <FaixaAtualizacao />
           {tela}
         </main>
       </div>

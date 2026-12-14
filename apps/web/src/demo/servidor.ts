@@ -3618,12 +3618,38 @@ function resumoDeExemplo() {
   return { mostrar: true, fora: 6 * h, grupos, total: 8 }
 }
 
+const atualizacaoDemo = {
+  modo: 'vps' as const,
+  atual: '0.2.0',
+  nova: {
+    versao: '0.3.0',
+    notas:
+      '## Novidades\n- Integrações: apps de fora escrevem nos canais\n- Agentes conversam e perguntam com opções\n- Contas Claude por login, com rodízio',
+    endereco: 'https://github.com/enrick-dev/broto-chat/releases',
+    publicadaEm: null,
+  },
+  procurouEm: Date.now() - 40 * 60_000,
+  erro: null,
+  automatica: true,
+  podeAplicar: true,
+  comando: null,
+  atualizandoDesde: null,
+  resultado: null,
+}
+
 function trata(p: Pedido): [number, unknown] {
   const [r0, r1, r2, r3, r4, r5, r6] = p.partes
   const b = p.corpo
   const m = p.metodo
 
   if (r0 === 'health') return [200, { ok: true, versao: 'demo' }]
+  // ADR 0058: na demonstração, um servidor de VPS com uma versão nova esperando
+  if (r0 === 'servidor' && r1 === 'atualizacao') {
+    if (r2 === 'aplicar') throw new ErroPedido(409, 'Na demonstração não há servidor para atualizar.')
+    if (m === 'PATCH') atualizacaoDemo.automatica = b.automatica === true
+    if (r2 === 'procurar') atualizacaoDemo.procurouEm = agora()
+    return [200, atualizacaoDemo]
+  }
   if (r0 === 'sso' && r1 === 'descobrir') {
     const d = (p.busca.get('email') ?? '').split('@')[1]?.toLowerCase() ?? ''
     return [

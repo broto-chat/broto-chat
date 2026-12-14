@@ -223,19 +223,30 @@ export function confirma() {
   registra({ tipo: 'atualizacao', texto: `Atualizado para a versão ${m.para}` })
 }
 
-/** De madrugada (entre 4h e 5h), se ligada e ninguém trabalhando: procura e instala. */
-export function agendaAtualizacao(semTrabalho: () => Promise<boolean>) {
+/**
+ * A cada 15 minutos: procura versão nova de 6 em 6 horas (com a automática ligada ou não), e avisa
+ * uma vez por versão com `aoAchar`. De madrugada (entre 4h e 5h), se a automática estiver ligada e
+ * ninguém trabalhando, instala.
+ */
+export function agendaAtualizacao(semTrabalho: () => Promise<boolean>, aoAchar?: (versao: string) => void) {
+  let avisada: string | null = null
   const confere = async () => {
     const a = config().atualizacao
-    const h = new Date().getHours()
-    const ontem = Date.now() - 20 * 3600_000
-    if (!a.automatica || h !== 4 || (a.ultimaVerificacao ?? 0) > ontem) return
+    const precisaProcurar = (a.ultimaVerificacao ?? 0) <= Date.now() - 6 * 3600_000
+    // de madrugada, com versão já vista, procura de novo para ter o download em mãos e instalar
+    const horaDeInstalar = a.automatica && new Date().getHours() === 4
+    if (!precisaProcurar && !(horaDeInstalar && a.disponivel)) return
     try {
       const l = await procura()
-      if (l && (await semTrabalho())) await instala(l)
+      if (l && l.versao !== avisada) {
+        avisada = l.versao
+        aoAchar?.(l.versao)
+      }
+      if (l && horaDeInstalar && (await semTrabalho())) await instala(l)
     } catch (e) {
       registra({ tipo: 'erro', texto: `Atualização: ${(e as Error).message}` })
     }
   }
+  setTimeout(confere, 60_000)
   return setInterval(confere, 15 * 60_000)
 }

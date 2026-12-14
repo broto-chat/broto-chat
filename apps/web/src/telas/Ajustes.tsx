@@ -30,6 +30,7 @@ import { IaSecao } from './ia/IaEUso'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
 import { SsoSecao } from './SsoSecao'
+import { ServidorSecao, useAtualizacaoServidor } from './servidor/Atualizacao'
 import { TopoAjustes } from './TopoAjustes'
 
 const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
@@ -100,6 +101,9 @@ export function Ajustes({
   const ws = useEstado((e) => e.ws) as string
   const perms = useEstado((e) => e.painel?.permissoes) ?? []
   const pode = (k: string) => !PRECISA[k] || perms.includes(PRECISA[k] as Permissao)
+  // ADR 0058: só o dono de um servidor instalado (VPS ou Docker) vê a seção Servidor
+  const servidor = useAtualizacaoServidor().estado
+  const comServidor = !!servidor && servidor.modo !== 'nenhum'
   return (
     <PaginaComNav
       titulo="Configurações"
@@ -110,6 +114,9 @@ export function Ajustes({
       grupos={[
         // no app de computador: a seção do próprio computador
         ...GRUPOS,
+        ...(comServidor
+          ? [{ titulo: 'Servidor', itens: [['servidor', 'Servidor', 'chip']] as [string, string, string][] }]
+          : []),
         ...(ponteDoApp()
           ? [
               {
@@ -142,6 +149,7 @@ export function Ajustes({
         {secao === 'auditoria' && pode('auditoria') && <Auditoria />}
         {secao === 'workspace' && <WorkspaceSecao />}
         {secao === 'computador' && <ComputadorSecao />}
+        {secao === 'servidor' && <ServidorSecao />}
       </div>
     </PaginaComNav>
   )

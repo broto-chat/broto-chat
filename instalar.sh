@@ -133,10 +133,81 @@ $SUDO cp -r "$TMP/novo/." "$PASTA/"
 $SUDO chmod 755 "$PASTA/broto-servidor" "$PASTA/broto-maquina"
 $SUDO chown -R broto:broto "$DADOS"
 
+# ---- atualizador (ADR 0058): o servidor deixa o gatilho em $DADOS/atualizar.pedido e o systemd roda
+# isto como root. Nada de dentro do pedido é lido: instala sempre a mais nova, com o SHA-256 conferido.
+instala_atualizador() {
+  $SUDO tee /usr/local/sbin/broto-chat-atualiza.novo >/dev/null <<'ATUALIZA_SH'
+#!/bin/sh
+# Atualizador do broto.chat (ADR 0058). Gatilho: /var/lib/broto-chat/atualizar.pedido, escrito pelo
+# servidor (usuário broto). O conteúdo do pedido é ignorado. Os arquivos de saída nascem numa pasta
+# do root e só então vão para a pasta de dados com mv, que troca o caminho e não segue link.
+set -u
+DADOS=/var/lib/broto-chat
+PEDIDO="$DADOS/atualizar.pedido"
+[ -e "$PEDIDO" ] || exit 0
+rm -f "$PEDIDO"
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/run/broto-chat-atualiza.lock
+  flock -n 9 || exit 0
+fi
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+entrega() {
+  chown broto:broto "$TMP/$1" && chmod 644 "$TMP/$1" && mv -f "$TMP/$1" "$DADOS/$1"
+}
+resultado() {
+  ERRO="$(printf '%s' "$3" | tr -d '\033' | sed 's/\[[0-9;]*m//g; s/^ *//' | tr -d '"\\' | tr -d '\000-\037' | cut -c1-280)"
+  if [ -n "$ERRO" ]; then ERRO="\"$ERRO\""; else ERRO=null; fi
+  printf '{"ok":%s,"versao":"%s","erro":%s,"em":%s}\n' "$1" "$2" "$ERRO" "$(date +%s)" >"$TMP/atualizar.resultado"
+  entrega atualizar.resultado
+}
+if ! curl -fsSL --max-time 120 https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh -o "$TMP/instalar.sh"; then
+  resultado false "" "não deu para baixar o instalador"
+  exit 0
+fi
+if sh "$TMP/instalar.sh" --atualizar >"$TMP/atualizar.log" 2>&1; then
+  PORTA="$(sed -n 's/^PORT=//p' /etc/broto-chat.env | tail -1)"
+  V="$(curl -fsS --max-time 5 "http://127.0.0.1:${PORTA:-47821}/api/health" | sed -n 's/.*"versao":"\([0-9A-Za-z.-]*\)".*/\1/p')"
+  resultado true "$V" ""
+else
+  resultado false "" "$(grep '✗' "$TMP/atualizar.log" | tail -1 | sed 's/^.*✗ *//')"
+fi
+entrega atualizar.log
+ATUALIZA_SH
+  $SUDO chmod 755 /usr/local/sbin/broto-chat-atualiza.novo
+  # mv troca o arquivo inteiro: um atualizador rodando agora continua lendo o antigo
+  $SUDO mv -f /usr/local/sbin/broto-chat-atualiza.novo /usr/local/sbin/broto-chat-atualiza
+  $SUDO tee /etc/systemd/system/broto-chat-atualiza.service >/dev/null <<EOF
+[Unit]
+Description=broto.chat, atualização pedida pelo servidor
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/broto-chat-atualiza
+TimeoutStartSec=15min
+EOF
+  $SUDO tee /etc/systemd/system/broto-chat-atualiza.path >/dev/null <<EOF
+[Unit]
+Description=broto.chat, espera o pedido de atualização
+
+[Path]
+PathExists=$DADOS/atualizar.pedido
+Unit=broto-chat-atualiza.service
+
+[Install]
+WantedBy=paths.target
+EOF
+  $SUDO systemctl daemon-reload
+  $SUDO systemctl enable --now broto-chat-atualiza.path >/dev/null
+  # servidores instalados antes do atualizador passam a saber que são VPS
+  $SUDO grep -q '^BROTO_INSTALACAO=' "$AMBIENTE" 2>/dev/null || echo 'BROTO_INSTALACAO=vps' | $SUDO tee -a "$AMBIENTE" >/dev/null
+}
+
 if [ "$SO_ATUALIZA" = 1 ]; then
   # a porta de verdade é a do serviço instalado, não o padrão
   PORTA_SERVICO="$($SUDO sed -n 's/^PORT=//p' "$AMBIENTE" 2>/dev/null | tail -1 || true)"
   [ -n "$PORTA_SERVICO" ] || PORTA_SERVICO="$PORTA"
+  instala_atualizador
   $SUDO systemctl restart broto-chat
   diz "esperando a versão nova ligar"
   espera_saude "$PORTA_SERVICO" 60 || volta_anterior "$PORTA_SERVICO"
@@ -227,6 +298,7 @@ MAQUINA_BIN=$PASTA/broto-maquina
 BROTO_SECRET=$SEGREDO
 LOG_FORMATO=json
 METRICAS_TOKEN=$METRICAS
+BROTO_INSTALACAO=vps
 EOF
 $SUDO chmod 600 "$AMBIENTE"
 
@@ -251,6 +323,7 @@ WantedBy=multi-user.target
 EOF
 $SUDO systemctl daemon-reload
 $SUDO systemctl enable --now broto-chat >/dev/null
+instala_atualizador
 $SUDO systemctl restart broto-chat
 
 # ---- proteção do servidor (#458): nunca tranca a pessoa fora. O SSH entra primeiro, nenhuma regra
@@ -454,7 +527,7 @@ else
   echo "  Abra esse endereço no app do broto.chat (em \"Num servidor\") ou no navegador."
 fi
 echo "  Cópia do banco toda noite em $DADOS/copias (as 14 mais novas). Restaurar: docs/copia-na-vps.md."
-echo "  Os dados ficam em $DADOS. Para atualizar: rode de novo com --atualizar."
+echo "  Os dados ficam em $DADOS. Versão nova aparece na tela com o botão Atualizar e entra sozinha de madrugada."
 echo "  Logs em JSON (LOG_FORMATO=json) e o METRICAS_TOKEN das métricas estão em $AMBIENTE."
 recomenda_ssh
 aviso_segredo

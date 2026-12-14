@@ -1934,3 +1934,37 @@ export * from './maquina'
 export * from './notch'
 export * from './skill'
 export * from './visibilidade'
+
+/** Versão nova do servidor (ADR 0058): o que a tela de Servidor e a faixa de aviso mostram. */
+export type ModoInstalacao = 'vps' | 'docker' | 'nenhum'
+
+export interface NovidadeServidor {
+  versao: string
+  notas: string
+  endereco: string
+  publicadaEm: number | null
+}
+
+export interface ResultadoAtualizacao {
+  ok: boolean
+  versao: string | null
+  erro: string | null
+  em: number
+}
+
+export interface EstadoAtualizacao {
+  modo: ModoInstalacao
+  atual: string
+  nova: NovidadeServidor | null
+  procurouEm: number | null
+  erro: string | null
+  automatica: boolean
+  /** o botão funciona: VPS com o atualizador instalado */
+  podeAplicar: boolean
+  /** sem botão: o comando para rodar no servidor */
+  comando: string | null
+  /** pedido feito e ainda sem resultado */
+  atualizandoDesde: number | null
+  /** a última tentativa, depois de um pedido */
+  resultado: ResultadoAtualizacao | null
+}

@@ -121,6 +121,7 @@ import { serveStatic } from 'hono/bun'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { Atualizador } from './atualizacao'
 import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
   abreSessao,
@@ -221,6 +222,10 @@ export interface Dependencias {
   txt?: (nome: string) => Promise<string[][]>
   /** troca o envio de e-mail (testes) */
   enviador?: Enviador
+  /** troca o fetch da procura de versão nova e a conferência do atualizador (testes) */
+  buscaAtualizacao?: typeof fetch
+  existeArquivo?: (caminho: string) => boolean
+  horaAgora?: () => number
 }
 
 const hashDe = (x: string) => createHash('sha256').update(x).digest()
@@ -1451,6 +1456,59 @@ export function criaApp(d: Dependencias) {
     if (quem) pareamentos.cancelaDe(quem.id)
     fechaSessao(c, db)
     return c.json({ ok: true })
+  })
+
+  // ---- versão nova do servidor (ADR 0058): só quem é dono do primeiro workspace (o dono do
+  // servidor) vê e atualiza; num servidor com cadastro aberto, quem chega depois não mexe nele
+
+  const atualizador = new Atualizador({
+    db,
+    dataDir: cfg.DATA_DIR,
+    versao: VERSAO,
+    canal: cfg.CANAL,
+    modo: cfg.BROTO_INSTALACAO ?? 'nenhum',
+    busca: d.buscaAtualizacao ?? fetch,
+    ...(d.existeArquivo ? { existe: d.existeArquivo } : {}),
+    ...(d.horaAgora ? { hora: d.horaAgora } : {}),
+    log: (t) => log.info(t),
+  })
+  if (cfg.BROTO_INSTALACAO) {
+    atualizador.limpaPedidoVelho()
+    const tique = () =>
+      void atualizador.tique().catch((e) => log.warn('atualização', { erro: (e as Error).message }))
+    setTimeout(tique, 2 * 60_000).unref()
+    setInterval(tique, 15 * 60_000).unref()
+  }
+  const exigeDonoDoServidor = (c: Context) => {
+    const p = pessoaDoPedido(c, db)
+    if (!p) throw new ErroPedido(401, 'Entre na sua conta.')
+    const primeiro = db.todosWorkspaces().sort((a, b) => a.criadoEm - b.criadoEm)[0]
+    if (!primeiro || db.cargo(primeiro.id, p.id) !== 'dono')
+      throw new ErroPedido(403, 'Só quem é dono deste servidor atualiza.')
+    return p
+  }
+  app.get('/api/servidor/atualizacao', (c) => {
+    exigeDonoDoServidor(c)
+    return c.json(atualizador.estado())
+  })
+  app.post('/api/servidor/atualizacao/procurar', async (c) => {
+    exigeDonoDoServidor(c)
+    return c.json(await atualizador.procura())
+  })
+  app.patch('/api/servidor/atualizacao', async (c) => {
+    exigeDonoDoServidor(c)
+    const b = await corpo(c, z.object({ automatica: z.boolean() }))
+    return c.json(atualizador.mudaAutomatica(b.automatica))
+  })
+  app.post('/api/servidor/atualizacao/aplicar', (c) => {
+    const p = exigeDonoDoServidor(c)
+    try {
+      const e = atualizador.pede()
+      log.info('atualização do servidor pedida', { pessoaId: p.id, versao: e.nova?.versao })
+      return c.json(e)
+    } catch (e) {
+      throw new ErroPedido(409, (e as Error).message)
+    }
   })
 
   app.get('/api/conta', (c) => {

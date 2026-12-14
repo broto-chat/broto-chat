@@ -11,6 +11,7 @@ import type {
   Delegacao,
   Entrega,
   Escopo,
+  EstadoAtualizacao,
   EstadoTela,
   Evento,
   ExcecaoCanal,
@@ -275,6 +276,12 @@ export const api = {
   infoServidor: () =>
     pede<{ ok: boolean; app: string; versao: string; publico: string | null }>('GET', '/health'),
   conta: () => pede<Conta>('GET', '/conta'),
+  /** ADR 0058: versão nova do servidor, só para quem é dono do servidor (403 para os outros) */
+  atualizacao: () => pede<EstadoAtualizacao>('GET', '/servidor/atualizacao'),
+  procuraAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/procurar'),
+  aplicaAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/aplicar'),
+  mudaAtualizacao: (automatica: boolean) =>
+    pede<EstadoAtualizacao>('PATCH', '/servidor/atualizacao', { automatica }),
   /** #537: o app conta um erro seu ao workspace (sem dado pessoal) */
   relataErro: (ws: string, d: { tipo: string; mensagem: string; onde?: string }) =>
     pede<{ ok: boolean }>('POST', w(ws, '/erros'), d),

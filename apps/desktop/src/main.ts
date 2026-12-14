@@ -21,6 +21,7 @@ import {
   type IpcMainInvokeEvent,
   ipcMain,
   Menu,
+  Notification,
   nativeImage,
   powerMonitor,
   session,
@@ -873,7 +874,18 @@ app.whenReady().then(async () => {
   else aplicaNotch()
   atualizaFerramentas().then(avisa)
   agendaCopias(() => config().modo === 'local' && rodando())
-  agendaAtualizacao(async () => !(await trabalhando()))
+  agendaAtualizacao(
+    async () => !(await trabalhando()),
+    (versao) => {
+      avisa()
+      // aviso do sistema uma vez por versão; o botão Atualizar fica na faixa da página e na bandeja
+      if (Notification.isSupported())
+        new Notification({
+          title: 'Versão nova do broto.chat',
+          body: `A ${versao} está pronta. Atualize pelo aviso no app ou deixe para a madrugada.`,
+        }).show()
+    },
+  )
   setInterval(async () => {
     naoDorme(await trabalhando())
     atualizaBandeja()

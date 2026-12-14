@@ -407,3 +407,91 @@ test('o SSH só é recomendado: o instalador nunca edita o sshd_config', () => {
 test('o firewall roda antes de esperar o serviço e só na instalação completa', () => {
   expect(script.indexOf('protege_servidor "$ABRIR"')).toBeGreaterThan(script.indexOf('exit 0\nfi\n'))
 })
+
+// ---- ADR 0058: o atualizador que o servidor dispara pelo gatilho
+
+const atualizador = script.match(/<<'ATUALIZA_SH'\n([\s\S]*?)\nATUALIZA_SH/)?.[1] ?? ''
+
+function rodaAtualizador(instalador: string, curlBaixa = true) {
+  const dir = mkdtempSync(join(tmpdir(), 'atualiza-'))
+  const dados = join(dir, 'dados')
+  const bin = join(dir, 'bin')
+  mkdirSync(dados)
+  mkdirSync(bin)
+  writeFileSync(join(dir, 'ambiente'), 'PORT=5555\n')
+  // o pedido traz lixo de propósito: nada dele pode chegar ao instalador
+  writeFileSync(join(dados, 'atualizar.pedido'), '{"versao":"0.0.1; rm -rf /"}')
+  const falsos: Record<string, string> = {
+    chown: 'exit 0',
+    curl: [
+      'for a in "$@"; do ultimo="$a"; done',
+      'case "$*" in',
+      `  *instalar.sh*) ${curlBaixa ? `printf '%s' '${instalador.replace(/'/g, "'\\''")}' > "$ultimo"` : 'exit 22'} ;;`,
+      `  *api/health*) echo '{"ok":true,"versao":"9.9.9"}' ;;`,
+      'esac',
+    ].join('\n'),
+  }
+  for (const [nome, conteudo] of Object.entries(falsos)) {
+    writeFileSync(join(bin, nome), `#!/bin/sh\n${conteudo}\n`)
+    chmodSync(join(bin, nome), 0o755)
+  }
+  const corpo = atualizador
+    .replace('DADOS=/var/lib/broto-chat', `DADOS='${dados}'`)
+    .replace('/etc/broto-chat.env', join(dir, 'ambiente'))
+    .replace('/run/broto-chat-atualiza.lock', join(dir, 'trava'))
+  writeFileSync(join(dir, 'atualiza.sh'), corpo)
+  const r = Bun.spawnSync(['sh', join(dir, 'atualiza.sh')], {
+    env: { PATH: `${bin}:${process.env.PATH}`, ARGS_LOG: join(dir, 'args') },
+  })
+  const le = (n: string) => {
+    try {
+      return readFileSync(join(dados, n), 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  return {
+    status: r.exitCode,
+    dados,
+    resultado: le('atualizar.resultado'),
+    log: le('atualizar.log'),
+    dir,
+    le,
+  }
+}
+
+test('o atualizador está no instalador, sobe no --atualizar e na instalação completa', () => {
+  expect(atualizador).toContain('PEDIDO=')
+  expect(script).toMatch(/PORTA_SERVICO="\$PORTA"\n {2}instala_atualizador/)
+  expect(script).toMatch(/enable --now broto-chat >\/dev\/null\ninstala_atualizador/)
+  expect(script).toContain('BROTO_INSTALACAO=vps')
+  expect(script).toContain('PathExists=$DADOS/atualizar.pedido')
+})
+
+test('o atualizador nunca lê o pedido: só confere que existe e apaga', () => {
+  const usos = atualizador.split('\n').filter((l) => l.includes('$PEDIDO'))
+  expect(usos).toEqual(['[ -e "$PEDIDO" ] || exit 0', 'rm -f "$PEDIDO"'])
+})
+
+test('deu certo: apaga o pedido, roda --atualizar sem argumento de fora e escreve a versão', () => {
+  const r = rodaAtualizador('echo "args:$*" > "$ARGS_LOG"; echo "▸ atualizado"; exit 0')
+  expect(r.status).toBe(0)
+  expect(r.le('atualizar.pedido')).toBe('')
+  expect(readFileSync(join(r.dir, 'args'), 'utf8').trim()).toBe('args:--atualizar')
+  const j = JSON.parse(r.resultado)
+  expect(j).toMatchObject({ ok: true, versao: '9.9.9', erro: null })
+  expect(j.em).toBeNumber()
+  expect(r.log).toContain('atualizado')
+})
+
+test('deu errado: o resultado traz a frase do instalador, sem aspas que quebrem o JSON', () => {
+  const r = rodaAtualizador(`printf '\\033[1;31m✗\\033[0m a versão "nova" não ligou\\n' >&2; exit 1`)
+  const j = JSON.parse(r.resultado)
+  expect(j.ok).toBe(false)
+  expect(j.erro).toBe('a versão nova não ligou')
+})
+
+test('sem baixar o instalador: resultado com erro e nada roda', () => {
+  const r = rodaAtualizador('exit 0', false)
+  expect(JSON.parse(r.resultado)).toMatchObject({ ok: false, erro: 'não deu para baixar o instalador' })
+})
