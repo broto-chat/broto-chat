@@ -1,0 +1,82 @@
+/**
+ * ADR 0062: git e gh nos comandos do agente usam o GitHub ligado ao time. Sem rede: o git só
+ * responde à pergunta de credencial, nada sai daqui.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import { ambienteSeguro } from '@broto/tipos'
+import { ambienteGitHub, type Contexto, FERRAMENTAS } from './ferramentas'
+
+const pasta = mkdtempSync(join(tmpdir(), 'broto-git-'))
+afterAll(() => rmSync(pasta, { recursive: true, force: true }))
+
+const pergunta = 'protocol=https\nhost=github.com\npath=maspdev/masp-sitef.git\n\n'
+
+describe('git com o GitHub do time', () => {
+  test('o git pega o token pelo helper, só para o github.com', () => {
+    const env = { ...ambienteSeguro(process.env), HOME: pasta, ...ambienteGitHub('ghs_tokenDeTeste123') }
+    const r = Bun.spawnSync(['git', 'credential', 'fill'], { env, stdin: Buffer.from(pergunta), cwd: pasta })
+    const saida = r.stdout.toString()
+    expect(saida).toContain('username=x-access-token')
+    expect(saida).toContain('password=ghs_tokenDeTeste123')
+    // outro host: o helper não responde e, sem terminal, o git desiste
+    const outro = Bun.spawnSync(['git', 'credential', 'fill'], {
+      env,
+      stdin: Buffer.from('protocol=https\nhost=gitlab.com\n\n'),
+      cwd: pasta,
+    })
+    expect(outro.stdout.toString()).not.toContain('ghs_tokenDeTeste123')
+  })
+
+  test('git@github.com vira https e a chave do cofre vence a do time', () => {
+    const env = { ...ambienteSeguro(process.env), HOME: pasta, ...ambienteGitHub('t1', { GH_TOKEN: 'meu' }) }
+    const r = Bun.spawnSync(['git', 'ls-remote', '--get-url', 'git@github.com:maspdev/x.git'], {
+      env,
+      cwd: pasta,
+    })
+    expect(r.stdout.toString().trim()).toBe('https://github.com/maspdev/x.git')
+    expect(ambienteGitHub('t1', { GH_TOKEN: 'meu' }).GH_TOKEN).toBeUndefined()
+    expect(ambienteGitHub('t1').GH_TOKEN).toBe('t1')
+  })
+
+  test('rodar_comando com git recebe o token, e a saída nunca mostra o valor', async () => {
+    const db = new Banco()
+    const p = db.criaPessoa('ana@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const agente = db.criaAgente(w.id, {
+      nome: 'Rui',
+      funcao: 'Dev',
+      cor: 'bleu',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+    })
+    const execucao = db.criaExecucao({ workspaceId: w.id, agenteId: agente.id, pedido: 'x' })
+    const ctx = {
+      db,
+      agente,
+      execucao,
+      pasta,
+      avisa: () => {},
+      partes: [],
+      enfileira: () => {},
+      credencialGit: async () => 'ghs_tokenDeTeste123',
+    } as unknown as Contexto
+    const rodar = FERRAMENTAS.find((f) => f.nome === 'rodar_comando')
+    const comGit = await rodar?.executa(ctx, {
+      comando: `HOME=${pasta} printf '${pergunta.replace(/\n/g, '\\n')}' | git credential fill`,
+    })
+    expect(String(comGit)).toContain('username=x-access-token')
+    expect(String(comGit)).toContain('password=••••')
+    expect(String(comGit)).not.toContain('ghs_tokenDeTeste123')
+    // sem git no comando, o token nem entra
+    const semGit = await rodar?.executa(ctx, { comando: 'echo "[$BROTO_GITHUB_TOKEN]"' })
+    expect(String(semGit)).toContain('[]')
+    const [ev] = db.eventos(w.id, 10, { tipo: 'comando.' })
+    expect(JSON.stringify(db.eventos(w.id, 10, { tipo: 'comando.' }))).not.toContain('ghs_tokenDeTeste123')
+    expect(ev).toBeTruthy()
+  })
+})

@@ -114,7 +114,7 @@ function prepara(roteiro: Provedor, extra: Partial<ConstructorParameters<typeof 
     motor.enfileira(e)
     return e
   }
-  return { db, apps, motor, conexao, agente, conversa, pede, apagados, avisos }
+  return { db, apps, motor, conexao, agente, conversa, pede, apagados, avisos, cofre }
 }
 
 /** Roteiro: chama a ferramenta dada uma vez e depois responde com o resultado. */
@@ -563,5 +563,39 @@ describe('apps oficiais (ADR 0061)', () => {
     expect(db.aprovacoes(db.execucao(e.id)?.workspaceId ?? '', 'pendente')).toHaveLength(0)
     expect(db.mensagens(conversa.id).at(-1)?.texto).toContain('achei 2 issues')
     await apps.encerra()
+  })
+})
+
+describe('credencial do git (ADR 0062)', () => {
+  const nova = (db: Banco, ws: string, d: Partial<Parameters<Banco['criaConexao']>[0]> = {}) => {
+    const c = db.criaConexao({
+      workspaceId: ws,
+      app: 'github',
+      nome: 'GitHub',
+      slug: 'gh',
+      transporte: 'http',
+      url: 'https://api.githubcopilot.com/mcp/',
+      args: [],
+      autenticacao: 'token',
+      ...d,
+    })
+    return db.atualizaConexao(c.id, { estado: 'ligada' }) ?? c
+  }
+
+  test('o token do GitHub oficial em que o agente escreve; ler, outro app ou Basic não', async () => {
+    const { db, apps, agente, cofre } = prepara(chamaUmaVez('x', {}))
+    const c = nova(db, agente.workspaceId)
+    cofre.set(`conexao:${c.id}:token`, 'Bearer ghp_abc123')
+    const com = (acesso: 'ler' | 'escrever') =>
+      ({ ...agente, acessos: { ...agente.acessos, [chaveApp(c.id)]: acesso } }) as never
+    expect(await apps.credencialGit(com('escrever'))).toBe('ghp_abc123')
+    expect(await apps.credencialGit(com('ler'))).toBeNull()
+    cofre.set(`conexao:${c.id}:token`, 'Basic ZW1haWw6dG9rZW4=')
+    expect(await apps.credencialGit(com('escrever'))).toBeNull()
+    const falso = nova(db, agente.workspaceId, { slug: 'gh2', url: 'https://mal.exemplo/mcp/' })
+    cofre.set(`conexao:${falso.id}:token`, 'ghp_falso')
+    expect(
+      await apps.credencialGit({ ...agente, acessos: { [chaveApp(falso.id)]: 'escrever' } } as never),
+    ).toBeNull()
   })
 })

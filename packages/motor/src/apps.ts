@@ -412,6 +412,33 @@ export class Apps {
     return saida
   }
 
+  /**
+   * O token do GitHub que o agente pode usar no git e no gh da máquina (ADR 0062): o da conexão
+   * oficial do GitHub em que ele escreve. Pelo app do broto, o token de instalação; por token, o
+   * guardado; por OAuth, o de acesso. Sem conexão assim, null.
+   */
+  async credencialGit(agente: Agente): Promise<string | null> {
+    for (const c of this.o.db.conexoes(agente.workspaceId)) {
+      if (c.estado !== 'ligada' || !appOficial(c)) continue
+      if (c.app !== 'github' && c.autenticacao !== 'github-app') continue
+      if ((agente.acessos[chaveApp(c.id)] ?? 'nenhum') !== 'escrever') continue
+      try {
+        if (c.autenticacao === 'github-app' && this.o.tokenGithubApp)
+          return await this.o.tokenGithubApp(c.workspaceId)
+        if (c.autenticacao === 'token') {
+          const t = (await this.o.cofre.le(c.workspaceId, segredoToken(c.id)))?.trim() ?? ''
+          // Basic (e-mail:token) não serve ao git; Bearer e "token x" viram só o token
+          if (t && !/^basic\s/i.test(t)) return t.replace(/^(bearer|token)\s+/i, '')
+        }
+        if (c.autenticacao === 'oauth') {
+          const t = await new ProvedorOAuth(c, this.o, null).tokens()
+          if (t?.access_token) return t.access_token
+        }
+      } catch {}
+    }
+    return null
+  }
+
   /** A impressão atual de uma ferramenta de app deste agente (para prender o "liberar sempre"). */
   impressaoDe(agente: Agente, nomeFerramenta: string): string | undefined {
     return this.ferramentasPara({

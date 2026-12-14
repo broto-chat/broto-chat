@@ -20,6 +20,8 @@ const NOTAS: Record<string, string[]> = {
   ],
   '0.2.3': [
     'O que o navegador do agente baixa (planilhas, PDFs, relatórios) chega na conversa para você abrir.',
+    'Ler o GitHub, o Jira e o Confluence não pede mais ok, e "aprovar sempre" vale para os pedidos iguais.',
+    'Com o GitHub ligado, os agentes clonam, fazem commit, push e abrem PR pelo terminal, sem chave no cofre.',
   ],
 }
 

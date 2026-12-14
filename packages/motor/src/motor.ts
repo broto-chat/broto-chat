@@ -1258,6 +1258,11 @@ export class Motor {
           },
         }
     if (!acessoDaVez.maquinaId) delete ctx.maquina
+    // o GitHub ligado ao time também serve ao git e ao gh dos comandos, com o acesso desta vez
+    if (this.o.apps) {
+      const apps = this.o.apps
+      ctx.credencialGit = () => apps.credencialGit(acessoDaVez)
+    }
     const kit = [
       ...disponiveis(acessoDaVez.acessos).filter((f) => acessoDaVez.maquinaId || !DA_MAQUINA.has(f.nome)),
       ...(this.o.apps?.ferramentasPara(acessoDaVez) ?? []),

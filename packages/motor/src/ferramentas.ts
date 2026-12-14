@@ -53,6 +53,8 @@ export interface Contexto {
   maquina?: { id: Id; central: MaquinasDoMotor }
   /** o valor de um item do cofre */
   cofre?: (itemId: Id) => Promise<string | null>
+  /** o token do GitHub ligado ao time, para o git e o gh dos comandos (ADR 0062) */
+  credencialGit?: () => Promise<string | null>
   /** a chamada de ferramenta em curso (para ligar uma delegação à resposta que ela espera) */
   chamadaId?: string
   /** aborta quando a execução para ou a ferramenta estoura o tempo: quem roda processo ou rede deve obedecer */
@@ -214,7 +216,8 @@ export const FERRAMENTAS: Ferramenta[] = [
     grupo: 'comandos',
     nivel: 'escrever',
     descricao:
-      'Roda um comando de terminal (bash) na sua pasta, com limite de tempo (60 s por padrão) e de saída; passou do limite, o comando é encerrado. Com segredos, as chaves do cofre entram como variáveis de ambiente (você não vê os valores).',
+      'Roda um comando de terminal (bash) na sua pasta, com limite de tempo (60 s por padrão) e de saída; passou do limite, o comando é encerrado. Com segredos, as chaves do cofre entram como variáveis de ambiente (você não vê os valores). ' +
+      'git e gh no github.com já entram com o GitHub ligado ao time, quando você escreve no app GitHub: clone, branch, commit, push e gh pr funcionam sem chave no cofre.',
     parametros: obj(
       {
         comando: str('o comando'),
@@ -240,8 +243,19 @@ export const FERRAMENTAS: Ferramenta[] = [
           it.id,
         )
       }
+      const segredosUsados = Object.keys(env)
+      const ocultos = Object.values(env)
+      // git e gh com o GitHub ligado ao time: o mesmo login do conector, sem chave no cofre (ADR 0062)
+      if (/\b(git|gh)\b/.test(texto(a.comando))) {
+        const token = await ctx.credencialGit?.().catch(() => null)
+        if (token) {
+          Object.assign(env, ambienteGitHub(token, env))
+          segredosUsados.push('GitHub do time')
+          ocultos.push(token)
+        }
+      }
       const esconde = (t: string) =>
-        Object.values(env).reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
+        ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
       const lim = ctx.comandos ?? LIMITES_COMANDO
       const comando = texto(a.comando)
       const rastro = (
@@ -259,7 +273,7 @@ export const FERRAMENTAS: Ferramenta[] = [
           dados: {
             execucaoId: ctx.execucao.id,
             comando: esconde(comando).slice(0, 2000),
-            segredos: Object.keys(env),
+            segredos: segredosUsados,
             onde,
             codigo: r.codigo,
             estouro: r.estouro,
@@ -1099,6 +1113,28 @@ async function foto(ctx: Contexto, texto: string): Promise<Saida> {
 const num = (descricao: string) => ({ type: 'number', description: descricao })
 
 /** As ferramentas que só existem para quem tem máquina. */
+/**
+ * O git entra no github.com com o token (helper que só responde ao "get", lendo a variável: o token
+ * não vai em argumento nem em arquivo), endereços git@github.com viram https, e o gh usa o mesmo
+ * token. Uma chave que o agente trouxe do cofre (GH_TOKEN, GITHUB_TOKEN) vence.
+ */
+export function ambienteGitHub(token: string, ja: Record<string, string> = {}): Record<string, string> {
+  return {
+    BROTO_GITHUB_TOKEN: token,
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_CONFIG_COUNT: '3',
+    GIT_CONFIG_KEY_0: 'credential.https://github.com.helper',
+    GIT_CONFIG_VALUE_0: '',
+    GIT_CONFIG_KEY_1: 'credential.https://github.com.helper',
+    GIT_CONFIG_VALUE_1:
+      '!f() { test "$1" = get && echo username=x-access-token && echo "password=$BROTO_GITHUB_TOKEN"; }; f',
+    GIT_CONFIG_KEY_2: 'url.https://github.com/.insteadOf',
+    GIT_CONFIG_VALUE_2: 'git@github.com:',
+    ...(ja.GH_TOKEN ? {} : { GH_TOKEN: token }),
+    ...(ja.GITHUB_TOKEN ? {} : { GITHUB_TOKEN: token }),
+  }
+}
+
 /**
  * Página HTML quase sem texto: o site monta o conteúdo no navegador (React, Vue…). Diz ao agente
  * que a leitura simples não basta e o que fazer (ADR 0059).
