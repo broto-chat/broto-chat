@@ -17,7 +17,7 @@ export async function confereSenha(senha: string, h: string) {
 }
 
 /** "Chrome no macOS": o nome da sessão na lista, a partir do navegador. */
-function nomeDoNavegador(ua: string) {
+export function nomeDoNavegador(ua: string) {
   const nav = /Edg\//.test(ua)
     ? 'Edge'
     : /Firefox\//.test(ua)

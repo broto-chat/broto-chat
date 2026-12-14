@@ -120,6 +120,7 @@ import {
   hashDoToken,
   hashSenha,
   linkTotp,
+  nomeDoNavegador,
   novoSegredoTotp,
   novoTokenPessoal,
   passoTotp,
@@ -159,6 +160,12 @@ import {
   RegistroErros,
   tokenMetricasCerto,
 } from './observabilidade'
+import {
+  BilhetesDePareamento,
+  DURACAO_SESSAO_CELULAR_MS,
+  enderecoDoPareamento,
+  VALIDADE_PAREAMENTO_MS,
+} from './pareamento'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
@@ -223,9 +230,18 @@ async function corpo<T extends z.ZodType>(
   return r.data
 }
 
+/**
+ * Login só com corpo JSON: um formulário de outro site só consegue mandar text/plain,
+ * form-urlencoded ou multipart sem pré-voo, e assim logaria a vítima numa conta alheia (login CSRF).
+ */
+function exigeJson(c: { req: { header: (n: string) => string | undefined } }) {
+  const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
+  if (tipo !== 'application/json') throw new ErroPedido(415, 'Envie o corpo como application/json.')
+}
+
 class ErroPedido extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 502,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 415 | 502,
     msg: string,
   ) {
     super(msg)
@@ -916,6 +932,7 @@ export function criaApp(d: Dependencias) {
   })
 
   app.post('/api/conta/entrar', async (c) => {
+    exigeJson(c)
     const b = await corpo(
       c,
       z.object({ email: z.string(), senha: z.string(), codigo: z.string().optional() }),
@@ -1029,6 +1046,8 @@ export function criaApp(d: Dependencias) {
     return null
   }
 
+  // bilhetes de pareamento do celular (#481): só na memória
+  const pareamentos = new BilhetesDePareamento()
   app.post('/api/conta/senha', async (c) => {
     const p = eu(c)
     const b = await corpo(
@@ -1046,6 +1065,8 @@ export function criaApp(d: Dependencias) {
     db.atualizaPessoa(p.id, { senhaHash: await hashSenha(b.nova) })
     // um link de "esqueci a senha" pedido antes não vale mais (#710)
     pedidosDeSenha.esquece(p.id)
+    // QR de celular ainda aberto não vale depois de trocar a senha
+    pareamentos.cancelaDe(p.id)
     // quem tinha a senha antiga em outro navegador sai
     db.fechaOutrasSessoes(p.id, hashDaSessao(c))
     // tokens pessoais ficam (scripts seguem rodando), a não ser que a pessoa peça; a tela avisa
@@ -1195,6 +1216,7 @@ export function criaApp(d: Dependencias) {
     db.atualizaPessoa(p.id, { totp: await cifra.cifra(b.segredo) })
     // o código que ligou não serve para entrar logo depois
     db.gastaPassoTotp(p.id, passo)
+    pareamentos.cancelaDe(p.id)
     return c.json(db.pessoa(p.id))
   })
 
@@ -1204,6 +1226,7 @@ export function criaApp(d: Dependencias) {
     const b = await corpo(c, z.object({ senha: z.string(), codigo: z.string().max(20).optional() }))
     const recusa = await confereDeNovo(c, p, b.senha, 'A senha não confere.', b.codigo ?? '')
     if (recusa) return recusa
+    pareamentos.cancelaDe(p.id)
     return c.json(db.atualizaPessoa(p.id, { totp: null }))
   })
 
@@ -1287,7 +1310,50 @@ export function criaApp(d: Dependencias) {
     return c.json({ pessoa: dono, workspaces: db.workspacesDe(dono.id) })
   })
 
+  // Parear o celular (#481): a sessão aberta pede um bilhete de 2 min e uso único; o celular o gasta.
+  app.post('/api/conta/parear-celular', (c) => {
+    // só uma sessão de navegador emite (token pessoal de script não abre sessão de celular)
+    const p = pessoaDoPedido(c, db)
+    if (!p || !hashDaSessao(c)) throw new ErroPedido(401, 'Entre na sua conta.')
+    const bilhete = pareamentos.emite(p.id)
+    return c.json({
+      bilhete,
+      url: enderecoDoPareamento(cfg.PUBLIC_URL, bilhete),
+      validadeS: VALIDADE_PAREAMENTO_MS / 1000,
+    })
+  })
+  app.post('/api/conta/parear-celular/entrar', async (c) => {
+    // antes de ler o bilhete: pedido de outro site não gasta nem tenta o bilhete
+    exigeJson(c)
+    const chaveIp = ipDe(c)
+    const espera = porIp.espera(chaveIp)
+    if (espera) return recusaComEspera(c, espera)
+    const b = await corpo(c, z.object({ bilhete: z.string().min(1).max(200) }))
+    const dono = pareamentos.gasta(b.bilhete)
+    const pessoa = dono ? db.pessoa(dono) : null
+    if (!pessoa) {
+      porIp.falhou(chaveIp)
+      throw new ErroPedido(401, 'Bilhete inválido ou vencido.')
+    }
+    abreSessao(c, db, pessoa, seguro, {
+      duracaoMs: DURACAO_SESSAO_CELULAR_MS,
+      nome: `Celular: ${nomeDoNavegador(c.req.header('user-agent') ?? '')}`,
+    })
+    for (const w of db.workspacesDe(pessoa.id))
+      db.registra({
+        workspaceId: w.id,
+        tipo: 'conta.celular_pareado',
+        atorTipo: 'pessoa',
+        atorId: pessoa.id,
+        resumo: `${pessoa.nome} pareou um celular por QR`,
+        dados: { validadeDias: DURACAO_SESSAO_CELULAR_MS / 86_400_000 },
+      })
+    return c.json({ pessoa, workspaces: db.workspacesDe(pessoa.id) })
+  })
+
   app.post('/api/conta/sair', (c) => {
+    const quem = pessoaDoPedido(c, db)
+    if (quem) pareamentos.cancelaDe(quem.id)
     fechaSessao(c, db)
     return c.json({ ok: true })
   })

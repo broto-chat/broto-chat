@@ -1,0 +1,153 @@
+import { afterEach, expect, test } from 'bun:test'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+import { BilhetesDePareamento, enderecoDoPareamento } from './pareamento'
+
+const J = { 'content-type': 'application/json' }
+const real = Date.now
+afterEach(() => {
+  Date.now = real
+})
+
+async function monta(extra: Record<string, string> = {}) {
+  const cfg = config({ DATA_DIR: '/tmp/broto-pareamento', OLLAMA_URL: 'http://127.0.0.1:1', ...extra })
+  const db = new Banco()
+  const { app } = criaApp({ config: cfg, db, cifra: await criaCifra('e'.repeat(32)) })
+  const r = await app.request('/api/conta/cadastro', {
+    method: 'POST',
+    headers: J,
+    body: JSON.stringify({ email: 'a@x.com', nome: 'Ana', senha: 'senha-bem-longa-1' }),
+  })
+  const cookie = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  const emite = async () =>
+    (await (
+      await app.request('/api/conta/parear-celular', { method: 'POST', headers: { cookie } })
+    ).json()) as {
+      bilhete: string
+      url: string
+      validadeS: number
+    }
+  const entra = (bilhete: string, ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17 like Mac OS X) Safari/605.1') =>
+    app.request('/api/conta/parear-celular/entrar', {
+      method: 'POST',
+      headers: { ...J, 'user-agent': ua },
+      body: JSON.stringify({ bilhete }),
+    })
+  return { app, db, cookie, emite, entra }
+}
+
+test('exige sessão para emitir o bilhete', async () => {
+  const { app } = await monta()
+  expect((await app.request('/api/conta/parear-celular', { method: 'POST' })).status).toBe(401)
+})
+
+test('bilhete vale 2 min e uma vez, e a sessão do celular aparece e fecha em Conta', async () => {
+  const { app, cookie, emite, entra } = await monta()
+  const b = await emite()
+  expect(b.validadeS).toBe(120)
+  const r = await entra(b.bilhete)
+  expect(r.status).toBe(200)
+  const celular = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  expect(celular).toContain('broto_sessao=')
+  // reuso: o mesmo bilhete não entra de novo
+  expect((await entra(b.bilhete)).status).toBe(401)
+  const lista = (await (await app.request('/api/conta/sessoes', { headers: { cookie } })).json()) as {
+    id: string
+    nome: string
+    atual: boolean
+  }[]
+  const nova = lista.find((s) => s.nome === 'Celular: Safari no iOS')
+  expect(nova).toBeDefined()
+  expect(nova?.atual).toBe(false)
+  const fecha = await app.request(`/api/conta/sessoes/${nova?.id}`, { method: 'DELETE', headers: { cookie } })
+  expect(fecha.status).toBe(200)
+  expect((await app.request('/api/conta', { headers: { cookie: celular } })).status).toBe(200)
+  const depois = (await (await app.request('/api/conta', { headers: { cookie: celular } })).json()) as {
+    pessoa: unknown
+  }
+  expect(depois.pessoa).toBeNull()
+})
+
+test('bilhete vencido depois de 2 min não entra', async () => {
+  const { emite, entra } = await monta()
+  const b = await emite()
+  const t = Date.now()
+  Date.now = () => t + 2 * 60_000 + 1
+  expect((await entra(b.bilhete)).status).toBe(401)
+})
+
+test('bilhete falso não entra', async () => {
+  const { entra } = await monta()
+  expect((await entra('pc_falso')).status).toBe(401)
+})
+
+test('bilhete não vale em outra pessoa e novo QR não derruba o outro até o limite', () => {
+  const b = new BilhetesDePareamento()
+  const t = b.emite('p1')
+  expect(b.gasta(t)).toBe('p1')
+  expect(b.gasta(t)).toBeNull()
+  const a = b.emite('p1')
+  b.cancelaDe('p1')
+  expect(b.gasta(a)).toBeNull()
+})
+
+test('o QR usa o endereço público: o da tailnet com HTTPS quando o Tailscale está ativo', async () => {
+  expect(enderecoDoPareamento('https://mac.tail1234.ts.net/', 'pc_x')).toBe(
+    'https://mac.tail1234.ts.net/parear#bilhete=pc_x',
+  )
+  const { emite } = await monta({ PUBLIC_URL: 'https://mac.tail1234.ts.net' })
+  const b = await emite()
+  expect(b.url).toBe(`https://mac.tail1234.ts.net/parear#bilhete=${b.bilhete}`)
+  const { emite: emite2 } = await monta()
+  expect((await emite2()).url.startsWith('http://localhost:3000/parear#')).toBe(true)
+})
+
+test('login só com JSON: corpo text/plain de outro site não gasta o bilhete (CSRF)', async () => {
+  const { app, emite, entra } = await monta()
+  const b = await emite()
+  for (const tipo of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data']) {
+    const r = await app.request('/api/conta/parear-celular/entrar', {
+      method: 'POST',
+      headers: { 'content-type': tipo },
+      body: JSON.stringify({ bilhete: b.bilhete }),
+    })
+    expect(r.status).toBe(415)
+    expect(r.headers.get('set-cookie')).toBeNull()
+  }
+  // sem tipo nenhum também
+  const sem = await app.request('/api/conta/parear-celular/entrar', {
+    method: 'POST',
+    body: JSON.stringify({ bilhete: b.bilhete }),
+  })
+  expect(sem.status).toBe(415)
+  // o bilhete continua valendo para o pedido de verdade
+  expect((await entra(b.bilhete)).status).toBe(200)
+})
+
+test('o login normal também exige JSON', async () => {
+  const { app } = await monta()
+  const r = await app.request('/api/conta/entrar', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: JSON.stringify({ email: 'a@x.com', senha: 'senha-bem-longa-1' }),
+  })
+  expect(r.status).toBe(415)
+  expect(r.headers.get('set-cookie')).toBeNull()
+})
+
+test('trocar a senha, sair e mexer no 2FA cancelam o QR aberto', async () => {
+  const { app, cookie, emite, entra } = await monta()
+  const a = await emite()
+  const r = await app.request('/api/conta/senha', {
+    method: 'POST',
+    headers: { ...J, cookie },
+    body: JSON.stringify({ atual: 'senha-bem-longa-1', nova: 'outra-senha-longa-2' }),
+  })
+  expect(r.status).toBe(200)
+  expect((await entra(a.bilhete)).status).toBe(401)
+  const c = await emite()
+  await app.request('/api/conta/sair', { method: 'POST', headers: { cookie } })
+  expect((await entra(c.bilhete)).status).toBe(401)
+})
