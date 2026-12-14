@@ -12,7 +12,15 @@ import { CartaoDelegacao } from './Delegacao'
 import { ErroConta } from './ErroConta'
 import { CartaoProposta } from './Gestao'
 import { Icone } from './Icone'
-import { CartaoMemoria, CartaoMudanca, CartaoPagina, FormSegredo, nomeDoAutor } from './pecas'
+import {
+  CartaoFala,
+  CartaoMemoria,
+  CartaoMudanca,
+  CartaoPagina,
+  FormPergunta,
+  FormSegredo,
+  nomeDoAutor,
+} from './pecas'
 import { criarDigitacao, enviaComGesto } from './reacoesChat'
 import { Texto } from './Texto'
 
@@ -213,6 +221,7 @@ export function Bolha({
     else if (p.tipo === 'memoria') dentro.push(<CartaoMemoria key={i} parte={p} />)
     else if (p.tipo === 'pagina') dentro.push(<CartaoPagina key={i} parte={p} />)
     else if (p.tipo === 'delegacao') dentro.push(<CartaoDelegacao key={i} delegacaoId={p.delegacaoId} />)
+    else if (p.tipo === 'fala') dentro.push(<CartaoFala key={i} parte={p} />)
     else if (p.tipo === 'mudanca') dentro.push(<CartaoMudanca key={i} parte={p} />)
     else if (p.tipo === 'proposta') dentro.push(<CartaoProposta key={i} id={p.propostaId} />)
     else if (p.tipo === 'erro') dentro.push(<ErroConta key={i} texto={p.texto} codigo={p.codigo} compacto />)
@@ -482,6 +491,8 @@ export function PrecisaDeVoce({ aprovacoes }: { aprovacoes: Aprovacao[] }) {
               </p>
             ) : ap.ferramenta === 'cofre_pedir' ? (
               <FormSegredo aprovacao={ap} />
+            ) : ap.ferramenta === 'perguntar' ? (
+              <FormPergunta aprovacao={ap} />
             ) : (
               <>
                 {ap.resumo && <pre className="pedido-aberto-resumo">{ap.resumo}</pre>}

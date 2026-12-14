@@ -623,6 +623,124 @@ export const FERRAMENTAS: Ferramenta[] = [
   },
 ]
 
+/** Quantas mensagens um agente manda para fora da conversa numa execução: avisar, nunca fazer mala direta. */
+const MAX_FALAS = 5
+
+FERRAMENTAS.push(
+  {
+    nome: 'falar',
+    grupo: 'conversas',
+    nivel: 'escrever',
+    categoria: 'agentes',
+    descricao:
+      'Manda uma mensagem num canal do time (para: "#nome") ou para uma pessoa (para: o nome dela), fora desta conversa. ' +
+      'Num canal, marque colegas com @Nome para eles lerem e responderem lá. Use para avisar, combinar ou pedir algo a ' +
+      'quem não está aqui; para pedir trabalho e esperar o resultado, use chamar_agente. Nesta conversa, só responda.',
+    parametros: obj(
+      {
+        para: str('"#canal" ou o nome de uma pessoa do time'),
+        texto: str('a mensagem, curta e direta; @Nome marca um agente'),
+      },
+      ['para', 'texto'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Falar com ${texto(a.para)}`,
+    async executa(ctx, a) {
+      const para = texto(a.para).trim()
+      const msg = texto(a.texto).trim().slice(0, 4000)
+      if (!para || !msg) throw new Error('diga para quem e o quê')
+      const ws = ctx.agente.workspaceId
+      const ja = ctx.partes.filter((p) => p.tipo === 'fala').length
+      if (ja >= MAX_FALAS)
+        throw new Error(`você já mandou ${ja} mensagens fora daqui nesta tarefa; termine com o que tem`)
+      let conversaId: Id
+      let onde: string
+      if (para.startsWith('#')) {
+        const nome = para.slice(1).trim().toLowerCase()
+        const canal = ctx.db.canais(ws).find((c) => c.nome.toLowerCase() === nome && !c.arquivada)
+        if (!canal) {
+          const nomes = ctx.db
+            .canais(ws)
+            .filter((c) => !c.arquivada)
+            .map((c) => `#${c.nome}`)
+            .slice(0, 12)
+          throw new Error(`não existe o canal ${para}. Canais: ${nomes.join(', ') || 'nenhum'}`)
+        }
+        if (!ctx.db.participantes(canal.id).some((p) => p.tipo === 'agente' && p.id === ctx.agente.id))
+          throw new Error(`você não está no ${para}; peça a uma pessoa para te pôr lá`)
+        if (canal.id === ctx.execucao.conversaId) return 'É esta conversa: só responda aqui.'
+        conversaId = canal.id
+        onde = `#${canal.nome}`
+      } else {
+        const pessoa = ctx.db.membros(ws).find((m) => m.nome.toLowerCase() === para.toLowerCase())
+        if (!pessoa) {
+          const nomes = ctx.db
+            .membros(ws)
+            .map((m) => m.nome)
+            .slice(0, 12)
+          throw new Error(`não há ninguém chamado ${para} no time. Pessoas: ${nomes.join(', ')}`)
+        }
+        if (!ctx.direta) throw new Error('não dá para falar com pessoas daqui')
+        conversaId = ctx.direta(pessoa.id, ctx.agente)
+        if (conversaId === ctx.execucao.conversaId) return 'É esta conversa: só responda aqui.'
+        onde = pessoa.nome
+      }
+      const m = ctx.db.criaMensagem({ conversaId, autorTipo: 'agente', autorId: ctx.agente.id, texto: msg })
+      ctx.avisa({ tipo: 'mensagem', conversaId, mensagem: m })
+      ctx.partes.push({ tipo: 'fala', conversaId, mensagemId: m.id, onde })
+      // os colegas marcados leem e respondem lá; quem foi acordado por outro agente não acorda mais
+      // ninguém, para dois agentes não ficarem se chamando sem fim
+      const acordadoPorAgente = ctx.db
+        .eventosDaExecucao(ctx.execucao.id)
+        .some((ev) => ev.chave?.startsWith('fala:'))
+      const marcados: string[] = []
+      if (para.startsWith('#') && ctx.recebe && !acordadoPorAgente)
+        for (const [, n] of msg.matchAll(/@([\p{L}\d_-]+)/gu)) {
+          const alvo = n ? ctx.db.agentePorNome(ws, n) : null
+          if (!alvo || alvo.id === ctx.agente.id || alvo.arquivado || marcados.includes(alvo.nome)) continue
+          ctx.db.adicionaParticipante(conversaId, { tipo: 'agente', id: alvo.id })
+          ctx.recebe({
+            workspaceId: ws,
+            agenteId: alvo.id,
+            tipo: 'mensagem',
+            chave: `fala:${m.id}:${alvo.id}`,
+            conversaId,
+            pessoaId: ctx.execucao.pessoaId,
+            texto: `${ctx.agente.nome} escreveu em ${onde}: ${msg}`,
+            titulo: msg.slice(0, 80),
+          })
+          marcados.push(alvo.nome)
+        }
+      return `Mandei em ${onde}.${marcados.length ? ` ${marcados.join(', ')} vai ler e responder lá.` : ''}`
+    },
+  },
+  {
+    nome: 'perguntar',
+    grupo: 'conversas',
+    nivel: 'ler',
+    pedePessoa: true,
+    categoria: 'agentes',
+    descricao:
+      'Faz uma pergunta à pessoa com opções para ela tocar (2 a 5), quando você precisa de uma decisão para seguir. ' +
+      'Você espera a resposta. Use quando a escolha muda o trabalho; para dúvida pequena, decida e diga o que escolheu.',
+    parametros: obj(
+      {
+        pergunta: str('a pergunta, curta'),
+        opcoes: { type: 'array', items: { type: 'string' }, description: 'de 2 a 5 opções curtas' },
+        outra: { type: 'boolean', description: 'deixar a pessoa escrever outra resposta (padrão: sim)' },
+      },
+      ['pergunta', 'opcoes'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => texto(a.pergunta).slice(0, 200),
+    async executa(ctx) {
+      const ap = ctx.chamadaId ? ctx.db.aprovacaoDaChamada(ctx.execucao.id, ctx.chamadaId) : null
+      if (!ap?.resposta) throw new Error('a pessoa não respondeu')
+      return `A pessoa respondeu: ${ap.resposta}`
+    },
+  },
+)
+
 /** Endereço de página da wiki: como o nome de habilidade, mas pode ser mais longo. */
 export const nomeDeSlug = (s: string) =>
   s

@@ -105,6 +105,89 @@ export function FormSegredo({ aprovacao, compacto }: { aprovacao: Aprovacao; com
   )
 }
 
+/** Uma pergunta do agente: as opções para tocar e, se ele deixar, uma resposta escrita. */
+export function FormPergunta({ aprovacao }: { aprovacao: Aprovacao }) {
+  const ws = useEstado((e) => e.ws) as string
+  const args = aprovacao.argumentos as { opcoes?: unknown; outra?: unknown }
+  const opcoes = Array.isArray(args.opcoes) ? args.opcoes.map(String).slice(0, 5) : []
+  const livre = args.outra !== false
+  const [texto, setTexto] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  const responde = async (r: string) => {
+    if (!r.trim()) return
+    setOcupado(true)
+    setErro('')
+    try {
+      await api.responde(ws, aprovacao.id, r.trim(), aprovacao.versao)
+    } catch (e) {
+      setErro(erroDaDecisao(e, atualiza, (e as Error).message))
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const pula = async () => {
+    setOcupado(true)
+    await api
+      .decide(ws, aprovacao.id, 'recusada', false, undefined, aprovacao.versao)
+      .catch((e) => setErro(erroDaDecisao(e, atualiza, (e as Error).message)))
+    setOcupado(false)
+  }
+  return (
+    <form
+      className="form-pergunta"
+      onSubmit={(e) => {
+        e.preventDefault()
+        responde(texto)
+      }}
+    >
+      <div className="opcoes-pergunta">
+        {opcoes.map((o) => (
+          <Botao key={o} pequeno disabled={ocupado} onClick={() => responde(o)}>
+            {o}
+          </Botao>
+        ))}
+      </div>
+      <div className="linha">
+        {livre && (
+          <input
+            className="campo"
+            placeholder="Ou escreva outra resposta"
+            aria-label="Outra resposta"
+            value={texto}
+            maxLength={2000}
+            onChange={(e) => setTexto(e.target.value)}
+          />
+        )}
+        {livre && texto.trim() && (
+          <Botao pequeno tipo="principal" type="submit" disabled={ocupado}>
+            Responder
+          </Botao>
+        )}
+        <span className="espaco" />
+        <Botao pequeno tipo="fantasma" disabled={ocupado} onClick={pula}>
+          Não responder
+        </Botao>
+      </div>
+      {erro && <p className="erro-texto">{erro}</p>}
+    </form>
+  )
+}
+
+/** O agente falou fora desta conversa: num canal ou com uma pessoa; leva até lá. */
+export function CartaoFala({ parte }: { parte: Extract<Parte, { tipo: 'fala' }> }) {
+  const ws = useEstado((e) => e.ws) as string
+  return (
+    <button type="button" className="cartao-fala" onClick={() => vai(`/w/${ws}/c/${parte.conversaId}`)}>
+      <Icone nome="conversa" tamanho={14} />
+      <span>
+        Falou {parte.onde.startsWith('#') ? 'em' : 'com'} <strong>{parte.onde}</strong>
+      </span>
+      <Icone nome="direita" tamanho={14} />
+    </button>
+  )
+}
+
 export function CartaoAprovacao({
   aprovacao,
   compacto,
@@ -139,8 +222,16 @@ export function CartaoAprovacao({
             papel={aprovacao.estado === 'aprovada' ? 'pronto' : 'erro'}
             icone={aprovacao.estado === 'aprovada' ? 'ok' : 'x'}
           >
-            {aprovacao.estado === 'aprovada' ? 'aprovado' : 'recusado'}
+            {aprovacao.ferramenta === 'perguntar'
+              ? aprovacao.estado === 'aprovada'
+                ? 'respondida'
+                : 'sem resposta'
+              : aprovacao.estado === 'aprovada'
+                ? 'aprovado'
+                : 'recusado'}
           </Etiqueta>
+        ) : aprovacao.ferramenta === 'perguntar' ? (
+          <Etiqueta papel="ia">pergunta</Etiqueta>
         ) : (
           <Etiqueta papel="risco" icone="cadeado">
             {RISCO[aprovacao.risco]}
@@ -168,7 +259,13 @@ export function CartaoAprovacao({
         </p>
       )}
       {!decidida && aprovacao.ferramenta === 'cofre_pedir' && <FormSegredo aprovacao={aprovacao} />}
-      {!decidida && aprovacao.ferramenta !== 'cofre_pedir' && (
+      {!decidida && aprovacao.ferramenta === 'perguntar' && <FormPergunta aprovacao={aprovacao} />}
+      {decidida && aprovacao.resposta && (
+        <p className="aprovacao-resumo">
+          Resposta: <strong>{aprovacao.resposta}</strong>
+        </p>
+      )}
+      {!decidida && aprovacao.ferramenta !== 'cofre_pedir' && aprovacao.ferramenta !== 'perguntar' && (
         <div className="linha">
           <BotaoAprovar
             pequeno
@@ -405,6 +502,7 @@ export function Mensagem({
           if (p.tipo === 'memoria') return <CartaoMemoria key={i} parte={p} />
           if (p.tipo === 'pagina') return <CartaoPagina key={i} parte={p} />
           if (p.tipo === 'delegacao') return <CartaoDelegacao key={i} delegacaoId={p.delegacaoId} />
+          if (p.tipo === 'fala') return <CartaoFala key={i} parte={p} />
           if (p.tipo === 'erro') return <ErroConta key={i} texto={p.texto} codigo={p.codigo} />
           return null
         })}

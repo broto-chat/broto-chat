@@ -1,0 +1,159 @@
+/**
+ * Agentes conversam: falar num canal (com @ que acorda colegas) ou com uma pessoa, e perguntar à pessoa
+ * com opções. Sem rede: o provedor segue um roteiro.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import type { Agente } from '@broto/tipos'
+import type { Chamada, Pedido, Provedor, Resposta } from './historico'
+import { Motor } from './motor'
+
+const pastas: string[] = []
+afterEach(() => {
+  for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true })
+})
+
+/** Cada agente segue o seu roteiro: uma chamada de ferramenta por volta e, no fim, um texto. */
+function roteiros(por: Record<string, Chamada[]>): (a: Agente) => Provedor {
+  const passo = new Map<string, number>()
+  const vistos: Record<string, Pedido[]> = {}
+  const f = (a: Agente): Provedor => ({
+    async responde(p: Pedido): Promise<Resposta> {
+      vistos[a.nome] = [...(vistos[a.nome] ?? []), p]
+      const i = passo.get(a.nome) ?? 0
+      passo.set(a.nome, i + 1)
+      const c = por[a.nome]?.[i]
+      return { texto: c ? '' : `pronto (${a.nome})`, chamadas: c ? [c] : [], uso: { entrada: 1, saida: 1 } }
+    },
+  })
+  return Object.assign(f, { vistos })
+}
+
+function prepara(por: Record<string, Chamada[]>) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'broto-conversam-'))
+  pastas.push(dataDir)
+  const db = new Banco()
+  const p = db.criaPessoa('ana@b.c', 'Ana', 'x')
+  const w = db.criaWorkspace('Time', p.id)
+  const r = roteiros(por)
+  const motor = new Motor({
+    db,
+    dataDir,
+    avisa: () => {},
+    chave: () => undefined,
+    ollamaUrl: 'http://localhost:11434',
+    claudeBin: 'claude',
+    provedorDe: (a) => r(a),
+  })
+  const novo = (nome: string) =>
+    db.criaAgente(w.id, {
+      nome,
+      funcao: 'Dev',
+      cor: 'turquoise',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      acessos: { conversas: 'escrever' },
+      responsavelId: p.id,
+    })
+  const teo = novo('Teo')
+  const bia = novo('Bia')
+  const canal = db.criaConversa(w.id, 'canal', 'produto', [])
+  db.adicionaParticipante(canal.id, { tipo: 'agente', id: teo.id })
+  const conversa = motor.direta(w.id, p.id, teo)
+  const pede = (texto: string) => {
+    db.criaMensagem({ conversaId: conversa.id, autorTipo: 'pessoa', autorId: p.id, texto })
+    const e = db.criaExecucao({
+      workspaceId: w.id,
+      agenteId: teo.id,
+      conversaId: conversa.id,
+      pedido: texto,
+      pessoaId: p.id,
+    })
+    motor.enfileira(e)
+    return e
+  }
+  return { db, p, w, motor, teo, bia, canal, conversa, pede }
+}
+
+const chama = (nome: string, argumentos: Record<string, unknown>): Chamada => ({
+  id: `c-${nome}`,
+  nome,
+  argumentos,
+})
+
+describe('agentes conversam', () => {
+  test('falar no canal: a mensagem sai lá, @Bia acorda a Bia, e a conversa mostra onde foi', async () => {
+    const { db, motor, canal, conversa, bia, pede } = prepara({
+      Teo: [chama('falar', { para: '#produto', texto: '@Bia o deploy de hoje saiu, confere o painel?' })],
+    })
+    pede('avise o time no #produto')
+    await motor.ocioso()
+    const noCanal = db.mensagens(canal.id)
+    expect(noCanal.some((m) => m.autorTipo === 'agente' && m.texto.includes('deploy'))).toBe(true)
+    // a Bia foi acordada no canal e respondeu lá
+    expect(noCanal.some((m) => m.autorTipo === 'agente' && m.autorId === bia.id)).toBe(true)
+    const final = db.mensagens(conversa.id).at(-1)
+    expect(final?.partes.some((x) => x.tipo === 'fala' && x.onde === '#produto')).toBe(true)
+  })
+
+  test('quem foi acordado por outro agente não acorda mais ninguém (sem pingue-pongue)', async () => {
+    const { db, motor, canal, teo, pede } = prepara({
+      Teo: [chama('falar', { para: '#produto', texto: '@Bia pode olhar?' })],
+      Bia: [chama('falar', { para: '#produto', texto: '@Teo olhei, e você?' })],
+    })
+    db.adicionaParticipante(canal.id, { tipo: 'agente', id: teo.id })
+    pede('avise a Bia')
+    await motor.ocioso()
+    const doTeo = db.execucoes(canal.workspaceId, { limite: 50 }).filter((e) => e.agenteId === teo.id)
+    // o Teo rodou uma vez só (o pedido da Ana); a menção da Bia não o acordou de novo
+    expect(doTeo).toHaveLength(1)
+  })
+
+  test('canal fora do alcance e pessoa desconhecida viram erro claro', async () => {
+    const { db, motor, conversa, pede, w } = prepara({
+      Teo: [chama('falar', { para: '#vendas', texto: 'oi' }), chama('falar', { para: 'Zeca', texto: 'oi' })],
+    })
+    db.criaConversa(w.id, 'canal', 'vendas', [])
+    pede('fale com todo mundo')
+    await motor.ocioso()
+    const passos = db
+      .mensagens(conversa.id)
+      .flatMap((m) => m.partes)
+      .flatMap((x) => (x.tipo === 'passos' ? x.itens : []))
+    expect(passos.filter((x) => x.estado === 'falhou')).toHaveLength(2)
+  })
+
+  test('falar com uma pessoa vai para a conversa direta dela com o agente', async () => {
+    const { db, motor, p, teo, w, pede } = prepara({
+      Teo: [chama('falar', { para: 'Ana', texto: 'Terminei.' })],
+    })
+    const outra = db.criaPessoa('rui@b.c', 'Rui', 'x')
+    db.adicionaMembro(w.id, outra.id, 'membro')
+    // a Ana pede numa conversa com o Rui presente? Não: o Teo fala com a Ana, numa conversa direta nova
+    const e = pede('me avise')
+    await motor.ocioso()
+    expect(db.execucao(e.id)?.estado).toBe('pronta')
+    const direta = motor.direta(w.id, p.id, teo)
+    expect(db.mensagens(direta.id).length).toBeGreaterThan(0)
+  })
+
+  test('perguntar: espera a resposta e o agente segue com ela', async () => {
+    const { db, motor, p, w, pede } = prepara({
+      Teo: [chama('perguntar', { pergunta: 'Qual ambiente?', opcoes: ['produção', 'teste'] })],
+    })
+    const e = pede('suba a versão')
+    await motor.ocioso()
+    expect(db.execucao(e.id)?.estado).toBe('esperando')
+    const [ap] = db.aprovacoes(w.id, 'pendente')
+    expect(ap?.ferramenta).toBe('perguntar')
+    db.respondeAprovacao(ap?.id ?? '', 'teste')
+    motor.decide(ap?.id ?? '', 'aprovada', p.id)
+    await motor.ocioso()
+    expect(db.execucao(e.id)?.estado).toBe('pronta')
+    expect(db.aprovacao(ap?.id ?? '')?.resposta).toBe('teste')
+  })
+})

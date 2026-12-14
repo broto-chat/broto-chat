@@ -808,4 +808,8 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE agentes ADD COLUMN conta_ia_id TEXT REFERENCES contas_ia(id) ON DELETE SET NULL;
   `,
+  // a resposta da pessoa a uma pergunta do agente (ferramenta perguntar)
+  `
+  ALTER TABLE aprovacoes ADD COLUMN resposta TEXT;
+  `,
 ]

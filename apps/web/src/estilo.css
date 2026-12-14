@@ -5327,3 +5327,45 @@ kbd {
   color: var(--texto);
   background: var(--superficie);
 }
+
+/* Pergunta do agente e "falou em" */
+.form-pergunta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opcoes-pergunta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.form-pergunta .campo {
+  flex: 1;
+  min-width: 0;
+}
+.cartao-fala {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+.chapeus-novo button.sel {
+  border-color: var(--texto-suave);
+  color: var(--texto);
+  background: var(--superficie);
+
+  font-size: 13px;
+  cursor: pointer;
+}
+.cartao-fala strong {
+  color: var(--texto);
+}

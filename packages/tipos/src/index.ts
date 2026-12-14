@@ -386,6 +386,8 @@ export type Parte =
   | { tipo: 'memoria'; memoriaId: Id; texto: string }
   | { tipo: 'pagina'; paginaId: Id; titulo: string; nova: boolean }
   | { tipo: 'delegacao'; delegacaoId: Id }
+  /** o agente falou fora desta conversa: num canal ou com uma pessoa */
+  | { tipo: 'fala'; conversaId: Id; mensagemId: Id; onde: string }
 
 export interface Passo {
   texto: string
@@ -579,6 +581,8 @@ export interface Aprovacao {
   segurouMs?: number | null
   /** hora em que expirou (só em 'expirada') */
   expiradaEm?: number | null
+  /** `perguntar`: o que a pessoa respondeu */
+  resposta?: string | null
   criadoEm: number
 }
 

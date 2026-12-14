@@ -404,6 +404,13 @@ export const api = {
   cancelaDelegacao: (ws: string, id: string) => pede<Delegacao>('POST', w(ws, `/delegacoes/${id}/cancelar`)),
   aprovacoes: (ws: string, estado?: string) =>
     pede<Aprovacao[]>('GET', w(ws, `/aprovacoes${estado ? `?estado=${estado}` : ''}`)),
+  /** Responde a uma pergunta do agente (ferramenta perguntar). */
+  responde: (ws: string, id: string, resposta: string, versao?: string) =>
+    pede<Aprovacao>('POST', w(ws, `/aprovacoes/${id}`), {
+      decisao: 'aprovada',
+      resposta,
+      ...(versao ? { versao } : {}),
+    }),
   decide: (
     ws: string,
     id: string,

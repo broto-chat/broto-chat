@@ -337,6 +337,7 @@ const paraAprovacao = (l: Linha): Aprovacao & { chamadaId: string } => ({
   decididaEm: ou(l.decidida_em),
   decididaOnde: l.decidida_onde ? (s(l.decidida_onde) as LugarDecisao) : null,
   expiradaEm: l.estado === 'expirada' && l.decidida_em != null ? n(l.decidida_em) : null,
+  resposta: ou(l.resposta),
   criadoEm: n(l.criado_em),
 })
 
@@ -2636,6 +2637,22 @@ export class Banco {
   aprovacao(id: Id) {
     const l = this.um('SELECT * FROM aprovacoes WHERE id = ?', id)
     return l ? paraAprovacao(l) : null
+  }
+
+  /** O pedido de uma chamada de ferramenta (a pergunta que a execução fez). */
+  aprovacaoDaChamada(execucaoId: Id, chamadaId: string) {
+    const l = this.um(
+      'SELECT * FROM aprovacoes WHERE execucao_id = ? AND chamada_id = ? ORDER BY criado_em DESC LIMIT 1',
+      execucaoId,
+      chamadaId,
+    )
+    return l ? paraAprovacao(l) : null
+  }
+
+  /** Guarda a resposta da pessoa a uma pergunta ainda pendente. */
+  respondeAprovacao(id: Id, resposta: string) {
+    this.roda("UPDATE aprovacoes SET resposta = ? WHERE id = ? AND estado = 'pendente'", resposta, id)
+    return this.aprovacao(id)
   }
 
   aprovacoes(workspaceId: Id, estado?: Aprovacao['estado']) {

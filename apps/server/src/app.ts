@@ -3346,6 +3346,8 @@ export function criaApp(d: Dependencias) {
         // cofre_pedir: o que a pessoa digitou no cartão; vai direto para o cofre
         valor: z.string().min(1).max(20_000).optional(),
         usuario: z.string().trim().max(200).optional(),
+        // perguntar: a opção que a pessoa tocou ou o que escreveu
+        resposta: z.string().trim().min(1).max(2000).optional(),
         // onde a pessoa decidiu (o cartão mostra "Você aprovou no celular")
         onde: z.enum(['conversa', 'caixa', 'celular', 'notch']).optional(),
         // como aprovou: segurar o botão (ms), tecla, dois passos ou toque; ação que não volta pede segurar
@@ -3361,6 +3363,15 @@ export function criaApp(d: Dependencias) {
     if (b.versao && ap.estado === 'pendente' && b.versao !== ap.versao) {
       motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, { metodo: b.metodo, versao: b.versao })
       throw new ErroPedido(409, 'Esse pedido mudou. Abra de novo para decidir.')
+    }
+    if (ap.ferramenta === 'perguntar' && b.decisao === 'aprovada') {
+      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa pergunta já foi respondida.')
+      if (!b.resposta) throw new ErroPedido(400, 'Escolha uma opção ou escreva a resposta.')
+      const args = ap.argumentos as { opcoes?: unknown; outra?: unknown }
+      const opcoes = Array.isArray(args.opcoes) ? args.opcoes.map(String) : []
+      if (args.outra === false && !opcoes.includes(b.resposta))
+        throw new ErroPedido(400, 'Escolha uma das opções.')
+      db.respondeAprovacao(ap.id, b.resposta)
     }
     if (ap.ferramenta === 'cofre_pedir' && b.decisao === 'aprovada') {
       if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
