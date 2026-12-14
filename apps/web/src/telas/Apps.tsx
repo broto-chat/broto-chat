@@ -116,6 +116,10 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
   )
   const [autenticacao, setAutenticacao] = useState<Conexao['autenticacao']>(modelo?.autenticacao ?? 'nenhuma')
   const [token, setToken] = useState('')
+  // app do catálogo com outras entradas por token: '' é a autenticação padrão dele
+  const [modoToken, setModoToken] = useState('')
+  const [email, setEmail] = useState('')
+  const modo = modelo?.modosToken?.find((m) => m.id === modoToken)
   const [clienteId, setClienteId] = useState('')
   const [clienteSegredo, setClienteSegredo] = useState('')
   const [quem, setQuem] = useState<string[]>(() => agentes.map((a) => a.id))
@@ -145,6 +149,7 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
         : {}),
       ...(proprio ? { autenticacao } : {}),
       ...(token.trim() ? { token: token.trim() } : {}),
+      ...(modo ? { modoToken: modo.id, ...(modo.email ? { email: email.trim() } : {}) } : {}),
       ...(clienteId.trim() ? { clienteId: clienteId.trim() } : {}),
       ...(clienteSegredo.trim() ? { clienteSegredo: clienteSegredo.trim() } : {}),
     }
@@ -165,8 +170,8 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
     }
   }
 
-  const precisaToken = autenticacao === 'token'
-  const oauth = autenticacao === 'oauth'
+  const precisaToken = autenticacao === 'token' || Boolean(modo)
+  const oauth = autenticacao === 'oauth' && !modo
   // no body: dentro de páginas com rolagem própria o fixed não cobre a tela
   return createPortal(
     // biome-ignore lint/a11y/noStaticElementInteractions: clicar fora fecha; o teclado fecha com Esc
@@ -250,10 +255,35 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
                   />
                 </div>
               )}
+              {modelo?.modosToken && (
+                <div>
+                  <p className="campo-rotulo">Como entra</p>
+                  <Segmentado
+                    rotulo="Como entra"
+                    valor={modoToken}
+                    opcoes={[
+                      { valor: '', texto: modelo.autenticacao === 'oauth' ? 'Entrar com a conta' : 'Padrão' },
+                      ...modelo.modosToken.map((m) => ({ valor: m.id, texto: m.rotulo })),
+                    ]}
+                    muda={setModoToken}
+                  />
+                </div>
+              )}
+              {modo?.email && (
+                <Campo rotulo="E-mail da conta">
+                  <input
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    type="email"
+                    autoComplete="off"
+                  />
+                </Campo>
+              )}
               {precisaToken && (
                 <Campo
-                  rotulo="Token"
-                  dica={modelo?.ajudaToken ?? 'Vai no cabeçalho Authorization, como Bearer.'}
+                  rotulo={modo && !modo.email ? 'Chave' : 'Token'}
+                  dica={modo?.ajuda ?? modelo?.ajudaToken ?? 'Vai no cabeçalho Authorization, como Bearer.'}
                 >
                   <input
                     value={token}
@@ -271,6 +301,7 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
                     <Icone nome="cadeado" tamanho={12} className="inline" /> Ao conectar, abre a página de
                     entrada do {nome || 'app'}. Depois você volta para cá sozinho.
                   </p>
+                  {modelo?.ajudaOauth && <p className="discreto pequeno">{modelo.ajudaOauth}</p>}
                   {(modelo?.precisaCliente || proprio) && (
                     <details open={Boolean(modelo?.precisaCliente)} className="detalhes-cliente">
                       <summary>

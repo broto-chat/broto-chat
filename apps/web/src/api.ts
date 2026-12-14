@@ -225,6 +225,9 @@ export interface NovaConexao {
   args?: string[]
   autenticacao?: Conexao['autenticacao']
   token?: string
+  /** modo de token do app do catálogo (ex.: Atlassian `pessoal` ou `servico`) */
+  modoToken?: string
+  email?: string
   clienteId?: string
   clienteSegredo?: string
   agentes?: string[]

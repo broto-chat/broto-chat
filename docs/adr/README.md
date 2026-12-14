@@ -56,3 +56,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0052](0052-broto-segue-o-mascote-a-risca.md) | O Broto do app e do notch segue o broto-chat-mascot à risca: sem catálogo, preferências ou animação próprios (aceito) |
 | [0053](0053-varias-contas-claude-por-login.md) | Várias contas Claude por login do próprio `claude`, uma pasta por conta, e o motor alternando entre as contas no limite (aceito) |
 | [0054](0054-ferramentas-do-github-pelo-app.md) | Ferramentas do GitHub para os agentes pelo app do broto (token de instalação só para o MCP do GitHub) ou por token pessoal (aceito) |
+| [0055](0055-jira-e-confluence-por-token.md) | Jira e Confluence por token de API pessoal (Basic com e-mail) ou chave de conta de serviço, além do OAuth (aceito) |

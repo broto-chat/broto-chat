@@ -1011,6 +1011,13 @@ export interface AppCatalogo {
   ajudaToken?: string
   /** OAuth sem registro automático: precisa de client ID e secret, e como conseguir */
   precisaCliente?: string
+  /** o que a pessoa precisa saber antes de entrar por OAuth (ex.: liberação do admin) */
+  ajudaOauth?: string
+  /**
+   * Outras entradas por token, além da autenticação padrão (ADR 0055). Com `email`, o token vai como
+   * `Basic base64(email:token)`; sem, como `Bearer token`.
+   */
+  modosToken?: { id: string; rotulo: string; email?: boolean; ajuda: string }[]
   /** página de documentação do servidor */
   docs: string
   /** letra e cor do ícone */
@@ -1075,6 +1082,23 @@ export const CATALOGO_APPS: AppCatalogo[] = [
     transporte: 'http',
     url: 'https://mcp.atlassian.com/v2/mcp',
     autenticacao: 'oauth',
+    ajudaOauth:
+      'O admin da organização Atlassian precisa liberar o endereço deste servidor em admin.atlassian.com › Rovo MCP server › Domains. Sem isso, use um token.',
+    modosToken: [
+      {
+        id: 'pessoal',
+        rotulo: 'Token de API',
+        email: true,
+        ajuda:
+          'Seu e-mail da Atlassian e um token de id.atlassian.com › Segurança › Tokens de API. O admin precisa ligar a entrada por token de API no Rovo MCP server.',
+      },
+      {
+        id: 'servico',
+        rotulo: 'Conta de serviço',
+        ajuda:
+          'A chave de API de uma conta de serviço (admin.atlassian.com › Contas de serviço). O admin precisa ligar a entrada por token de API no Rovo MCP server.',
+      },
+    ],
     docs: 'https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/',
     cor: '#3b82f6',
   },

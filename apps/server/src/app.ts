@@ -5084,6 +5084,9 @@ export function criaApp(d: Dependencias) {
         args: z.array(z.string().max(500)).max(40).optional(),
         autenticacao: z.enum(['nenhuma', 'token', 'oauth', 'github-app']).optional(),
         token: z.string().trim().min(1).max(4000).optional(),
+        /** com um modo de token que pede e-mail (Atlassian): vira `Basic base64(email:token)` */
+        email: z.string().trim().email().max(254).optional(),
+        modoToken: z.string().max(40).optional(),
         clienteId: z.string().trim().min(1).max(500).optional(),
         clienteSegredo: z.string().trim().min(1).max(500).optional(),
         agentes: z.array(z.string()).optional(),
@@ -5096,7 +5099,16 @@ export function criaApp(d: Dependencias) {
     if (!url) throw new ErroPedido(400, 'Informe o endereço do servidor ou o comando.')
     if (transporte === 'stdio') exigeStdio()
     if (transporte === 'http') exigeHttps(url)
-    const autenticacao = b.autenticacao ?? modelo?.autenticacao ?? 'nenhuma'
+    // app do catálogo: só a autenticação dele ou um dos modos de token que ele aceita
+    const modo = b.modoToken ? modelo?.modosToken?.find((x) => x.id === b.modoToken) : undefined
+    if (b.modoToken && !modo) throw new ErroPedido(400, 'Esse app não entra desse jeito.')
+    if (modo) {
+      if (!b.token) throw new ErroPedido(400, 'Cole o token deste app.')
+      if (modo.email && !b.email) throw new ErroPedido(400, 'Falta o e-mail da conta.')
+      if (modo.email) b.token = `Basic ${Buffer.from(`${b.email}:${b.token}`).toString('base64')}`
+      else if (/\s/.test(b.token)) throw new ErroPedido(400, 'Cole só a chave, sem espaço.')
+    } else if (b.email) throw new ErroPedido(400, 'E-mail só vale para entrada por token de API.')
+    const autenticacao = modo ? 'token' : (b.autenticacao ?? modelo?.autenticacao ?? 'nenhuma')
     if (autenticacao === 'token' && !b.token) throw new ErroPedido(400, 'Cole o token deste app.')
     if (autenticacao === 'github-app') {
       if (b.app !== 'github' || b.url || b.transporte)
