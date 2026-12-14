@@ -212,7 +212,11 @@ fi
 SEGREDO=""
 [ -f "$AMBIENTE" ] && SEGREDO="$($SUDO sed -n 's/^BROTO_SECRET=//p' "$AMBIENTE")"
 [ -n "$SEGREDO" ] || SEGREDO="$(head -c 32 /dev/urandom | base64 | tr -d '/+=\n' | head -c 43)"
-$SUDO tee "$AMBIENTE" >/dev/null <<EOF
+# token das métricas (#458): nasce uma vez e fica, como o segredo-mestre
+METRICAS=""
+[ -f "$AMBIENTE" ] && METRICAS="$($SUDO sed -n 's/^METRICAS_TOKEN=//p' "$AMBIENTE" | tail -1)"
+[ -n "$METRICAS" ] || METRICAS="$(head -c 48 /dev/urandom | base64 | tr -d '/+=\n' | head -c 48)"
+$SUDO sh -c 'umask 077; cat > "$1"' _ "$AMBIENTE" <<EOF
 NODE_ENV=production
 PORT=$PORTA
 HOST=$HOST
@@ -221,6 +225,8 @@ DATA_DIR=$DADOS
 WEB_DIR=$PASTA/web
 MAQUINA_BIN=$PASTA/broto-maquina
 BROTO_SECRET=$SEGREDO
+LOG_FORMATO=json
+METRICAS_TOKEN=$METRICAS
 EOF
 $SUDO chmod 600 "$AMBIENTE"
 
@@ -246,6 +252,101 @@ EOF
 $SUDO systemctl daemon-reload
 $SUDO systemctl enable --now broto-chat >/dev/null
 $SUDO systemctl restart broto-chat
+
+# ---- proteção do servidor (#458): nunca tranca a pessoa fora. O SSH entra primeiro, nenhuma regra
+# existente é apagada e, havendo regras, só mexe se a pessoa disser que sim.
+
+# portas do SSH: a do sshd (config), as que o sshd escuta de verdade (ssh.socket pode diferir do
+# config) e a da sessão atual. Cai para 22 se nada der para ler.
+portas_ssh() {
+  P="$($SUDO sshd -T 2>/dev/null | sed -n 's/^port //p' | sort -u | tr '\n' ' ')"
+  P="$P $(ss -tlnpH 2>/dev/null | grep sshd | awk '{print $4}' | sed 's/.*://' | sort -u | tr '\n' ' ')"
+  [ -n "${SSH_CONNECTION:-}" ] && P="$P ${SSH_CONNECTION##* }"
+  P="$(echo "$P" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -un | tr '\n' ' ')"
+  [ -n "$P" ] || P=22
+  echo "$P"
+}
+
+# portas que escutam fora do próprio computador (e da rede do Tailscale), além do SSH e das que o
+# instalador abre. $1 = portas abertas pelo instalador
+escutas_publicas() {
+  EXCETO=" $(portas_ssh) $1 "
+  ss -tlnH 2>/dev/null | awk '{print $4}' | grep -Ev '^(127\.|\[::1\]|100\.|\[fd7a:)' | sed 's/.*://' | sort -un |
+    while read -r p; do
+      case "$EXCETO" in *" $p "*) ;; *) printf '%s ' "$p" ;; esac
+    done
+}
+
+# pergunta s/N no terminal (o script vem por pipe, então lê de /dev/tty); sem terminal, a resposta é não.
+# O teste do terminal roda num subshell: no dash, um redirecionamento que falha num builtin
+# especial (:) encerra o shell inteiro.
+confirma() {
+  if (exec </dev/tty) 2>/dev/null; then
+    printf '%s [s/N] ' "$1" >/dev/tty
+    read -r R </dev/tty 2>/dev/null || R=n
+    case "$R" in s | S | sim | Sim) return 0 ;; esac
+  fi
+  return 1
+}
+
+# $1 = portas abertas além do SSH, separadas por espaço (vazio = só o SSH)
+protege_servidor() {
+  if ! command -v ufw >/dev/null 2>&1; then
+    diz "este servidor não tem o ufw: não mexi nas portas. Se usa outro firewall, deixe aberto só o SSH${1:+ e as portas $1}."
+    return 0
+  fi
+  # regras já cadastradas, mesmo com o ufw desligado
+  REGRAS="$($SUDO ufw show added 2>/dev/null | grep -c '^ufw ' || true)"
+  ESCUTAS="$(escutas_publicas "$1")"
+  JA_ATIVO=0
+  if [ "$REGRAS" -gt 0 ]; then
+    confirma "o ufw já tem regras. Posso só acrescentar SSH${1:+ e as portas $1} (nenhuma regra sua é apagada)?" || {
+      diz "não mexi nas suas regras do ufw. Confira que só o SSH${1:+ e as portas $1} ficam abertos."
+      return 0
+    }
+    JA_ATIVO=1
+  elif [ -n "$ESCUTAS" ]; then
+    confirma "há outros serviços escutando na rede (portas: ${ESCUTAS% }). Ligar o firewall vai bloqueá-los. Ligar mesmo assim?" || {
+      diz "não liguei o ufw: há serviços na rede (portas: ${ESCUTAS% }). Libere o que precisa e rode de novo, ou ligue o firewall você mesmo."
+      return 0
+    }
+  fi
+  for p in $(portas_ssh) $1; do
+    $SUDO ufw allow "$p/tcp" >/dev/null
+  done
+  # Tailscale: o tráfego do time entra pela interface tailscale0
+  [ "${TAILSCALE:-0}" = 1 ] && $SUDO ufw allow in on tailscale0 >/dev/null
+  if [ "$JA_ATIVO" = 0 ]; then
+    $SUDO ufw default deny incoming >/dev/null
+    $SUDO ufw default allow outgoing >/dev/null
+  fi
+  $SUDO ufw --force enable >/dev/null
+  diz "ufw ligado: abertos só o SSH${1:+ e as portas $1}"
+  if command -v docker >/dev/null 2>&1; then
+    diz "atenção: o Docker publica portas por fora do ufw. Confira com 'docker ps' o que está exposto."
+  fi
+}
+
+# correções de segurança instaladas sozinhas (Debian e Ubuntu), sem reinício automático.
+# Opcional: se falhar (apt ocupado), o instalador segue.
+atualizacoes_automaticas() {
+  command -v apt-get >/dev/null 2>&1 || return 0
+  diz "ligando as atualizações automáticas de segurança"
+  if {
+    $SUDO apt-get update -qq >/dev/null &&
+      DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq unattended-upgrades >/dev/null &&
+      printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' | $SUDO tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null &&
+      printf 'Unattended-Upgrade::Automatic-Reboot "false";\n' | $SUDO tee /etc/apt/apt.conf.d/52broto-sem-reinicio >/dev/null
+  }; then :; else
+    diz "não consegui ligar as atualizações automáticas (o apt pode estar ocupado). O resto está pronto; tente depois: apt-get install unattended-upgrades"
+  fi
+}
+
+# só recomenda: trocar o login do SSH por chave é decisão da pessoa
+recomenda_ssh() {
+  echo "  SSH: entre por chave e desligue a senha (PasswordAuthentication no, em /etc/ssh/sshd_config)."
+  echo "  Só faça isso depois de testar o login por chave em outra janela. O instalador não mexe no SSH."
+}
 
 # ---- cópia noturna (#456): VACUUM INTO toda noite, as 14 mais novas ficam em $DADOS/copias
 
@@ -330,6 +431,13 @@ if [ "$TAILSCALE" = 1 ]; then
   $SUDO tailscale serve --bg --https=443 "http://127.0.0.1:$PORTA" >/dev/null
 fi
 
+# portas além do SSH: 80 e 443 com domínio, a do servidor só com --inseguro, nenhuma com Tailscale
+ABRIR=""
+[ -n "$DOMINIO" ] && [ "$TAILSCALE" = 0 ] && ABRIR="80 443"
+[ "$INSEGURO" = 1 ] && [ "$TAILSCALE" = 0 ] && [ -z "$DOMINIO" ] && ABRIR="$PORTA"
+protege_servidor "$ABRIR"
+atualizacoes_automaticas
+
 diz "esperando ligar"
 espera_saude "$PORTA" 60 || falha "não ligou. Veja: journalctl -u broto-chat -n 50"
 
@@ -347,6 +455,8 @@ else
 fi
 echo "  Cópia do banco toda noite em $DADOS/copias (as 14 mais novas). Restaurar: docs/copia-na-vps.md."
 echo "  Os dados ficam em $DADOS. Para atualizar: rode de novo com --atualizar."
+echo "  Logs em JSON (LOG_FORMATO=json) e o METRICAS_TOKEN das métricas estão em $AMBIENTE."
+recomenda_ssh
 aviso_segredo
 [ "$HOST" = 0.0.0.0 ] && echo "  Sem HTTPS (--inseguro). Para o time, use --dominio seu.dominio.com ou --tailscale."
 exit 0

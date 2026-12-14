@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -41,18 +41,28 @@ function funcao(nome: string) {
 const base = ['diz', 'falha', 'valor', 'porta_valida'].map(funcao).join('\n')
 
 // roda um trecho com comandos falsos (curl, systemctl, sha256sum) no começo do PATH
-function rodar(corpo: string, falsos: Record<string, string>, extra = '') {
+// Com isolado, o PATH só tem as ferramentas básicas (sed, grep...) e os falsos: apt-get, ufw, sshd,
+// ss, docker e sudo do computador que roda o teste nunca são chamados (nem na CI, nem como root).
+const BASICAS =
+  'sed sort tr grep awk cat head tail cut wc mkdir chmod rm touch sleep dirname basename id uname sh'
+function rodar(corpo: string, falsos: Record<string, string>, extra = '', isolado = false) {
   const dir = mkdtempSync(join(tmpdir(), 'instalar-'))
   const bin = join(dir, 'bin')
   mkdirSync(bin)
+  if (isolado) {
+    for (const nome of BASICAS.split(' ')) {
+      const real = Bun.which(nome)
+      if (real) symlinkSync(real, join(bin, nome))
+    }
+  }
   for (const [nome, conteudo] of Object.entries(falsos)) {
     writeFileSync(join(bin, nome), `#!/bin/sh\n${conteudo}\n`)
     chmodSync(join(bin, nome), 0o755)
   }
   const r = Bun.spawnSync(
-    ['sh', '-c', `set -eu\nSUDO=""\nTMP='${dir}'\nPASTA='${dir}/opt'\n${base}\n${extra}\n${corpo}`],
+    ['/bin/sh', '-c', `set -eu\nSUDO=""\nTMP='${dir}'\nPASTA='${dir}/opt'\n${base}\n${extra}\n${corpo}`],
     {
-      env: { PATH: `${bin}:/usr/bin:/bin`, D: dir },
+      env: { PATH: isolado ? bin : `${bin}:/usr/bin:/bin`, D: dir },
     },
   )
   return { codigo: r.exitCode, saida: r.stdout.toString() + r.stderr.toString(), dir }
@@ -190,4 +200,210 @@ test('o padrão escuta só em 127.0.0.1 e 0.0.0.0 só vem com --inseguro', () =>
 
 test('o fim mostra o túnel SSH no modo local', () => {
   expect(script).toContain('ssh -L $PORTA:127.0.0.1:$PORTA')
+})
+
+// ---- #458: portas, regras existentes, atualizações automáticas, logs e token
+
+const protecao = [
+  'portas_ssh',
+  'escutas_publicas',
+  'confirma',
+  'protege_servidor',
+  'atualizacoes_automaticas',
+]
+  .map(funcao)
+  .join('\n')
+
+// ufw falso: 'show added' devolve as regras já cadastradas; o resto vai para o log
+const ufwFalso = (regras: string) =>
+  `case "$1" in show) printf '%s\\n' 'Added user rules (see ufw status for running firewall):' '${regras}' ;; status) echo 'Status: inactive' ;; *) echo "ufw $*" >> "$D/log" ;; esac`
+const SEM_REGRAS = '(None)'
+const COM_REGRAS = 'ufw allow 22/tcp'
+// ss falso: o que escuta (coluna 4 = endereço local)
+const ssFalso = (...locais: string[]) =>
+  `case "$*" in *p*) exit 0 ;; esac\nprintf '%s\\n' ${locais.map((l) => `'LISTEN 0 128 ${l} 0.0.0.0:*'`).join(' ')}`
+const SO_LOCAL = ssFalso('127.0.0.1:47821', '[::1]:631', '127.0.0.53%lo:53')
+
+function logDe(dir: string) {
+  try {
+    return readFileSync(join(dir, 'log'), 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+test('sem regras: abre só o SSH e as portas do modo, negando o resto', () => {
+  const r = rodar('protege_servidor "80 443"', { ufw: ufwFalso(SEM_REGRAS), ss: SO_LOCAL }, protecao, true)
+  const log = logDe(r.dir)
+  expect(log).toContain('ufw allow 22/tcp')
+  expect(log).toContain('ufw allow 80/tcp')
+  expect(log).toContain('ufw allow 443/tcp')
+  expect(log).toContain('ufw default deny incoming')
+  expect(log).toContain('ufw --force enable')
+  // o SSH é liberado antes de ligar
+  expect(log.indexOf('allow 22/tcp')).toBeLessThan(log.indexOf('--force enable'))
+  expect(log).not.toMatch(/ufw allow (?!(22|80|443)\/tcp)/)
+})
+
+test('SSH: soma a porta do sshd, a que o sshd escuta de verdade e a da sessão atual', () => {
+  const r = rodar(
+    'SSH_CONNECTION="1.2.3.4 5555 5.6.7.8 2200"\nportas_ssh',
+    {
+      sshd: 'printf "port 2222\\nport 22\\n"',
+      ss: 'printf "LISTEN 0 128 0.0.0.0:2323 0.0.0.0:* users:((\\"sshd\\",pid=1,fd=3))\\n"',
+    },
+    protecao,
+    true,
+  )
+  expect(r.saida.trim().split(/\s+/).sort()).toEqual(['22', '2200', '2222', '2323'])
+})
+
+test('Tailscale: libera a interface tailscale0 e só ela; sem Tailscale, nada disso', () => {
+  const falsos = { ufw: ufwFalso(SEM_REGRAS), ss: SO_LOCAL }
+  const com = rodar('TAILSCALE=1\nprotege_servidor ""', falsos, protecao, true)
+  const log = logDe(com.dir)
+  expect(log).toContain('ufw allow in on tailscale0')
+  expect(log).toContain('ufw allow 22/tcp')
+  expect(log).not.toContain('80/tcp')
+  const sem = rodar('TAILSCALE=0\nprotege_servidor ""', falsos, protecao, true)
+  expect(logDe(sem.dir)).not.toContain('tailscale0')
+})
+
+test('serviço já escutando na rede: sem terminal não liga o ufw e lista as portas', () => {
+  const r = rodar(
+    'protege_servidor "80 443"',
+    {
+      ufw: ufwFalso(SEM_REGRAS),
+      ss: ssFalso('0.0.0.0:22', '0.0.0.0:5432', '[::]:25', '127.0.0.1:47821'),
+    },
+    `${protecao}\nconfirma() { return 1; }`,
+    true,
+  )
+  expect(r.codigo).toBe(0)
+  expect(r.saida).toContain('não liguei o ufw')
+  expect(r.saida).toContain('5432')
+  expect(r.saida).toContain('25')
+  expect(logDe(r.dir)).toBe('')
+})
+
+test('serviço escutando e resposta sim: liga, com o SSH liberado antes', () => {
+  const r = rodar(
+    'protege_servidor ""',
+    { ufw: ufwFalso(SEM_REGRAS), ss: ssFalso('0.0.0.0:5432') },
+    `${protecao}\nconfirma() { return 0; }`,
+    true,
+  )
+  const log = logDe(r.dir)
+  expect(log.indexOf('allow 22/tcp')).toBeLessThan(log.indexOf('--force enable'))
+  expect(log).toContain('ufw default deny incoming')
+})
+
+test('regras cadastradas com o ufw desligado contam como regras: sem resposta, não mexe', () => {
+  const r = rodar(
+    'protege_servidor "80 443"',
+    { ufw: ufwFalso(COM_REGRAS), ss: SO_LOCAL },
+    `${protecao}\nconfirma() { return 1; }`,
+    true,
+  )
+  expect(r.saida).toContain('não mexi nas suas regras')
+  expect(logDe(r.dir)).toBe('')
+})
+
+test('com regras e resposta sim: só acrescenta, sem trocar o padrão nem apagar', () => {
+  const r = rodar(
+    'protege_servidor "80 443"',
+    { ufw: ufwFalso(COM_REGRAS), ss: SO_LOCAL },
+    `${protecao}\nconfirma() { return 0; }`,
+    true,
+  )
+  const log = logDe(r.dir)
+  expect(log).toContain('ufw allow 443/tcp')
+  expect(log).not.toContain('default')
+  expect(log).not.toMatch(/delete|reset/)
+})
+
+test('sem ufw: não mexe e avisa', () => {
+  const r = rodar('protege_servidor ""', {}, protecao, true)
+  expect(r.codigo).toBe(0)
+  expect(r.saida).toContain('não tem o ufw')
+})
+
+test('Docker presente: avisa que ele publica portas por fora do ufw', () => {
+  const r = rodar(
+    'protege_servidor ""',
+    { ufw: ufwFalso(SEM_REGRAS), ss: SO_LOCAL, docker: 'exit 0' },
+    protecao,
+    true,
+  )
+  expect(r.saida).toContain('Docker publica portas por fora do ufw')
+})
+
+// o confirma de verdade, no sh do sistema (dash na CI), sem terminal de controle (ssh sem -t, cloud-init)
+const temSetsid = Bun.which('setsid') !== null
+test.skipIf(!temSetsid)('confirma sem terminal: devolve 1 e o script continua (não morre no dash)', () => {
+  const r = Bun.spawnSync(
+    [
+      'setsid',
+      '/bin/sh',
+      '-c',
+      `${funcao('confirma')}\nconfirma "pergunta?" </dev/null\necho "codigo=$?"\necho depois`,
+    ],
+    { stdin: 'ignore' },
+  )
+  const saida = r.stdout.toString()
+  expect(saida).toContain('codigo=1')
+  expect(saida).toContain('depois')
+})
+
+test('a trava do terminal usa subshell, sem builtin especial com redirecionamento', () => {
+  expect(funcao('confirma')).toContain('(exec </dev/tty) 2>/dev/null')
+  expect(funcao('confirma')).not.toContain('{ : </dev/tty; }')
+})
+
+test('unattended-upgrades é instalado e ligado; o apt do computador nunca é chamado', () => {
+  const r = rodar(
+    'atualizacoes_automaticas',
+    { 'apt-get': 'echo "apt-get $*" >> "$D/log"', tee: 'cat > "$D/auto$$"' },
+    protecao,
+    true,
+  )
+  expect(logDe(r.dir)).toContain('install -y -qq unattended-upgrades')
+  expect(r.saida).not.toContain('não consegui')
+  // sem apt-get no PATH: não faz nada, nem erro
+  const sem = rodar('atualizacoes_automaticas && echo ok', {}, protecao, true)
+  expect(sem.saida).toContain('ok')
+  expect(logDe(sem.dir)).toBe('')
+})
+
+test('apt ocupado ou falhando não derruba o instalador: avisa e segue', () => {
+  const r = rodar(
+    'atualizacoes_automaticas\necho seguiu',
+    { 'apt-get': 'exit 100', tee: 'cat >/dev/null' },
+    protecao,
+    true,
+  )
+  expect(r.codigo).toBe(0)
+  expect(r.saida).toContain('não consegui ligar as atualizações automáticas')
+  expect(r.saida).toContain('seguiu')
+})
+
+test('o arquivo de ambiente nasce com umask 077, sem janela legível por outros', () => {
+  expect(script).toMatch(/umask 077; cat > "\$1"' _ "\$AMBIENTE"/)
+})
+
+test('o ambiente sai com logs JSON e o token das métricas, e o fim não imprime o token', () => {
+  expect(script).toContain('LOG_FORMATO=json')
+  expect(script).toContain('METRICAS_TOKEN=$METRICAS')
+  expect(script).toMatch(/sed -n 's\/\^METRICAS_TOKEN=\/\/p'/)
+  expect(script).not.toMatch(/(echo|printf|diz)[^\n]*\$METRICAS/)
+})
+
+test('o SSH só é recomendado: o instalador nunca edita o sshd_config', () => {
+  expect(script).toContain('recomenda_ssh')
+  expect(script).not.toMatch(/(sed -i|tee|>>?)[^\n]*sshd_config/)
+  expect(script).not.toMatch(/systemctl (re)?(start|load|restart) (ssh|sshd)/)
+})
+
+test('o firewall roda antes de esperar o serviço e só na instalação completa', () => {
+  expect(script.indexOf('protege_servidor "$ABRIR"')).toBeGreaterThan(script.indexOf('exit 0\nfi\n'))
 })
