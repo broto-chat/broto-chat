@@ -240,7 +240,7 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
   }
 
   const volta = (ws: Id, ok: boolean, texto: string) =>
-    `${base}/w/${ws}/ajustes/github?github=${ok ? 'ok' : 'erro'}&mensagem=${encodeURIComponent(texto)}`
+    `${base}/w/${ws}/ajustes/apps/github?github=${ok ? 'ok' : 'erro'}&mensagem=${encodeURIComponent(texto)}`
 
   w.get('/github-app', async (c) => c.json(await estadoDe(c.get('workspace').id)))
 

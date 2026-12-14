@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type EstadoGithubApp } from '../api'
-import { vai } from '../rota'
 import { ouveAvisos, useEstado } from '../store'
 import { avisa } from '../ui/Avisos'
 import { Botao, Etiqueta } from '../ui/base'
 import { Esqueleto, Falha } from '../ui/Estados'
+import { Icone } from '../ui/Icone'
+import { ConectarApp, IconeApp } from './Apps'
 import { Linha } from './Conta'
-import { TopoAjustes } from './TopoAjustes'
 
 /** Manda o manifest ao GitHub num formulário (é assim que o GitHub recebe o app novo). */
 function enviaManifest(acao: string, manifest: unknown) {
@@ -27,7 +27,7 @@ function enviaManifest(acao: string, manifest: unknown) {
  * repositórios que ela escolher. Instalado, os agentes ganham as ferramentas do GitHub com o token
  * do app, que o servidor renova sozinho. A outra entrada é um token pessoal, em Apps conectados.
  */
-export function GithubSecao() {
+export function GithubAppDetalhe({ voltar }: { voltar: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const dono = useEstado((e) => e.painel?.cargo) === 'dono'
   const [estado, setEstado] = useState<EstadoGithubApp | null>(null)
@@ -35,6 +35,7 @@ export function GithubSecao() {
   const [org, setOrg] = useState('')
   const [repos, setRepos] = useState<string[] | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  const [token, setToken] = useState(false)
 
   const carrega = useCallback(() => {
     setFalhou(false)
@@ -101,12 +102,20 @@ export function GithubSecao() {
 
   return (
     <>
-      <TopoAjustes
-        titulo="GitHub"
-        texto="Os agentes leem e mexem nos seus repositórios (issues, pull requests, código) pelas ferramentas do GitHub. Escrever pede o seu ok."
-      >
-        {selo}
-      </TopoAjustes>
+      <button type="button" className="link-voltar" onClick={voltar}>
+        <Icone nome="esquerda" tamanho={14} /> Apps
+      </button>
+      <header className="detalhe-app-topo">
+        <IconeApp app="github" nome="GitHub" tamanho={56} />
+        <div className="item-textos">
+          <h2>App do GitHub deste servidor</h2>
+          <span className="item-sub">{selo ?? 'Ainda não criado'}</span>
+        </div>
+      </header>
+      <p className="discreto">
+        O GitHub cria o app já preenchido e volta para cá. Os agentes leem e mexem nos repositórios que você
+        escolher (issues, pull requests, código); escrever pede o seu ok.
+      </p>
       <section className="grupo-ajustes">
         <h3>App do broto no GitHub</h3>
         {falhou ? (
@@ -205,12 +214,13 @@ export function GithubSecao() {
             titulo="Token clássico ou fine-grained"
             texto="Os agentes agem como você, com o que o token permite. Bom para começar ou sem endereço público."
           >
-            <Botao pequeno onClick={() => vai(`/w/${ws}/ajustes/apps?conectar=github`)}>
+            <Botao pequeno onClick={() => setToken(true)}>
               Conectar com token
             </Botao>
           </Linha>
         </div>
       </section>
+      {token && <ConectarApp app="github" fecha={() => setToken(false)} />}
     </>
   )
 }

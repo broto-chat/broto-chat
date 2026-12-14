@@ -19,14 +19,13 @@ import { Icone } from '../ui/Icone'
 import { nomeDoModelo } from '../ui/Modelo'
 import { opcaoAgente } from '../ui/opcoes'
 import { PaginaComNav } from '../ui/Pagina'
-import { AppsSecao } from './Apps'
 import { AutonomiaSecao } from './AutonomiaSecao'
+import { AppsSecao } from './apps/Hub'
 import { ClaudeSecao } from './ClaudeSecao'
 import { ComputadorSecao, ponteDoApp } from './Computador'
 import { AvatarPessoa, ContaSecao, Linha, NotificacoesSecao, PessoasSecao, WorkspaceSecao } from './Conta'
 import { ContasIaSecao } from './ContasIaSecao'
 import { CargosSecao } from './equipe/Cargos'
-import { GithubSecao } from './GithubSecao'
 import { HistoricoSecao } from './HistoricoSecao'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
@@ -49,8 +48,7 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
       ['autonomia', 'Autonomia', 'escudo'],
       ['provedores', 'Provedores de IA', 'ia'],
       ['contas', 'Contas de IA', 'usuario'],
-      ['apps', 'Apps conectados', 'tomada'],
-      ['github', 'GitHub', 'link'],
+      ['apps', 'Apps', 'tomada'],
       ['maquinas', 'Máquinas', 'computador'],
       ['cofre', 'Cofre', 'cadeado'],
       ['uso', 'Uso e custo', 'grafico'],
@@ -89,7 +87,18 @@ const PRECISA: Record<string, Permissao> = {
   contas: 'chaves.ia',
 }
 
-export function Ajustes({ secao, raiz = false }: { secao: string; raiz?: boolean }) {
+export function Ajustes({
+  secao,
+  raiz = false,
+  sub,
+  id,
+}: {
+  secao: string
+  raiz?: boolean
+  /** uma página dentro da seção (Apps: loja, acesso, github, c/<id>) */
+  sub?: string | undefined
+  id?: string | undefined
+}) {
   const ws = useEstado((e) => e.ws) as string
   const perms = useEstado((e) => e.painel?.permissoes) ?? []
   const pode = (k: string) => !PRECISA[k] || perms.includes(PRECISA[k] as Permissao)
@@ -124,8 +133,8 @@ export function Ajustes({ secao, raiz = false }: { secao: string; raiz?: boolean
         {secao === 'autonomia' && <AutonomiaSecao />}
         {secao === 'provedores' && <ProvedoresSecao />}
         {secao === 'contas' && pode('contas') && <ContasIaSecao />}
-        {secao === 'apps' && <AppsSecao />}
-        {secao === 'github' && <GithubSecao />}
+        {secao === 'apps' && <AppsSecao sub={sub} id={id} />}
+        {secao === 'github' && <AppsSecao sub="github" />}
         {secao === 'maquinas' && <MaquinasSecao />}
         {secao === 'cofre' && <CofreSecao />}
         {secao === 'uso' && pode('uso') && <Uso />}

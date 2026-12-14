@@ -170,8 +170,12 @@ export function Casca({ caminho }: { caminho: string }) {
     p = casa('/trabalho', rota) ?? casa('/trabalho/:aba', rota)
     if (p) return <Trabalho aba={p.aba === 'rotinas' ? 'rotinas' : 'tarefas'} />
     if (rota === '/uso') return <Ajustes secao="uso" />
-    p = casa('/ajustes', rota) ?? casa('/ajustes/:secao', rota)
-    if (p) return <Ajustes secao={p.secao ?? 'geral'} raiz={!p.secao} />
+    p =
+      casa('/ajustes', rota) ??
+      casa('/ajustes/:secao', rota) ??
+      casa('/ajustes/:secao/:sub', rota) ??
+      casa('/ajustes/:secao/:sub/:id', rota)
+    if (p) return <Ajustes secao={p.secao ?? 'geral'} raiz={!p.secao} sub={p.sub} id={p.id} />
     return <Inicio />
   })()
 
