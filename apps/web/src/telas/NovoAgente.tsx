@@ -1,17 +1,18 @@
 import {
   type Agente,
   CORES_BROTO,
-  EXPRESSOES_BROTO,
+  expressaoAutomatica,
   nomeModo,
   type Provedor,
   politicaWorkspaceDe,
   sugereNomes,
 } from '@broto/tipos'
+import { corBroto } from '@broto/tokens'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, type Provedores } from '../api'
 import { vai } from '../rota'
 import { useEstado } from '../store'
-import { Broto, EscolheExpressao, reage } from '../ui/Broto'
+import { Broto, reage } from '../ui/Broto'
 import { Escolha } from '../ui/Escolha'
 import { opcoesSetores } from '../ui/Gente'
 import { Icone } from '../ui/Icone'
@@ -75,7 +76,6 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const sugestoes = sugereNomes([...usados], 4)
   const inicial = modeloInicial ? MODELOS.find((m) => m.id === modeloInicial) : undefined
   const [modelo, setModelo] = useState(inicial?.id ?? 'zero')
-  const [previaExpr, setPreviaExpr] = useState<string | null>(null)
   const [pista, setPista] = useState('')
   const campoNome = useRef<HTMLInputElement>(null)
   const [faltaNome, setFaltaNome] = useState(false)
@@ -86,9 +86,9 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const [cor, setCor] = useState<string>(
     inicial?.cor ?? CORES_BROTO[(painel?.agentes.length ?? 0) % CORES_BROTO.length] ?? 'ouro',
   )
-  // a aparência vem sorteada; quem quiser muda em "Aparência"
-  const [expressao, setExpressao] = useState<string>(
-    () => EXPRESSOES_BROTO[Math.floor(Math.random() * 5)] ?? 'neutre',
+  // o rosto é automático: um dos menos usados no time; a cor e o chapéu mudam em "Aparência"
+  const [expressao, setExpressao] = useState<string>(() =>
+    expressaoAutomatica(painel?.agentes.map((a) => a.expressao) ?? []),
   )
   const [aparencia, setAparencia] = useState(false)
   const [importado, setImportado] = useState<Partial<Agente> | null>(null)
@@ -250,7 +250,7 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
       <form className="novo-centro" onSubmit={cria}>
         <Broto
           cor={cor}
-          expressao={previaExpr ?? expressao}
+          expressao={expressao}
           agenteId="previa-novo"
           tamanho={96}
           seguir
@@ -404,20 +404,13 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
                         reage('previa-novo', 'swirl')
                       }}
                     >
-                      <span className={`ponto-cor cor-${c}`} />
+                      <span
+                        className="ponto-cor"
+                        style={{ background: corBroto[c as keyof typeof corBroto] }}
+                      />
                     </button>
                   ))}
                 </fieldset>
-                <EscolheExpressao
-                  cor={cor}
-                  valor={expressao}
-                  colunas={5}
-                  previa={setPreviaExpr}
-                  muda={(x) => {
-                    setExpressao(x)
-                    reage('previa-novo', x)
-                  }}
-                />
               </div>
             )}
           </div>

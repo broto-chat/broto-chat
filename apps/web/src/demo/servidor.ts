@@ -6,9 +6,6 @@ import {
   type Aprovacao,
   type Aviso,
   aplicaModelo,
-  BROTO_PREFS_PADRAO,
-  BROTO_PREFS_VERSAO,
-  type BrotoPrefs,
   CATALOGO_APPS,
   type CargoTime,
   type Conexao,
@@ -173,7 +170,6 @@ let scimToken: { criadoEm: number; usadoEm: number | null } | null = null
 let ssoSegredo = false
 let logado = true
 let preferencias: Preferencias = structuredClone(PREFERENCIAS_PADRAO)
-let brotoPrefs: BrotoPrefs = { ...BROTO_PREFS_PADRAO }
 const convites: Convite[] = []
 const sessoesDemo: Sessao[] = [
   {
@@ -668,8 +664,6 @@ function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): 
     limiteExecucoes: d.limiteExecucoes ?? null,
     sitesLiberados: d.sitesLiberados ?? null,
     chapeu: d.chapeu ?? 'nenhum',
-    chapeuCor: d.chapeuCor ?? 'natural',
-    corLivre: d.corLivre ?? null,
     arquivado: false,
     criadoEm,
   }
@@ -3597,11 +3591,6 @@ function trata(p: Pedido): [number, unknown] {
       return [200, { workspaceId: ws.id, workspaces: [{ ...ws, cargo: eu.cargo }] }]
     }
     return [200, { workspace: ws.nome, email: cv.email, cargo: cv.cargo }]
-  }
-  if (r0 === 'broto' && r1 === 'prefs') {
-    // o Broto da pessoa (ADR 0048): na demo fica em memória
-    if (m === 'PUT') brotoPrefs = b as unknown as BrotoPrefs
-    return [200, { versao: BROTO_PREFS_VERSAO, prefs: brotoPrefs }]
   }
   if (r0 === 'workspaces' && m === 'POST')
     throw new ErroPedido(409, 'Na demonstração há um workspace só. Instale o broto.chat para ter vários.')

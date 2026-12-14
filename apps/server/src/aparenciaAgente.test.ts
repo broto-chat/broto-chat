@@ -1,7 +1,13 @@
 import { afterAll, expect, test } from 'bun:test'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
-import { aparenciaAutomatica, CHAPEUS_BROTO, CORES_BROTO } from '@broto/tipos'
+import {
+  aparenciaAutomatica,
+  CHAPEUS_BROTO,
+  CORES_BROTO,
+  EXPRESSOES_AUTOMATICAS,
+  expressaoAutomatica,
+} from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
@@ -52,7 +58,6 @@ test('agente novo ganha chapéu e cor que ninguém usa; o que a pessoa escolhe v
   const a2 = (await pede('POST', `/api/w/${ws}/agentes`, { nome: 'Beto' })).dados.agente
   expect(a1.chapeu).not.toBe('nenhum')
   expect(`${a1.chapeu}|${a1.cor}`).not.toBe(`${a2.chapeu}|${a2.cor}`)
-  expect(a1.corLivre).toBeNull()
 
   const livre = (await pede('POST', `/api/w/${ws}/agentes`, { nome: 'Caco', chapeu: 'nenhum', cor: 'rose' }))
     .dados.agente
@@ -62,22 +67,36 @@ test('agente novo ganha chapéu e cor que ninguém usa; o que a pessoa escolhe v
   const mudou = await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, {
     chapeu: 'bruxa',
     expressao: 'heureux',
-    corLivre: '#aabbcc',
   })
   expect(mudou.status).toBe(200)
   expect(mudou.dados.chapeu).toBe('bruxa')
-  expect(mudou.dados.corLivre).toBe('#aabbcc')
+  expect(mudou.dados.expressao).toBe('heureux')
   // não mexe nos outros agentes
   const outro = (await pede('GET', `/api/w/${ws}/agentes/${a2.id}`)).dados.agente
   expect(outro.chapeu).toBe(a2.chapeu)
-  expect(outro.corLivre).toBeNull()
 
-  expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { corLivre: 'vermelho' })).status).toBe(400)
+  expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { cor: '#aabbcc' })).status).toBe(400)
   expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { chapeu: '../x' })).status).toBe(400)
   // chapéus que o app não oferece (saíram do mascote do app) dão 400, um a um
   for (const fora of ['bone', 'gorro', 'cartola', 'palha', 'festa']) {
     expect((await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { chapeu: fora })).status).toBe(400)
   }
-  const limpa = await pede('PATCH', `/api/w/${ws}/agentes/${a1.id}`, { corLivre: null })
-  expect(limpa.dados.corLivre).toBeNull()
+})
+
+test('rosto automático: o menos usado no workspace, nunca um rosto de fora da lista', () => {
+  expect(expressaoAutomatica([], () => 0)).toBe(EXPRESSOES_AUTOMATICAS[0])
+  const usadas = EXPRESSOES_AUTOMATICAS.filter((e) => e !== 'curieux')
+  expect(expressaoAutomatica(usadas, () => 0.99)).toBe('curieux')
+  for (let i = 0; i < 50; i++)
+    expect(EXPRESSOES_AUTOMATICAS as readonly string[]).toContain(expressaoAutomatica(['triste', 'colere']))
+})
+
+test('agente criado sem rosto ganha um automático; dois seguidos não repetem', async () => {
+  const ws = (
+    await pede('POST', '/api/conta/cadastro', { nome: 'Lu', email: 'lu@x.com', senha: 'senha-bem-longa-1' })
+  ).dados.workspaces[0].id
+  const a = (await pede('POST', `/api/w/${ws}/agentes`, { nome: 'Edu' })).dados.agente
+  const b = (await pede('POST', `/api/w/${ws}/agentes`, { nome: 'Fia' })).dados.agente
+  expect(EXPRESSOES_AUTOMATICAS as readonly string[]).toContain(a.expressao)
+  expect(a.expressao).not.toBe(b.expressao)
 })

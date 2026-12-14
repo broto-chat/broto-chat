@@ -14,8 +14,6 @@ interface BrotoPetAttrs extends DetailedHTMLProps<HTMLAttributes<HTMLElement>, H
   frozen?: number | string
   /** chapéu 3D: nenhum | natal | bruxa (precisa de chapeu3d.js e chapeus/ ao lado do script) */
   acessorio?: string
-  /** cor do chapéu: natural | grafite | azul | rosa | verde */
-  'chapeu-cor'?: string
   /** agenda própria de piscadas e olhadelas; o id do agente serve */
   semente?: string
 }

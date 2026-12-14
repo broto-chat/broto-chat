@@ -25,8 +25,9 @@
     const b = document.createElement('broto-pet')
     b.setAttribute('state', ESTADOS[estado] || 'idle')
     b.setAttribute('size', String(tamanho))
-    // 'global' segue o humor do time; 'pedido' e 'vazio' têm pose própria (ver vivo.js)
+    // 'global' é o Broto do time; 'pedido' e 'vazio' são os do cartão. Cada papel tem a sua agenda.
     b.dataset.papel = papel || 'global'
+    b.setAttribute('semente', `notch-${b.dataset.papel}`)
     b.addEventListener('click', (e) => vivo.clique(e, b))
     if (mov.tipo !== 'cheio') b.setAttribute('frozen', '0')
     b.dataset.parado = mov.tipo === 'parado' ? '1' : ''
@@ -281,290 +282,105 @@
     return corpo
   }
 
-  // ---- Broto vivo (#788): humor, olhos, piscar, cutucar, tonto, cumprimento ----
-  // Guarda o que a cena redesenhada não pode perder. A regra está em vivo.js (testada).
-  const V = window.brotoVivo
+  // ---- O Broto do notch: o mesmo <broto-pet> e os mesmos gestos do broto-chat-mascot ----
+  // O motor do mascote já respira, pisca, olha em volta e tem a agenda própria (semente). Aqui só
+  // se escolhe para onde ele olha (o mouse fora da página vem do Swift) e qual gesto do catálogo
+  // tocar quando algo acontece. Nada de animação própria.
   const vivo = (() => {
-    const agora = () => Date.now()
-    const cut = V.criarCutucadas()
-    const e = {
-      mouse: null, // { x, y } em pontos do painel, eixo y para baixo
-      mouseMexeuEm: agora(),
-      ultimaAtividade: agora(),
-      assinatura: '',
-      terminouAte: 0,
-      erroAte: 0,
-      vistos: new Set(),
-      cumprimentoDe: 0,
-      cumprimentoDia: '',
-      repouso: false,
-      emote: null, // { humor, ate }
-      proximaPisca: 0,
-      piscaDe: 0,
-      proximoPulinho: 0,
-      pulandoAte: 0,
-      ultimoOlhar: 0,
-      comeco: agora(),
-      vistaAntes: '',
-      humor: 'ocioso',
-    }
-    const prefs = { segueMouse: true, reacoes: 'todas' }
-    const reduzido = () => !!cena && cena.reduz === true
-    const congelado = () => !!cena && cena.movimento.tipo === 'parado' && !reduzido()
-    const hoje = () => {
-      const d = new Date()
-      return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
-    }
+    // a distância (pt) em que o olhar chega ao limite; recolhido e mouse parado: olhar livre
+    const ALCANCE_PT = 320
+    const PARADO_MS = 5000
+    // cliques seguidos no Broto: ele fica bravo
+    const BRAVO_CLIQUES = 3
+    const BRAVO_JANELA_MS = 1000
+    // o aviso que chega vira um gesto do catálogo
+    const GESTO_DO_AVISO = { pedido: 'percebe-alerta', entrega: 'orgulhoso', falha: 'murcha' }
+    // com movimento reduzido só ficam os gestos de olhar e de plataforma
+    const CALMOS = new Set(['percebe-alerta', 'espera-resposta', 'varre-sala'])
+    const e = { mouse: null, mexeuEm: 0, repouso: false, vistos: new Set(), vistaAntes: '', cliques: [] }
     const brotos = (papel) => Array.from(ilha.querySelectorAll(`broto-pet[data-papel="${papel}"]`))
+    const reduzido = () => !!cena && cena.reduz === true
 
-    function mouseLonge() {
-      const b = brotos('global')[0] || brotos('vazio')[0]
-      if (!b || !e.mouse) return true
-      const r = b.getBoundingClientRect()
-      const o = V.olhar(r.left + r.width / 2, r.top + r.height / 2, e.mouse.x, e.mouse.y, 1)
-      return Math.hypot(o.x, o.y) > V.C.DORME_MOUSE_PT
+    function toca(papel, gesto) {
+      if (e.repouso || (reduzido() && !CALMOS.has(gesto))) return
+      // o elemento acabou de ser desenhado: espera ele montar
+      setTimeout(() => {
+        for (const b of brotos(papel)) if (typeof b.reage === 'function') b.reage(gesto)
+      }, 80)
     }
 
-    function humorAgora() {
-      const t = agora()
-      if (e.emote && t < e.emote.ate && V.humorPermitido(e.emote.humor, prefs.reacoes)) return e.emote.humor
-      if (cut.tonto(t) && V.humorPermitido('tonto', prefs.reacoes)) return 'tonto'
-      if (
-        e.cumprimentoDe &&
-        t - e.cumprimentoDe < V.C.CUMPRIMENTO_MS &&
-        V.humorPermitido('cumprimento', prefs.reacoes)
-      )
-        return 'cumprimento'
-      return V.humorDaCena(cena, {
-        agora: t,
-        ultimaAtividade: e.ultimaAtividade,
-        mouseLonge: mouseLonge(),
-        terminouAte: V.humorPermitido('terminou', prefs.reacoes) ? e.terminouAte : 0,
-        erroAte: e.erroAte,
-      })
+    function olha() {
+      const livre = !e.mouse || (cena && cena.vista === 'recolhido' && Date.now() - e.mexeuEm > PARADO_MS)
+      for (const b of ilha.querySelectorAll('broto-pet')) {
+        if (livre) {
+          if (b.hasAttribute('look')) b.removeAttribute('look')
+          continue
+        }
+        const r = b.getBoundingClientRect()
+        const lim = (v) => Math.max(-1, Math.min(1, v))
+        const x = lim((e.mouse.x - (r.left + r.width / 2)) / ALCANCE_PT)
+        const y = lim((e.mouse.y - (r.top + r.height / 2)) / ALCANCE_PT)
+        const v = `${x.toFixed(2)},${y.toFixed(2)}`
+        if (b.getAttribute('look') !== v) b.setAttribute('look', v)
+      }
     }
 
-    // a cena mudou: o que é evento acorda o Broto e interrompe o cumprimento
     function novaCena() {
-      const t = agora()
-      const sig = JSON.stringify([
-        cena.pedidos.map((p) => p.id),
-        cena.execucoes.map((x) => x.id + x.passo),
-        cena.time.map((a) => a.id + a.estado),
-        cena.aviso ? cena.aviso.agente + cena.aviso.reacao + cena.aviso.texto : '',
-      ])
-      if (sig !== e.assinatura) {
-        if (e.assinatura !== '') {
-          e.ultimaAtividade = t
-          e.cumprimentoDe = 0
+      const a = cena.aviso
+      if (a) {
+        const chave = `${a.agente}|${a.reacao}|${a.texto}`
+        if (!e.vistos.has(chave)) {
+          if (e.vistos.size > 200) e.vistos.clear()
+          e.vistos.add(chave)
+          const g = GESTO_DO_AVISO[a.reacao]
+          if (g) toca('global', g)
         }
-        e.assinatura = sig
       }
-      const r = V.reacaoDoAviso(cena.aviso)
-      if (r && !e.vistos.has(r.chave)) {
-        e.vistos.add(r.chave)
-        if (r.humor === 'terminou') e.terminouAte = t + V.C.TERMINOU_MS
-        if (r.humor === 'erro') e.erroAte = t + 3600000
-        pisca(2)
-      }
-      // ser visto ou aberto limpa o erro
-      if (cena.vista === 'aberto') e.erroAte = 0
-      // cumprimento: ao abrir o app e ao abrir a ilha pela primeira vez no dia
-      const dia = hoje()
-      const primeira = e.vistaAntes === ''
-      if (
-        (primeira || (cena.vista === 'aberto' && e.vistaAntes !== 'aberto')) &&
-        V.deveCumprimentar(e.cumprimentoDia, dia) !== false
-      ) {
-        if (cena.pedidos.length === 0 && V.humorPermitido('cumprimento', prefs.reacoes)) {
-          e.cumprimentoDe = t
-          e.cumprimentoDia = dia
-          pisca(2)
-        }
+      // abriu a ilha: quem está no vazio olha a sala; quem pede espera a resposta
+      if (cena.vista === 'aberto' && e.vistaAntes !== 'aberto') {
+        toca('vazio', 'varre-sala')
+        toca('pedido', 'espera-resposta')
       }
       e.vistaAntes = cena.vista
+      olha()
     }
 
-    function pisca(vezes) {
-      e.piscaDe = agora()
-      e.piscasFaltam = (vezes || 1) - 1
-    }
-
-    function poseNos(el, humor) {
-      const p = V.poseDoHumor(humor)
-      const set = (k, v) => {
-        if (el.getAttribute(k) !== v) el.setAttribute(k, v)
-      }
-      set('state', p.state)
-      set('expression', p.expression)
-      el.dataset.humor = humor
-    }
-
-    function olharNo(el, humor) {
-      const r = el.getBoundingClientRect()
-      const fixo = V.olharFixo({
-        humor,
-        reduzido: reduzido() || congelado(),
-        desligado: !prefs.segueMouse,
-        recolhido: !!cena && cena.vista === 'recolhido',
-        mouseParadoMs: agora() - e.mouseMexeuEm,
-        repouso: e.repouso,
-      })
-      let o = { x: 0, y: 0 }
-      if (!fixo && e.mouse) o = V.olhar(r.left + r.width / 2, r.top + r.height / 2, e.mouse.x, e.mouse.y)
-      const p = V.POSE[humor] || {}
-      if (p.varre) o = { x: Math.sin((agora() / 2400) * 2 * Math.PI) * 0.8, y: 0 }
-      else if (p.olharLado) o = { x: 0.35, y: 0.05 }
-      const v = `${o.x.toFixed(2)},${o.y.toFixed(2)}`
-      if (el.getAttribute('look') !== v) el.setAttribute('look', v)
-    }
-
-    function animaPulo(el, altura, ms) {
-      if (!el.animate) return
-      el.animate(
-        [
-          { transform: 'translateY(0)' },
-          { transform: `translateY(-${altura}px)` },
-          { transform: 'translateY(0)' },
-        ],
-        { duration: ms, easing: 'cubic-bezier(.3,1.6,.5,1)' },
-      )
-    }
-
-    function tick() {
-      if (!cena || e.repouso) return
-      const t = agora()
-      const humor = humorAgora()
-      e.humor = humor
-      const todos = ilha.querySelectorAll('broto-pet')
-      for (const el of todos) {
-        const papel = el.dataset.papel
-        const h =
-          papel === 'pedido'
-            ? humor === 'pedidoAlto'
-              ? 'pedidoAlto'
-              : 'pedido'
-            : papel === 'vazio'
-              ? 'dormindo'
-              : humor
-        if (el.dataset.humor !== h) poseNos(el, h)
-        if (congelado()) continue
-        olharNo(el, h)
-        if (reduzido()) continue
-        const p = V.POSE[h] || {}
-        // respirar só no ocioso e dormindo; o sono é mais lento
-        if (p.respira && !el.dataset.cutucando) {
-          const k = V.respiracao((t - e.comeco) * (h === 'dormindo' ? 0.6 : 1), false)
-          el.style.transform = `scaleY(${k.toFixed(4)})`
-          el.style.transformOrigin = '50% 100%'
-        } else if (!el.dataset.cutucando) {
-          el.style.transform = ''
-        }
-      }
-      if (congelado()) return
-      // piscar (a cada 1,5 s + 0 a 2 s; no reduzido, a cada 5 a 8 s)
-      if (t >= e.proximaPisca) {
-        e.proximaPisca =
-          t + V.proximaPiscada(Math.random, reduzido()) + V.C.PISCA_FECHA_MS + V.C.PISCA_ABRE_MS
-        pisca(1)
-      }
-      // o mascote já pisca sozinho com movimento cheio; no reduzido a piscada é nossa (5 a 8 s)
-      const f = V.fechamento(t - e.piscaDe)
-      if (reduzido()) {
-        for (const el of ilha.querySelectorAll('broto-pet')) {
-          if (f > 0.5 && el.dataset.humor !== 'dormindo') el.setAttribute('expression', 'somnolent')
-          else if (el.dataset.humor) poseNos(el, el.dataset.humor)
-        }
-      }
-      if (e.piscasFaltam > 0 && t - e.piscaDe > V.C.PISCA_FECHA_MS + V.C.PISCA_ABRE_MS + 120) {
-        e.piscasFaltam -= 1
-        e.piscaDe = t
-      }
-      if (reduzido()) return
-      // pedido esperando: pulinho a cada 2,2 a 3,4 s (risco alto fica sério, sem pulinho)
-      if (humor === 'pedido' && t >= e.proximoPulinho) {
-        e.proximoPulinho = t + V.C.PULINHO_MIN_MS + Math.random() * (V.C.PULINHO_MAX_MS - V.C.PULINHO_MIN_MS)
-        for (const el of brotos('global').concat(brotos('pedido'))) animaPulo(el, 4, 380)
-      }
-      // cumprimento: o pulinho de 6% no começo
-      if (humor === 'cumprimento' && t - e.cumprimentoDe < 40)
-        for (const el of brotos('global')) animaPulo(el, el.offsetHeight * V.C.CUMPRIMENTO_PULO, 300)
-      if (humor === 'terminou' && t >= e.pulandoAte && e.terminouAte - t > V.C.TERMINOU_MS - 60) {
-        e.pulandoAte = t + 400
-        for (const el of brotos('global')) animaPulo(el, el.offsetHeight * 0.3, 400)
-      }
-    }
-
-    // clique no corpo cutuca; fora do corpo o clique segue para a ilha
-    function clique(ev, el) {
-      const r = el.getBoundingClientRect()
-      if (!V.noCorpo(ev.clientX, ev.clientY, r)) return
+    // clique no corpo conta; fora do corpo o clique segue para a ilha
+    function clique(ev, b) {
+      const r = b.getBoundingClientRect()
+      const dx = ev.clientX - (r.left + r.width / 2)
+      const dy = ev.clientY - (r.top + r.height / 2)
+      if (Math.hypot(dx, dy) > r.width * 0.3) return
       ev.stopPropagation()
-      e.cumprimentoDe = 0
-      e.ultimaAtividade = agora()
-      if (!V.humorPermitido('bravo', prefs.reacoes)) return
-      setTimeout(() => cutuca(el), V.C.DUPLO_CLIQUE_MS)
-    }
-
-    function cutuca(el) {
-      if (!el.isConnected) el = brotos('global')[0] || el
-      const r = cut.cutuca(agora())
-      if (r === 'ignora' || congelado()) return
-      if (r === 'tonto') {
-        el.dataset.cutucando = '1'
-        if (!reduzido() && el.animate)
-          el.animate(
-            [{ transform: 'rotate(-7deg)' }, { transform: 'rotate(7deg)' }, { transform: 'rotate(-7deg)' }],
-            { duration: 600, iterations: Math.ceil(V.C.TONTO_MS / 600) },
-          )
-        setTimeout(() => delete el.dataset.cutucando, V.C.TONTO_MS)
-        return
+      const t = Date.now()
+      e.cliques = [...e.cliques.filter((x) => t - x < BRAVO_JANELA_MS), t]
+      if (e.cliques.length >= BRAVO_CLIQUES) {
+        e.cliques = []
+        if (!reduzido() && typeof b.reage === 'function') b.reage('bravo')
       }
-      e.emote = { humor: 'bravo', ate: agora() + V.C.CUTUCA_BRAVO_MS }
-      if (reduzido() || !el.animate) return
-      const lado = Math.random() < 0.5 ? -1 : 1
-      el.dataset.cutucando = '1'
-      const a = el.animate(
-        [
-          { transform: `translateX(0) scale(1, 1)` },
-          {
-            transform: `translateX(${3 * lado}px) scale(${V.C.CUTUCA_LARGURA}, ${V.C.CUTUCA_ALTURA})`,
-            offset: 0.25,
-          },
-          { transform: 'translateX(0) scale(1, 1)' },
-        ],
-        { duration: V.C.CUTUCA_VOLTA_MS, easing: 'cubic-bezier(.3,1.6,.5,1)' },
-      )
-      a.onfinish = () => delete el.dataset.cutucando
     }
 
-    setInterval(tick, V.C.OLHAR_INTERVALO_MS)
+    // o mouse parado devolve o olhar ao motor
+    setInterval(olha, 1000)
     // o olhar também segue o mouse dentro da página (o Swift manda o resto, fora dela)
     document.addEventListener('mousemove', (ev) => vivo.mouse(ev.clientX, ev.clientY))
     return {
       novaCena,
       clique,
+      toca,
       mouse(x, y) {
         e.mouse = { x, y }
-        e.mouseMexeuEm = agora()
+        e.mexeuEm = Date.now()
+        olha()
       },
       repouso(r) {
+        const antes = e.repouso
         e.repouso = !!r
-        if (!r) e.ultimaAtividade = agora()
+        for (const b of ilha.querySelectorAll('broto-pet')) if (e.repouso) b.setAttribute('frozen', '0')
+        if (antes && !e.repouso) desenha()
       },
-      prefs(p) {
-        Object.assign(prefs, p)
-      },
-      // para o app e para a prévia dos ajustes: toca um humor por um tempo
-      emote(humor, ms) {
-        e.emote = { humor, ate: agora() + limitaMs(ms) }
-      },
-      estado: () => ({ ...e, humor: e.humor }),
     }
   })()
-  function limitaMs(ms) {
-    return Math.min(2000, Math.max(500, ms || 1000))
-  }
 
   function desenha() {
     if (!cena || !geo) return
@@ -596,10 +412,6 @@
   window.brotoNotch = {
     aplica(c, g) {
       cena = c
-      // preferências do Broto que vieram do servidor (#788)
-      if (c.prefs) {
-        vivo.prefs({ segueMouse: c.prefs.olhosSeguem !== false, reacoes: c.prefs.reacoes })
-      }
       geo = g
       desenha()
     },
@@ -611,11 +423,9 @@
     repouso(r) {
       vivo.repouso(r)
     },
-    prefs(p) {
-      vivo.prefs(p)
-    },
-    emote(humor, ms) {
-      vivo.emote(humor, ms)
+    // um gesto do catálogo do mascote no Broto do time (o app pode pedir)
+    reage(gesto) {
+      vivo.toca('global', gesto)
     },
   }
 })()

@@ -69,6 +69,11 @@ export const coresDeNome = {
     turquoise: '#2ec4b6',
     vert: '#34c77b',
     ambre: '#ffb547',
+    rouge: '#f08a8a',
+    brun: '#c9a27e',
+    gris: '#b8c2cc',
+    creme: '#eef2f6',
+    encre: '#8d96a6',
   },
   claro: {
     ouro: '#826409',
@@ -79,19 +84,29 @@ export const coresDeNome = {
     turquoise: '#1c766d',
     vert: '#1f784a',
     ambre: '#995b00',
+    rouge: '#955656',
+    brun: '#7d644e',
+    gris: '#63696e',
+    creme: '#646667',
+    encre: '#3a4a66',
   },
 } as const
 
-/** Cor saturada do Broto: só o pet (mascote). Mesmas chaves de `coresDoBroto`. */
+/** Cor do corpo do Broto: a mesma do broto-chat-mascot (src/motor/cores.ts). Mesmas chaves de `coresDoBroto`. */
 export const corBroto = {
   ouro: '#f2c94c',
-  orange: '#ff8a3d',
-  rose: '#ff6fa8',
-  violet: '#9b7bff',
-  bleu: '#4a95ff',
-  turquoise: '#2ec4b6',
-  vert: '#34c77b',
-  ambre: '#ffb547',
+  bleu: '#7db9ea',
+  vert: '#7fd4b4',
+  violet: '#b39deb',
+  orange: '#f3b48c',
+  ambre: '#f0d56a',
+  rose: '#ee9dbb',
+  turquoise: '#6fc3de',
+  rouge: '#f08a8a',
+  brun: '#c9a27e',
+  gris: '#b8c2cc',
+  creme: '#eef2f6',
+  encre: '#3a4a66',
 } as const
 
 /** Cor suave do agente: avatar, cartão, ponto e chip de setor/cargo. Mesmas chaves de `coresDoBroto`. */
@@ -104,6 +119,11 @@ export const corAgente: Readonly<Record<string, string>> = {
   turquoise: '#4cc9bd',
   vert: '#68c48b',
   ambre: '#e2a64a',
+  rouge: '#ec8686',
+  brun: '#c49c78',
+  gris: '#aab4bf',
+  creme: '#d9dee4',
+  encre: '#5a6a88',
 }
 
 /**
@@ -118,16 +138,21 @@ export const notch = {
   icone: '#5f646d',
 } as const
 
-/** cores do Broto que um agente pode ter (nomes do motor do mascote) */
+/** cores do Broto que um agente pode ter: as 13 do mascote, na ordem dele (src/motor/cores.ts) */
 export const coresDoBroto = [
   'ouro',
-  'orange',
-  'rose',
-  'violet',
   'bleu',
-  'turquoise',
   'vert',
+  'violet',
+  'orange',
   'ambre',
+  'rose',
+  'turquoise',
+  'rouge',
+  'brun',
+  'gris',
+  'creme',
+  'encre',
 ] as const
 
 export const fontes = {

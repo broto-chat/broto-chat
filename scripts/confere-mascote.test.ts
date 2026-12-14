@@ -5,7 +5,6 @@ import { comparaIds } from './confere-mascote'
 const igual = {
   cores: [...CORES_BROTO],
   chapeus: [...CHAPEUS_BROTO, 'gorro'],
-  chapeuCores: [],
   expressoes: [...EXPRESSOES_BROTO],
 }
 

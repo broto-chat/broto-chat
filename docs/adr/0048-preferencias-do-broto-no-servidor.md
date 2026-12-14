@@ -1,6 +1,6 @@
 # 0048. Preferências do Broto ficam no servidor, por pessoa
 
-- Status: proposto
+- Status: substituído pelo 0052
 - Data: 2026-12-12
 - Tarefa: #788 (plano na #786)
 

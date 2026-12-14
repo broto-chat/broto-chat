@@ -45,11 +45,9 @@ import {
   aparenciaAutomatica,
   aprovaSoNoApp,
   argsSemSegredo,
-  BROTO_PREFS_VERSAO,
   CATALOGO_APPS,
   type CargoTime,
   type CategoriaAcao,
-  CHAPEU_CORES_BROTO,
   CHAPEUS_BROTO,
   CORES_BROTO,
   type Conexao,
@@ -70,6 +68,7 @@ import {
   EXPRESSOES_BROTO,
   type Execucao,
   escopoDe,
+  expressaoAutomatica,
   filtraPassos,
   GRUPOS_FERRAMENTAS,
   gerenciaAgente,
@@ -99,7 +98,6 @@ import {
   podeReduzir,
   type RespostaSaude,
   redige,
-  rostoDoMascot,
   type Setor,
   SSO_PADRAO,
   saudeDo,
@@ -345,14 +343,8 @@ const esquemaAgente = z.object({
   nome,
   funcao: z.string().trim().max(120).default(''),
   cor: z.enum(CORES_BROTO).default('ouro'),
-  expressao: z.enum(EXPRESSOES_BROTO).default('neutre'),
+  expressao: z.enum(EXPRESSOES_BROTO).optional(),
   chapeu: z.enum(CHAPEUS_BROTO).optional(),
-  chapeuCor: z.enum(CHAPEU_CORES_BROTO).optional(),
-  corLivre: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .nullable()
-    .optional(),
   instrucoes: z.string().max(40_000).default(''),
   provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']).default('demo'),
   modelo: z.string().trim().min(1).max(120).default('demo'),
@@ -1156,37 +1148,6 @@ export function criaApp(d: Dependencias) {
     const p = eu(c)
     db.marcaNotaVista(p.id, VERSAO)
     return c.json({ ok: true })
-  })
-
-  // O Broto da pessoa (#788): vale em todos os workspaces; app, Electron e notch leem daqui
-  app.get('/api/broto/prefs', (c) => c.json({ versao: BROTO_PREFS_VERSAO, prefs: db.brotoPrefs(eu(c).id) }))
-
-  app.put('/api/broto/prefs', async (c) => {
-    const p = eu(c)
-    // só tamanho, olhos e reações. Aparência é do agente (#917): chapéu, chapeuCor, rosto e cor
-    // de clientes antigos são aceitos e ignorados, nunca guardados.
-    const b = await corpo(
-      c,
-      z
-        .object({
-          tamanho: z.enum(['pequeno', 'medio', 'grande']),
-          olhosSeguem: z.boolean(),
-          reacoes: z.enum(['todas', 'poucas', 'nenhuma']),
-          chapeu: z.unknown().optional(),
-          chapeuCor: z.unknown().optional(),
-          rosto: z.unknown().optional(),
-          cor: z.unknown().optional(),
-        })
-        .strict(),
-    )
-    const prefs = db.defineBrotoPrefs(p.id, {
-      tamanho: b.tamanho,
-      olhosSeguem: b.olhosSeguem,
-      reacoes: b.reacoes,
-    })
-    // todos os workspaces da pessoa: o app aberto em qualquer um e o notch recebem na hora
-    for (const w of db.workspacesDe(p.id)) avisa(w.id, { tipo: 'broto-prefs', pessoaId: p.id, prefs })
-    return c.json({ versao: BROTO_PREFS_VERSAO, prefs })
   })
 
   app.post('/api/conta/tokens', async (c) => {
@@ -2313,8 +2274,11 @@ export function criaApp(d: Dependencias) {
       b.chapeu === undefined && !('cor' in enviado)
         ? aparenciaAutomatica(db.agentes(ws.id).map((x) => ({ chapeu: x.chapeu, cor: x.cor })))
         : null
+    // o rosto é automático: um dos menos usados no workspace, sem ninguém escolher
+    const expressao = resto.expressao ?? expressaoAutomatica(db.agentes(ws.id).map((x) => x.expressao))
     let a = db.criaAgente(ws.id, {
       ...resto,
+      expressao,
       ...(auto ?? {}),
       setorId: b.setorId ?? null,
       responsavelId: c.get('pessoa').id,

@@ -30,6 +30,11 @@
   --nome-turquoise: #2ec4b6;
   --nome-vert: #34c77b;
   --nome-ambre: #ffb547;
+  --nome-rouge: #f08a8a;
+  --nome-brun: #c9a27e;
+  --nome-gris: #b8c2cc;
+  --nome-creme: #eef2f6;
+  --nome-encre: #8d96a6;
   --agente-ouro: #f2c94c;
   --agente-orange: #f0894b;
   --agente-rose: #ee7fa6;
@@ -38,6 +43,11 @@
   --agente-turquoise: #4cc9bd;
   --agente-vert: #68c48b;
   --agente-ambre: #e2a64a;
+  --agente-rouge: #ec8686;
+  --agente-brun: #c49c78;
+  --agente-gris: #aab4bf;
+  --agente-creme: #d9dee4;
+  --agente-encre: #5a6a88;
   --notch-cartao: #141518;
   --notch-texto: #f5f6f8;
   --notch-suave: #8e939c;
@@ -76,6 +86,11 @@
   --nome-turquoise: #1c766d;
   --nome-vert: #1f784a;
   --nome-ambre: #995b00;
+  --nome-rouge: #955656;
+  --nome-brun: #7d644e;
+  --nome-gris: #63696e;
+  --nome-creme: #646667;
+  --nome-encre: #3a4a66;
   color-scheme: light;
 }
 
@@ -110,6 +125,11 @@
     --nome-turquoise: #1c766d;
     --nome-vert: #1f784a;
     --nome-ambre: #995b00;
+    --nome-rouge: #955656;
+    --nome-brun: #7d644e;
+    --nome-gris: #63696e;
+    --nome-creme: #646667;
+    --nome-encre: #3a4a66;
     color-scheme: light;
   }
 }

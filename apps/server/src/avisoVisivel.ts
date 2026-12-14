@@ -197,8 +197,6 @@ export function avisoVisivel(
     case 'workspace':
       return a
     // preferência do Broto é da pessoa: só ela recebe
-    case 'broto-prefs':
-      return ou(a.pessoaId === v.pessoaId)
     default: {
       // tipo fora da lista (um cast, dado antigo): não entrega
       const _nunca: never = a

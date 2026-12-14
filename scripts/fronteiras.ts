@@ -25,11 +25,6 @@ export const EXCECOES: { de: string; para: string; motivo: string }[] = [
     para: 'apps/maquina/src/',
     motivo: 'teste de ponta a ponta do servidor com o cliente da máquina de verdade',
   },
-  {
-    de: 'apps/server/src/brotoPrefs.test.ts',
-    para: 'apps/web/public/reacoes.js',
-    motivo: 'teste que confere os ids do servidor com os do catálogo do mascote no web',
-  },
 ]
 
 // `para` termina em / quando vale para a pasta inteira; senão é o arquivo, sem extensão.

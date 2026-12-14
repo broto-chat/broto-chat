@@ -8,8 +8,6 @@ import {
   AJUSTES_PADRAO,
   type AjustesWorkspace,
   type Aprovacao,
-  BROTO_PREFS_PADRAO,
-  type BrotoPrefs,
   type Cargo,
   type CargoTime,
   type Cartao,
@@ -74,7 +72,6 @@ import {
   type Rotina,
   type RuntimeLocal,
   reducoesValidas,
-  rostoDoMascot,
   type Sessao,
   type Setor,
   SSO_PADRAO,
@@ -183,8 +180,6 @@ const paraAgente = (l: Linha): Agente => ({
     l.limite_execucoes === null || l.limite_execucoes === undefined ? null : Number(l.limite_execucoes),
   sitesLiberados: json<string[] | null>(l.sites_liberados, null),
   chapeu: s(l.chapeu) || 'nenhum',
-  chapeuCor: s(l.chapeu_cor) || 'natural',
-  corLivre: ou(l.cor_livre),
   arquivado: Boolean(l.arquivado),
   criadoEm: n(l.criado_em),
 })
@@ -868,27 +863,6 @@ export class Banco {
     this.roda('DELETE FROM convites WHERE workspace_id = ? AND id = ?', workspaceId, id)
   }
 
-  // ---- o Broto de cada pessoa (#788): vale em todos os workspaces
-
-  brotoPrefs(pessoaId: Id): BrotoPrefs {
-    const l = this.um('SELECT dados FROM broto_prefs WHERE pessoa_id = ?', pessoaId)
-    const d = { ...BROTO_PREFS_PADRAO, ...json<Partial<BrotoPrefs>>(l?.dados, {}) }
-    // só tamanho, olhos e reações: a aparência é do agente (#917)
-    return { tamanho: d.tamanho, olhosSeguem: d.olhosSeguem, reacoes: d.reacoes }
-  }
-
-  defineBrotoPrefs(pessoaId: Id, p: BrotoPrefs, em = Date.now()) {
-    const dados = { tamanho: p.tamanho, olhosSeguem: p.olhosSeguem, reacoes: p.reacoes }
-    this.roda(
-      `INSERT INTO broto_prefs (pessoa_id, dados, atualizado_em) VALUES (?, ?, ?)
-        ON CONFLICT (pessoa_id) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em`,
-      pessoaId,
-      JSON.stringify(dados),
-      em,
-    )
-    return dados
-  }
-
   // ---- preferências de cada pessoa no workspace
 
   preferencias(workspaceId: Id, pessoaId: Id): Preferencias {
@@ -1424,8 +1398,6 @@ export class Banco {
           | 'setorId'
           | 'criadoPor'
           | 'chapeu'
-          | 'chapeuCor'
-          | 'corLivre'
         >
       >,
   ): Agente {
@@ -1433,8 +1405,8 @@ export class Banco {
     const agora = Date.now()
     this.roda(
       `INSERT INTO agentes (id, workspace_id, nome, funcao, cor, instrucoes, provedor, modelo, esforco, acessos,
-        estado, estado_desde, responsavel_id, criado_em, reserva, expressao, setor_id, criado_por, chapeu, cor_livre, chapeu_cor)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parado', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        estado, estado_desde, responsavel_id, criado_em, reserva, expressao, setor_id, criado_por, chapeu)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'parado', ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       workspaceId,
       d.nome.trim(),
@@ -1453,8 +1425,6 @@ export class Banco {
       d.setorId ?? null,
       d.criadoPor ?? d.responsavelId ?? null,
       d.chapeu ?? 'nenhum',
-      d.corLivre ?? null,
-      d.chapeuCor ?? 'natural',
     )
     return this.agente(id) as Agente
   }
@@ -1487,8 +1457,6 @@ export class Banco {
       cor: 'cor',
       expressao: 'expressao',
       chapeu: 'chapeu',
-      chapeuCor: 'chapeu_cor',
-      corLivre: 'cor_livre',
       instrucoes: 'instrucoes',
       provedor: 'provedor',
       modelo: 'modelo',

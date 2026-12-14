@@ -99,10 +99,14 @@ A estrutura tem layout e jeito de uso conhecidos, com código e identidade nosso
 
 ## O Broto vivo
 
-Cada agente é um Broto, e o Broto mostra o que está acontecendo sem precisar de texto.
+Cada agente é um Broto, e o Broto mostra o que está acontecendo sem precisar de texto. Quem desenha
+e anima é só o motor do broto-chat-mascot (ADR 0052): o app decide quando, nunca como.
 
-- **Personalidade:** cada agente tem cor e expressão de repouso (neutro, feliz, atento, curioso,
-  animado, orgulhoso, tímido, desconfiado, entediado, sonolento), escolhidas ao criar e no perfil.
+- **Aparência:** cada agente tem cor (as 13 do mascote) e chapéu (nenhum, gorro de Natal ou chapéu
+  de bruxa), que mudam em Aparência. O rosto de repouso é automático: ao criar, o agente ganha um dos
+  menos usados no time, entre os dez que têm temperamento próprio. Ninguém escolhe isso à mão.
+- **Agenda própria:** o id do agente é a semente do Broto, então cada um pisca e olha em volta no
+  seu ritmo; dois agentes nunca fazem o mesmo gesto juntos.
 - **Estado:** pensando, trabalhando, esperando você, respondeu, falhou e dormindo aparecem no
   próprio Broto, em todas as telas.
 - **Temperamento:** cada agente se mexe do seu jeito. Sai da expressão e do id, sem nada guardado:

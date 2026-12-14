@@ -21,7 +21,6 @@ import { opcaoAgente } from '../ui/opcoes'
 import { PaginaComNav } from '../ui/Pagina'
 import { AppsSecao } from './Apps'
 import { AutonomiaSecao } from './AutonomiaSecao'
-import { BrotoSecao } from './BrotoSecao'
 import { ClaudeSecao } from './ClaudeSecao'
 import { ComputadorSecao, ponteDoApp } from './Computador'
 import { AvatarPessoa, ContaSecao, Linha, NotificacoesSecao, PessoasSecao, WorkspaceSecao } from './Conta'
@@ -38,7 +37,6 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
     itens: [
       ['conta', 'Sua conta', 'usuario'],
       ['notificacoes', 'Notificações', 'sino'],
-      ['broto', 'Notch e reações', 'broto'],
       ['claude', 'Conectar ao Claude', 'ia'],
     ],
   },
@@ -118,7 +116,6 @@ export function Ajustes({ secao, raiz = false }: { secao: string; raiz?: boolean
       <div className="ajustes-conteudo">
         {secao === 'conta' && <ContaSecao />}
         {secao === 'notificacoes' && <NotificacoesSecao />}
-        {secao === 'broto' && <BrotoSecao />}
         {secao === 'claude' && <ClaudeSecao />}
         {secao === 'geral' && <Geral />}
         {secao === 'autonomia' && <AutonomiaSecao />}

@@ -17350,228 +17350,6 @@ function Il(e) {
 	return A.add(t), A;
 }
 var Ll = {
-	natural: {
-		base: "#3b3f48",
-		escura: "#262930",
-		clara: "#5a5f6b"
-	},
-	grafite: {
-		base: "#3b3f48",
-		escura: "#262930",
-		clara: "#5a5f6b"
-	},
-	azul: {
-		base: "#4c8dff",
-		escura: "#2f6bd6",
-		clara: "#8db8ff"
-	},
-	rosa: {
-		base: "#ff6fa5",
-		escura: "#d94a82",
-		clara: "#ffa8c8"
-	},
-	verde: {
-		base: "#34c77b",
-		escura: "#1f9a5c",
-		clara: "#7fe0ad"
-	}
-}, Rl = .88;
-function zl(e, t = 160) {
-	let n = new wi(e.map(([e, t]) => new U(e, t)), t);
-	return n.scale(1, 1, Rl), n;
-}
-function Bl(e, t, n, r, i, a, o = 14) {
-	return Array.from({ length: o + 1 }, (s, c) => {
-		let l = i + (a - i) * c / o;
-		return [e + Math.cos(l) * n, t + Math.sin(l) * r];
-	});
-}
-function Vl(e, t, n, r, i) {
-	let a = Math.PI / 2, o = [
-		...Bl(t - i, n + i, i, i, -a, 0, 6),
-		...Bl(t - i, r - i, i, i, 0, a, 6),
-		...Bl(e + i, r - i, i, i, a, 2 * a, 6),
-		...Bl(e + i, n + i, i, i, 2 * a, 3 * a, 6)
-	];
-	return o.push(o[0]), o;
-}
-function Hl(e, t, n, r = 0) {
-	let i = new Oi(e, 48, 32);
-	return i.translate(t, n, r), i;
-}
-function Ul(e, t, n) {
-	let r = new ki(e, n, 16, 160);
-	return r.rotateX(Math.PI / 2), r.translate(0, t, 0), r.scale(1, 1, Rl), r;
-}
-function Wl() {
-	let e = Math.PI / 2, t = zl([
-		[0, 0],
-		[70, 0],
-		...Bl(0, 6, 70, 52, 0, e, 24)
-	]), n = new Lr();
-	n.moveTo(-58, -32), n.bezierCurveTo(-72, -78, -42, -104, 0, -104), n.bezierCurveTo(42, -104, 72, -78, 58, -32), n.closePath();
-	let r = new xi(n, {
-		depth: 3.5,
-		bevelEnabled: !0,
-		bevelThickness: 1.6,
-		bevelSize: 1.6,
-		bevelSegments: 3,
-		curveSegments: 18
-	});
-	return r.rotateX(-e), r.rotateX(.16), r.translate(0, 4, 0), [
-		{
-			geo: t,
-			papel: "base"
-		},
-		{
-			geo: r,
-			papel: "escura"
-		},
-		{
-			geo: zl(Vl(66, 73, 0, 9, 3.5)),
-			papel: "escura",
-			detalhe: !0
-		},
-		{
-			geo: Hl(5.5, 0, 58),
-			papel: "escura",
-			detalhe: !0
-		}
-	];
-}
-function Gl() {
-	return [
-		{
-			geo: zl([
-				[0, 0],
-				[72, 0],
-				...Bl(0, 8, 72, 68, 0, Math.PI / 2, 26)
-			]),
-			papel: "base"
-		},
-		{
-			geo: zl(Vl(64, 82, 0, 28, 9)),
-			papel: "clara"
-		},
-		{
-			geo: Ul(77, 14, 1.6),
-			papel: "escura",
-			detalhe: !0
-		},
-		{
-			geo: Hl(15, 0, 88),
-			papel: "clara",
-			detalhe: !0
-		}
-	];
-}
-function Kl() {
-	return [
-		{
-			geo: zl([
-				[0, 0],
-				[52, 0],
-				[50, 60],
-				[48, 96],
-				...Bl(40, 96, 8, 8, 0, Math.PI / 2, 6),
-				[0, 104]
-			]),
-			papel: "base"
-		},
-		{
-			geo: zl(Vl(30, 84, -3, 5, 3.5)),
-			papel: "base"
-		},
-		{
-			geo: zl(Vl(49, 54.5, 8, 34, 2.4)),
-			papel: "escura",
-			detalhe: !0
-		},
-		{
-			geo: Ul(41, 104, 1.4),
-			papel: "clara",
-			detalhe: !0
-		}
-	];
-}
-function ql() {
-	let e = Math.PI / 2, t = zl([
-		[0, 0],
-		[48, 0],
-		[48, 10],
-		...Bl(0, 10, 48, 50, 0, e, 26)
-	]), n = (e) => -.0011 * Math.max(0, e - 40) ** 2, r = [], i = [];
-	for (let e = 0; e <= 24; e++) {
-		let t = 30 + 76 * e / 24;
-		r.push([t, n(t) - 5 / 2]), i.push([t, n(t) + 5 / 2]);
-	}
-	let a = Bl(106, n(106), 5 / 2, 5 / 2, -e, e, 8), o = [
-		[0, n(30) - 5 / 2],
-		...r,
-		...a,
-		...i.reverse(),
-		[0, n(30) + 5 / 2]
-	];
-	return [
-		{
-			geo: t,
-			papel: "base"
-		},
-		{
-			geo: zl(o, 200),
-			papel: "clara"
-		},
-		{
-			geo: zl(Vl(46, 51.5, 6, 22, 2.4)),
-			papel: "escura",
-			detalhe: !0
-		}
-	];
-}
-function Jl() {
-	let e = zl([
-		[0, 0],
-		[46, 0],
-		[5.4, 104],
-		...Bl(0, 104, 5.4, 6, 0, Math.PI / 2, 8)
-	]), t = (e) => 46 + -40.6 * e / 104;
-	return [
-		{
-			geo: e,
-			papel: "base"
-		},
-		{
-			geo: Ul(t(24) + .6, 24, 3.6),
-			papel: "clara",
-			detalhe: !0
-		},
-		{
-			geo: Ul(t(60) + .6, 60, 3.2),
-			papel: "clara",
-			detalhe: !0
-		},
-		{
-			geo: Hl(9, 0, 112),
-			papel: "clara",
-			detalhe: !0
-		}
-	];
-}
-function Yl(e, t) {
-	return (n, r = "natural", i = "completo") => {
-		let a = r === "natural" ? t : Ll[r] ?? t, o = new lt(), s = /* @__PURE__ */ new Map();
-		for (let { geo: t, papel: n, detalhe: r } of e()) {
-			if (r && i === "silhueta") continue;
-			let e = i === "silhueta" ? a.base : a[n], c = s.get(e);
-			c || (c = wl(e, .62), s.set(e, c));
-			let l = new In(t, c);
-			l.castShadow = l.receiveShadow = !0, o.add(l);
-		}
-		let c = new lt();
-		return c.add(o), c;
-	};
-}
-var Xl = {
 	natal: {
 		malha: kl,
 		monta: Al,
@@ -17603,107 +17381,12 @@ var Xl = {
 			rx: 109,
 			ry: 109
 		}
-	},
-	bone: {
-		monta: Yl(Wl, {
-			base: "#4c8dff",
-			escura: "#2f6bd6",
-			clara: "#8db8ff"
-		}),
-		caixa: {
-			x: -110,
-			y: -110,
-			w: 220,
-			h: 185
-		},
-		cabeca: {
-			x: 0,
-			y: 75,
-			rx: 98,
-			ry: 98
-		}
-	},
-	gorro: {
-		monta: Yl(Gl, {
-			base: "#ff7a59",
-			escura: "#d9553a",
-			clara: "#ffd2b8"
-		}),
-		caixa: {
-			x: -105,
-			y: -150,
-			w: 210,
-			h: 195
-		},
-		cabeca: {
-			x: 0,
-			y: 65,
-			rx: 98,
-			ry: 98
-		}
-	},
-	cartola: {
-		monta: Yl(Kl, {
-			base: "#5a4bc0",
-			escura: "#f2c94c",
-			clara: "#ece8ff"
-		}),
-		caixa: {
-			x: -100,
-			y: -150,
-			w: 200,
-			h: 215
-		},
-		cabeca: {
-			x: 0,
-			y: 85,
-			rx: 98,
-			ry: 98
-		}
-	},
-	palha: {
-		monta: Yl(ql, {
-			base: "#e6c46e",
-			escura: "#c8553d",
-			clara: "#f4dc9a"
-		}),
-		caixa: {
-			x: -125,
-			y: -115,
-			w: 250,
-			h: 188
-		},
-		cabeca: {
-			x: 0,
-			y: 83,
-			rx: 98,
-			ry: 98
-		}
-	},
-	festa: {
-		monta: Yl(Jl, {
-			base: "#ff6fa5",
-			escura: "#d94a82",
-			clara: "#ffd84a"
-		}),
-		caixa: {
-			x: -90,
-			y: -150,
-			w: 180,
-			h: 200
-		},
-		cabeca: {
-			x: 0,
-			y: 83,
-			rx: 98,
-			ry: 98
-		}
 	}
-}, Zl = null, Ql = null, $l = null, eu = !1, tu = /* @__PURE__ */ new Map(), nu = /* @__PURE__ */ new Map(), ru = (e, t, n) => `${e}:${t}:${n}`, iu = null, au = new U();
-function ou() {
-	if (Zl) return !eu;
+}, Rl = null, zl = null, Bl = null, Vl = !1, Hl = /* @__PURE__ */ new Map(), Ul = null, Wl = new U();
+function Gl() {
+	if (Rl) return !Vl;
 	try {
-		Zl = new rl({
+		Rl = new rl({
 			antialias: !0,
 			alpha: !0,
 			preserveDrawingBuffer: !0
@@ -17711,30 +17394,24 @@ function ou() {
 	} catch {
 		return !1;
 	}
-	return Zl.domElement.addEventListener("webglcontextlost", () => eu = !0), Zl.setPixelRatio(1), sl(Zl), Ql = cl(Zl), $l = fl(), Ql.cena.add($l), !0;
+	return Rl.domElement.addEventListener("webglcontextlost", () => Vl = !0), Rl.setPixelRatio(1), sl(Rl), zl = cl(Rl), Bl = fl(), zl.cena.add(Bl), !0;
 }
-async function su(e, t, n = "natural", r = "completo") {
-	let i = ru(e, n, r);
-	if (tu.has(i)) return !0;
-	let a = Xl[e];
-	if (!a || !ou()) return !1;
-	let o = nu.get(e);
-	if (a.malha && !o) {
-		let n = await fetch(new URL(`${e}.malha`, t));
-		if (!n.ok) return !1;
-		o = hl(await n.arrayBuffer()), nu.set(e, o);
-	}
-	return tu.set(i, a.monta(o, n, r)), !0;
+async function Kl(e, t) {
+	if (Hl.has(e)) return !0;
+	let n = Ll[e];
+	if (!n || !Gl()) return !1;
+	let r = await fetch(new URL(`${e}.malha`, t));
+	return r.ok ? (Hl.set(e, n.monta(hl(await r.arrayBuffer()))), !0) : !1;
 }
-function cu(e, t, n, r, i, a, o = "natural", s = "completo") {
-	let c = tu.get(ru(t, o, s)), l = Xl[t]?.caixa;
-	if (!c || !l || !Zl || !Ql || eu) return !1;
-	let u = Math.max(1, Math.round(l.w * i)), d = Math.max(1, Math.round(l.h * i));
-	ll(Ql.cam, l), iu !== c && (iu && Ql.cena.remove(iu), Ql.cena.add(c), iu = c);
-	let f = a ?? Xl[t].cabeca;
-	ul(c, n, r, f.y), $l && pl($l, Ql.cam, f), Zl.getSize(au), (au.x !== u || au.y !== d) && Zl.setSize(u, d, !1), Zl.render(Ql.cena, Ql.cam), e.width !== u && (e.width = u), e.height !== d && (e.height = d);
-	let p = e.getContext("2d");
-	return p ? (p.clearRect(0, 0, u, d), p.drawImage(Zl.domElement, 0, 0), !0) : !1;
+function ql(e, t, n, r, i, a) {
+	let o = Hl.get(t), s = Ll[t]?.caixa;
+	if (!o || !s || !Rl || !zl || Vl) return !1;
+	let c = Math.max(1, Math.round(s.w * i)), l = Math.max(1, Math.round(s.h * i));
+	ll(zl.cam, s), Ul !== o && (Ul && zl.cena.remove(Ul), zl.cena.add(o), Ul = o);
+	let u = a ?? Ll[t].cabeca;
+	ul(o, n, r, u.y), Bl && pl(Bl, zl.cam, u), Rl.getSize(Wl), (Wl.x !== c || Wl.y !== l) && Rl.setSize(c, l, !1), Rl.render(zl.cena, zl.cam), e.width !== c && (e.width = c), e.height !== l && (e.height = l);
+	let d = e.getContext("2d");
+	return d ? (d.clearRect(0, 0, c, l), d.drawImage(Rl.domElement, 0, 0), !0) : !1;
 }
 //#endregion
-export { su as carrega, cu as desenha };
+export { Kl as carrega, ql as desenha };

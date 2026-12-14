@@ -85,36 +85,6 @@ export const PREFERENCIAS_PADRAO: Preferencias = {
   conversas: { fixadas: [], silenciadas: [], arquivadas: [] },
 }
 
-/**
- * Como a pessoa quer o seu Broto (#788): tamanho, olhos e reações. Vale para a pessoa em todos os
- * workspaces e para os três lugares onde ele aparece (app, Electron e notch): o servidor é a fonte
- * única. Aparência (chapéu, cor do chapéu, rosto e cor) nunca é global: é de cada agente (#917).
- * Chave de armazenamento no cliente: "broto:prefs:v1".
- */
-export interface BrotoPrefs {
-  tamanho: 'pequeno' | 'medio' | 'grande'
-  /** os olhos seguem o mouse */
-  olhosSeguem: boolean
-  /** quanto ele reage: a tudo, só ao que pede a pessoa, ou nada */
-  reacoes: 'todas' | 'poucas' | 'nenhuma'
-  /**
-   * @deprecated aparência é só do agente (#917): estes campos não são mais guardados nem devolvidos
-   * pelo servidor. Ficam opcionais só até as telas pararem de enviá-los.
-   */
-  chapeu?: string
-  chapeuCor?: string
-  rosto?: string
-  cor?: string
-}
-
-export const BROTO_PREFS_VERSAO = 1
-
-export const BROTO_PREFS_PADRAO: BrotoPrefs = {
-  tamanho: 'medio',
-  olhosSeguem: true,
-  reacoes: 'todas',
-}
-
 export type Cargo = 'dono' | 'admin' | 'membro'
 
 export interface Workspace {
@@ -327,10 +297,6 @@ export interface Agente {
   quemFala: QuemFala
   /** chapéu do Broto deste agente (#910): id do mascote; 'nenhum' tira a peça */
   chapeu: string
-  /** cor do chapéu (ids do mascote); 'natural' é o padrão */
-  chapeuCor: string
-  /** cor livre em #rrggbb (#910); null: vale `cor` */
-  corLivre: string | null
   /** quem criou */
   criadoPor: Id | null
   /** a máquina onde ele trabalha (tela, navegador, comandos); null: só a pasta no servidor */
@@ -1193,7 +1159,6 @@ export type Aviso =
   | { tipo: 'cofre'; item: ItemCofre; removido?: boolean }
   | { tipo: 'contas_ia'; workspaceId: Id }
   /** o Broto desta pessoa mudou (só ela recebe, em todos os workspaces em que está) */
-  | { tipo: 'broto-prefs'; pessoaId: Id; prefs: BrotoPrefs }
   | { tipo: 'setor'; setor: Setor; removido?: boolean }
   | { tipo: 'cargoTime'; cargo: CargoTime; removido?: boolean }
   | { tipo: 'membros' }
@@ -1342,27 +1307,42 @@ export type CorBroto = (typeof CORES_BROTO)[number]
 export const CHAPEUS_BROTO = ['nenhum', 'natal', 'bruxa'] as const
 export type ChapeuBroto = (typeof CHAPEUS_BROTO)[number]
 
-/** Cores do chapéu do mascote (CHAPEU_CORES em acessorios.ts); 'natural' é o padrão. */
-export const CHAPEU_CORES_BROTO = ['natural', 'grafite', 'azul', 'rosa', 'verde'] as const
-export type ChapeuCorBroto = (typeof CHAPEU_CORES_BROTO)[number]
-
-/** Ids de rosto das preferências antigas (broto:prefs:v1) -> expressão do mascote. */
-const ROSTO_LEGADO: Record<string, string> = {
-  neutro: 'neutre',
-  feliz: 'heureux',
-  atento: 'attentif',
-  curioso: 'curieux',
-  animado: 'excite',
-  orgulhoso: 'fier',
-  timido: 'timide',
-  desconfiado: 'mefiant',
-  entediado: 'blase',
-  sonolento: 'somnolent',
+export const NOME_CHAPEU: Record<ChapeuBroto, string> = {
+  nenhum: 'Nenhum',
+  natal: 'Gorro de Natal',
+  bruxa: 'Chapéu de bruxa',
 }
 
-/** Rosto de preferências: ids antigos (feliz, atento...) viram a expressão do mascote; o resto passa como veio. */
-export function rostoDoMascot<T>(id: T): T | string {
-  return typeof id === 'string' ? (ROSTO_LEGADO[id] ?? id) : id
+/**
+ * Rostos de repouso que o agente pode ganhar sozinho: os que têm temperamento próprio. Ficam de fora
+ * os que não servem de cara de todo dia (bravo, triste, assustado, às gargalhadas, surpreso, confuso).
+ */
+export const EXPRESSOES_AUTOMATICAS = [
+  'neutre',
+  'heureux',
+  'attentif',
+  'curieux',
+  'excite',
+  'fier',
+  'timide',
+  'mefiant',
+  'blase',
+  'somnolent',
+] as const
+
+/**
+ * O rosto de um agente novo é automático: um dos menos usados no workspace, sorteado entre eles,
+ * para o time não ficar com caras repetidas. Ninguém escolhe isso à mão.
+ */
+export function expressaoAutomatica(
+  usadas: readonly string[],
+  aleatorio: () => number = Math.random,
+): string {
+  const conta = new Map<string, number>(EXPRESSOES_AUTOMATICAS.map((e) => [e, 0]))
+  for (const u of usadas) if (conta.has(u)) conta.set(u, (conta.get(u) ?? 0) + 1)
+  const menor = Math.min(...conta.values())
+  const livres = EXPRESSOES_AUTOMATICAS.filter((e) => conta.get(e) === menor)
+  return livres[Math.floor(aleatorio() * livres.length)] ?? 'neutre'
 }
 
 /**

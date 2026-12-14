@@ -53,3 +53,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0046](0046-sso-conta-ligada-e-dominio-provado.md) | SSO só entra em conta ligada a ele e em domínio provado por DNS (proposto) |
 | [0047](0047-confianca-em-ferramentas-de-apps-mcp.md) | Confiança em ferramentas de apps MCP: anotações não decidem e a definição fica presa por impressão (proposto) |
 | [0049](0049-conversa-rapida-no-notch.md) | Conversa rápida no notch: mensagens `falar` e `fala` na ponte e texto digitado só em memória, com regra de segredo nos dois lados (aceito) |
+| [0052](0052-broto-segue-o-mascote-a-risca.md) | O Broto do app e do notch segue o broto-chat-mascot à risca: sem catálogo, preferências ou animação próprios (aceito) |

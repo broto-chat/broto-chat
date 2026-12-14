@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { montaNotchWeb, reacoesComoScript } from './notchWeb'
+import { montaNotchWeb } from './notchWeb'
 
 const raiz = join(import.meta.dir, '..', '..', '..')
 
@@ -15,15 +15,16 @@ test('a pasta do notch leva a página, os tokens e o broto-pet.js, tudo local', 
       'notch.html',
       'notch.css',
       'notch.js',
-      'vivo.js',
       'tokens.css',
       'broto-pet.js',
       'chapeu3d.js',
-      'reacoes.js',
       'chapeus',
     ])
       expect(f).toContain(nome)
     expect(existsSync(join(pasta, 'notch-web', 'notch.html'))).toBe(true)
+    // só o mascote desenha: nada de animação ou catálogo próprios
+    expect(f).not.toContain('vivo.js')
+    expect(f).not.toContain('reacoes.js')
   } finally {
     rmSync(pasta, { recursive: true, force: true })
   }
@@ -32,7 +33,7 @@ test('a pasta do notch leva a página, os tokens e o broto-pet.js, tudo local', 
 test('a página do notch não abre rede nem guarda nada, e não põe texto de fora como HTML', () => {
   const web = join(raiz, 'apps', 'desktop', 'notch', 'web')
   const html = readFileSync(join(web, 'notch.html'), 'utf8')
-  const js = readFileSync(join(web, 'notch.js'), 'utf8') + readFileSync(join(web, 'vivo.js'), 'utf8')
+  const js = readFileSync(join(web, 'notch.js'), 'utf8')
   const css = readFileSync(join(web, 'notch.css'), 'utf8')
   // a CSP começa fechada: nada de rede (só arquivo local)
   expect(html).toContain("default-src 'none'")
@@ -55,18 +56,10 @@ test('a página do notch não abre rede nem guarda nada, e não põe texto de fo
   )
 })
 
-test('o reacoes.js chega ao notch como script comum, com os mesmos nomes do ESM', async () => {
-  const fonte = readFileSync(join(raiz, 'apps', 'web', 'public', 'reacoes.js'), 'utf8')
-  const script = reacoesComoScript(fonte)
-  expect(script).not.toMatch(/^export /m)
-  const g: Record<string, unknown> = {}
-  new Function('window', script)(g)
-  const copia = g.brotoReacoes as Record<string, unknown>
-  const esm = await import(join(raiz, 'apps', 'web', 'public', 'reacoes.js'))
-  expect(Object.keys(copia).sort()).toEqual(Object.keys(esm).sort())
-  // o notch filtra pela mesma regra do app
-  const r = copia.reacaoDoEvento as (e: string, f?: string) => { pose: string } | null
-  expect(r('execucao-terminou', 'poucas')).toBeNull()
-  expect(r('pedido-esperando', 'poucas')?.pose).toBe('arregalado')
-  expect(r('pedido-esperando', 'nenhuma')).toBeNull()
+test('o Broto do notch só escolhe olhar e gesto do catálogo do mascote', () => {
+  const js = readFileSync(join(raiz, 'apps', 'desktop', 'notch', 'web', 'notch.js'), 'utf8')
+  // sem animação própria: nada de animate(), transform no Broto ou piscada nossa
+  expect(js).not.toMatch(/\.animate\(|scaleY|PISCA_/)
+  for (const g of ['percebe-alerta', 'orgulhoso', 'murcha', 'varre-sala', 'espera-resposta', 'bravo'])
+    expect(js).toContain(`'${g}'`)
 })

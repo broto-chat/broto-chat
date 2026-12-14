@@ -4,7 +4,6 @@ import { api, type Caixa, type Conta, type Painel } from './api'
 import { criarEventos } from './eventosBroto'
 import { rascunhos } from './telas/rascunhoNoAparelho'
 import { espiadinha, reage } from './ui/Broto'
-import { carregaPrefsBroto, recebePrefs } from './ui/prefsBroto'
 
 /**
  * Estado global mínimo: a conta, o painel do workspace aberto e as execuções em curso. O SSE
@@ -167,10 +166,6 @@ function aplica(a: Aviso) {
   avisoDoNavegador(a)
   if (MEXE_NA_CAIXA.has(a.tipo) && (a.tipo !== 'execucao' || a.execucao.estado === 'falhou')) recarregaCaixa()
   switch (a.tipo) {
-    case 'broto-prefs':
-      // o servidor só entrega o aviso à própria pessoa (ADR 0048): vale em todo lugar onde o Broto aparece
-      recebePrefs(a.prefs)
-      break
     case 'agente':
       mudaPainel((p) => ({
         agentes: p.agentes.some((x) => x.id === a.agente.id)
@@ -311,7 +306,6 @@ export async function abreWorkspace(ws: string) {
   muda(() => ({ painel, prefs, execucoes: Object.fromEntries(ativas.map((x) => [x.id, x])) }))
   podaRascunhos(ws, painel)
   recarregaCaixa(true)
-  carregaPrefsBroto()
   fonte = new EventSource(`/api/w/${ws}/eventos`)
   fonte.addEventListener('aviso', (ev) => aplica(JSON.parse((ev as MessageEvent).data) as Aviso))
   fonte.addEventListener('pronto', () => {

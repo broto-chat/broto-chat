@@ -15,7 +15,6 @@ import { CORES_AGENTE_NOTCH } from '../packages/tipos/src/notch'
 export interface IdsMascote {
   cores: string[]
   chapeus: string[]
-  chapeuCores: string[]
   expressoes: string[]
 }
 
@@ -32,7 +31,6 @@ export function lerIdsMascote(pasta: string): IdsMascote {
     cores: tokens.cores.map((c) => c.id),
     expressoes: tokens.expressoes.map((e) => e.id),
     chapeus: lista(/type AcessorioId =([^\n]+)/),
-    chapeuCores: lista(/type ChapeuCorId =([^\n]+)/),
   }
 }
 

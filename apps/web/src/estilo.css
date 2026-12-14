@@ -3008,32 +3008,6 @@ kbd {
     opacity: 1;
   }
 }
-.expressoes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-  gap: 4px;
-}
-.expressoes button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 2px 5px;
-  border-radius: 12px;
-  border: 2px solid transparent;
-  background: transparent;
-  color: var(--texto-suave);
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-.expressoes button:hover {
-  background: color-mix(in srgb, var(--texto) 5%, transparent);
-}
-.expressoes button.sel {
-  border-color: var(--texto);
-  color: var(--texto);
-}
 @media (prefers-reduced-motion: reduce) {
   .balao-cima,
   .digitando-agente {

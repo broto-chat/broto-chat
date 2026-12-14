@@ -1883,33 +1883,6 @@ button.painel-linha {
   height: 20px;
   border-radius: 50%;
 }
-.cor-ouro {
-  background: #f2c94c;
-}
-.cor-orange {
-  background: #ff8a3d;
-}
-.cor-rose {
-  background: #ff6fa8;
-}
-.cor-violet {
-  background: #9b7bff;
-}
-.cor-bleu {
-  background: #4a95ff;
-}
-.cor-turquoise {
-  background: #2ec4b6;
-}
-.cor-vert {
-  background: #34c77b;
-}
-.cor-ambre {
-  background: #ffb547;
-}
-.painel-direito .expressoes {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 /* as abas do perfil completo, reaproveitadas numa coluna estreita */
 .painel-sub .perfil-grade,
 .painel-sub .grade-2,
@@ -1949,27 +1922,6 @@ button.painel-linha {
   flex-direction: column;
   align-items: center;
   gap: 18px;
-}
-.expressoes-linha {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  border: 0;
-  margin: 0;
-  padding: 0;
-}
-.expressoes-linha button {
-  padding: 3px;
-  border: 2px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  cursor: pointer;
-  line-height: 0;
-}
-.expressoes-linha button.sel {
-  border-color: var(--acento);
-  background: color-mix(in srgb, var(--acento) 10%, transparent);
 }
 .novo-campos {
   width: 100%;
@@ -3544,9 +3496,6 @@ button.painel-linha {
   flex: none;
   width: min(480px, calc(100% - 32px));
   padding-top: 32px;
-}
-.novo-centro .expressoes {
-  width: 100%;
 }
 .linha-modelo select {
   min-width: 0;

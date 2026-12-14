@@ -1,31 +1,27 @@
-import { type EstadoAgente, EXPRESSOES_BROTO, NOME_EXPRESSAO } from '@broto/tipos'
+import {
+  CHAPEUS_BROTO,
+  ESTADO_BROTO,
+  type EstadoAgente,
+  EXPRESSOES_BROTO,
+  NOME_EXPRESSAO,
+} from '@broto/tipos'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { CHAPEUS } from '../../public/reacoes.js'
 import type { BrotoPetElement } from '../broto.d'
 import { useEstado } from '../store'
 import { criarAgendador } from './agendador'
-import {
-  aparenciaDasPrefs,
-  cumprimentaHoje,
-  gestoPermitido,
-  poseDoEstado,
-  prefsBroto,
-  usePrefsBroto,
-} from './prefsBroto'
 import { criarReator, type OpcoesReage } from './reator'
 import { temperamento } from './temperamento'
 
 /**
  * Ponto único das reações de um agente (lista, conversa, galeria): prioridade, intervalo
  * mínimo e troca pelo temperamento. Eventos vão para todos os Brotos do agente; `so` toca
- * num só (ponteiro em cima de um card). Expressões antigas (`heureux`, `swirl`) passam direto.
+ * num só (ponteiro em cima de um card). Os ids são os do catálogo do broto-chat-mascot
+ * (`customElements.get('broto-pet').reacoes`); expressões e ações (`heureux`, `swirl`) passam direto.
  */
 const reator = criarReator()
 const agendador = criarAgendador()
 
 export function reage(agenteId: string, reacao: string, opcoes?: OpcoesReage) {
-  // 'poucas' deixa só o que pede a pessoa e 'nenhuma' cala os gestos (preferência do Broto, #795)
-  if (!gestoPermitido(reacao, prefsBroto().reacoes)) return false
   return reator.reage(agenteId, reacao, opcoes)
 }
 
@@ -66,10 +62,11 @@ function useAcordado(agenteId: string | undefined) {
   )
 }
 
-/** 3 cutucadas em 1,7 s deixam tonto (spec #786); o tonto dura o que a pose dura (3,3 s) */
-const TONTO_CUTUCADAS = 3
-const TONTO_JANELA_MS = 1700
-let cumprimentou = false
+/** 3 cliques em 1 s no Broto: ele fica bravo (com humor). */
+const BRAVO_CLIQUES = 3
+const BRAVO_JANELA_MS = 1000
+/** o primeiro Broto grande e interativo da sessão olha a sala ao abrir */
+let chegou = false
 
 /** Brotos vivos no agendador (para o espreguiçar na volta). */
 const vivos = new Set<{ agenteId: string; el: HTMLElement | null }>()
@@ -164,7 +161,6 @@ export function Broto({
   agenteId,
   reacao,
   chapeu,
-  chapeuCor,
   aoMontar,
 }: {
   cor?: string
@@ -181,22 +177,16 @@ export function Broto({
   agenteId?: string | undefined
   /** reação ao montar (um agente que acabou de nascer, por exemplo) */
   reacao?: string | undefined
-  /** chapéu (id do catálogo) e cor do chapéu; sem eles vale o do agente (#907: aparência é por agente) */
+  /** chapéu do mascote (nenhum, natal, bruxa); sem ele vale o do agente */
   chapeu?: string | undefined
-  chapeuCor?: string | undefined
-  /** entrega o elemento, para quem quer tocar uma pose (ver feliz, tonto, acenar) */
+  /** entrega o elemento, para quem quer tocar um gesto do catálogo */
   aoMontar?: (el: BrotoPetElement | null) => void
 }) {
   const ref = useRef<BrotoPetElement>(null)
-  const prefs = usePrefsBroto()
-  const ap = aparenciaDasPrefs(prefs)
   const doAgente = useEstado((e) => (agenteId ? e.painel?.agentes.find((a) => a.id === agenteId) : undefined))
-  // a cor livre #rrggbb do agente (#887) vale mais que a da paleta
-  const corFinal = doAgente?.corLivre ?? cor
   const expressaoFinal = expressao
   const idChapeu = chapeu ?? doAgente?.chapeu ?? 'nenhum'
-  const acessorio = CHAPEUS.find((c) => c.id === idChapeu)?.acessorio ?? 'nenhum'
-  const corDoChapeu = chapeuCor ?? doAgente?.chapeuCor ?? 'natural'
+  const acessorio = (CHAPEUS_BROTO as readonly string[]).includes(idChapeu) ? idChapeu : 'nenhum'
   const caixa = useRef<HTMLSpanElement>(null)
   // a pessoa escrevendo acorda o agente dormindo (só a cara: o estado real não muda)
   const acordado = useAcordado(agenteId)
@@ -260,29 +250,29 @@ export function Broto({
       tira()
     }
   }, [agenteId, tamanho, congela])
-  // cutucar: 3 cliques em 1,7 s deixam o Broto tonto por 3,3 s (movimento reduzido e 'nenhuma': sem tonto)
+  // cliques seguidos no Broto: ele fica bravo (gesto `bravo` do catálogo)
   useEffect(() => {
     const el = ref.current
     if (!agenteId || !interativo || !el) return
     let toques: number[] = []
     const f = () => {
       const t = Date.now()
-      toques = [...toques.filter((x) => t - x < TONTO_JANELA_MS), t]
-      if (toques.length >= TONTO_CUTUCADAS) {
+      toques = [...toques.filter((x) => t - x < BRAVO_JANELA_MS), t]
+      if (toques.length >= BRAVO_CLIQUES) {
         toques = []
-        if (prefsBroto().reacoes !== 'nenhuma') ref.current?.reage?.('tonto')
+        reage(agenteId, 'bravo', { prioridade: 'evento', so: caixa.current })
       }
     }
     el.addEventListener('broto-toque', f)
     return () => el.removeEventListener('broto-toque', f)
   }, [agenteId, interativo])
-  // cumprimento: o primeiro Broto grande e interativo do dia acena ao abrir o app
+  // chegada: o primeiro Broto grande e interativo da sessão olha a sala ao abrir
   useEffect(() => {
-    if (!agenteId || !interativo || tamanho < 40 || cumprimentou) return
+    if (!agenteId || !interativo || tamanho < 40 || chegou) return
     const t = setTimeout(() => {
-      if (cumprimentou || prefsBroto().reacoes !== 'todas' || !cumprimentaHoje()) return
-      cumprimentou = true
-      ref.current?.reage?.('acena')
+      if (chegou) return
+      chegou = true
+      reage(agenteId, 'varre-sala', { prioridade: 'ocioso', so: caixa.current })
     }, 900)
     return () => clearTimeout(t)
   }, [agenteId, interativo, tamanho])
@@ -303,57 +293,16 @@ export function Broto({
         key={congela ? 'congelado' : 'vivo'}
         ref={ref}
         frozen={congela ? 0 : undefined}
-        color={corFinal}
-        state={poseDoEstado(estado, prefs.reacoes)}
+        color={cor}
+        state={ESTADO_BROTO[estado] ?? 'idle'}
         size={tamanho}
-        follow={(seguir && ap.segue) || undefined}
-        {...(acessorio !== 'nenhum' ? { acessorio, 'chapeu-cor': corDoChapeu } : {})}
+        follow={seguir || undefined}
+        {...(acessorio !== 'nenhum' ? { acessorio } : {})}
         interactive={interativo || undefined}
         {...(expressaoFinal ? { expression: expressaoFinal } : {})}
         {...(olhar ? { look: olhar } : {})}
         {...(agenteId ? { semente: agenteId } : {})}
       />
     </span>
-  )
-}
-
-/** Escolha da personalidade: cada expressão aparece no próprio Broto do agente. */
-export function EscolheExpressao({
-  cor,
-  valor,
-  muda,
-  previa,
-  colunas = 3,
-}: {
-  cor: string
-  valor: string
-  muda: (e: string) => void
-  /** ao passar o mouse, o Broto grande mostra a personalidade antes de escolher */
-  previa?: (e: string | null) => void
-  colunas?: number
-}) {
-  return (
-    <fieldset
-      className="expressoes"
-      aria-label="Personalidade do Broto"
-      style={{ gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))` }}
-      onMouseLeave={() => previa?.(null)}
-    >
-      {EXPRESSOES_BROTO.map((e) => (
-        <button
-          key={e}
-          type="button"
-          aria-pressed={valor === e}
-          className={valor === e ? 'sel' : ''}
-          onClick={() => muda(e)}
-          onMouseEnter={() => previa?.(e)}
-          onFocus={() => previa?.(e)}
-          onBlur={() => previa?.(null)}
-        >
-          <Broto cor={cor} expressao={e} tamanho={44} />
-          <span>{NOME_EXPRESSAO[e]}</span>
-        </button>
-      ))}
-    </fieldset>
   )
 }

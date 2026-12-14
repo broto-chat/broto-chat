@@ -2,7 +2,6 @@ import type {
   Agente,
   AjustesWorkspace,
   Aprovacao,
-  BrotoPrefs,
   Cargo,
   CargoTime,
   Conexao,
@@ -327,8 +326,6 @@ export const api = {
   preferencias: (ws: string) => pede<Preferencias>('GET', w(ws, '/preferencias')),
   salvaPreferencias: (ws: string, p: Preferencias) => pede<Preferencias>('PUT', w(ws, '/preferencias'), p),
   /** O Broto da pessoa (#789, ADR 0048): vale em todos os workspaces, app e notch */
-  brotoPrefs: () => pede<{ versao: number; prefs: BrotoPrefs }>('GET', '/broto/prefs'),
-  salvaBrotoPrefs: (p: BrotoPrefs) => pede<{ versao: number; prefs: BrotoPrefs }>('PUT', '/broto/prefs', p),
   urlExportar: (ws: string) => `/api${w(ws, '/exportar')}`,
   apagaWorkspace: (ws: string, confirma: string) => pede('DELETE', w(ws), { confirma }),
 

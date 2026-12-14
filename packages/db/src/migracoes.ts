@@ -798,4 +798,10 @@ export const MIGRACOES: string[] = [
     PRIMARY KEY (maquina_id, agente_id)
   );
   `,
+  // o Broto segue o mascote à risca: sem preferências por pessoa, sem cor livre e sem cor de chapéu
+  `
+  DROP TABLE broto_prefs;
+  ALTER TABLE agentes DROP COLUMN cor_livre;
+  ALTER TABLE agentes DROP COLUMN chapeu_cor;
+  `,
 ]
