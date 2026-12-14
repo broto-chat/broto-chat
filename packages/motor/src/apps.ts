@@ -107,12 +107,12 @@ export function appOficial(c: Pick<Conexao, 'app' | 'url' | 'transporte' | 'aute
 
 /**
  * Vale como leitura: a pessoa marcou, ou o app é oficial e o servidor diz que só lê e não apaga.
- * Desmarcar (leituraDaPessoa false) sempre vence; a marcação da pessoa cai se a definição mudou.
+ * Desmarcar (leituraDaPessoa false) sempre vence; se a definição mudou (alterada), nada vale como leitura até a pessoa rever.
  */
 export function valeLeitura(c: Conexao, t: FerramentaApp): boolean {
   if (t.leituraDaPessoa === false || !t.impressao) return false
   if (t.leituraDaPessoa && !t.alterada) return true
-  return appOficial(c) && t.soLeitura && !t.destrutiva
+  return appOficial(c) && t.soLeitura && !t.destrutiva && !t.alterada
 }
 
 /** Impressão (SHA-256) da definição inteira que o servidor mandou (ADR 0047). */

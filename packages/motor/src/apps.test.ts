@@ -536,6 +536,7 @@ describe('apps oficiais (ADR 0061)', () => {
     expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: false })).toBe(true)
     expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: false, leituraDaPessoa: false })).toBe(false)
     expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: true })).toBe(false)
+    expect(valeLeitura(c, { ...t, soLeitura: true, destrutiva: false, alterada: true })).toBe(false)
     expect(valeLeitura(c, { ...t, soLeitura: false, destrutiva: false })).toBe(false)
     const proprio = { ...base, app: 'mcp', url: 'https://x.y/mcp' } as never
     expect(valeLeitura(proprio, { ...t, soLeitura: true, destrutiva: false })).toBe(false)
