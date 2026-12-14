@@ -7,6 +7,12 @@ const NOTAS: Record<string, string[]> = {
     'Tela Servidor mostra a saúde do servidor, com cópia, HTTPS e disco.',
     'A caixa de entrada avisa quando o servidor precisa de você.',
   ],
+  '0.2.1': [
+    'Versão nova do servidor aparece no alto da tela, com Atualizar agora, e entra sozinha de madrugada.',
+    'Várias contas Claude por login, e cada agente escolhe a IA que usa.',
+    'Agentes falam nos canais, chamam colegas com @ e perguntam com opções.',
+    'Integrações: apps de fora escrevem nos canais com o próprio token.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
