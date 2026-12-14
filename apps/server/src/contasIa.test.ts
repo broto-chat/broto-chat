@@ -373,6 +373,21 @@ describe('contas de IA', () => {
     await dona('DELETE', `${base()}/${publico.dados.id}`)
   })
 
+  test('editar a conta não troca o endereço: PATCH ignora enderecoBase interno', async () => {
+    const c = await dona('POST', base(), {
+      provedor: 'openai',
+      apelido: 'Edita endereço',
+      credencial: 'k',
+      enderecoBase: 'https://openrouter.ai/api/v1',
+    })
+    expect(c.status).toBe(201)
+    for (const enderecoBase of ['https://127.0.0.1/v1', 'https://10.0.0.5/v1', 'https://[::1]/v1']) {
+      const r = await dona('PATCH', `${base()}/${c.dados.id}`, { enderecoBase })
+      expect(r.dados.enderecoBase).toBe('https://openrouter.ai/api/v1')
+    }
+    await dona('DELETE', `${base()}/${c.dados.id}`)
+  })
+
   test('teto de contas em uso: 409 em português', async () => {
     let r = { status: 201 } as { status: number; dados?: Json }
     for (let i = 0; i < 6 && r.status === 201; i++)
