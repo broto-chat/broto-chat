@@ -6,6 +6,7 @@ import { Botao, Interruptor } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
 import { Linha } from './Conta'
+import { TopoAjustes } from './TopoAjustes'
 
 /**
  * Entrar com o login da empresa, por OIDC (Google Workspace, Microsoft Entra, Okta, Keycloak) ou
@@ -39,14 +40,17 @@ export function SsoSecao() {
   if (!painel || !rascunho) return null
   if (!pode)
     return (
-      <section className="grupo-ajustes">
-        <h3>Login da empresa</h3>
-        <p className="discreto">
-          {rascunho.ativo
-            ? `Ligado para ${rascunho.dominios.join(', ')}.`
-            : 'Desligado. Só quem cuida dos ajustes do workspace liga.'}
-        </p>
-      </section>
+      <>
+        <TopoAjustes titulo="Login e SSO" texto="Quem entra com a conta da empresa, e como." />
+        <section className="grupo-ajustes">
+          <h3>Domínios e provedor</h3>
+          <p className="discreto">
+            {rascunho.ativo
+              ? `Ligado para ${rascunho.dominios.join(', ')}.`
+              : 'Desligado. Só quem cuida dos ajustes do workspace liga.'}
+          </p>
+        </section>
+      </>
     )
   const s = rascunho
   const poe = (d: Partial<AjustesSso>) => {
@@ -95,9 +99,10 @@ export function SsoSecao() {
 
   return (
     <>
+      <TopoAjustes titulo="Login e SSO" texto="Quem entra com a conta da empresa, e como." />
       <section className="grupo-ajustes">
         <div className="linha">
-          <h3>Login da empresa (SSO)</h3>
+          <h3>Domínios e provedor</h3>
           <span className="espaco" />
           <Interruptor
             rotulo="SSO ligado"

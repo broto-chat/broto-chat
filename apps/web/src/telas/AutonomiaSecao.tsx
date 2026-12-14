@@ -7,6 +7,7 @@ import { camadasDoAgente, decideCategoria, Efeito, EscolheModo, Regras, Temporar
 import { Broto } from '../ui/Broto'
 import { Escolha } from '../ui/Escolha'
 import { Linha } from './Conta'
+import { TopoAjustes } from './TopoAjustes'
 
 /**
  * Autonomia do workspace: o ponto de partida, o modo, as regras que valem para todos, o teto que
@@ -41,6 +42,10 @@ export function AutonomiaSecao() {
 
   return (
     <>
+      <TopoAjustes
+        titulo="Autonomia"
+        texto="Até onde os agentes vão sozinhos e o que sempre passa por você."
+      />
       {!pode && (
         <p className="discreto">Só quem cuida dos ajustes do workspace muda isto. Você pode ver como está.</p>
       )}

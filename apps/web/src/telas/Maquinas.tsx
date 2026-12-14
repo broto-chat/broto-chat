@@ -8,6 +8,7 @@ import { Icone } from '../ui/Icone'
 import { Comando, EstadoMaquina, NOME_TIPO, TIPOS } from './maquinas/comum'
 import { DetalheMaquina } from './maquinas/DetalheMaquina'
 import { NovaNaNuvem } from './maquinas/NovaNaNuvem'
+import { TopoAjustes } from './TopoAjustes'
 
 /** Configurações › Máquinas: onde os agentes trabalham. */
 export function MaquinasSecao() {
@@ -44,13 +45,10 @@ export function MaquinasSecao() {
 
   return (
     <>
-      <header className="ajustes-topo">
-        <h2>Máquinas</h2>
-      </header>
-      <p className="discreto pequeno margem-baixo">
-        Cada agente pode ter um computador: tela, navegador e terminal. Você assiste ao vivo e assume quando
-        quiser.
-      </p>
+      <TopoAjustes
+        titulo="Máquinas"
+        texto="Cada agente pode ter um computador: tela, navegador e terminal. Você assiste ao vivo e assume quando quiser."
+      />
 
       {comando && (
         <section className="cartao aviso-comando">

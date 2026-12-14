@@ -30,6 +30,7 @@ import { HistoricoSecao } from './HistoricoSecao'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
 import { SsoSecao } from './SsoSecao'
+import { TopoAjustes } from './TopoAjustes'
 
 const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
   {
@@ -377,12 +378,10 @@ function ProvedoresSecao() {
   }
   return (
     <>
-      <header className="ajustes-topo">
-        <h2>Provedores de IA</h2>
-      </header>
-      <p className="discreto pequeno margem-baixo">
-        Quem pensa pelos agentes. Os locais rodam na sua máquina, sem nuvem.
-      </p>
+      <TopoAjustes
+        titulo="Provedores de IA"
+        texto="Quem pensa pelos agentes. Os locais rodam na sua máquina, sem nuvem."
+      />
       <CerebroPadrao provedores={p} />
       <section className="grupo-ajustes">
         <h3>Na sua máquina</h3>

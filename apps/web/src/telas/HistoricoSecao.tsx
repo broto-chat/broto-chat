@@ -7,6 +7,7 @@ import { Botao, Etiqueta, iniciais, quando, Vazio } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
 import { resumoDaMudanca } from '../ui/Gestao'
 import { Icone } from '../ui/Icone'
+import { TopoAjustes } from './TopoAjustes'
 
 /**
  * O histórico de mudanças de configuração: de pessoas (pela tela) e de agentes (o braço direito),
@@ -44,9 +45,10 @@ export function HistoricoSecao() {
   }
   return (
     <section className="grupo-ajustes">
-      <div className="linha">
-        <h3>Histórico de mudanças</h3>
-        <span className="espaco" />
+      <TopoAjustes
+        titulo="Histórico de mudanças"
+        texto="Toda mudança feita por uma pessoa ou pelo braço direito. Desfazer volta o valor de antes. O que foi apagado do cofre, dos apps ou das máquinas não volta."
+      >
         <Escolha
           rotulo="Filtrar"
           tamanho="p"
@@ -61,12 +63,7 @@ export function HistoricoSecao() {
             ...painel.cargosTime.map((x) => ({ valor: x.id, rotulo: `Cargo ${x.nome}` })),
           ]}
         />
-      </div>
-      <p className="discreto pequeno">
-        Toda mudança de agentes, ajustes, rotinas, pessoas, cargos, setores, cofre, apps e máquinas, feita por
-        uma pessoa ou pelo braço direito. Desfazer volta o valor de antes e também entra aqui. O que foi
-        apagado do cofre, dos apps ou das máquinas não volta.
-      </p>
+      </TopoAjustes>
       {!lista ? (
         <p className="discreto">Carregando…</p>
       ) : lista.length === 0 ? (

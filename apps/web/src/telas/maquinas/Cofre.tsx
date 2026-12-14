@@ -6,6 +6,7 @@ import { Broto } from '../../ui/Broto'
 import { Botao, Etiqueta, quando } from '../../ui/base'
 import { DataEscolha } from '../../ui/Escolha'
 import { Icone } from '../../ui/Icone'
+import { TopoAjustes } from '../TopoAjustes'
 
 /** Configurações › Cofre: logins e chaves que os agentes usam sem ver. */
 export function CofreSecao() {
@@ -75,12 +76,10 @@ export function CofreSecao() {
 
   return (
     <>
-      <header className="ajustes-topo">
-        <h2>Cofre</h2>
-      </header>
-      <p className="discreto pequeno margem-baixo">
-        Os agentes usam sem ver: digitam a senha na tela deles ou recebem a chave no terminal.
-      </p>
+      <TopoAjustes
+        titulo="Cofre"
+        texto="Os agentes usam sem ver: digitam a senha na tela deles ou recebem a chave no terminal."
+      />
       <section className="grupo-ajustes">
         {itens === null ? (
           <p className="discreto">Abrindo…</p>

@@ -8,7 +8,7 @@ import { Botao, Interruptor } from '../../ui/base'
 import { AvatarPessoa, MarcaSetor } from '../../ui/Gente'
 import { Icone } from '../../ui/Icone'
 import { Confirma, Modal } from '../../ui/Modal'
-import { TopoSecao } from '../../ui/Pagina'
+import { TopoAjustes } from '../TopoAjustes'
 import { EscolheCor } from './Lista'
 
 type Sel = 'todos' | 'dono' | 'admin' | string
@@ -50,13 +50,13 @@ export function CargosSecao() {
   const atual = itens.find((i) => i.id === sel) ?? itens[0]
   return (
     <>
-      <TopoSecao titulo="Cargos" texto="Cada cargo soma permissões, canais e agentes.">
+      <TopoAjustes titulo="Cargos" texto="Cada cargo soma permissões, canais e agentes.">
         {gerencia && (
           <Botao icone="mais" pequeno onClick={() => setNovo(true)}>
             Novo cargo
           </Botao>
         )}
-      </TopoSecao>
+      </TopoAjustes>
       <p className="nota-cargos discreto pequeno">
         <Icone nome="bot" tamanho={13} /> Cargos valem para pessoas. Cada agente tem as próprias permissões,
         em Acesso.
