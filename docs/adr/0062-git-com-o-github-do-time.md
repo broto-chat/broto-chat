@@ -29,6 +29,10 @@ pessoa não entendeu por que "o GitHub dele" não servia.
 3. **O token nunca aparece:** a saída e o rastro trocam o valor por ••••, e o rastro registra "GitHub do
    time" entre os segredos usados.
 4. A descrição do `rodar_comando` diz que git e gh já entram, sem chave no cofre.
+5. **O time inteiro sabe disso** (adendo da 0.2.4): com o GitHub oficial ligado, as instruções de todo
+   agente dizem que git e gh valem no terminal, inclusive em repositório privado. Antes, a Seiva, que
+   não roda comandos e não vê a descrição do `rodar_comando`, mandava a pessoa pôr uma chave no cofre.
+6. **O instalador põe o `git` na VPS,** na instalação e no `--atualizar`, se ainda não houver.
 
 ## Consequências
 

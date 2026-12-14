@@ -65,7 +65,7 @@ const IDIOMA_RESPOSTA: Record<Idioma, string> = {
 }
 
 import { proxima } from '@broto/tipos/cron'
-import type { Apps } from './apps'
+import { type Apps, appOficial } from './apps'
 import {
   BUSCAR_FERRAMENTAS,
   busca,
@@ -930,12 +930,29 @@ export class Motor {
         ? '\nVocê é o agente principal do time: quando perguntarem "o que há de novo", resuma o que os colegas fizeram (vem no pedido), começando pelo que precisa da pessoa.'
         : '',
       this.gestaoDe(agente, ws),
+      this.githubDoTime(ws),
     ]
       .filter(Boolean)
       .join('\n')
   }
 
   /** O braço direito: o que ele pode fazer no time e como. */
+  /**
+   * Com o GitHub oficial ligado, todo agente sabe que ele serve também ao git e ao gh dos comandos
+   * (ADR 0062). Sem isso, quem não roda comandos (a Seiva) mandava a pessoa pôr uma chave no cofre.
+   */
+  private githubDoTime(ws: Workspace) {
+    const ligado = this.db
+      .conexoes(ws.id)
+      .some(
+        (c) =>
+          c.estado === 'ligada' && (c.app === 'github' || c.autenticacao === 'github-app') && appOficial(c),
+      )
+    return ligado
+      ? 'O GitHub ligado ao time também vale no terminal: quem escreve no app GitHub e roda comandos clona, faz commit, push e abre PR com git e gh, inclusive em repositório privado, sem chave no cofre. Nunca peça uma chave do GitHub para isso.'
+      : ''
+  }
+
   private gestaoDe(agente: Agente, ws: Workspace) {
     const acesso = acessoEfetivo(agente, 'gestao', ws.ajustes.principalId)
     if (acesso === 'nenhum') return ''

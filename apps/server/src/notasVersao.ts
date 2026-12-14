@@ -23,6 +23,9 @@ const NOTAS: Record<string, string[]> = {
     'Ler o GitHub, o Jira e o Confluence não pede mais ok, e "aprovar sempre" vale para os pedidos iguais.',
     'Com o GitHub ligado, os agentes clonam, fazem commit, push e abrem PR pelo terminal, sem chave no cofre.',
   ],
+  '0.2.4': [
+    'Os agentes sabem que o GitHub ligado ao time já vale no terminal, e a VPS ganha o git para eles.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */

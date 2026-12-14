@@ -139,6 +139,15 @@ $SUDO chown -R broto:broto "$DADOS"
 
 # ---- atualizador (ADR 0058): o servidor deixa o gatilho em $DADOS/atualizar.pedido e o systemd roda
 # isto como root. Nada de dentro do pedido é lido: instala sempre a mais nova, com o SHA-256 conferido.
+# git para os agentes clonarem e mandarem commits pelo terminal (ADR 0062); idempotente
+garante_git() {
+  command -v git >/dev/null 2>&1 && return 0
+  command -v apt-get >/dev/null 2>&1 || return 0
+  diz "instalando o git para os agentes"
+  DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq git ca-certificates >/dev/null ||
+    diz "não consegui instalar o git agora (o apt pode estar ocupado); os agentes ficam sem git até: apt-get install git"
+}
+
 instala_atualizador() {
   $SUDO tee /usr/local/sbin/broto-chat-atualiza.novo >/dev/null <<'ATUALIZA_SH'
 #!/bin/sh
@@ -212,6 +221,7 @@ if [ "$SO_ATUALIZA" = 1 ]; then
   PORTA_SERVICO="$($SUDO sed -n 's/^PORT=//p' "$AMBIENTE" 2>/dev/null | tail -1 || true)"
   [ -n "$PORTA_SERVICO" ] || PORTA_SERVICO="$PORTA"
   instala_atualizador
+  garante_git
   $SUDO systemctl restart broto-chat
   diz "esperando a versão nova ligar"
   espera_saude "$PORTA_SERVICO" 60 || volta_anterior "$PORTA_SERVICO"
@@ -328,6 +338,7 @@ EOF
 $SUDO systemctl daemon-reload
 $SUDO systemctl enable --now broto-chat >/dev/null
 instala_atualizador
+garante_git
 $SUDO systemctl restart broto-chat
 
 # ---- proteção do servidor (#458): nunca tranca a pessoa fora. O SSH entra primeiro, nenhuma regra

@@ -80,3 +80,54 @@ describe('git com o GitHub do time', () => {
     expect(ev).toBeTruthy()
   })
 })
+
+describe('o time sabe do GitHub no terminal', () => {
+  test('com o GitHub oficial ligado, as instruções dizem que git e gh já entram; sem ele, nada', async () => {
+    const { Motor } = await import('./motor')
+    const db = new Banco()
+    const p = db.criaPessoa('ana@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const vistos: string[] = []
+    const motor = new Motor({
+      db,
+      dataDir: pasta,
+      avisa: () => {},
+      chave: () => undefined,
+      ollamaUrl: 'http://localhost:11434',
+      claudeBin: 'claude',
+      provedorDe: () => ({
+        async responde(pedido) {
+          vistos.push(pedido.sistema)
+          return { texto: 'ok', chamadas: [], uso: { entrada: 1, saida: 1 } }
+        },
+      }),
+    })
+    const seiva = db.criaAgente(w.id, {
+      nome: 'Seiva',
+      funcao: 'Braço direito',
+      cor: 'ouro',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+    })
+    const roda = async () => {
+      motor.enfileira(db.criaExecucao({ workspaceId: w.id, agenteId: seiva.id, pedido: 'oi' }))
+      await motor.ocioso()
+      return vistos.at(-1) ?? ''
+    }
+    expect(await roda()).not.toContain('sem chave no cofre')
+    const c = db.criaConexao({
+      workspaceId: w.id,
+      app: 'github',
+      nome: 'GitHub',
+      slug: 'github',
+      transporte: 'http',
+      url: 'https://api.githubcopilot.com/mcp/',
+      args: [],
+      autenticacao: 'token',
+    })
+    db.atualizaConexao(c.id, { estado: 'ligada' })
+    expect(await roda()).toContain('Nunca peça uma chave do GitHub para isso')
+    motor.encerra()
+  })
+})

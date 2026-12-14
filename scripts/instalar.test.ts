@@ -495,3 +495,9 @@ test('sem baixar o instalador: resultado com erro e nada roda', () => {
   const r = rodaAtualizador('exit 0', false)
   expect(JSON.parse(r.resultado)).toMatchObject({ ok: false, erro: 'não deu para baixar o instalador' })
 })
+
+test('o git entra na instalação e no --atualizar, sem reinstalar se já existe (ADR 0062)', () => {
+  expect(script).toMatch(/instala_atualizador\n {2}garante_git\n {2}\$SUDO systemctl restart broto-chat/)
+  expect(script).toMatch(/\ninstala_atualizador\ngarante_git\n\$SUDO systemctl restart broto-chat/)
+  expect(script).toContain('command -v git >/dev/null 2>&1 && return 0')
+})
