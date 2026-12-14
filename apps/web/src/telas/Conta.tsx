@@ -33,7 +33,7 @@ export function Linha({
   children,
 }: {
   titulo: string
-  texto?: string
+  texto?: React.ReactNode
   children?: React.ReactNode
 }) {
   return (

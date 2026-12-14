@@ -6,7 +6,7 @@ import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { Linha } from './Conta'
-import { partesDoBuild } from './linhaDoBuild'
+import { partesDoBuild, textoParaCopiar } from './linhaDoBuild'
 import { deveAvisar, relatoDaVolta } from './versaoDesfeita'
 
 /** A ponte do app de computador, quando a página roda dentro dele. */
@@ -69,7 +69,6 @@ export function ComputadorSecao() {
               ? 'O broto.chat roda aqui'
               : `Conectado a ${e.endereco.replace(/^https?:\/\//, '')}`}
           </p>
-          <LinhaDoBuild e={e} />
         </div>
       </header>
       <Segmentado rotulo="Partes" valor={aba} opcoes={abas} muda={setAba} />
@@ -82,24 +81,54 @@ export function ComputadorSecao() {
   )
 }
 
-/** Versão, commit curto e data do build, em texto discreto (#862). O que não existe não aparece. */
-function LinhaDoBuild({ e }: { e: EstadoComputador }) {
+/** "Versão instalada": versão, build e data, com Copiar (#862). O que não existe não aparece. */
+function VersaoInstalada({ e }: { e: EstadoComputador }) {
   const p = partesDoBuild(e)
+  const [copiado, setCopiado] = useState(false)
+  const [falhou, setFalhou] = useState(false)
   if (!p) return null
+  const copia = () => {
+    navigator.clipboard
+      ?.writeText(textoParaCopiar(p))
+      .then(() => {
+        setCopiado(true)
+        setTimeout(() => setCopiado(false), 2000)
+      })
+      .catch(() => {
+        setCopiado(false)
+        setFalhou(true)
+        setTimeout(() => setFalhou(false), 3000)
+      })
+  }
   return (
-    <p className="discreto pequeno computador-build">
-      {[
-        p.versao && `Versão ${p.versao}`,
-        p.commit && (
-          <span key="c">
-            build <code className="computador-commit">{p.commit}</code>
-          </span>
-        ),
-        p.data,
-      ]
-        .filter(Boolean)
-        .flatMap((x, i) => (i ? [' · ', x] : [x]))}
-    </p>
+    <Linha
+      titulo="Versão instalada"
+      texto={
+        <span className="computador-build">
+          {[
+            p.versao,
+            p.commit && (
+              <span key="c">
+                build <code className="computador-commit">{p.commit}</code>
+              </span>
+            ),
+            p.data && (
+              <span key="d" className="computador-data">
+                {p.data}
+              </span>
+            ),
+          ]
+            .filter(Boolean)
+            .flatMap((x, i) => (i ? [' · ', x] : [x]))}
+        </span>
+      }
+    >
+      <Botao pequeno onClick={copia}>
+        <span className="computador-copiar" aria-live="polite">
+          {copiado ? 'Copiado' : falhou ? 'Não copiou' : 'Copiar'}
+        </span>
+      </Botao>
+    </Linha>
   )
 }
 
@@ -647,8 +676,9 @@ function OApp({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
       <section className="grupo-ajustes">
         <h3>Versão</h3>
         <div className="lista-ajustes">
+          <VersaoInstalada e={e} />
           <Linha
-            titulo={`broto.chat ${e.versao}`}
+            titulo="Atualizações"
             texto={
               e.atualizacao.disponivel
                 ? `A versão ${e.atualizacao.disponivel} está pronta.`

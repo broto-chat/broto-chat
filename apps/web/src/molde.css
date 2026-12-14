@@ -6078,10 +6078,19 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 }
 
 .computador-build {
-  margin: 2px 0 0;
+  margin: 0;
+}
+.computador-commit,
+.computador-data {
+  color: var(--texto-suave, inherit);
+}
+.computador-copiar {
+  display: inline-block;
+  min-width: 10ch;
+  text-align: center;
 }
 .computador-commit {
-  font-family: var(--fonte-mono, ui-monospace, monospace);
+  font-family: var(--fonte-codigo);
   font-size: inherit;
   background: none;
   padding: 0;
