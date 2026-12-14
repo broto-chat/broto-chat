@@ -36,6 +36,13 @@ export type Ordem =
       | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean }
     ))
   | { tipo: 'desliga-tela'; agente: Id }
+  /** pontos de volta da pasta do agente: listar, ver o que muda ao voltar, voltar e apagar todos */
+  | ({ tipo: 'retratos'; agente: Id } & (
+      | { acao: 'listar' }
+      | { acao: 'mudancas'; id: string }
+      | { acao: 'voltar'; id: string }
+      | { acao: 'apagar' }
+    ))
   /** quem usou a tela do agente (último uso e usos dos últimos 120 s), só para aviso */
   | { tipo: 'uso-tela'; agente: Id }
   /** como a máquina está agora: carga, memória e disco */

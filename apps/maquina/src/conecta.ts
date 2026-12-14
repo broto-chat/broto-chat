@@ -79,6 +79,7 @@ export function conectaMaquina(op: OpcoesMaquina) {
   const usos = new RegistroDeUso()
   const retratos = new Retratos(op.raiz)
   const ultimoRetrato = new Map<string, number>()
+  const rodando = new Map<string, number>()
   const andamento = new Andamento()
   const streams = new Map<string, { vnc: import('node:net').Socket; canal: WebSocket }>()
   let socket: WebSocket | null = null
@@ -105,22 +106,45 @@ export function conectaMaquina(op: OpcoesMaquina) {
         op.usa?.(o.agente, `comando: ${o.comando.slice(0, 80)}`)
         {
           const pasta = telas.pasta(o.agente)
-          // retrato antes do comando, no máximo um a cada 30 s por agente; nunca barra o comando
-          const agora = Date.now()
-          let retrato: string | undefined
-          if (agora - (ultimoRetrato.get(o.agente) ?? 0) > 30_000) {
-            ultimoRetrato.set(o.agente, agora)
-            try {
-              const t = retratos.tirar(o.agente, pasta)
-              if (t.ok) retrato = t.id
-              else log(`sem ponto de volta para ${o.agente}: ${t.motivo}`)
-            } catch {
-              log(`sem ponto de volta para ${o.agente}: falha ao tirar o retrato`)
+          // conta a execução antes do retrato: um `voltar` que chegar no meio já é recusado
+          rodando.set(o.agente, (rodando.get(o.agente) ?? 0) + 1)
+          try {
+            // retrato antes do comando, no máximo um a cada 30 s por agente; nunca barra o comando
+            const agora = Date.now()
+            let retrato: string | undefined
+            if (agora - (ultimoRetrato.get(o.agente) ?? 0) > 30_000) {
+              ultimoRetrato.set(o.agente, agora)
+              try {
+                const t = retratos.tirar(o.agente, pasta)
+                if (t.ok) retrato = t.id
+                else log(`sem ponto de volta para ${o.agente}: ${t.motivo}`)
+              } catch {
+                log(`sem ponto de volta para ${o.agente}: falha ao tirar o retrato`)
+              }
             }
+            const r = await exec(o, pasta, telas.display(o.agente), computador)
+            return retrato ? { ...r, retrato } : r
+          } finally {
+            const n = (rodando.get(o.agente) ?? 1) - 1
+            if (n <= 0) rodando.delete(o.agente)
+            else rodando.set(o.agente, n)
           }
-          const r = await exec(o, pasta, telas.display(o.agente), computador)
-          return retrato ? { ...r, retrato } : r
         }
+      case 'retratos': {
+        const pasta = telas.pasta(o.agente)
+        if (o.acao === 'listar') return { retratos: retratos.lista(o.agente, pasta) }
+        if (o.acao === 'apagar') {
+          retratos.apaga(o.agente)
+          ultimoRetrato.delete(o.agente)
+          return { ok: true }
+        }
+        if (o.acao === 'mudancas') {
+          const m = retratos.mudancas(o.agente, pasta, o.id)
+          return m ?? { erro: 'Esse ponto de volta não existe.' }
+        }
+        ultimoRetrato.delete(o.agente)
+        return retratos.volta(o.agente, pasta, o.id, (rodando.get(o.agente) ?? 0) > 0)
+      }
       case 'tela':
         return telas.foto(o.agente)
       case 'mouse':

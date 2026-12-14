@@ -98,7 +98,7 @@ export class Retratos {
     return { ok: r.exitCode === 0, out: r.stdout.toString(), err: r.stderr.toString() }
   }
 
-  private prepara(agente: string, pasta: string) {
+  private prepara(agente: string) {
     const repo = this.repo(agente)
     mkdirSync(dirname(repo), { recursive: true, mode: 0o700 })
     chmodSync(dirname(repo), 0o700)
@@ -107,7 +107,6 @@ export class Retratos {
       if (r.exitCode !== 0) return false
     }
     chmodSync(repo, 0o700)
-    void pasta
     return true
   }
 
@@ -150,7 +149,7 @@ export class Retratos {
 
   tirar(agente: string, pasta: string): ResultadoRetrato {
     try {
-      if (!this.prepara(agente, pasta)) return { ok: false, motivo: 'git indisponível' }
+      if (!this.prepara(agente)) return { ok: false, motivo: 'git indisponível' }
       const { total, grandes } = this.varre(pasta)
       if (total > this.limites.maxTotal) {
         return { ok: false, motivo: `pasta maior que o teto (${Math.round(total / 1048576)} MB)` }
