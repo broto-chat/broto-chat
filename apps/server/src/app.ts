@@ -539,6 +539,8 @@ export function criaApp(d: Dependencias) {
     OPENAI_API_KEY: cfg.OPENAI_API_KEY,
     OPENAI_BASE_URL: cfg.OPENAI_BASE_URL,
   }
+  /** o token de instalação do app do GitHub, ligado quando as rotas do GitHub existem */
+  let tokenGithub: ((ws: Id) => Promise<string>) | null = null
   const apps =
     d.apps ??
     new Apps({
@@ -555,6 +557,10 @@ export function criaApp(d: Dependencias) {
         ],
         // ...menos a porta do próprio broto, que só abre se escrita com a porta (#702)
         proibidos: ['localhost', '127.0.0.1', '::1', '0.0.0.0'].map((h) => `${h}:${cfg.PORT}`),
+      },
+      tokenGithubApp: (ws) => {
+        if (!tokenGithub) throw new Error('o app do GitHub não está ligado neste servidor')
+        return tokenGithub(ws)
       },
       cofre: {
         le: async (ws, n) => {
@@ -5076,7 +5082,7 @@ export function criaApp(d: Dependencias) {
         transporte: z.enum(['http', 'stdio']).optional(),
         url: z.string().trim().min(1).max(2000).optional(),
         args: z.array(z.string().max(500)).max(40).optional(),
-        autenticacao: z.enum(['nenhuma', 'token', 'oauth']).optional(),
+        autenticacao: z.enum(['nenhuma', 'token', 'oauth', 'github-app']).optional(),
         token: z.string().trim().min(1).max(4000).optional(),
         clienteId: z.string().trim().min(1).max(500).optional(),
         clienteSegredo: z.string().trim().min(1).max(500).optional(),
@@ -5092,6 +5098,12 @@ export function criaApp(d: Dependencias) {
     if (transporte === 'http') exigeHttps(url)
     const autenticacao = b.autenticacao ?? modelo?.autenticacao ?? 'nenhuma'
     if (autenticacao === 'token' && !b.token) throw new ErroPedido(400, 'Cole o token deste app.')
+    if (autenticacao === 'github-app') {
+      if (b.app !== 'github' || b.url || b.transporte)
+        throw new ErroPedido(400, 'O app do GitHub do broto vale só para o GitHub do catálogo.')
+      if ((await githubApp.estado(ws.id)).estado !== 'instalado')
+        throw new ErroPedido(409, 'Crie e instale o app do GitHub em Configurações › GitHub antes.')
+    }
     const nome = b.nome ?? modelo?.nome ?? 'App'
     const conexao = db.criaConexao({
       workspaceId: ws.id,
@@ -5152,6 +5164,9 @@ export function criaApp(d: Dependencias) {
     )
     if (b.url && conexao.transporte === 'http') exigeHttps(b.url)
     if (conexao.transporte === 'stdio' && (b.url !== undefined || b.args !== undefined)) exigeStdio()
+    // o token do app do GitHub só vai para o servidor MCP do próprio GitHub
+    if (conexao.autenticacao === 'github-app' && (b.url !== undefined || b.args !== undefined || b.token))
+      throw new ErroPedido(400, 'A conexão do app do GitHub não muda de endereço nem recebe token.')
     const destinoNovo = mudaDestino(conexao, b.url, b.args)
     if (destinoNovo) {
       // nada do que foi colado para o destino antigo segue para o novo
@@ -5997,7 +6012,44 @@ export function criaApp(d: Dependencias) {
     buscaGithub: d.buscaGithub ?? fetch,
     ipDe,
     erro: ErroPedido,
+    aoInstalar: (ws, quem) => ligaFerramentasGithub(ws, quem),
   })
+  tokenGithub = githubApp.token
+
+  /**
+   * App do GitHub instalado: os agentes ganham as ferramentas do GitHub (MCP) com o token de
+   * instalação, renovado sozinho (ADR 0054). Uma só conexão dessas por workspace, para todos os
+   * agentes, como uma conexão nova: escrita pede ok.
+   */
+  const ligaFerramentasGithub = (ws: Id, quem: Id) => {
+    if (db.conexoes(ws).some((x) => x.autenticacao === 'github-app')) return
+    const modelo = CATALOGO_APPS.find((x) => x.id === 'github')
+    if (!modelo) return
+    const conexao = db.criaConexao({
+      workspaceId: ws,
+      app: 'github',
+      nome: 'GitHub (app do broto)',
+      slug: db.slugLivre(ws, 'github'),
+      transporte: 'http',
+      url: modelo.url ?? '',
+      args: [],
+      autenticacao: 'github-app',
+    })
+    for (const a of db.agentes(ws)) {
+      const novo = db.atualizaAgente(a.id, { acessos: { ...a.acessos, [chaveApp(conexao.id)]: 'escrever' } })
+      if (novo) avisa(ws, { tipo: 'agente', agente: novo })
+    }
+    db.registra({
+      workspaceId: ws,
+      tipo: 'conexao.criada',
+      atorTipo: 'pessoa',
+      atorId: quem,
+      resumo: 'Ligou as ferramentas do GitHub pelo app do broto',
+      dados: { conexaoId: conexao.id, app: 'github', autenticacao: 'github-app' },
+    })
+    avisa(ws, { tipo: 'conexao', conexao })
+    void liga(conexao).catch(() => {})
+  }
 
   // ---- relatório de erros (#537): o app conta um erro seu no workspace; só o dono baixa
   // limite por conta: ninguém empurra os erros de verdade para fora do registro

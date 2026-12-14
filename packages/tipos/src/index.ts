@@ -972,7 +972,8 @@ export interface Conexao {
   url: string
   args: string[]
   /** como entra: nada, um token (cabeçalho Authorization) ou OAuth */
-  autenticacao: 'nenhuma' | 'token' | 'oauth'
+  /** `github-app`: o token de instalação do app do GitHub do workspace, renovado sozinho (ADR 0054) */
+  autenticacao: 'nenhuma' | 'token' | 'oauth' | 'github-app'
   estado: 'nova' | 'ligada' | 'precisa-entrar' | 'erro' | 'desligada'
   erro: string | null
   ferramentas: FerramentaApp[]
@@ -1027,7 +1028,7 @@ export const CATALOGO_APPS: AppCatalogo[] = [
     url: 'https://api.githubcopilot.com/mcp/',
     autenticacao: 'token',
     ajudaToken:
-      'Crie um token pessoal em github.com › Settings › Developer settings › Personal access tokens.',
+      'Token pessoal do GitHub (github.com › Settings › Developer settings). Fine-grained: escolha os repositórios e dê Contents, Issues e Pull requests (leitura e escrita). Clássico: escopo repo (e read:org para organização).',
     docs: 'https://github.com/github/github-mcp-server',
     cor: '#8b949e',
   },

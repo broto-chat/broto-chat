@@ -123,6 +123,8 @@ export interface OpcoesGithubApp {
   /** IP de quem pediu, para o limite do webhook (padrão: um só para todos) */
   ipDe?: (c: Context) => string
   erro: new (status: 400 | 401 | 403 | 404 | 409 | 502, mensagem: string) => Error
+  /** o app foi instalado: o servidor liga as ferramentas do GitHub para os agentes */
+  aoInstalar?: (ws: Id, quem: Id) => void
 }
 
 export function rotasGithubApp(o: OpcoesGithubApp) {
@@ -195,7 +197,7 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
   /** Token de instalação (cerca de 1 h), gerado sob demanda e guardado só em memória. */
   const tokenDeInstalacao = async (ws: Id): Promise<string> => {
     const em = tokens.get(ws)
-    if (em && em.ate - Date.now() > 5 * 60_000) return em.token
+    if (em && em.ate - Date.now() > 15 * 60_000) return em.token
     const cred = await credenciais(ws)
     const inst = await instalacao(ws)
     if (!cred || !inst) throw new Erro(409, 'O GitHub ainda não está conectado a este workspace.')
@@ -238,7 +240,7 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
   }
 
   const volta = (ws: Id, ok: boolean, texto: string) =>
-    `${base}/w/${ws}/configuracoes?github=${ok ? 'ok' : 'erro'}&mensagem=${encodeURIComponent(texto)}`
+    `${base}/w/${ws}/ajustes/github?github=${ok ? 'ok' : 'erro'}&mensagem=${encodeURIComponent(texto)}`
 
   w.get('/github-app', async (c) => c.json(await estadoDe(c.get('workspace').id)))
 
@@ -371,6 +373,7 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
       instalacaoId: id,
       conta,
     })
+    o.aoInstalar?.(ws.id, quem)
     return c.redirect(volta(ws.id, true, 'GitHub conectado.'), 302)
   })
 

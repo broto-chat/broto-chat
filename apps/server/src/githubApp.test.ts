@@ -218,6 +218,20 @@ describe('fluxo completo', () => {
       instalacao: { id: 555, conta: 'minha-org' },
     })
 
+    // instalado: os agentes ganham as ferramentas do GitHub pelo app, uma conexão só
+    const doApp = banco.conexoes(ws).filter((x) => x.autenticacao === 'github-app')
+    expect(doApp).toHaveLength(1)
+    expect(doApp[0]).toMatchObject({ app: 'github', url: 'https://api.githubcopilot.com/mcp/' })
+    const cx = doApp[0]?.id as string
+    // o endereço não muda nem recebe token: o token do app só vai para o GitHub
+    expect(
+      (await u('PATCH', `/api/w/${ws}/conexoes/${cx}`, { url: 'https://outro.exemplo.com/mcp' })).status,
+    ).toBe(400)
+    expect((await u('PATCH', `/api/w/${ws}/conexoes/${cx}`, { token: 'ghp_x' })).status).toBe(400)
+    // pedir de novo não cria outra; e só vale para o GitHub do catálogo
+    const r1 = await u('POST', `/api/w/${ws}/conexoes`, { app: 'slack', autenticacao: 'github-app' })
+    expect(r1.status).toBe(400)
+
     // token sob demanda e em cache; testar não devolve o token
     const t = await u('POST', `${base}/testar`, {})
     expect(t.dados).toEqual({ repositorios: ['minha-org/repo'] })
@@ -276,6 +290,13 @@ describe('fluxo completo', () => {
     expect(banco.segredo(ws, SEGREDO_GITHUB_APP)).toBeNull()
     expect((await u('GET', base)).dados.estado).toBe('nao_criado')
     expect(banco.eventos(ws, 50, { tipo: 'github.desconectado' })).toHaveLength(1)
+  })
+
+  test('ferramentas pelo app só depois de instalado', async () => {
+    const { u, ws } = await novo('dono-ferramentas@github-app.test')
+    const r = await u('POST', `/api/w/${ws}/conexoes`, { app: 'github', autenticacao: 'github-app' })
+    expect(r.status).toBe(409)
+    expect(banco.conexoes(ws)).toHaveLength(0)
   })
 
   test('sem sessão não conecta', async () => {

@@ -418,7 +418,15 @@ export function AppsSecao() {
   const ws = useEstado((e) => e.ws) as string
   const conexoes = useEstado((e) => e.painel?.conexoes) ?? []
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
-  const [conectar, setConectar] = useState<string | null>(null)
+  // ?conectar=github abre direto a janela daquele app (vem de Configurações › GitHub)
+  const [conectar, setConectar] = useState<string | null>(() => {
+    try {
+      const app = new URLSearchParams(location.search).get('conectar')
+      return app && CATALOGO_APPS.some((a) => a.id === app) ? app : null
+    } catch {
+      return null
+    }
+  })
   const [aberta, setAberta] = useState<string | null>(null)
   const [apagar, setApagar] = useState<string | null>(null)
   const [catalogo, setCatalogo] = useState(conexoes.length === 0)

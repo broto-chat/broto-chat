@@ -76,6 +76,16 @@ export function erroDaDecisao(e: unknown, recarregar: () => unknown, padrao = FA
   return padrao
 }
 
+/** O app do GitHub do workspace (ADR 0037, 0054). */
+export type EstadoGithubApp = {
+  estado: 'nao_criado' | 'criado' | 'instalado' | 'erro'
+  podeConectar: boolean
+  motivo: string | null
+  app: { id: number; slug: string } | null
+  instalacao: { id: number; conta: string } | null
+  erro: string | null
+}
+
 async function pede<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
   const r = await fetch(`/api${caminho}`, {
     method: metodo,
@@ -491,6 +501,16 @@ export const api = {
   cancelaEntradaClaude: (ws: string, entrada: string) =>
     pede<unknown>('DELETE', w(ws, `/contas-ia/claude/entradas/${entrada}`)),
 
+  githubApp: (ws: string) => pede<EstadoGithubApp>('GET', w(ws, '/github-app')),
+  githubManifest: (ws: string, organizacao?: string) =>
+    pede<{ acao: string; manifest: unknown }>(
+      'POST',
+      w(ws, '/github-app/manifest'),
+      organizacao ? { organizacao } : {},
+    ),
+  githubInstalar: (ws: string) => pede<{ acao: string }>('POST', w(ws, '/github-app/instalar')),
+  githubTestar: (ws: string) => pede<{ repositorios: string[] }>('POST', w(ws, '/github-app/testar')),
+  githubDesconecta: (ws: string) => pede<unknown>('DELETE', w(ws, '/github-app')),
   provedores: (ws: string) => pede<Provedores>('GET', w(ws, '/provedores')),
   salvaSegredo: (ws: string, nome: string, valor: string) =>
     pede('PUT', w(ws, `/segredos/${nome}`), { valor }),

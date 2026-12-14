@@ -41,7 +41,12 @@ export interface OpcoesApps {
    * local) vêm do servidor, de forma explícita. Padrão: DNS do sistema, sem exceção.
    */
   rede?: Omit<OpcoesRede, 'confere'>
+  /** o token de instalação do app do GitHub do workspace (conexões `github-app`), renovado por quem dá */
+  tokenGithubApp?: (workspaceId: Id) => Promise<string>
 }
+
+/** Para onde o token do app do GitHub pode ir (o servidor MCP remoto do GitHub). */
+export const HOST_MCP_GITHUB = 'api.githubcopilot.com'
 
 /** Texto da recusa de comando local, igual na rota e no motor. */
 export const STDIO_DESLIGADO =
@@ -215,6 +220,13 @@ export class Apps {
       const t = await this.o.cofre.le(c.workspaceId, segredoToken(c.id))
       if (!t) throw new Error('falta o token desta conexão')
       headers.Authorization = /^\S+\s/.test(t) ? t : `Bearer ${t}`
+    }
+    if (c.autenticacao === 'github-app') {
+      if (!this.o.tokenGithubApp) throw new Error('o app do GitHub não está ligado neste servidor')
+      // o token de instalação só sai para o servidor MCP do GitHub, nunca para outro endereço
+      if (url.protocol !== 'https:' || url.hostname !== HOST_MCP_GITHUB)
+        throw new Error('o token do app do GitHub só vai para o servidor MCP do GitHub')
+      headers.Authorization = `Bearer ${await this.o.tokenGithubApp(c.workspaceId)}`
     }
     const opcoes = {
       requestInit: { headers },

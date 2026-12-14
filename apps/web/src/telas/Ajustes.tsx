@@ -26,6 +26,7 @@ import { ComputadorSecao, ponteDoApp } from './Computador'
 import { AvatarPessoa, ContaSecao, Linha, NotificacoesSecao, PessoasSecao, WorkspaceSecao } from './Conta'
 import { ContasIaSecao } from './ContasIaSecao'
 import { CargosSecao } from './equipe/Cargos'
+import { GithubSecao } from './GithubSecao'
 import { HistoricoSecao } from './HistoricoSecao'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
@@ -49,6 +50,7 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
       ['provedores', 'Provedores de IA', 'ia'],
       ['contas', 'Contas de IA', 'usuario'],
       ['apps', 'Apps conectados', 'tomada'],
+      ['github', 'GitHub', 'link'],
       ['maquinas', 'Máquinas', 'computador'],
       ['cofre', 'Cofre', 'cadeado'],
       ['uso', 'Uso e custo', 'grafico'],
@@ -123,6 +125,7 @@ export function Ajustes({ secao, raiz = false }: { secao: string; raiz?: boolean
         {secao === 'provedores' && <ProvedoresSecao />}
         {secao === 'contas' && pode('contas') && <ContasIaSecao />}
         {secao === 'apps' && <AppsSecao />}
+        {secao === 'github' && <GithubSecao />}
         {secao === 'maquinas' && <MaquinasSecao />}
         {secao === 'cofre' && <CofreSecao />}
         {secao === 'uso' && pode('uso') && <Uso />}

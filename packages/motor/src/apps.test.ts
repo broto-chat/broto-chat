@@ -481,3 +481,37 @@ describe('apps (MCP)', () => {
     })
   })
 })
+
+describe('conexão pelo app do GitHub', () => {
+  test('o token do app nunca sai para outro endereço', async () => {
+    const db = new Banco()
+    const p = db.criaPessoa('g@b.c', 'Gil', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    let pedidos = 0
+    const apps = new Apps({
+      db,
+      avisa: () => {},
+      publicUrl: 'http://localhost:3000',
+      cofre: { le: async () => undefined, grava: async () => {} },
+      tokenGithubApp: async () => {
+        pedidos++
+        return 'ghs_nao_pode_sair'
+      },
+    })
+    const c = db.criaConexao({
+      workspaceId: w.id,
+      app: 'github',
+      nome: 'GitHub',
+      slug: 'github',
+      transporte: 'http',
+      url: 'https://outro.exemplo.com/mcp',
+      args: [],
+      autenticacao: 'github-app',
+    })
+    const depois = await apps.testa(c)
+    expect(depois.estado).toBe('erro')
+    expect(depois.erro).toContain('servidor MCP do GitHub')
+    expect(pedidos).toBe(0)
+    await apps.encerra()
+  })
+})
