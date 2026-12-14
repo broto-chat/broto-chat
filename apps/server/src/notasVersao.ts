@@ -13,6 +13,11 @@ const NOTAS: Record<string, string[]> = {
     'Agentes falam nos canais, chamam colegas com @ e perguntam com opções.',
     'Integrações: apps de fora escrevem nos canais com o próprio token.',
   ],
+  '0.2.2': [
+    'Todo agente tem computador com navegador: numa VPS, a máquina Este servidor liga sozinha.',
+    'Quando só você pode fazer algo na tela, o agente pede: você assume, faz e devolve, e ele segue.',
+    'Só quem cuida de um agente assume a tela dele.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */

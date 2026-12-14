@@ -79,6 +79,10 @@ export interface OpcoesMaquinas {
   dataDir: string
   /** o programa da máquina já compilado (app de computador, VPS); sem ele, o código do repositório */
   programaMaquina?: string | undefined
+  /** quem pode assumir a tela de um agente (sem ele, qualquer membro) */
+  podeAssumir?: (workspaceId: Id, pessoaId: Id, agenteId: Id) => boolean
+  /** a pessoa devolveu a tela de um agente */
+  aoDevolver?: (d: { workspaceId: Id; maquinaId: Id; agenteId: Id; pessoaId: Id }) => void
   /** o Origin de quem abre a tela pelo navegador é do próprio broto? (sem ele, tudo passa) */
   origemPermitida?: (origem: string, host: string | null) => boolean
 }
@@ -252,6 +256,7 @@ export class CentralMaquinas {
       const l = this.ligadas.get(maquinaId)
       if (!l) return false
       const somenteVer = url.searchParams.get('modo') !== 'assumir'
+      if (!somenteVer && this.o.podeAssumir && !this.o.podeAssumir(ws, pessoa.id, agenteId)) return false
       const sessao = `s${++this.seq}${Math.random().toString(36).slice(2, 8)}`
       this.sessoes.set(sessao, {
         maquinaId,
@@ -376,6 +381,12 @@ export class CentralMaquinas {
         atorId: s.pessoaId,
         resumo: 'Devolveu a tela de um agente',
         dados: { maquinaId: s.maquinaId, agenteId: s.agenteId },
+      })
+      this.o.aoDevolver?.({
+        workspaceId: s.workspaceId,
+        maquinaId: s.maquinaId,
+        agenteId: s.agenteId,
+        pessoaId: s.pessoaId,
       })
     }
     const m: DoServidor = { t: 'fecha-tela', sessao }

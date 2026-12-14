@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
 import { vai } from '../rota'
 import { recarrega, useEstado } from '../store'
+import { FormAjudaTela } from './AjudaNaTela'
 import { BotaoAprovar, type ComoAprovou } from './BotaoAprovar'
 import { Broto } from './Broto'
 import { Botao, Etiqueta, hora, horaMensagem, iniciais } from './base'
@@ -188,6 +189,9 @@ export function CartaoFala({ parte }: { parte: Extract<Parte, { tipo: 'fala' }> 
   )
 }
 
+/** Pedidos com resposta própria no cartão, em vez de Aprovar e Recusar. */
+const FORMULARIO_PROPRIO = new Set(['cofre_pedir', 'perguntar', 'pedir_ajuda_na_tela'])
+
 export function CartaoAprovacao({
   aprovacao,
   compacto,
@@ -226,12 +230,20 @@ export function CartaoAprovacao({
               ? aprovacao.estado === 'aprovada'
                 ? 'respondida'
                 : 'sem resposta'
-              : aprovacao.estado === 'aprovada'
-                ? 'aprovado'
-                : 'recusado'}
+              : aprovacao.ferramenta === 'pedir_ajuda_na_tela'
+                ? aprovacao.estado === 'aprovada'
+                  ? 'feito'
+                  : 'não deu'
+                : aprovacao.estado === 'aprovada'
+                  ? 'aprovado'
+                  : 'recusado'}
           </Etiqueta>
         ) : aprovacao.ferramenta === 'perguntar' ? (
           <Etiqueta papel="ia">pergunta</Etiqueta>
+        ) : aprovacao.ferramenta === 'pedir_ajuda_na_tela' ? (
+          <Etiqueta papel="ia" icone="computador">
+            precisa de você na tela
+          </Etiqueta>
         ) : (
           <Etiqueta papel="risco" icone="cadeado">
             {RISCO[aprovacao.risco]}
@@ -260,12 +272,13 @@ export function CartaoAprovacao({
       )}
       {!decidida && aprovacao.ferramenta === 'cofre_pedir' && <FormSegredo aprovacao={aprovacao} />}
       {!decidida && aprovacao.ferramenta === 'perguntar' && <FormPergunta aprovacao={aprovacao} />}
-      {decidida && aprovacao.resposta && (
+      {!decidida && aprovacao.ferramenta === 'pedir_ajuda_na_tela' && <FormAjudaTela aprovacao={aprovacao} />}
+      {decidida && aprovacao.resposta && aprovacao.resposta !== 'feito' && (
         <p className="aprovacao-resumo">
           Resposta: <strong>{aprovacao.resposta}</strong>
         </p>
       )}
-      {!decidida && aprovacao.ferramenta !== 'cofre_pedir' && aprovacao.ferramenta !== 'perguntar' && (
+      {!decidida && !FORMULARIO_PROPRIO.has(aprovacao.ferramenta) && (
         <div className="linha">
           <BotaoAprovar
             pequeno

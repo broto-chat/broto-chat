@@ -2807,6 +2807,41 @@ button.painel-linha {
   margin-bottom: 10px;
 }
 
+/* ADR 0059: o agente pede a mão da pessoa na tela */
+.form-ajuda-tela {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.form-ajuda-tela .linha {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tela-grande.ajuda {
+  /* o pedido em cima e o recado embaixo também cabem na altura da janela */
+  width: min(1320px, calc(100vw - 48px), calc((100dvh - 210px) * 1.6 + 24px));
+}
+.ajuda-tela-detalhe {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ajuda-tela-pedido {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--texto);
+}
+.ajuda-tela-acoes {
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.ajuda-tela-acoes .campo {
+  flex: 1;
+  min-width: 220px;
+}
+
 /* pedido de segredo: a pessoa digita e vai direto para o cofre */
 .form-segredo {
   display: flex;

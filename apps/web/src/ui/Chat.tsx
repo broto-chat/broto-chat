@@ -4,6 +4,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRe
 import { api, erroDaDecisao } from '../api'
 import { recarrega, useEstado } from '../store'
 import { aprovo, cuidaDe } from '../telas/equipe/comum'
+import { FormAjudaTela } from './AjudaNaTela'
 import { BotaoAprovar, type ComoAprovou } from './BotaoAprovar'
 import { acorda, Broto, reage } from './Broto'
 import { hora, iniciais } from './base'
@@ -500,6 +501,8 @@ export function PrecisaDeVoce({ aprovacoes }: { aprovacoes: Aprovacao[] }) {
               <FormSegredo aprovacao={ap} />
             ) : ap.ferramenta === 'perguntar' ? (
               <FormPergunta aprovacao={ap} />
+            ) : ap.ferramenta === 'pedir_ajuda_na_tela' ? (
+              <FormAjudaTela aprovacao={ap} />
             ) : (
               <>
                 {ap.resumo && <pre className="pedido-aberto-resumo">{ap.resumo}</pre>}

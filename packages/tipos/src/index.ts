@@ -104,6 +104,11 @@ export interface AjustesWorkspace {
   fuso: string
   /** o agente principal: responde no Início e resume o que os outros fizeram */
   principalId: Id | null
+  /**
+   * a máquina de quem não escolheu uma (ADR 0059): sem valor, numa VPS o servidor liga "Este
+   * servidor" sozinho; null: os agentes sem máquina ficam só com a pasta
+   */
+  maquinaPadraoId?: Id | null
   /** o cérebro que um agente novo já traz; null: o melhor disponível */
   cerebroPadrao: { provedor: Provedor; modelo: string } | null
   /** teto de gasto do mês em US$; ao passar, os agentes param e avisam; null: sem teto */
@@ -582,7 +587,7 @@ export interface Aprovacao {
   segurouMs?: number | null
   /** hora em que expirou (só em 'expirada') */
   expiradaEm?: number | null
-  /** `perguntar`: o que a pessoa respondeu */
+  /** `perguntar`: o que a pessoa respondeu; `pedir_ajuda_na_tela`: o recado dela ao devolver */
   resposta?: string | null
   criadoEm: number
 }

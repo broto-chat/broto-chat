@@ -176,6 +176,11 @@ export interface OpcoesMotor {
   maxVoltas?: number
   /** as máquinas onde os agentes trabalham (tela, navegador, comandos) */
   maquinas?: MaquinasDoMotor
+  /**
+   * a máquina do time para o agente que não escolheu uma (ADR 0059). O servidor responde com a
+   * escolhida nos ajustes ou, numa VPS, liga "Este servidor" na primeira vez
+   */
+  maquinaPadrao?: (ws: Workspace) => Promise<Id | null> | Id | null
   /** o valor de um item do cofre, decifrado na hora de usar */
   cofre?: (itemId: Id) => Promise<string | null>
   /** o que a gestão do braço direito faz fora do banco */
@@ -911,7 +916,7 @@ export class Motor {
       linguagem,
       COMO_ESCREVER,
       agente.maquinaId
-        ? 'Você tem um computador próprio, com tela de 1280×800, navegador e terminal. Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar, cofre_digitar, rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa.'
+        ? 'Você tem um computador próprio, com tela de 1280×800, navegador e terminal. Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar, cofre_digitar, rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina.'
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
@@ -1167,15 +1172,28 @@ export class Motor {
     }
   }
 
+  /** A máquina do time, se existe e é deste workspace; erro do servidor vira "sem máquina". */
+  private async maquinaDoTime(ws: Workspace): Promise<Id | null> {
+    if (!this.o.maquinaPadrao) return null
+    try {
+      const id = await this.o.maquinaPadrao(ws)
+      return id && this.db.maquina(id)?.workspaceId === ws.id ? id : null
+    } catch {
+      return null
+    }
+  }
+
   /** Uma execução, do começo (ou da volta de uma aprovação) até a resposta. */
   async roda(e: Execucao, sinal?: AbortSignal) {
     const db = this.db
-    const agente = db.agente(e.agenteId)
+    const doBanco = db.agente(e.agenteId)
     const ws = db.workspace(e.workspaceId)
-    if (!agente || !ws) {
+    if (!doBanco || !ws) {
       db.atualizaExecucao(e.id, { estado: 'falhou', erro: 'agente ou workspace não existe mais' })
       return
     }
+    // sem máquina escolhida, o agente usa a do time (ADR 0059)
+    const agente = doBanco.maquinaId ? doBanco : { ...doBanco, maquinaId: await this.maquinaDoTime(ws) }
     // pausado ou sem verba: não começa (uma aprovação já dada continua, para não largar no meio)
     const barrado = e.passos.length === 0 ? this.bloqueio(agente, ws, e.pessoaId) : null
     if (barrado) {

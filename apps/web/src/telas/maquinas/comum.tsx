@@ -1,7 +1,13 @@
-import type { Maquina } from '@broto/tipos'
+import type { Agente, Maquina, Workspace } from '@broto/tipos'
 import { useState } from 'react'
 import { quando } from '../../ui/base'
 import { Icone } from '../../ui/Icone'
+
+/** A máquina em que o agente trabalha: a dele ou, sem escolha, a do time (ADR 0059). */
+export const maquinaDoAgente = (
+  agente: Pick<Agente, 'maquinaId'>,
+  workspace: Pick<Workspace, 'ajustes'> | undefined,
+): string | null => agente.maquinaId ?? workspace?.ajustes.maquinaPadraoId ?? null
 
 export const TIPOS: {
   tipo: Maquina['tipo']

@@ -60,3 +60,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0056](0056-agentes-falam-e-perguntam.md) | Agentes falam em canais (com @ que acorda colegas, sem pingue-pongue) e com pessoas, e perguntam com opções (aceito) |
 | [0057](0057-integracoes-apps-de-fora.md) | Integrações: apps de fora escrevem nos canais escolhidos com o próprio token e chamam agentes com @ (aceito) |
 | [0058](0058-versao-nova-do-servidor.md) | Versão nova do servidor: aviso na tela, botão Atualizar e madrugada, com o root disparado só por um gatilho na pasta de dados (aceito) |
+| [0059](0059-maquina-do-time-e-ajuda-na-tela.md) | Máquina do time para todo agente (na VPS, "Este servidor" liga sozinho), o agente pede a mão da pessoa na tela, e só quem cuida do agente assume (aceito) |

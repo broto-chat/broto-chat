@@ -13,6 +13,7 @@ import { ComputadorAba as Computador } from './agente/ComputadorAba'
 import { CartaoComPonteiro } from './CartaoComPonteiro'
 import { PermissoesCanal, resumoPermissoes } from './equipe/PermissoesCanal'
 import { ComputadorDoAgente, MiniaturaTela } from './maquinas/ComputadorDoAgente'
+import { maquinaDoAgente } from './maquinas/comum'
 
 type Sub = 'raiz' | 'computador'
 
@@ -89,7 +90,7 @@ export function PainelAgente({ agenteId }: { agenteId: string }) {
     (g) => acessoEfetivo(agente, g.id, painel.workspace.ajustes.principalId) !== 'nenhum',
   ).length
   const info = ESTADO_INFO[agente.estado]
-  const maquina = painel.maquinas.find((m) => m.id === agente.maquinaId)
+  const maquina = painel.maquinas.find((m) => m.id === maquinaDoAgente(agente, painel.workspace))
 
   return (
     <aside className="painel-direito" aria-label={agente.nome}>

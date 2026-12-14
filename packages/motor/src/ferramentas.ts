@@ -341,8 +341,9 @@ export const FERRAMENTAS: Ferramenta[] = [
       )
       const corpo = await r.text()
       // só o que uma pessoa veria: sem script, style, comentários nem texto escondido
-      const limpo = (r.headers.get('content-type') ?? '').includes('html') ? htmlParaTexto(corpo) : corpo
-      return `HTTP ${r.status}\n${limpo.slice(0, LIMITE)}`
+      const html = (r.headers.get('content-type') ?? '').includes('html')
+      const limpo = html ? htmlParaTexto(corpo) : corpo
+      return `HTTP ${r.status}\n${limpo.slice(0, LIMITE)}${html ? dicaDePaginaVazia(limpo, Boolean(ctx.maquina)) : ''}`
     },
   },
   {
@@ -1096,6 +1097,17 @@ async function foto(ctx: Contexto, texto: string): Promise<Saida> {
 const num = (descricao: string) => ({ type: 'number', description: descricao })
 
 /** As ferramentas que só existem para quem tem máquina. */
+/**
+ * Página HTML quase sem texto: o site monta o conteúdo no navegador (React, Vue…). Diz ao agente
+ * que a leitura simples não basta e o que fazer (ADR 0059).
+ */
+export function dicaDePaginaVazia(texto: string, temMaquina: boolean) {
+  if (texto.replace(/\s+/g, ' ').trim().length >= 400) return ''
+  return temMaquina
+    ? '\n\n[Esta página monta o conteúdo no navegador e chegou quase vazia. Abra com navegador_abrir e leia com navegador_ler.]'
+    : '\n\n[Esta página monta o conteúdo no navegador e chegou quase vazia. Para ler de verdade, você precisa de um computador com navegador: diga isso à pessoa.]'
+}
+
 export const DA_MAQUINA = new Set([
   'tela_ver',
   'tela_clicar',
@@ -1107,6 +1119,7 @@ export const DA_MAQUINA = new Set([
   'navegador_ler',
   'navegador_clicar',
   'navegador_preencher',
+  'pedir_ajuda_na_tela',
 ])
 
 FERRAMENTAS.push(
@@ -1509,6 +1522,52 @@ FERRAMENTAS.push({
     return it.tipo === 'login'
       ? `Guardado no cofre: login "${it.nome}" (usuário ${it.usuario || 'sem usuário'}). Para entrar, clique no campo e use cofre_digitar.`
       : `Guardada no cofre: ${it.nome}. Use em rodar_comando com segredos: ["${it.nome}"], ou cofre_digitar.`
+  },
+})
+
+/** Espera a pessoa largar a tela (o cartão responde antes de a sessão fechar), por até `ms`. */
+async function esperaTelaLivre(ctx: Contexto, ms = 15_000) {
+  const m = ctx.maquina
+  if (!m) return false
+  const fim = Date.now() + ms
+  while (Date.now() < fim) {
+    if (!m.central.assumidaPor(m.id, ctx.agente.id)) return true
+    await Bun.sleep(500)
+  }
+  return !m.central.assumidaPor(m.id, ctx.agente.id)
+}
+
+FERRAMENTAS.push({
+  nome: 'pedir_ajuda_na_tela',
+  grupo: 'computador',
+  nivel: 'ler',
+  pedePessoa: true,
+  categoria: 'agentes',
+  descricao:
+    'Pede a uma pessoa que assuma a sua tela e faça algo que só ela pode: entrar numa conta, um código que chegou no celular dela, uma verificação "não sou um robô", aceitar um termo, escolher entre contas. ' +
+    'Ela abre a sua tela pela conversa, faz e devolve; você espera e depois segue do ponto onde ela deixou. ' +
+    'Deixe a tela na página certa antes de pedir e diga exatamente o que precisa. Nunca tente resolver verificação de robô sozinho.',
+  parametros: obj(
+    {
+      o_que: str('o que a pessoa precisa fazer, numa frase: "Entrar na conta Google da empresa"'),
+      detalhe: str('opcional: onde está, o que já tentou, o que fazer depois'),
+    },
+    ['o_que'],
+  ),
+  risco: () => 'baixo',
+  titulo: (a) => `Preciso de você na tela: ${texto(a.o_que).slice(0, 160)}`,
+  async executa(ctx) {
+    const ap = ctx.chamadaId ? ctx.db.aprovacaoDaChamada(ctx.execucao.id, ctx.chamadaId) : null
+    const quem = ap?.decididaPor ? (ctx.db.pessoa(ap.decididaPor)?.nome ?? 'A pessoa') : 'A pessoa'
+    const nota = ap?.resposta && ap.resposta !== 'feito' ? ` Recado: ${ap.resposta}` : ''
+    const base = `${quem} fez o que você pediu na tela e devolveu o controle.${nota} Olhe de novo antes de seguir: a página pode ter mudado.`
+    if (!(await esperaTelaLivre(ctx)))
+      return `${base} A tela ainda está com ${quem}; espere ou siga só com comandos.`
+    try {
+      return await foto(ctx, base)
+    } catch {
+      return base
+    }
   },
 })
 

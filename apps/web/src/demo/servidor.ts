@@ -1374,7 +1374,9 @@ function vereditoDemo(a: Agente, x: NonNullable<Plano['aprova']>) {
       categoria: categoriaDe({ nome: x.ferramenta, grupo: GRUPO_DEMO[x.ferramenta] ?? '' }),
       risco: x.risco,
       nivel: x.nivel ?? 'escrever',
-      ...(x.ferramenta === 'cofre_pedir' ? { pedePessoa: true } : {}),
+      ...(x.ferramenta === 'cofre_pedir' || x.ferramenta === 'pedir_ajuda_na_tela'
+        ? { pedePessoa: true }
+        : {}),
     },
     {
       workspace: ws.ajustes.autonomia,
@@ -1390,6 +1392,7 @@ const GRUPO_DEMO: Record<string, string> = {
   chamar_api: 'web',
   cofre_pedir: 'cofre',
   navegador_preencher: 'computador',
+  pedir_ajuda_na_tela: 'computador',
 }
 
 // ---- pedidos entre agentes (a mesma vida do motor: enviada, trabalhando, precisa_info, fim)
@@ -1507,6 +1510,29 @@ function planeja(e: Execucao, a: Agente): Plano {
       passos: ['Li as instruções da rotina', 'Juntei o que mudou desde a última vez', 'Escrevi o resumo'],
       conclui: () => ({
         texto: `Rotina feita às ${hora(agora())}.\n\n- 3 tarefas andaram desde ontem (#2 foi para revisão)\n- 1 aprovação ainda espera você\n- Nenhum erro nas rotinas da noite\n\nSe quiser o detalhe de algum item, me chame na thread.`,
+      }),
+    }
+  }
+
+  // ADR 0059: o agente pede a mão da pessoa na tela (entrar numa conta, uma verificação de robô)
+  if (/\b(entr[ae]|logue|captcha)\b.*\b(conta|painel)\b/.test(baixo)) {
+    return {
+      passos: ['Abri o painel no navegador', 'O site pediu para entrar na conta'],
+      textoAntes:
+        'O painel pede para entrar na conta da empresa, e isso só você pode fazer. Deixei a página de entrada aberta na minha tela.',
+      aprova: {
+        ferramenta: 'pedir_ajuda_na_tela',
+        titulo: 'Preciso de você na tela: Entrar na conta da empresa no painel',
+        resumo: '',
+        risco: 'baixo',
+        argumentos: {
+          o_que: 'Entrar na conta da empresa no painel',
+          detalhe: 'A página de entrada já está aberta. Se pedir um código, ele chega no seu celular.',
+        },
+      },
+      conclui: () => ({
+        texto:
+          'Obrigada! Já estou dentro do painel e continuo daqui: olhei a tela de novo e sigo com o que você pediu.',
       }),
     }
   }

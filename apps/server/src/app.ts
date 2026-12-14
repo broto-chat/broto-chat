@@ -603,6 +603,22 @@ export function criaApp(d: Dependencias) {
     enderecoInterno: () => cfg.ENDERECO_INTERNO ?? `http://localhost:${cfg.PORT}`,
     dataDir: cfg.DATA_DIR,
     programaMaquina: cfg.MAQUINA_BIN,
+    // assumir a tela é poder fazer tudo o que o agente faz nela: só quem decide os pedidos dele
+    // ou quem gerencia as máquinas (ADR 0059)
+    podeAssumir: (wsId, pessoaId, agenteId) => quemDecideAgente(wsId, pessoaId, agenteId, true),
+    // devolveu a tela com um pedido de ajuda aberto: o agente segue (ADR 0059)
+    aoDevolver: ({ workspaceId, agenteId, pessoaId }) => {
+      if (!quemDecideAgente(workspaceId, pessoaId, agenteId, false)) return
+      for (const ap of db.aprovacoes(workspaceId, 'pendente')) {
+        if (ap.agenteId !== agenteId || ap.ferramenta !== 'pedir_ajuda_na_tela') continue
+        db.respondeAprovacao(ap.id, 'feito')
+        try {
+          motor.decide(ap.id, 'aprovada', pessoaId, 'conversa')
+        } catch (e) {
+          log.warn('ajuda na tela', { erro: descreveErro(e) })
+        }
+      }
+    },
     origemPermitida: (origem, host) => {
       try {
         const o = new URL(origem)
@@ -667,6 +683,7 @@ export function criaApp(d: Dependencias) {
         return { excecoes: liberado ? [liberado] : [] }
       },
       maquinas,
+      maquinaPadrao: (ws) => maquinaDoTime(ws),
       cofre: async (id) => {
         const v = db.valorCofre(id)
         return v ? await cifra.decifra(v) : null
@@ -1961,6 +1978,7 @@ export function criaApp(d: Dependencias) {
             linguagem: z.enum(['simples', 'tecnica']),
             comoFizAberto: z.boolean(),
             principalId: z.string().nullable(),
+            maquinaPadraoId: z.string().nullable(),
             cerebroPadrao: z
               .object({
                 provedor: z.enum(['anthropic', 'openai', 'ollama', 'claude-code', 'demo']),
@@ -2025,6 +2043,10 @@ export function criaApp(d: Dependencias) {
       }),
     )
     if (b.ajustes?.principalId) doWs(db.agente(b.ajustes.principalId), c.get('workspace'))
+    if (b.ajustes?.maquinaPadraoId) {
+      exige(c, 'maquinas.gerenciar')
+      doWs(db.maquina(b.ajustes.maquinaPadraoId), c.get('workspace'))
+    }
     if (b.ajustes?.permissoesTodos) exige(c, 'cargos.gerenciar')
     const antes = c.get('workspace')
     const ws = db.atualizaWorkspace(antes.id, b)
@@ -3550,6 +3572,11 @@ export function criaApp(d: Dependencias) {
         throw new ErroPedido(400, 'Escolha uma das opções.')
       db.respondeAprovacao(ap.id, b.resposta)
     }
+    // pedir_ajuda_na_tela: a pessoa fez e devolveu; o recado (opcional) vai para o agente
+    if (ap.ferramenta === 'pedir_ajuda_na_tela' && b.decisao === 'aprovada') {
+      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Esse pedido já foi respondido.')
+      db.respondeAprovacao(ap.id, b.resposta ?? 'feito')
+    }
     if (ap.ferramenta === 'cofre_pedir' && b.decisao === 'aprovada') {
       if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
       if (!b.valor) throw new ErroPedido(400, 'Digite o valor para guardar.')
@@ -4596,6 +4623,11 @@ export function criaApp(d: Dependencias) {
     maquinas.remove(m)
     const usam = db.agentes(ws.id).filter((a) => a.maquinaId === m.id)
     db.apagaMaquina(m.id)
+    // a máquina do time saiu: os agentes sem máquina própria ficam só com a pasta (ADR 0059)
+    if (db.workspace(ws.id)?.ajustes.maquinaPadraoId === m.id) {
+      db.atualizaWorkspace(ws.id, { ajustes: { maquinaPadraoId: null } })
+      avisa(ws.id, { tipo: 'workspace' })
+    }
     db.apagaSegredo(ws.id, `maquina:${m.id}`)
     registraMudancaDaTela(c, {
       alvoTipo: 'maquina',
@@ -6375,6 +6407,66 @@ export function criaApp(d: Dependencias) {
     // a SPA cuida das rotas: tudo o que não é arquivo vai para o index
     // (com a raiz e o caminho reescrito: um caminho absoluto em `path` vira relativo e dá 404)
     app.get('*', serveStatic({ root: cfg.WEB_DIR, rewriteRequestPath: () => '/index.html' }))
+  }
+
+  /** Quem decide os pedidos do agente; com `maquinas`, quem gerencia as máquinas também vale. */
+  function quemDecideAgente(wsId: Id, pessoaId: Id, agenteId: Id, maquinasVale: boolean) {
+    const ws = db.workspace(wsId)
+    const a = db.agente(agenteId)
+    if (!ws || !a || a.workspaceId !== wsId || !db.cargo(wsId, pessoaId)) return false
+    const perms = permissoesDe(contextoDe(ws, pessoaId))
+    return (
+      (maquinasVale && perms.has('maquinas.gerenciar')) || podeAprovar(pessoaId, a, db.setores(wsId), perms)
+    )
+  }
+
+  // ---- a máquina do time (ADR 0059): quem não escolheu uma usa esta. Numa VPS, "Este servidor"
+  // liga sozinho na primeira vez que um agente trabalha; "nenhuma" nos ajustes desliga isso
+
+  const criandoMaquina = new Map<Id, Promise<Id | null>>()
+  const criaMaquinaDoServidor = async (wsId: Id): Promise<Id | null> => {
+    let m = db.maquinas(wsId).find((x) => x.tipo === 'servidor')
+    if (!m) {
+      const token = novoToken()
+      const nova = db.criaMaquina(
+        { workspaceId: wsId, nome: 'Este servidor', tipo: 'servidor' },
+        hashToken(token),
+      )
+      try {
+        db.guardaSegredo(wsId, `maquina:${nova.id}`, await cifra.cifra(token))
+        maquinas.ligaNoServidor(nova, token)
+      } catch (e) {
+        db.apagaMaquina(nova.id)
+        log.warn('máquina do time', { erro: descreveErro(e) })
+        return null
+      }
+      db.registra({
+        workspaceId: wsId,
+        tipo: 'maquina.criada',
+        atorTipo: 'sistema',
+        atorId: null,
+        resumo: 'Ligou a máquina Este servidor para os agentes',
+        dados: { maquinaId: nova.id, tipo: 'servidor' },
+      })
+      avisa(wsId, { tipo: 'maquina', maquina: nova })
+      m = nova
+    }
+    db.atualizaWorkspace(wsId, { ajustes: { maquinaPadraoId: m.id } })
+    avisa(wsId, { tipo: 'workspace' })
+    // a primeira ligação leva uns segundos: espera para a primeira ação não dar "desligada"
+    for (let i = 0; i < 40 && !maquinas.ligada(m.id); i++) await Bun.sleep(250)
+    return m.id
+  }
+  const maquinaDoTime = async (ws: Workspace): Promise<Id | null> => {
+    const escolhida = db.workspace(ws.id)?.ajustes.maquinaPadraoId
+    if (escolhida !== undefined) return escolhida
+    if (cfg.BROTO_INSTALACAO !== 'vps' || !cfg.MAQUINA_BIN) return null
+    let p = criandoMaquina.get(ws.id)
+    if (!p) {
+      p = criaMaquinaDoServidor(ws.id).finally(() => criandoMaquina.delete(ws.id))
+      criandoMaquina.set(ws.id, p)
+    }
+    return p
   }
 
   /** As máquinas "neste servidor" voltam junto com ele. */

@@ -7,6 +7,7 @@ import { Banco } from '@broto/db'
 import { conectaMaquina } from '../../maquina/src/conecta'
 import { filtroSomenteVer, recursos } from '../../maquina/src/tela'
 import { criaApp } from './app'
+import { hashSenha } from './auth'
 import { criaCifra } from './cifra'
 
 const dir = mkdtempSync(join(tmpdir(), 'broto-maq-'))
@@ -369,10 +370,90 @@ describe('máquinas', () => {
     60_000,
   )
 
+  test('devolver a tela com um pedido de ajuda aberto responde o pedido e o agente segue (ADR 0059)', async () => {
+    const id = (await pede('GET', `/api/w/${ws}/maquinas`)).dados[0].id
+    const ag = banco.agentes(ws)[0]?.id ?? ''
+    // as sessões dos testes de antes terminam de fechar (cada devolução chamaria o aoDevolver)
+    expect(await ate(() => !app.maquinas.assumidaPor(id, ag))).toBe(true)
+    await Bun.sleep(300)
+    const e = banco.criaExecucao({ workspaceId: ws, agenteId: ag, pedido: 'veja o site' })
+    const ap = banco.criaAprovacao({
+      workspaceId: ws,
+      execucaoId: e.id,
+      agenteId: ag,
+      conversaId: null,
+      ferramenta: 'pedir_ajuda_na_tela',
+      argumentos: { o_que: 'Entrar na conta' },
+      titulo: 'Preciso de você na tela: Entrar na conta',
+      resumo: '',
+      risco: 'baixo',
+      motivo: '',
+      liberavel: false,
+      chamadaId: 'c-ajuda',
+    })
+    const v = new WebSocket(
+      `${base.replace('http', 'ws')}/api/w/${ws}/maquinas/${id}/tela/${ag}?modo=assumir`,
+      {
+        headers: { cookie },
+      } as never,
+    )
+    await new Promise<void>((ok, falha) => {
+      v.onopen = () => ok()
+      v.onerror = () => falha(new Error('ws'))
+    })
+    await Bun.sleep(100)
+    v.close()
+    expect(await ate(() => banco.aprovacao(ap.id)?.estado === 'aprovada')).toBe(true)
+    expect(banco.aprovacao(ap.id)?.resposta).toBe('feito')
+  })
+
+  test('assumir a tela: só quem cuida do agente ou gerencia máquinas; assistir, qualquer membro (ADR 0059)', async () => {
+    const id = (await pede('GET', `/api/w/${ws}/maquinas`)).dados[0].id
+    const ag = banco.agentes(ws)[0]?.id ?? ''
+    const bia = banco.criaPessoa('bia-maq@ex.com', 'Bia', await hashSenha('12345678'))
+    banco.adicionaMembro(ws, bia.id, 'membro')
+    const entrou = await fetch(`${base}/api/conta/entrar`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'bia-maq@ex.com', senha: '12345678' }),
+    })
+    const daBia = entrou.headers.get('set-cookie')?.split(';')[0] ?? ''
+    expect(daBia).toBeTruthy()
+    const tenta = (modo: string) =>
+      new Promise<boolean>((ok) => {
+        const v = new WebSocket(
+          `${base.replace('http', 'ws')}/api/w/${ws}/maquinas/${id}/tela/${ag}?modo=${modo}`,
+          {
+            headers: { cookie: daBia },
+          } as never,
+        )
+        v.onopen = () => {
+          v.close()
+          ok(true)
+        }
+        v.onerror = () => ok(false)
+      })
+    expect(await tenta('ver')).toBe(true)
+    expect(await tenta('assumir')).toBe(false)
+  })
+
+  test('máquina do time: só deste workspace; apagada, os agentes ficam só com a pasta (ADR 0059)', async () => {
+    const id = (await pede('GET', `/api/w/${ws}/maquinas`)).dados[0].id
+    const outro = banco.criaWorkspace('Outro', banco.criaPessoa('zeca@ex.com', 'Zeca', 'x').id)
+    const alheia = banco.criaMaquina({ workspaceId: outro.id, nome: 'Dele', tipo: 'servidor' }, 'hx')
+    expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { maquinaPadraoId: alheia.id } })).status).toBe(
+      404,
+    )
+    const r = await pede('PATCH', `/api/w/${ws}`, { ajustes: { maquinaPadraoId: id } })
+    expect(r.status).toBe(200)
+    expect(banco.workspace(ws)?.ajustes.maquinaPadraoId).toBe(id)
+  })
+
   test('remover a máquina desliga e solta os agentes', async () => {
     const id = (await pede('GET', `/api/w/${ws}/maquinas`)).dados[0].id
     expect((await pede('DELETE', `/api/w/${ws}/maquinas/${id}`)).status).toBe(200)
     expect(await ate(() => !app.maquinas.ligada(id))).toBe(true)
     expect(banco.agentes(ws).every((a) => a.maquinaId === null)).toBe(true)
+    expect(banco.workspace(ws)?.ajustes.maquinaPadraoId).toBeNull()
   })
 })

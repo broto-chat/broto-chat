@@ -4,8 +4,9 @@ import { api } from '../api'
 import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao } from '../ui/base'
+import { Escolha } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
-import { Comando, EstadoMaquina, NOME_TIPO, TIPOS } from './maquinas/comum'
+import { Comando, EstadoMaquina, maquinaDoAgente, NOME_TIPO, TIPOS } from './maquinas/comum'
 import { DetalheMaquina } from './maquinas/DetalheMaquina'
 import { NovaNaNuvem } from './maquinas/NovaNaNuvem'
 import { TopoAjustes } from './TopoAjustes'
@@ -64,6 +65,41 @@ export function MaquinasSecao() {
         </section>
       )}
 
+      {painel.maquinas.length > 0 && (
+        <section className="grupo-ajustes">
+          <h3>Máquina dos agentes</h3>
+          <div className="lista-ajustes">
+            <div className="linha-ajuste">
+              <div className="item-textos">
+                <span className="item-nome">Quem não escolheu uma usa</span>
+                <span className="item-sub">
+                  Cada agente tem a própria tela, navegador e pasta nela. No perfil de um agente dá para
+                  escolher outra.
+                </span>
+              </div>
+              <Escolha
+                rotulo="Máquina dos agentes"
+                desativado={!painel.permissoes.includes('maquinas.gerenciar')}
+                valor={painel.workspace.ajustes.maquinaPadraoId ?? 'nenhuma'}
+                opcoes={[
+                  ...painel.maquinas.map((x) => ({
+                    valor: x.id,
+                    rotulo: x.nome,
+                    sub: x.estado === 'ligada' ? 'ligada' : 'desligada',
+                  })),
+                  { valor: 'nenhuma', rotulo: 'Nenhuma', sub: 'Só a pasta no servidor' },
+                ]}
+                muda={(v) =>
+                  api
+                    .ajusta(ws, { ajustes: { maquinaPadraoId: v === 'nenhuma' ? null : v } })
+                    .catch((x) => setErro((x as Error).message))
+                }
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="grupo-ajustes">
         <h3>Do time</h3>
         {painel.maquinas.length === 0 ? (
@@ -73,7 +109,7 @@ export function MaquinasSecao() {
         ) : (
           <div className="lista-ajustes">
             {painel.maquinas.map((m) => {
-              const usam = painel.agentes.filter((a) => a.maquinaId === m.id)
+              const usam = painel.agentes.filter((a) => maquinaDoAgente(a, painel.workspace) === m.id)
               return (
                 <div key={m.id} className={`linha-ajuste maquina-linha ${aberta === m.id ? 'aberta' : ''}`}>
                   <span className="maquina-icone">
