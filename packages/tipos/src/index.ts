@@ -419,7 +419,8 @@ export interface Mensagem {
   id: Id
   conversaId: Id
   threadId: Id | null
-  autorTipo: 'pessoa' | 'agente' | 'sistema'
+  /** `integracao`: um app de fora (robô de suporte, formulário, monitor) que fala com o próprio token */
+  autorTipo: 'pessoa' | 'agente' | 'sistema' | 'integracao'
   autorId: Id | null
   texto: string
   partes: Parte[]
@@ -897,6 +898,25 @@ export type EstadoContaIa = 'ativa' | 'limite' | 'invalida' | 'desativada'
  * Uma conta de IA do workspace (ADR 0028). A credencial fica no cofre de segredos e nunca sai
  * daqui: a conta só mostra os 4 últimos caracteres.
  */
+/**
+ * Integração (ADR 0057): um app de fora que escreve nos canais do workspace como ele mesmo, com o
+ * próprio token, e pode marcar agentes com @. O token só aparece uma vez; o servidor guarda o hash.
+ */
+export interface Integracao {
+  id: Id
+  workspaceId: Id
+  nome: string
+  descricao: string
+  /** canais em que pode escrever; vazio: nenhum */
+  canais: Id[]
+  /** começo do token, para a pessoa reconhecer (brti_ab12…) */
+  prefixo: string
+  criadoPor: Id | null
+  criadoEm: number
+  usadaEm: number | null
+  revogadaEm: number | null
+}
+
 export interface ContaIa {
   id: Id
   workspaceId: Id
@@ -1598,6 +1618,7 @@ export type Aviso =
   | { tipo: 'tela_uso'; maquinaId: Id; agenteId: Id; em: number }
   | { tipo: 'cofre'; item: ItemCofre; removido?: boolean }
   | { tipo: 'contas_ia'; workspaceId: Id }
+  | { tipo: 'integracoes'; workspaceId: Id }
   /** o Broto desta pessoa mudou (só ela recebe, em todos os workspaces em que está) */
   | { tipo: 'setor'; setor: Setor; removido?: boolean }
   | { tipo: 'cargoTime'; cargo: CargoTime; removido?: boolean }

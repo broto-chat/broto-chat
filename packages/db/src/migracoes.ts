@@ -816,4 +816,21 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE contas_ia ADD COLUMN motivo TEXT;
   `,
+  // integrações: apps de fora que escrevem nos canais com o próprio token (ADR 0057)
+  `
+  CREATE TABLE integracoes (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    nome TEXT NOT NULL,
+    descricao TEXT NOT NULL DEFAULT '',
+    canais TEXT NOT NULL DEFAULT '[]',
+    token_hash TEXT NOT NULL UNIQUE,
+    prefixo TEXT NOT NULL,
+    criado_por TEXT REFERENCES pessoas(id) ON DELETE SET NULL,
+    criado_em INTEGER NOT NULL,
+    usada_em INTEGER,
+    revogada_em INTEGER
+  );
+  CREATE INDEX integracoes_ws ON integracoes(workspace_id);
+  `,
 ]

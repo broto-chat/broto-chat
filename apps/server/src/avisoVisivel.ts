@@ -192,6 +192,7 @@ export function avisoVisivel(
     case 'conexao':
     case 'maquina':
     case 'contas_ia':
+    case 'integracoes':
     case 'cargoTime':
     case 'membros':
     case 'workspace':

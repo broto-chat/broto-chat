@@ -38,6 +38,7 @@ import {
   type Id,
   type Idioma,
   type IniciadorEvento,
+  type Integracao,
   type ItemCofre,
   type ItemGestao,
   type ItemPlano,
@@ -515,6 +516,19 @@ const paraMaquina = (l: Linha): Maquina => ({
   erro: ou(l.erro),
   nuvem: json<Maquina['nuvem']>(l.nuvem, null),
   criadoEm: n(l.criado_em),
+})
+
+const paraIntegracao = (l: Linha): Integracao => ({
+  id: s(l.id),
+  workspaceId: s(l.workspace_id),
+  nome: s(l.nome),
+  descricao: s(l.descricao),
+  canais: json(l.canais, []),
+  prefixo: s(l.prefixo),
+  criadoPor: ou(l.criado_por),
+  criadoEm: n(l.criado_em),
+  usadaEm: l.usada_em == null ? null : n(l.usada_em),
+  revogadaEm: l.revogada_em == null ? null : n(l.revogada_em),
 })
 
 const paraContaIa = (l: Linha): ContaIa => ({
@@ -3714,6 +3728,73 @@ export class Banco {
   }
 
   /** As contas em uso, na ordem. As removidas (que ainda podem voltar) ficam de fora. */
+  // ---- integrações (ADR 0057)
+
+  criaIntegracao(
+    d: Pick<Integracao, 'workspaceId' | 'nome' | 'descricao' | 'canais' | 'prefixo' | 'criadoPor'>,
+    tokenHash: string,
+  ): Integracao {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO integracoes (id, workspace_id, nome, descricao, canais, token_hash, prefixo, criado_por, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.workspaceId,
+      d.nome,
+      d.descricao,
+      JSON.stringify(d.canais),
+      tokenHash,
+      d.prefixo,
+      d.criadoPor,
+      Date.now(),
+    )
+    return this.integracao(id) as Integracao
+  }
+
+  integracao(id: Id): Integracao | null {
+    const l = this.um('SELECT * FROM integracoes WHERE id = ?', id)
+    return l ? paraIntegracao(l) : null
+  }
+
+  /** As integrações do workspace, sem as revogadas. */
+  integracoes(workspaceId: Id): Integracao[] {
+    return this.todos(
+      'SELECT * FROM integracoes WHERE workspace_id = ? AND revogada_em IS NULL ORDER BY criado_em',
+      workspaceId,
+    ).map(paraIntegracao)
+  }
+
+  /** A integração dona de um token (pelo hash), se ainda vale. */
+  integracaoDoToken(tokenHash: string): Integracao | null {
+    const l = this.um('SELECT * FROM integracoes WHERE token_hash = ? AND revogada_em IS NULL', tokenHash)
+    return l ? paraIntegracao(l) : null
+  }
+
+  atualizaIntegracao(
+    id: Id,
+    d: Partial<Pick<Integracao, 'nome' | 'descricao' | 'canais'>>,
+  ): Integracao | null {
+    const c = this.integracao(id)
+    if (!c) return null
+    const x = { ...c, ...Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)) }
+    this.roda(
+      'UPDATE integracoes SET nome = ?, descricao = ?, canais = ? WHERE id = ?',
+      x.nome,
+      x.descricao,
+      JSON.stringify(x.canais),
+      id,
+    )
+    return this.integracao(id)
+  }
+
+  usouIntegracao(id: Id) {
+    this.roda('UPDATE integracoes SET usada_em = ? WHERE id = ?', Date.now(), id)
+  }
+
+  revogaIntegracao(id: Id) {
+    this.roda('UPDATE integracoes SET revogada_em = ? WHERE id = ? AND revogada_em IS NULL', Date.now(), id)
+  }
+
   contasIa(workspaceId: Id): ContaIa[] {
     return this.todos(
       'SELECT * FROM contas_ia WHERE workspace_id = ? AND removida_em IS NULL ORDER BY ordem, criado_em',

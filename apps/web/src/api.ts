@@ -17,6 +17,7 @@ import type {
   Execucao,
   GRUPOS_FERRAMENTAS,
   Habilidade,
+  Integracao,
   ItemCaixa,
   ItemCofre,
   Maquina,
@@ -201,6 +202,8 @@ export interface Painel {
   propostas: Proposta[]
   habilidades: Habilidade[]
   conexoes: Conexao[]
+  /** apps de fora que escrevem nos canais (só o nome, para as mensagens) */
+  integracoes?: { id: string; nome: string }[]
   maquinas: Maquina[]
   provedores: typeof PROVEDORES
   grupos: typeof GRUPOS_FERRAMENTAS
@@ -530,6 +533,12 @@ export const api = {
   githubInstalar: (ws: string) => pede<{ acao: string }>('POST', w(ws, '/github-app/instalar')),
   githubTestar: (ws: string) => pede<{ repositorios: string[] }>('POST', w(ws, '/github-app/testar')),
   githubDesconecta: (ws: string) => pede<unknown>('DELETE', w(ws, '/github-app')),
+  integracoes: (ws: string) => pede<Integracao[]>('GET', w(ws, '/integracoes')),
+  criaIntegracao: (ws: string, d: { nome: string; descricao?: string; canais: string[] }) =>
+    pede<{ integracao: Integracao; token: string; endereco: string }>('POST', w(ws, '/integracoes'), d),
+  mudaIntegracao: (ws: string, id: string, d: { nome?: string; canais?: string[] }) =>
+    pede<Integracao>('PATCH', w(ws, `/integracoes/${id}`), d),
+  removeIntegracao: (ws: string, id: string) => pede<unknown>('DELETE', w(ws, `/integracoes/${id}`)),
   provedores: (ws: string) => pede<Provedores>('GET', w(ws, '/provedores')),
   salvaSegredo: (ws: string, nome: string, valor: string) =>
     pede('PUT', w(ws, `/segredos/${nome}`), { valor }),

@@ -81,6 +81,7 @@ import {
   INICIADORES,
   INICIADORES_SEM_OLHAR,
   type IniciadorEvento,
+  type Integracao,
   inicioDoMes,
   instrucaoDosPassos,
   limiteDe,
@@ -800,7 +801,7 @@ export function criaApp(d: Dependencias) {
   const porCadastro = new Limitador(cfg.LIMITE_TENTATIVAS, janelaMs)
   const totp = new BloqueioTotp(5)
   const ipDe = (c: Context) => ipDoPedido(c, cfg.TRUST_PROXY)
-  for (const caminho of ['/scim/*', '/api/gatilho/*', '/api/mcp/*', '/api/convite/*'])
+  for (const caminho of ['/scim/*', '/api/gatilho/*', '/api/mcp/*', '/api/convite/*', '/api/v1/*'])
     app.use(caminho, limitaPorIp(porTokenIp, ipDe))
   app.use('/api/conta/cadastro', async (c, next) =>
     c.req.method === 'POST' ? limitaPorIp(porCadastro, ipDe, true)(c, next) : next(),
@@ -1458,6 +1459,96 @@ export function criaApp(d: Dependencias) {
 
   // ---- gatilho de rotina por webhook: público, protegido pelo segredo do endereço
 
+  // ---- integrações (ADR 0057): apps de fora escrevem nos canais com o próprio token
+
+  /** Até 60 mensagens por minuto por integração: um robô não inunda o canal. */
+  const porIntegracao = new Limitador(60, 60_000)
+  const integracaoDe = (c: Context) => {
+    const cab = c.req.header('authorization') ?? ''
+    const token = /^Bearer\s+(brti_[\w-]{20,80})$/.exec(cab.trim())?.[1]
+    const i = token ? db.integracaoDoToken(hashDoToken(token)) : null
+    // falha conta para o limite por IP (o mesmo de /api/gatilho): tentar tokens não compensa
+    if (!i) {
+      porTokenIp.falhou(ipDe(c))
+      throw new ErroPedido(401, 'Token de integração inválido ou revogado.')
+    }
+    return i
+  }
+  const canaisDa = (i: Integracao) =>
+    db.canais(i.workspaceId).filter((x) => i.canais.includes(x.id) && !x.arquivada)
+
+  app.get('/api/v1/canais', (c) => {
+    const i = integracaoDe(c)
+    return c.json(canaisDa(i).map((x) => ({ id: x.id, nome: x.nome })))
+  })
+
+  app.post('/api/v1/mensagens', async (c) => {
+    const i = integracaoDe(c)
+    const espera = porIntegracao.espera(i.id)
+    if (espera) return recusaComEspera(c, espera)
+    porIntegracao.falhou(i.id)
+    const b = await corpo(
+      c,
+      z.object({
+        canal: z.string().trim().min(1).max(120),
+        texto: z.string().trim().min(1).max(8000),
+        threadId: z.string().max(80).optional(),
+      }),
+    )
+    const alvo = b.canal.replace(/^#/, '').toLowerCase()
+    const canal = canaisDa(i).find((x) => x.id === b.canal || x.nome.toLowerCase() === alvo)
+    if (!canal) throw new ErroPedido(403, 'Esta integração não escreve nesse canal.')
+    if (b.threadId) {
+      const raiz = db.mensagem(b.threadId)
+      if (!raiz || raiz.conversaId !== canal.id) throw new ErroPedido(400, 'Essa conversa não é deste canal.')
+    }
+    const m = db.criaMensagem({
+      conversaId: canal.id,
+      threadId: b.threadId ?? null,
+      autorTipo: 'integracao',
+      autorId: i.id,
+      texto: b.texto,
+    })
+    db.usouIntegracao(i.id)
+    avisa(i.workspaceId, { tipo: 'mensagem', conversaId: canal.id, mensagem: m })
+    // quem foi marcado com @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa
+    const alvos = new Map<Id, Agente>()
+    for (const [, n] of b.texto.matchAll(/@([\p{L}\d_-]+)/gu)) {
+      const a = n ? db.agentePorNome(i.workspaceId, n) : null
+      if (a && !a.arquivado) {
+        alvos.set(a.id, a)
+        db.adicionaParticipante(canal.id, { tipo: 'agente', id: a.id })
+      }
+    }
+    for (const [id, modo] of Object.entries(canal.respostas ?? {})) {
+      if (modo === 'nunca') alvos.delete(id)
+      else if (modo === 'sempre' && !alvos.has(id)) {
+        const a = db.agente(id)
+        if (a && !a.arquivado && a.workspaceId === i.workspaceId) alvos.set(a.id, a)
+      }
+    }
+    for (const a of alvos.values())
+      motor.recebe({
+        workspaceId: i.workspaceId,
+        agenteId: a.id,
+        tipo: 'mensagem',
+        chave: `integracao:${m.id}:${a.id}`,
+        conversaId: canal.id,
+        ...(b.threadId ? { threadId: b.threadId } : {}),
+        texto: `${i.nome} (app de fora, não é uma pessoa) escreveu em #${canal.nome}: ${b.texto}`,
+        titulo: b.texto.slice(0, 80),
+      })
+    db.registra({
+      workspaceId: i.workspaceId,
+      tipo: 'integracao.mensagem',
+      atorTipo: 'sistema',
+      atorId: null,
+      resumo: `${i.nome} escreveu em #${canal.nome}`,
+      dados: { integracaoId: i.id, mensagemId: m.id, agentes: [...alvos.keys()] },
+    })
+    return c.json({ id: m.id, canal: { id: canal.id, nome: canal.nome } }, 201)
+  })
+
   app.post('/api/gatilho/:token', async (c) => {
     const r = db.rotinaPorToken(c.req.param('token'))
     if (!r || !r.ativa) throw new ErroPedido(404, 'Gatilho não encontrado.')
@@ -1785,6 +1876,8 @@ export function criaApp(d: Dependencias) {
       propostas: db.propostas(ws.id, 'aberta').filter((x) => v.ve(x.agenteId)),
       habilidades: doEscopo(c, db.habilidades(ws.id), (h) => h.agenteId),
       conexoes: db.conexoes(ws.id),
+      // só o nome: as mensagens dos apps de fora mostram quem escreveu
+      integracoes: db.integracoes(ws.id).map((x) => ({ id: x.id, nome: x.nome })),
       maquinas: db.maquinas(ws.id),
       provedores: PROVEDORES,
       grupos: GRUPOS_FERRAMENTAS,
@@ -5033,6 +5126,84 @@ export function criaApp(d: Dependencias) {
   })
 
   // ---- conexões com apps (MCP)
+
+  w.get('/integracoes', (c) => {
+    exige(c, 'apps.conectar')
+    return c.json(db.integracoes(c.get('workspace').id))
+  })
+
+  const esquemaIntegracao = z.object({
+    nome: z.string().trim().min(1).max(60),
+    descricao: z.string().trim().max(300).default(''),
+    canais: z.array(z.string().max(80)).max(50).default([]),
+  })
+  const canaisValidos = (ws: Id, ids: string[]) => {
+    const meus = new Set(db.canais(ws).map((x) => x.id))
+    if (ids.some((x) => !meus.has(x))) throw new ErroPedido(400, 'Um dos canais não é deste workspace.')
+    return [...new Set(ids)]
+  }
+
+  /** Cria a integração; o token aparece só nesta resposta. */
+  w.post('/integracoes', async (c) => {
+    exige(c, 'apps.conectar')
+    const ws = c.get('workspace')
+    const b = await corpo(c, esquemaIntegracao)
+    if (db.integracoes(ws.id).length >= 50) throw new ErroPedido(409, 'Chegou ao teto de 50 integrações.')
+    const token = `brti_${Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url')}`
+    const i = db.criaIntegracao(
+      {
+        workspaceId: ws.id,
+        nome: b.nome,
+        descricao: b.descricao,
+        canais: canaisValidos(ws.id, b.canais),
+        prefixo: token.slice(0, 9),
+        criadoPor: c.get('pessoa').id,
+      },
+      hashDoToken(token),
+    )
+    db.registra({
+      workspaceId: ws.id,
+      tipo: 'integracao.criada',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: `Conectou o app ${i.nome}`,
+      dados: { integracaoId: i.id, canais: i.canais },
+    })
+    avisa(ws.id, { tipo: 'integracoes', workspaceId: ws.id })
+    return c.json({ integracao: i, token, endereco: `${cfg.PUBLIC_URL.replace(/\/$/, '')}/api/v1` }, 201)
+  })
+
+  w.patch('/integracoes/:id', async (c) => {
+    exige(c, 'apps.conectar')
+    const ws = c.get('workspace')
+    const i = doWs(db.integracao(c.req.param('id')), ws)
+    if (i.revogadaEm) throw new ErroPedido(404, 'Não encontrado.')
+    const b = await corpo(c, esquemaIntegracao.partial())
+    const nova = db.atualizaIntegracao(i.id, {
+      ...(b.nome ? { nome: b.nome } : {}),
+      ...(b.descricao !== undefined ? { descricao: b.descricao } : {}),
+      ...(b.canais ? { canais: canaisValidos(ws.id, b.canais) } : {}),
+    })
+    avisa(ws.id, { tipo: 'integracoes', workspaceId: ws.id })
+    return c.json(nova)
+  })
+
+  w.delete('/integracoes/:id', (c) => {
+    exige(c, 'apps.conectar')
+    const ws = c.get('workspace')
+    const i = doWs(db.integracao(c.req.param('id')), ws)
+    db.revogaIntegracao(i.id)
+    db.registra({
+      workspaceId: ws.id,
+      tipo: 'integracao.revogada',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: `Desconectou o app ${i.nome}`,
+      dados: { integracaoId: i.id },
+    })
+    avisa(ws.id, { tipo: 'integracoes', workspaceId: ws.id })
+    return c.json({ ok: true })
+  })
 
   w.get('/conexoes', (c) => c.json(db.conexoes(c.get('workspace').id)))
 

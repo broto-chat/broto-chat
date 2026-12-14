@@ -5369,3 +5369,41 @@ kbd {
 .cartao-fala strong {
   color: var(--texto);
 }
+
+/* Apps › Integrações */
+.onde-chamam {
+  margin-bottom: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+}
+.vazio-integracoes {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  margin-bottom: 18px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  text-align: center;
+}
+.como-conectar {
+  margin-top: 8px;
+}
+.como-conectar summary {
+  cursor: pointer;
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+.como-conectar pre {
+  overflow-x: auto;
+  padding: 12px;
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  font-size: 12px;
+}
+.avatar-app {
+  color: var(--texto-suave);
+}

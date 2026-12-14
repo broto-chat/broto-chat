@@ -1,0 +1,132 @@
+/**
+ * Integrações (ADR 0057): um app de fora escreve nos canais escolhidos com o próprio token, marca
+ * agentes com @, e nunca passa do canal que recebeu. Sem rede.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+
+setDefaultTimeout(30_000)
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-integracoes-'))
+const cfg = config({
+  DATA_DIR: dir,
+  OLLAMA_URL: 'http://127.0.0.1:1',
+  PUBLIC_URL: 'https://broto.exemplo.com',
+  CADASTRO_ABERTO: 'true',
+  LIMITE_TENTATIVAS: '1000',
+})
+const banco = new Banco()
+let app: ReturnType<typeof criaApp>
+
+// biome-ignore lint/suspicious/noExplicitAny: respostas de teste, conferidas com expect
+type Json = any
+const pede = async (metodo: string, caminho: string, corpo?: unknown, cab: Record<string, string> = {}) => {
+  const r = await app.app.request(`https://broto.exemplo.com${caminho}`, {
+    method: metodo,
+    headers: { 'content-type': 'application/json', ...cab },
+    ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+  })
+  const texto = await r.text()
+  let dados: Json = null
+  try {
+    dados = JSON.parse(texto)
+  } catch {}
+  return { status: r.status, dados, texto, cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' }
+}
+
+let cookie = ''
+let ws = ''
+let produto = ''
+let vendas = ''
+const comoDona = (m: string, c: string, b?: unknown) => pede(m, c, b, { cookie })
+
+beforeAll(async () => {
+  app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('i'.repeat(32)) })
+  const r = await pede('POST', '/api/conta/cadastro', {
+    nome: 'Ana',
+    email: 'ana@int.test',
+    senha: 'senha-bem-longa-1',
+  })
+  cookie = r.cookie
+  ws = r.dados.workspaces[0].id
+  produto = banco.criaConversa(ws, 'canal', 'produto', []).id
+  vendas = banco.criaConversa(ws, 'canal', 'vendas', []).id
+})
+afterAll(() => {
+  app.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('integrações', () => {
+  let token = ''
+  let id = ''
+
+  test('cria com os canais escolhidos; o token aparece uma vez e o banco guarda só o hash', async () => {
+    const r = await comoDona('POST', `/api/w/${ws}/integracoes`, {
+      nome: 'Robô de suporte',
+      canais: [produto],
+    })
+    expect(r.status).toBe(201)
+    token = r.dados.token
+    id = r.dados.integracao.id
+    expect(token).toMatch(/^brti_/)
+    expect(r.dados.endereco).toBe('https://broto.exemplo.com/api/v1')
+    expect(r.dados.integracao.prefixo).toBe(token.slice(0, 9))
+    const lista = await comoDona('GET', `/api/w/${ws}/integracoes`)
+    expect(lista.texto).not.toContain(token)
+    expect(JSON.stringify(banco.integracoes(ws))).not.toContain(token)
+  })
+
+  test('canal de outro workspace é recusado', async () => {
+    const r = await comoDona('POST', `/api/w/${ws}/integracoes`, { nome: 'X', canais: ['nao-existe'] })
+    expect(r.status).toBe(400)
+  })
+
+  test('escreve no canal liberado, como ela mesma, e @Seiva acorda a Seiva', async () => {
+    const auth = { authorization: `Bearer ${token}` }
+    const canais = await pede('GET', '/api/v1/canais', undefined, auth)
+    expect(canais.dados).toEqual([{ id: produto, nome: 'produto' }])
+    const r = await pede(
+      'POST',
+      '/api/v1/mensagens',
+      { canal: '#produto', texto: 'Chamado 42 aberto. @Seiva pode olhar?' },
+      auth,
+    )
+    expect(r.status).toBe(201)
+    const m = banco.mensagens(produto).at(-1)
+    expect(m).toMatchObject({ autorTipo: 'integracao', autorId: id })
+    expect(banco.integracao(id)?.usadaEm).not.toBeNull()
+    const seiva = banco.agentes(ws).find((a) => a.nome === 'Seiva')
+    expect(seiva).toBeTruthy()
+    expect(banco.participantes(produto).some((p) => p.id === seiva?.id)).toBe(true)
+  })
+
+  test('canal não liberado, token errado e token revogado são recusados', async () => {
+    const auth = { authorization: `Bearer ${token}` }
+    expect((await pede('POST', '/api/v1/mensagens', { canal: vendas, texto: 'oi' }, auth)).status).toBe(403)
+    expect(
+      (
+        await pede(
+          'POST',
+          '/api/v1/mensagens',
+          { canal: '#produto', texto: 'oi' },
+          { authorization: 'Bearer brti_errado_errado_errado_1234' },
+        )
+      ).status,
+    ).toBe(401)
+    expect((await pede('GET', '/api/v1/canais')).status).toBe(401)
+    expect((await comoDona('DELETE', `/api/w/${ws}/integracoes/${id}`)).status).toBe(200)
+    expect((await pede('GET', '/api/v1/canais', undefined, auth)).status).toBe(401)
+    expect((await comoDona('GET', `/api/w/${ws}/integracoes`)).dados).toEqual([])
+  })
+
+  test('sem login não cria', async () => {
+    expect((await pede('POST', `/api/w/${ws}/integracoes`, { nome: 'Y', canais: [] })).status).toBe(401)
+  })
+})

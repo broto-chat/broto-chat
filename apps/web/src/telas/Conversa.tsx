@@ -35,7 +35,7 @@ const junta = (m: Msg, ant: Msg | undefined) =>
 
 const nomeDe = (m: Msg) => {
   const p = pega().painel
-  return p ? nomeDoAutor(m, p.agentes, p.membros) : ''
+  return p ? nomeDoAutor(m, p.agentes, p.membros, p.integracoes) : ''
 }
 const nomePessoa = () => pega().conta?.pessoa?.nome ?? ''
 

@@ -472,6 +472,20 @@ const discos = new Map<string, Map<string, string>>()
 const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
 const segredos = new Set(['ANTHROPIC_API_KEY'])
+const integracoesDemo: import('@broto/tipos').Integracao[] = [
+  {
+    id: 'int-1',
+    workspaceId: 'w-demo',
+    nome: 'Robô de suporte',
+    descricao: '',
+    canais: [],
+    prefixo: 'brti_k3Qx',
+    criadoPor: null,
+    criadoEm: Date.now() - 3 * 86_400_000,
+    usadaEm: Date.now() - 40 * 60_000,
+    revogadaEm: null,
+  },
+]
 // contas de IA de exemplo: duas contas Claude e uma chave (a demonstração não faz login de verdade)
 const contaDemo = (o: Partial<ContaIa> & Pick<ContaIa, 'id' | 'provedor' | 'apelido'>): ContaIa => ({
   workspaceId: 'w-demo',
@@ -4987,6 +5001,35 @@ function trata(p: Pedido): [number, unknown] {
       if (r4 === 'restaurar') c.removidaEm = null
       avisa({ tipo: 'contas_ia', workspaceId: ws.id })
       return [200, c]
+    }
+
+    case 'integracoes': {
+      if (!r3) {
+        if (m === 'POST') {
+          const i = {
+            id: `int-${integracoesDemo.length + 1}`,
+            workspaceId: ws.id,
+            nome: String(b.nome ?? 'App'),
+            descricao: '',
+            canais: (b.canais as string[]) ?? [],
+            prefixo: 'brti_demo',
+            criadoPor: null,
+            criadoEm: agora(),
+            usadaEm: null,
+            revogadaEm: null,
+          }
+          integracoesDemo.push(i)
+          return [
+            201,
+            { integracao: i, token: 'brti_demo_so_de_exemplo', endereco: `${location.origin}/api/v1` },
+          ]
+        }
+        return [200, integracoesDemo]
+      }
+      const i = exige(integracoesDemo.find((x) => x.id === r3))
+      if (m === 'DELETE') integracoesDemo.splice(integracoesDemo.indexOf(i), 1)
+      if (m === 'PATCH') Object.assign(i, b)
+      return [200, i]
     }
 
     case 'provedores':

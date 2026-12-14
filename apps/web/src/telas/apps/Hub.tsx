@@ -17,6 +17,7 @@ import { Icone } from '../../ui/Icone'
 import { ConectarApp, ESTADO, IconeApp, ListaFerramentas } from '../Apps'
 import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
+import { Integracoes } from './Integracoes'
 
 const chaveDe = (c: Conexao) => `app:${c.id}`
 /** Conexão que nunca terminou de ligar: sem entrar na conta, ou com erro e nenhuma ferramenta ainda. */
@@ -56,7 +57,7 @@ export function AppsSecao({ sub, id }: { sub?: string | undefined; id?: string |
   if (sub === 'loja') return <Loja voltar={() => ir()} />
   if (sub === 'github') return <GithubAppDetalhe voltar={() => ir()} />
   if (sub === 'c' && id) return <DetalheConexao id={id} voltar={() => ir()} />
-  const aba = sub === 'acesso' ? 'acesso' : 'apps'
+  const aba = sub === 'acesso' ? 'acesso' : sub === 'integracoes' ? 'integracoes' : 'apps'
   return (
     <>
       <TopoAjustes
@@ -67,6 +68,7 @@ export function AppsSecao({ sub, id }: { sub?: string | undefined; id?: string |
         {(
           [
             ['apps', 'Apps', ''],
+            ['integracoes', 'Integrações', '/integracoes'],
             ['acesso', 'Agentes e acesso', '/acesso'],
           ] as const
         ).map(([k, t, r]) => (
@@ -81,7 +83,13 @@ export function AppsSecao({ sub, id }: { sub?: string | undefined; id?: string |
           </button>
         ))}
       </nav>
-      {aba === 'apps' ? <Conectados ir={ir} /> : <AcessoDosAgentes />}
+      {aba === 'apps' ? (
+        <Conectados ir={ir} />
+      ) : aba === 'integracoes' ? (
+        <Integracoes />
+      ) : (
+        <AcessoDosAgentes />
+      )}
     </>
   )
 }

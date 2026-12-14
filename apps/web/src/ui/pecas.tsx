@@ -448,6 +448,16 @@ export function Autor({
         tamanho={tamanho}
       />
     )
+  if (tipo === 'integracao')
+    return (
+      <span
+        className="avatar-pessoa avatar-app"
+        style={{ width: tamanho, height: tamanho }}
+        title="App de fora"
+      >
+        <Icone nome="tomada" tamanho={tamanho * 0.5} />
+      </span>
+    )
   return (
     <span className="avatar-pessoa" style={{ width: tamanho, height: tamanho }}>
       {iniciais(pessoa?.nome ?? '?')}
@@ -455,9 +465,15 @@ export function Autor({
   )
 }
 
-export function nomeDoAutor(m: Msg, agentes: Agente[], membros: { id: string; nome: string }[]) {
+export function nomeDoAutor(
+  m: Msg,
+  agentes: Agente[],
+  membros: { id: string; nome: string }[],
+  integracoes: { id: string; nome: string }[] = [],
+) {
   if (m.autorTipo === 'agente') return agentes.find((a) => a.id === m.autorId)?.nome ?? 'Agente'
   if (m.autorTipo === 'pessoa') return membros.find((p) => p.id === m.autorId)?.nome ?? 'Pessoa'
+  if (m.autorTipo === 'integracao') return integracoes.find((p) => p.id === m.autorId)?.nome ?? 'App'
   return 'broto.chat'
 }
 
@@ -477,7 +493,7 @@ export function Mensagem({
   const painel = useEstado((e) => e.painel)
   const conta = useEstado((e) => e.conta)
   if (!painel) return null
-  const nome = nomeDoAutor(m, painel.agentes, painel.membros)
+  const nome = nomeDoAutor(m, painel.agentes, painel.membros, painel.integracoes)
   const eu = conta?.pessoa?.nome.split(' ')[0]?.toLowerCase()
   return (
     <article className={`mensagem ${agrupada ? 'agrupada' : ''}`}>

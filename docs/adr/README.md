@@ -58,3 +58,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0054](0054-ferramentas-do-github-pelo-app.md) | Ferramentas do GitHub para os agentes pelo app do broto (token de instalação só para o MCP do GitHub) ou por token pessoal (aceito) |
 | [0055](0055-jira-e-confluence-por-token.md) | Jira e Confluence por token de API pessoal (Basic com e-mail) ou chave de conta de serviço, além do OAuth (aceito) |
 | [0056](0056-agentes-falam-e-perguntam.md) | Agentes falam em canais (com @ que acorda colegas, sem pingue-pongue) e com pessoas, e perguntam com opções (aceito) |
+| [0057](0057-integracoes-apps-de-fora.md) | Integrações: apps de fora escrevem nos canais escolhidos com o próprio token e chamam agentes com @ (aceito) |

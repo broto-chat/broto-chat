@@ -165,7 +165,13 @@ export function AvatarAutor({
     )
   return (
     <span className="avatar-pessoa" style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.36 }}>
-      {tipo === 'sistema' ? <Icone nome="ia" tamanho={tamanho * 0.5} /> : iniciais(pessoa?.nome ?? '?')}
+      {tipo === 'sistema' ? (
+        <Icone nome="ia" tamanho={tamanho * 0.5} />
+      ) : tipo === 'integracao' ? (
+        <Icone nome="tomada" tamanho={tamanho * 0.5} />
+      ) : (
+        iniciais(pessoa?.nome ?? '?')
+      )}
     </span>
   )
 }
@@ -208,7 +214,7 @@ export function Bolha({
   const minha = m.autorTipo === 'pessoa' && m.autorId === eu
   const sistema = m.autorTipo === 'sistema'
   const agente = m.autorTipo === 'agente' ? painel.agentes.find((a) => a.id === m.autorId) : undefined
-  const nome = nomeDoAutor(m, painel.agentes, painel.membros)
+  const nome = nomeDoAutor(m, painel.agentes, painel.membros, painel.integracoes)
   const primeiro = conta?.pessoa?.nome.split(' ')[0]?.toLowerCase()
   const mostraAutor = canal && !minha && !agrupada
   const corNome = agente && agente.cor in corBroto ? `var(--nome-${agente.cor})` : undefined
@@ -253,6 +259,7 @@ export function Bolha({
         {mostraAutor && (
           <span className="msg-nome" style={corNome ? { color: corNome } : undefined}>
             {nome}
+            {m.autorTipo === 'integracao' && <span className="chip-mcp">app</span>}
           </span>
         )}
         {canal && minha && !agrupada && null}
