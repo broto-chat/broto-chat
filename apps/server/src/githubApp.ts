@@ -195,9 +195,18 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
   }
 
   /** Token de instalação (cerca de 1 h), gerado sob demanda e guardado só em memória. */
-  const tokenDeInstalacao = async (ws: Id): Promise<string> => {
+  const emissoes = new Map<Id, Promise<string>>()
+  const tokenDeInstalacao = (ws: Id): Promise<string> => {
     const em = tokens.get(ws)
-    if (em && em.ate - Date.now() > 15 * 60_000) return em.token
+    if (em && em.ate - Date.now() > 15 * 60_000) return Promise.resolve(em.token)
+    // pedidos ao mesmo tempo (a ligação das ferramentas em segundo plano e um teste) dividem uma emissão só
+    const andando = emissoes.get(ws)
+    if (andando) return andando
+    const nova = emiteToken(ws).finally(() => emissoes.delete(ws))
+    emissoes.set(ws, nova)
+    return nova
+  }
+  const emiteToken = async (ws: Id): Promise<string> => {
     const cred = await credenciais(ws)
     const inst = await instalacao(ws)
     if (!cred || !inst) throw new Erro(409, 'O GitHub ainda não está conectado a este workspace.')
