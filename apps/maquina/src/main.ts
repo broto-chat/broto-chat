@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { redige } from '@broto/tipos'
+import { restauraSeTravou } from './atualiza'
 import { conectaMaquina } from './conecta'
 
 /**
@@ -31,6 +32,20 @@ if (!servidor || !token) {
 }
 const raiz = values.raiz ?? process.env.BROTO_RAIZ ?? join(homedir(), '.broto-maquina')
 // no modo computador, o app que ligou esta máquina lê as linhas "@uso" para mostrar quem está usando
+const reinicia = () => {
+  // sob o systemd, sair basta (Restart=always); fora dele, sobe o novo e sai
+  if (!process.env.INVOCATION_ID)
+    spawn(process.argv[0] ?? 'bun', process.argv.slice(1), {
+      detached: true,
+      stdio: 'inherit',
+    }).unref()
+  process.exit(0)
+}
+if (
+  process.argv[1]?.endsWith('maquina.js') &&
+  restauraSeTravou(process.argv[1], (s) => console.log(`[broto-maquina] ${redige(s)}`))
+)
+  reinicia()
 const m = conectaMaquina({
   servidor,
   token,
@@ -43,13 +58,7 @@ const m = conectaMaquina({
         arquivo: process.argv[1],
         reinicia: () => {
           m.para()
-          // sob o systemd, sair basta (Restart=always); fora dele, sobe o novo e sai
-          if (!process.env.INVOCATION_ID)
-            spawn(process.argv[0] ?? 'bun', process.argv.slice(1), {
-              detached: true,
-              stdio: 'inherit',
-            }).unref()
-          process.exit(0)
+          reinicia()
         },
       }
     : undefined,

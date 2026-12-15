@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { VERSAO_PROTOCOLO } from '@broto/tipos'
 
 export interface OpcoesAtualiza {
@@ -40,6 +40,7 @@ export async function atualizaPrograma(
   if (!destinoSeguro(base)) return 'ignorou'
   try {
     if (!existsSync(op.arquivo)) return 'ignorou'
+    confirmaInicio(op.arquivo)
     const meu = sha(readFileSync(op.arquivo))
     const r = await busca(`${base}/api/maquina/programa.json`, {
       signal: AbortSignal.timeout(10_000),
@@ -65,8 +66,11 @@ export async function atualizaPrograma(
       return 'falhou'
     }
     writeFileSync(marca, m.sha256)
+    // guarda o de antes por cópia e troca com um único rename: uma queda no meio nunca deixa a
+    // máquina sem o arquivo do programa
+    copyFileSync(op.arquivo, `${op.arquivo}.anterior`)
     writeFileSync(`${op.arquivo}.novo`, novo)
-    renameSync(op.arquivo, `${op.arquivo}.anterior`)
+    writeFileSync(`${op.arquivo}.prova`, 'trocado')
     renameSync(`${op.arquivo}.novo`, op.arquivo)
     log(`programa atualizado (${m.sha256.slice(0, 8)}); reiniciando`)
     op.reinicia()
@@ -75,4 +79,42 @@ export async function atualizaPrograma(
     log(`não deu para atualizar: ${(e as Error).message}`)
     return 'falhou'
   }
+}
+
+/**
+ * O programa novo está em prova até a máquina conseguir ligar no servidor. Se ele travar antes
+ * disso e o serviço o subir de novo (systemd com Restart=always), a segunda subida em prova
+ * devolve o .anterior no lugar, para não ficar em laço. Chame antes de ligar. Devolve true se
+ * restaurou (quem chamou deve reiniciar).
+ */
+export function restauraSeTravou(arquivo: string, log: (msg: string) => void = () => {}): boolean {
+  const prova = `${arquivo}.prova`
+  try {
+    if (!existsSync(prova)) return false
+    if (readFileSync(prova, 'utf8').trim() === 'trocado') {
+      writeFileSync(prova, 'iniciado')
+      return false
+    }
+    const anterior = `${arquivo}.anterior`
+    if (!existsSync(anterior)) {
+      rmSync(prova, { force: true })
+      return false
+    }
+    // o .tentado fica: o programa que travou não é baixado de novo
+    copyFileSync(anterior, `${arquivo}.novo`)
+    renameSync(`${arquivo}.novo`, arquivo)
+    rmSync(prova, { force: true })
+    log('o programa novo não ligou; voltei para o anterior')
+    return true
+  } catch (e) {
+    log(`não deu para restaurar: ${(e as Error).message}`)
+    return false
+  }
+}
+
+/** o programa em prova ligou no servidor: deixa de ser provisório */
+export function confirmaInicio(arquivo: string): void {
+  try {
+    rmSync(`${arquivo}.prova`, { force: true })
+  } catch {}
 }

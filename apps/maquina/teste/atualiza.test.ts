@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { VERSAO_PROTOCOLO } from '@broto/tipos'
-import { atualizaPrograma, destinoSeguro } from '../src/atualiza'
+import { atualizaPrograma, confirmaInicio, destinoSeguro, restauraSeTravou } from '../src/atualiza'
 
 const dir = mkdtempSync(join(tmpdir(), 'maquina-atualiza-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -134,4 +134,47 @@ test('os dois downloads recusam redirecionamento', async () => {
   }) as unknown as typeof fetch
   await atualizaPrograma({ servidor: 'https://exemplo.com', arquivo: a, reinicia: () => {}, busca })
   expect(modos).toEqual(['error', 'error'])
+})
+
+test('troca guarda o anterior por cópia e deixa o programa em prova', async () => {
+  const s = servidor('novo()')
+  const a = arquivo('f.js', 'velho()')
+  await atualizaPrograma({ servidor: `http://localhost:${s.port}`, arquivo: a, reinicia: () => {} })
+  s.stop(true)
+  expect(readFileSync(a, 'utf8')).toBe('novo()')
+  expect(readFileSync(`${a}.anterior`, 'utf8')).toBe('velho()')
+  expect(existsSync(`${a}.novo`)).toBe(false)
+  expect(readFileSync(`${a}.prova`, 'utf8')).toBe('trocado')
+})
+
+test('programa novo que trava: na segunda subida em prova volta o anterior', () => {
+  const a = arquivo('g.js', 'novo-ruim()')
+  writeFileSync(`${a}.anterior`, 'velho()')
+  writeFileSync(`${a}.prova`, 'trocado')
+  writeFileSync(`${a}.tentado`, 'abc')
+  expect(restauraSeTravou(a)).toBe(false) // primeira subida do novo
+  expect(readFileSync(a, 'utf8')).toBe('novo-ruim()')
+  expect(restauraSeTravou(a)).toBe(true) // travou antes de ligar
+  expect(readFileSync(a, 'utf8')).toBe('velho()')
+  expect(existsSync(`${a}.prova`)).toBe(false)
+  expect(existsSync(`${a}.novo`)).toBe(false)
+  expect(readFileSync(`${a}.tentado`, 'utf8')).toBe('abc')
+  expect(restauraSeTravou(a)).toBe(false)
+})
+
+test('programa novo que ligou é confirmado e não é restaurado', () => {
+  const a = arquivo('h.js', 'novo-bom()')
+  writeFileSync(`${a}.anterior`, 'velho()')
+  writeFileSync(`${a}.prova`, 'iniciado')
+  confirmaInicio(a)
+  expect(restauraSeTravou(a)).toBe(false)
+  expect(readFileSync(a, 'utf8')).toBe('novo-bom()')
+})
+
+test('sem .anterior não há o que restaurar e a prova some', () => {
+  const a = arquivo('i.js', 'x()')
+  writeFileSync(`${a}.prova`, 'iniciado')
+  expect(restauraSeTravou(a)).toBe(false)
+  expect(existsSync(`${a}.prova`)).toBe(false)
+  expect(readFileSync(a, 'utf8')).toBe('x()')
 })
