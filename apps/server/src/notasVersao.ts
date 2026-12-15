@@ -26,6 +26,13 @@ const NOTAS: Record<string, string[]> = {
   '0.2.4': [
     'Os agentes sabem que o GitHub ligado ao time já vale no terminal, e a VPS ganha o git para eles.',
   ],
+  '0.2.5': [
+    'Agentes rodam servidores e builds em segundo plano e voltam à conversa quando terminam.',
+    'Agentes voltam quando uma página muda ou quando chamam um link de retorno deles.',
+    'Trabalho longo vai para o segundo plano, e o agente segue respondendo enquanto isso.',
+    'O computador do agente vem com Node, pnpm, Python e compiladores, e uma pasta compartilhada.',
+    'Mensagens de voz, enquetes e avisos no celular.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
