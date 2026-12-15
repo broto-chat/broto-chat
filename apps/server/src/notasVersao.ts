@@ -55,6 +55,12 @@ const NOTAS: Record<string, string[]> = {
     'O agente digita o login do cofre que recebeu direto no campo da página, sem ver a senha.',
     'Pedido de ajuda na tela espera até 30 minutos, e o ok que chega depois acorda o agente.',
   ],
+  '0.2.11': [
+    'Traga o seu time de outro gerenciador de agentes, ou leve o daqui, em Configurações › Trazer e levar o time.',
+    'Habilidades por link do GitHub, reações nas mensagens e consulta só de leitura a um banco Postgres do cofre.',
+    'O notch ganhou movimento: a ilha abre com mola, os Brotos deslizam entre as vistas e cada cartão tem a sua cor.',
+    'Conta Claude no limite agora diz quando volta e passa para a próxima conta; vídeos e zips entregues abrem certo.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
