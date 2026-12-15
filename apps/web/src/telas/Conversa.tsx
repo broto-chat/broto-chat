@@ -593,12 +593,12 @@ export function Conversa({
                 for (const e of ativas) if (e.estado !== 'esperando') api.para(ws, e.id)
               }}
               anexa={(f) => api.anexa(ws, id, f)}
-              envia={async (t, anexos) => {
+              envia={async (t, anexos, voz) => {
                 colado.current = true
                 setNovasDesde(null)
                 setChegaram([])
                 setLendoResposta(false)
-                await api.envia(ws, id, t, null, anexos)
+                await api.envia(ws, id, t, null, anexos, voz)
               }}
               placeholder={
                 canal

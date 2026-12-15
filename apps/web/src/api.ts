@@ -451,11 +451,19 @@ export const api = {
   desligaTelegram: (ws: string, id: string) => pede('DELETE', w(ws, `/telegram/chats/${id}`)),
   mensagens: (ws: string, id: string, thread?: string) =>
     pede<Mensagem[]>('GET', w(ws, `/conversas/${id}/mensagens${thread ? `?thread=${thread}` : ''}`)),
-  envia: (ws: string, id: string, texto: string, threadId: string | null = null, anexos: string[] = []) =>
+  envia: (
+    ws: string,
+    id: string,
+    texto: string,
+    threadId: string | null = null,
+    anexos: string[] = [],
+    voz?: { anexo: string; duracaoMs: number },
+  ) =>
     pede<Mensagem>('POST', w(ws, `/conversas/${id}/mensagens`), {
       texto,
       threadId,
       ...(anexos.length ? { anexos } : {}),
+      ...(voz ? { voz } : {}),
     }),
   /** sobe um arquivo para a conversa; vai numa mensagem pelo id (ADR 0068) */
   anexa: async (ws: string, conversaId: string, f: File) => {

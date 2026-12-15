@@ -2637,5 +2637,14 @@ export function indiceDaMemoria(textos: string[]) {
 export function linhaDeAnexos(partes: Parte[]) {
   const as = partes.filter((p): p is Extract<Parte, { tipo: 'anexo' }> => p.tipo === 'anexo')
   if (!as.length) return ''
-  return `[Anexos na sua pasta: ${as.map((a) => `${caminhoRecebido(a)} (${a.mime}, ${tamanhoLegivel(a.tamanho)})`).join('; ')}]`
+  const um = (a: (typeof as)[number]) => {
+    const base = `${caminhoRecebido(a)} (${a.mime}, ${tamanhoLegivel(a.tamanho)})`
+    if (!a.voz) return base
+    const seg = Math.round(a.voz.duracaoMs / 1000)
+    // a voz chega como texto; sem transcrição, o agente sabe que há só o áudio
+    return a.voz.transcrita
+      ? `${base}, mensagem de voz de ${seg}s; o texto da mensagem é o que foi dito`
+      : `${base}, mensagem de voz de ${seg}s sem transcrição: diga que não conseguiu ouvir e peça por escrito`
+  }
+  return `[Anexos na sua pasta: ${as.map(um).join('; ')}]`
 }

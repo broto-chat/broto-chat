@@ -57,6 +57,10 @@ export const esquema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.url().optional(),
+  // transcrição das mensagens de voz (ADR 0077), no formato /audio/transcriptions da OpenAI
+  VOZ_URL: z.url().optional(),
+  VOZ_API_KEY: z.string().optional(),
+  VOZ_MODELO: z.string().optional(),
   /** Ollama local, o provedor sem nuvem */
   OLLAMA_URL: z.url().default('http://localhost:11434'),
   /** comando do Claude Code CLI, para agentes que rodam com ele */

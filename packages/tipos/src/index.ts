@@ -403,7 +403,15 @@ export type Parte =
       resposta?: { pessoaId: Id; opcao: number; em: number }
     }
   /** arquivo que a pessoa mandou junto da mensagem (ADR 0068) */
-  | { tipo: 'anexo'; id: Id; nome: string; mime: string; tamanho: number }
+  | {
+      tipo: 'anexo'
+      id: Id
+      nome: string
+      mime: string
+      tamanho: number
+      /** mensagem de voz (ADR 0077): quanto dura e se o texto da mensagem é a transcrição */
+      voz?: { duracaoMs: number; transcrita: boolean }
+    }
 
 export interface Passo {
   texto: string

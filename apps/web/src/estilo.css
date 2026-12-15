@@ -5979,3 +5979,68 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* mensagens de voz (ADR 0077) */
+.gravando {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ponto-gravando {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--erro);
+  animation: pulso-gravando 1.2s ease-in-out infinite;
+}
+@keyframes pulso-gravando {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ponto-gravando {
+    animation: none;
+  }
+}
+.gravando-cancelar {
+  border: 0;
+  background: transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+.gravando-cancelar:hover {
+  background: var(--elevada);
+  color: var(--texto);
+}
+.campo-enviar.microfone {
+  background: transparent;
+  color: var(--texto-suave);
+}
+.campo-enviar.microfone:hover:not(:disabled) {
+  background: var(--elevada);
+  color: var(--texto);
+}
+.anexo-audio {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  max-width: 340px;
+}
+.anexo-audio audio {
+  width: 100%;
+  height: 36px;
+}
+.msg-minha .bolha .anexo-audio .discreto {
+  color: inherit;
+  opacity: 0.8;
+}

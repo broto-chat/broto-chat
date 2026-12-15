@@ -201,6 +201,7 @@ import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
+import { motorDeVoz, transcreve } from './voz'
 
 type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
 
@@ -234,6 +235,8 @@ export interface Dependencias {
   enviador?: Enviador
   /** troca o fetch da procura de versão nova e a conferência do atualizador (testes) */
   buscaAtualizacao?: typeof fetch
+  /** fetch do motor de transcrição das mensagens de voz (os testes trocam) */
+  buscaVoz?: typeof fetch
   /** fetch para api.telegram.org (os testes trocam) */
   fetchTelegram?: typeof fetch
   /** prévias de link nas mensagens (testes trocam a rede) */
@@ -254,6 +257,10 @@ const SEGREDOS = [
   'OPENAI_API_KEY',
   'OPENAI_BASE_URL',
   'OLLAMA_URL',
+  // transcrição das mensagens de voz (ADR 0077): sem estes, usa a conta OpenAI ou Groq acima
+  'VOZ_URL',
+  'VOZ_API_KEY',
+  'VOZ_MODELO',
   // busca na web dos agentes (ADR 0074): sem nenhum dos dois, vai pelo DuckDuckGo
   'BRAVE_API_KEY',
   'SEARXNG_URL',
@@ -624,6 +631,9 @@ export function criaApp(d: Dependencias) {
     ANTHROPIC_API_KEY: cfg.ANTHROPIC_API_KEY,
     OPENAI_API_KEY: cfg.OPENAI_API_KEY,
     OPENAI_BASE_URL: cfg.OPENAI_BASE_URL,
+    VOZ_URL: cfg.VOZ_URL,
+    VOZ_API_KEY: cfg.VOZ_API_KEY,
+    VOZ_MODELO: cfg.VOZ_MODELO,
   }
   /** o token de instalação do app do GitHub, ligado quando as rotas do GitHub existem */
   let tokenGithub: ((ws: Id) => Promise<string>) | null = null
@@ -3512,6 +3522,13 @@ export function criaApp(d: Dependencias) {
     })
   })
 
+  // se as mensagens de voz deste workspace viram texto (ADR 0077): a tela avisa quando não
+  w.get('/voz', (c) => {
+    const ws = c.get('workspace')
+    const m = motorDeVoz((n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined)
+    return c.json({ transcreve: Boolean(m) })
+  })
+
   w.post('/conversas/:id/mensagens', async (c) => {
     const ws = c.get('workspace')
     const p = c.get('pessoa')
@@ -3525,6 +3542,10 @@ export function criaApp(d: Dependencias) {
         onde: z.enum(['conversa', 'notch']).optional(),
         // arquivos já enviados por esta pessoa nesta conversa (ADR 0068)
         anexos: z.array(z.string().min(1).max(40)).max(10).default([]),
+        // mensagem de voz (ADR 0077): o áudio é um dos anexos; o texto vem da transcrição
+        voz: z
+          .object({ anexo: z.string().min(1).max(40), duracaoMs: z.number().int().min(0).max(900_000) })
+          .optional(),
       }),
     )
     const anexos = [...new Set(b.anexos)].map((id) => {
@@ -3538,8 +3559,31 @@ export function criaApp(d: Dependencias) {
       throw new ErroPedido(400, 'Thread de outra conversa.')
     if (conv.arquivada) throw new ErroPedido(409, 'Este canal está arquivado. Desarquive para escrever.')
     exigeNoCanal(c, conv, 'enviar')
+    let texto = b.texto
+    let voz: { anexo: Id; duracaoMs: number; transcrita: boolean } | null = null
+    if (b.voz) {
+      const audio = anexos.find((a) => a.id === b.voz?.anexo)
+      if (!audio || !audio.mime.startsWith('audio/'))
+        throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
+      const motorVoz = motorDeVoz((n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined)
+      let dito: string | null = null
+      if (motorVoz) {
+        const dados = await readFile(caminhoDoAnexo(cfg.DATA_DIR, ws.id, audio.id)).catch(() => null)
+        const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
+        if (dados)
+          dito = await transcreve(motorVoz, new Uint8Array(dados), audio.mime, {
+            nomes,
+            ...(d.buscaVoz ? { busca: d.buscaVoz } : {}),
+          }).catch((e) => {
+            log.warn('transcrição falhou', { erro: String(e) })
+            return null
+          })
+      }
+      if (dito) texto = texto ? `${texto}\n\n${dito}` : dito
+      voz = { anexo: audio.id, duracaoMs: b.voz.duracaoMs, transcrita: Boolean(dito) }
+    }
     // quem vai responder: confere antes de gravar a mensagem
-    const chamados = [...b.texto.matchAll(/@([\p{L}\d_-]+)/gu)]
+    const chamados = [...texto.matchAll(/@([\p{L}\d_-]+)/gu)]
       .map(([, n]) => (n ? db.agentePorNome(ws.id, n) : null))
       .filter((a): a is Agente => !!a && !a.arquivado)
     if (chamados.length) exigeNoCanal(c, conv, 'chamar')
@@ -3553,7 +3597,7 @@ export function criaApp(d: Dependencias) {
       threadId: b.threadId,
       autorTipo: 'pessoa',
       autorId: p.id,
-      texto: b.texto,
+      texto,
       ...(anexos.length
         ? {
             partes: anexos.map((a) => ({
@@ -3562,6 +3606,9 @@ export function criaApp(d: Dependencias) {
               nome: a.nome,
               mime: a.mime,
               tamanho: a.tamanho,
+              ...(voz?.anexo === a.id
+                ? { voz: { duracaoMs: voz.duracaoMs, transcrita: voz.transcrita } }
+                : {}),
             })),
           }
         : {}),
@@ -3585,8 +3632,8 @@ export function criaApp(d: Dependencias) {
       })
 
     // /habilidade no começo: o pedido leva os passos salvos; os anexos vão numa linha no fim
-    let pedido = [b.texto, linhaDeAnexos(m.partes)].filter(Boolean).join('\n\n')
-    const barra = b.texto.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/)
+    let pedido = [texto, linhaDeAnexos(m.partes)].filter(Boolean).join('\n\n')
+    const barra = texto.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/)
     if (barra) {
       const h = db.habilidadePorNome(ws.id, barra[1] ?? '')
       if (h) {
@@ -3602,7 +3649,7 @@ export function criaApp(d: Dependencias) {
       const a = db.agente(conv.agenteId)
       if (a && !a.arquivado) alvos.set(a.id, a)
     }
-    for (const [, n] of b.texto.matchAll(/@([\p{L}\d_-]+)/gu)) {
+    for (const [, n] of texto.matchAll(/@([\p{L}\d_-]+)/gu)) {
       const a = n ? db.agentePorNome(ws.id, n) : null
       if (a) {
         alvos.set(a.id, a)
@@ -3630,7 +3677,7 @@ export function criaApp(d: Dependencias) {
         threadId: b.threadId,
         pessoaId: p.id,
         texto: pedido,
-        titulo: b.texto.slice(0, 80),
+        titulo: (texto || 'Mensagem de voz').slice(0, 80),
       })
     }
     return c.json(m, 201)

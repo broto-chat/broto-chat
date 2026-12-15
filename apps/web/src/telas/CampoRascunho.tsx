@@ -138,11 +138,11 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
     }
   }, [])
 
-  const mandou = async (t: string, anexos?: string[]) => {
+  const mandou = async (t: string, anexos?: string[], voz?: { anexo: string; duracaoMs: number }) => {
     const c = atual.current
     setFalhou(false)
     try {
-      await envia(t, anexos)
+      await envia(t, anexos, voz)
     } catch {
       // o texto fica no campo e guardado; nada de erro cru (a mensagem vazia não aparece lá)
       esquece()

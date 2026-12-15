@@ -20,6 +20,7 @@ import { CartaoAprovacao, lembraPendente } from './CartaoAprovacao'
 import { CartaoDelegacao } from './Delegacao'
 import { ErroConta } from './ErroConta'
 import { CartaoProposta } from './Gestao'
+import { relogio, useGravador } from './gravador'
 import { Icone } from './Icone'
 import { PreviaDeLink } from './PreviaLink'
 import {
@@ -604,6 +605,18 @@ export function PrecisaDeVoce({ aprovacoes }: { aprovacoes: Aprovacao[] }) {
 function AnexoNaMensagem({ anexo }: { anexo: Extract<Parte, { tipo: 'anexo' }> }) {
   const ws = useEstado((e) => e.ws) as string
   const url = api.urlAnexo(ws, anexo.id)
+  if (anexo.mime.startsWith('audio/'))
+    return (
+      <div className="anexo-audio">
+        {/* biome-ignore lint/a11y/useMediaCaption: mensagem de voz; o texto da mensagem é a transcrição */}
+        <audio controls preload="metadata" src={url} />
+        <span className="discreto pequeno">
+          {anexo.voz
+            ? `Mensagem de voz · ${relogio(anexo.voz.duracaoMs)}${anexo.voz.transcrita ? '' : ' · sem transcrição'}`
+            : anexo.nome}
+        </span>
+      </div>
+    )
   if (/^image\/(png|jpeg|webp|gif)$/.test(anexo.mime))
     return (
       <a className="anexo-imagem" href={url} target="_blank" rel="noreferrer" title={anexo.nome}>
@@ -641,7 +654,7 @@ export function CampoMensagem({
   parar,
 }: {
   para: string
-  envia: (t: string, anexos?: string[]) => Promise<void>
+  envia: (t: string, anexos?: string[], voz?: { anexo: string; duracaoMs: number }) => Promise<void>
   /** sobe um arquivo para a conversa (ADR 0068); sem isto, o campo não anexa */
   anexa?: ((f: File) => Promise<{ id: string }>) | undefined
   agente?: Agente | null | undefined
@@ -683,6 +696,29 @@ export function CampoMensagem({
     }
   }
   const prontos = pendentes.filter((p) => p.estado === 'pronto' && p.id).map((p) => p.id as string)
+  // mensagem de voz (ADR 0077): grava, sobe como anexo e manda; o servidor transcreve
+  const gravador = useGravador()
+  const mandaVoz = async () => {
+    if (!anexa) return
+    setErro('')
+    const g = await gravador.para()
+    if (!g) return
+    if (g.duracaoMs < 700) {
+      setErro('Áudio curto demais. Grave de novo.')
+      return
+    }
+    setEnviando(true)
+    try {
+      const ext = g.audio.type.includes('mp4') ? 'm4a' : g.audio.type.includes('ogg') ? 'ogg' : 'webm'
+      const a = await anexa(new File([g.audio], `voz.${ext}`, { type: g.audio.type.split(';')[0] }))
+      await envia('', [a.id], { anexo: a.id, duracaoMs: g.duracaoMs })
+    } catch (e) {
+      setErro((e as Error).message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+  const podeGravar = Boolean(anexa) && !texto.trim() && !pendentes.length
   const subindo = pendentes.some((p) => p.estado === 'subindo')
   // o Broto do agente acompanha o campo (#420); o texto só é lido aqui, nada vai para log
   const agenteId = agente?.id
@@ -924,7 +960,18 @@ export function CampoMensagem({
             </div>
           )}
         </div>
+        {gravador.gravando && (
+          <div className="gravando" role="status" aria-live="polite">
+            <span className="ponto-gravando" aria-hidden="true" />
+            <span>Gravando {relogio(gravador.decorrido)}</span>
+            <span className="espaco" />
+            <button type="button" className="gravando-cancelar" onClick={gravador.cancela}>
+              Cancelar
+            </button>
+          </div>
+        )}
         <textarea
+          hidden={gravador.gravando}
           ref={ref}
           rows={1}
           value={texto}
@@ -952,7 +999,22 @@ export function CampoMensagem({
           aria-controls={sugestoes.length > 0 || skills.length > 0 ? 'sugestoes-campo' : undefined}
           aria-activedescendant={sugestoes.length > 0 || skills.length > 0 ? `sugestao-${sel}` : undefined}
         />
-        {trabalhando && !texto.trim() && !pendentes.length && parar ? (
+        {gravador.gravando ? (
+          <button type="button" className="campo-enviar" aria-label="Enviar áudio" onClick={mandaVoz}>
+            <Icone nome="enviar" tamanho={16} />
+          </button>
+        ) : podeGravar && !(trabalhando && parar) ? (
+          <button
+            type="button"
+            className="campo-enviar microfone"
+            aria-label="Gravar mensagem de voz"
+            title="Gravar mensagem de voz"
+            disabled={enviando}
+            onClick={() => gravador.comeca().catch((e) => setErro((e as Error).message))}
+          >
+            <Icone nome="mic" tamanho={16} />
+          </button>
+        ) : trabalhando && !texto.trim() && !pendentes.length && parar ? (
           <button
             type="button"
             className="campo-enviar parar"
