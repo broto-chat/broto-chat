@@ -53,6 +53,36 @@ describe('conferência do SQL', () => {
     expect(confereConsulta('select "pg_read_file" from t').ok).toBe(true)
   })
 
+  test('recusa função que roda consulta recebida como texto e pg_sleep, com variantes', () => {
+    for (const q of [
+      "select query_to_xml('select pg_read_file(''/etc/passwd'')', true, false, '')",
+      "select QUERY_TO_XML ('select 1', true, false, '')",
+      "select pg_catalog.query_to_xml_and_xmlschema('select 1', true, false, '')",
+      "select table_to_xml('t', true, false, '')",
+      "select cursor_to_xml('c', 1, true, false, '')",
+      "select \"query_to_xml\"('select 1', true, false, '')",
+      'select pg_sleep(100)',
+      'select PG_SLEEP\n(100)',
+      'select pg_sleep/**/(100)',
+      "select pg_catalog.pg_sleep_for('1 hour')",
+      "select pg_sleep_until('infinity')",
+      'select 1 where (select pg_sleep(5)) is null',
+    ])
+      expect(confereConsulta(q).ok).toBe(false)
+  })
+
+  test('consultas de leitura normais seguem passando', () => {
+    for (const q of [
+      "select id, nome from clientes where criado_em > now() - interval '7 days'",
+      'with x as (select 1) select * from x',
+      "select count(*) from pedidos where status = 'pg_sleep(1)'",
+      'select sleep, to_xml from t',
+      'select * from pg_stat_activity',
+      'explain select * from clientes',
+    ])
+      expect(confereConsulta(q).ok).toBe(true)
+  })
+
   test('soOCodigo esconde o conteúdo de textos e comentários', () => {
     expect(soOCodigo('select \'drop; table\' /* ; */ from "a;b"')).toBe('select \'\'   from "x"')
   })

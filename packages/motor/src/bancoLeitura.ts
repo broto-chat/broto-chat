@@ -12,9 +12,9 @@ const MAX_CELULA = 300
 const MAX_SAIDA = 20_000
 
 const COMECOS = new Set(['select', 'with', 'table', 'values', 'explain', 'show'])
-/** funções com efeito fora da transação (encerrar conexão, ler arquivo do servidor, falar com outro banco) */
+/** funções com efeito fora da transação, que seguram a conexão ou que rodam outra consulta recebida como texto (a família *_to_xml) */
 const PROIBIDAS =
-  /\b(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_read_file|pg_read_binary_file|pg_ls_\w+|pg_stat_file|lo_import|lo_export|lo_\w+|dblink\w*|set_config|pg_advisory\w*|pg_notify|pg_logical_emit_message|pg_create_\w+|pg_drop_\w+|pg_replication_\w+)\s*\(/i
+  /\b(pg_terminate_backend|pg_sleep\w*|\w*_to_xml\w*|xpath_table|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_promote|pg_switch_wal|pg_read_file|pg_read_binary_file|pg_ls_\w+|pg_stat_file|lo_import|lo_export|lo_\w+|dblink\w*|set_config|pg_advisory\w*|pg_notify|pg_logical_emit_message|pg_create_\w+|pg_drop_\w+|pg_replication_\w+)\s*\(/i
 
 /**
  * Tira comentários e o conteúdo de textos (aspas simples, identificadores entre aspas e blocos com

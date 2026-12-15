@@ -25,7 +25,11 @@ pode fazer qualquer coisa com ela.
    antes de qualquer parte da consulta (depois disso a transação não volta a escrever); o SELECT é
    embrulhado num `LIMIT 201`, e a resposta traz até 200 linhas e 20 mil caracteres, marcada como
    dado de fora.
-5. **O papel do banco ainda manda.** As travas daqui são uma segunda linha; a tela do cofre pede um
+5. **O papel do banco ainda manda.** A lista de funções proibidas é uma lista de nomes e não cobre
+   tudo o que o Postgres tem (outras funções, extensões, funções criadas na própria base). A
+   barreira real é o papel do banco: só leitura e sem `pg_read_server_files`, `pg_write_server_files`
+   nem `pg_execute_server_program`. As travas daqui são uma segunda linha, e a lista recusa também
+   `pg_sleep*` e a família `*_to_xml`, que roda uma consulta recebida como texto; a tela do cofre pede um
    usuário do banco que só lê quando o valor é um endereço Postgres.
 
 ## Consequências
