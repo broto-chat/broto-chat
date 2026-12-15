@@ -26,6 +26,7 @@ import {
   type RespostaPagina,
   type RespostaTela,
   type Risco,
+  redige,
   type Setor,
   secoesDe,
   tipoDe,
@@ -640,6 +641,23 @@ export const FERRAMENTAS: Ferramenta[] = [
   },
 ]
 
+/**
+ * A linha de "já estou indo" (ADR 0065): uma linha só, até 200 caracteres, sem @ que acorde alguém.
+ * Linha com cara de chave ou senha é recusada, não mascarada. Devolve null quando não serve.
+ */
+export function linhaDeAgora(t: string): string | null {
+  const linha = t
+    .replace(/\s+/g, ' ')
+    .replace(/@(?=[\p{L}\d_-])/gu, '')
+    .trim()
+  if (!linha) return null
+  if (redige(linha) !== linha) return null
+  return linha.length > 200 ? `${linha.slice(0, 199).trimEnd()}…` : linha
+}
+
+/** Execuções que já disseram o que vão fazer: uma linha por execução. */
+const disseAgora = new Set<Id>()
+
 /** Quantas mensagens um agente manda para fora da conversa numa execução: avisar, nunca fazer mala direta. */
 const MAX_FALAS = 5
 
@@ -729,6 +747,40 @@ FERRAMENTAS.push(
           marcados.push(alvo.nome)
         }
       return `Mandei em ${onde}.${marcados.length ? ` ${marcados.join(', ')} vai ler e responder lá.` : ''}`
+    },
+  },
+  {
+    nome: 'avisar_agora',
+    grupo: 'conversas',
+    nivel: 'ler',
+    categoria: 'agentes',
+    descricao:
+      'Antes de um trabalho que vai levar mais de um minuto (pesquisa, navegador, vários arquivos, comandos longos), ' +
+      'diga numa linha curta, na hora, o que vai fazer ("Vou abrir o painel e conferir os pedidos de hoje."). A pessoa ' +
+      'vê a linha na conversa enquanto você trabalha. Uma vez por tarefa. Nunca um resultado, um prazo, uma pergunta ' +
+      'ou um pedido de chave: o resultado vai na resposta. Para algo rápido, só responda.',
+    parametros: obj({ texto: str('uma linha, até 200 caracteres, no idioma da pessoa') }, ['texto']),
+    risco: () => 'baixo',
+    titulo: (a) => texto(a.texto).slice(0, 120),
+    async executa(ctx, a) {
+      const e = ctx.execucao
+      if (!e.conversaId || !e.pessoaId || e.rotinaId || e.delegacaoId)
+        return 'Aqui ninguém está esperando na conversa: só faça o trabalho.'
+      if (disseAgora.has(e.id)) return 'Você já disse o que vai fazer nesta tarefa: siga com o trabalho.'
+      const linha = linhaDeAgora(texto(a.texto))
+      if (!linha) throw new Error('mande uma linha curta dizendo o que vai fazer, sem chaves nem senhas')
+      disseAgora.add(e.id)
+      if (disseAgora.size > 5000) disseAgora.delete(disseAgora.values().next().value as Id)
+      const m = ctx.db.criaMensagem({
+        conversaId: e.conversaId,
+        threadId: e.threadId,
+        autorTipo: 'agente',
+        autorId: ctx.agente.id,
+        texto: linha,
+        execucaoId: e.id,
+      })
+      ctx.avisa({ tipo: 'mensagem', conversaId: e.conversaId, mensagem: m })
+      return 'A pessoa já viu a linha. Agora faça o trabalho e responda com o resultado, sem repetir o aviso.'
     },
   },
   {
