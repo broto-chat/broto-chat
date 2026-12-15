@@ -27,6 +27,13 @@ export class BilhetesDePareamento {
     return v && v.ate > Date.now() ? v.pessoaId : null
   }
 
+  /** Só olha o bilhete (#1049): não gasta. Devolve a dona e quantos segundos ainda valem, ou null. */
+  espia(t: string): { pessoaId: string; restaS: number } | null {
+    const v = this.m.get(hash(t))
+    if (!v || v.ate <= Date.now()) return null
+    return { pessoaId: v.pessoaId, restaS: Math.ceil((v.ate - Date.now()) / 1000) }
+  }
+
   /** Cancela os bilhetes de uma pessoa (ela mudou a senha, por exemplo). */
   cancelaDe(pessoaId: string) {
     for (const [h, v] of this.m) if (v.pessoaId === pessoaId) this.m.delete(h)

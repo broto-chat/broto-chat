@@ -333,6 +333,11 @@ export const api = {
   emiteParearCelular: () =>
     pede<{ bilhete: string; url: string; validadeS: number }>('POST', '/conta/parear-celular'),
   /** #481: o celular gasta o bilhete e abre a própria sessão */
+  /** #1049: quem vai entrar com este QR, sem gastar o bilhete */
+  veParearCelular: (bilhete: string) =>
+    pede<{ nome: string; dispositivo: string; restaS: number }>('POST', '/conta/parear-celular/ver', {
+      bilhete,
+    }),
   entraParearCelular: (bilhete: string) => pede<Conta>('POST', '/conta/parear-celular/entrar', { bilhete }),
   sessoes: () => pede<Sessao[]>('GET', '/conta/sessoes'),
   fechaSessao: (id: string) => pede('DELETE', `/conta/sessoes/${id}`),

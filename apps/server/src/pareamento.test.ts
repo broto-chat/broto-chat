@@ -151,3 +151,34 @@ test('trocar a senha, sair e mexer no 2FA cancelam o QR aberto', async () => {
   await app.request('/api/conta/sair', { method: 'POST', headers: { cookie } })
   expect((await entra(c.bilhete)).status).toBe(401)
 })
+
+test('ver o link mostra quem entra e o aparelho, sem gastar o bilhete nem abrir sessão (#1049)', async () => {
+  const { app, emite, entra } = await monta()
+  const b = await emite()
+  const ver = (bilhete: string, tipo = 'application/json') =>
+    app.request('/api/conta/parear-celular/ver', {
+      method: 'POST',
+      headers: {
+        'content-type': tipo,
+        'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17 like Mac OS X) Safari/605.1',
+      },
+      body: JSON.stringify({ bilhete }),
+    })
+  for (let i = 0; i < 3; i++) {
+    const r = await ver(b.bilhete)
+    expect(r.status).toBe(200)
+    expect(r.headers.get('set-cookie')).toBeNull()
+    const j = (await r.json()) as { nome: string; dispositivo: string; restaS: number }
+    expect(j.nome).toBe('Ana')
+    expect(j.dispositivo).toContain('Safari')
+    expect(j.restaS).toBeGreaterThan(0)
+  }
+  expect((await ver(b.bilhete, 'text/plain')).status).toBe(415)
+  // só Entrar cria a sessão
+  expect((await entra(b.bilhete)).headers.get('set-cookie')).not.toBeNull()
+  // link vencido ou já usado: sem nome para confirmar
+  expect((await ver(b.bilhete)).status).toBe(401)
+  const c2 = await emite()
+  Date.now = () => real() + 3 * 60_000
+  expect((await ver(c2.bilhete)).status).toBe(401)
+})

@@ -42,3 +42,13 @@ describe('QR', () => {
     expect(matrizQr('abc')).toEqual(matrizQr('abc'))
   })
 })
+
+import { perguntaDoPareamento } from './parear'
+
+describe('pergunta do pareamento (#1049)', () => {
+  test('mostra nome e aparelho', () => {
+    const p = perguntaDoPareamento('Ana', 'Safari no iOS')
+    expect(p.titulo).toBe('Entrar como Ana?')
+    expect(p.detalhe).toContain('Safari no iOS')
+  })
+})

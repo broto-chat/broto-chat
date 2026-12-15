@@ -1487,6 +1487,25 @@ export function criaApp(d: Dependencias) {
       validadeS: VALIDADE_PAREAMENTO_MS / 1000,
     })
   })
+  // #1049: o link do QR só mostra quem vai entrar; não gasta o bilhete nem abre sessão
+  app.post('/api/conta/parear-celular/ver', async (c) => {
+    exigeJson(c)
+    const chaveIp = ipDe(c)
+    const espera = porIp.espera(chaveIp)
+    if (espera) return recusaComEspera(c, espera)
+    const b = await corpo(c, z.object({ bilhete: z.string().min(1).max(200) }))
+    const v = pareamentos.espia(b.bilhete)
+    const pessoa = v ? db.pessoa(v.pessoaId) : null
+    if (!v || !pessoa) {
+      porIp.falhou(chaveIp)
+      throw new ErroPedido(401, 'Bilhete inválido ou vencido.')
+    }
+    return c.json({
+      nome: pessoa.nome,
+      dispositivo: nomeDoNavegador(c.req.header('user-agent') ?? ''),
+      restaS: v.restaS,
+    })
+  })
   app.post('/api/conta/parear-celular/entrar', async (c) => {
     // antes de ler o bilhete: pedido de outro site não gasta nem tenta o bilhete
     exigeJson(c)
