@@ -94,3 +94,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0091](0091-correcao-vira-regra.md) | Correção vira regra: adicionar_regra grava a regra no broto.json com a catraca dos casos de hoje, e o botão "Virar regra do projeto" na mensagem da pessoa pede isso ao agente (aceito) |
 | [0092](0092-niveis-de-confianca.md) | Níveis de confiança por projeto (0 a 3) lidos do ramo principal; juntar sozinho só com portões, provas e o laço provado em 30 dias (entregas, reversões, verificações) (aceito) |
 | [0093](0093-escala-para-50-agentes.md) | Escala para 50 agentes: capacidade pela memória (ou EXECUCOES_SIMULTANEAS), fila com prioridade, uma cópia por trabalho com git worktree e o painel de operação (aceito) |
+| [0094](0094-explorador-de-versao.md) | Explorador de versão: o mesmo explorador (prints e cliques, sem o que apaga ou paga) no bun run prova e no explorar_app dos clientes; modelos Dev e QA já trazem o laço (aceito) |

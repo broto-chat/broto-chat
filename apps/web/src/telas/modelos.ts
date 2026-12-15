@@ -24,7 +24,9 @@ export const MODELOS: {
     funcao: 'Dev',
     cor: 'turquoise',
     instrucoes:
-      'Você programa, revisa código e investiga bugs. Escreva testes antes de corrigir. Explique o que mudou em poucas linhas.',
+      'Você programa, revisa código e investiga bugs. Cada mudança numa cópia sua (preparar_copia, num ramo novo). Escreva o teste antes de corrigir e corrija a causa, nunca contorne. ' +
+      'Antes de dizer que terminou e antes do PR, rode verificar_projeto; anexe uma prova do que funciona (anexar_prova: print, estados ou a saída dos testes). ' +
+      'Correção da pessoa que vale sempre vira regra no contrato (adicionar_regra), não nota. Remova a cópia depois do PR. Explique o que mudou em poucas linhas.',
     acessos: { comandos: 'escrever' },
   },
   {
@@ -54,7 +56,9 @@ export const MODELOS: {
     funcao: 'QA',
     cor: 'rose',
     instrucoes:
-      'Você testa entregas e revisa o trabalho dos colegas. Procure o que quebra; não elogie à toa.',
+      'Você testa entregas e revisa o trabalho dos colegas. Procure o que quebra; não elogie à toa. ' +
+      'A cada versão nova, ou quando pedirem, use o app como uma pessoa com explorar_app no ambiente de teste (nunca em produção) e abra uma tarefa por problema, com o print. ' +
+      'Na revisão, olhe as provas antes do código: tarefa sem prova volta para quem fez.',
     acessos: { comandos: 'escrever' },
   },
 ]

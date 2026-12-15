@@ -1,0 +1,284 @@
+/**
+ * O explorador: abre as telas do mapa de funções num Chrome sem tela, tira prints (claro e escuro,
+ * computador e celular), junta os erros do console e, com cliques, usa a tela como uma pessoa usaria
+ * e vê o que quebra. Só usa APIs que o Bun e o Node 22 têm, para rodar no servidor, no CI e na
+ * máquina do agente, levado como um arquivo só.
+ */
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+
+export interface FuncaoExplorada {
+  id: string
+  rota: string
+}
+
+export interface OpcoesExplorador {
+  endereco: string
+  funcoes: FuncaoExplorada[]
+  saida: string
+  /** raiz para endereço de arquivo relativo */
+  raiz?: string
+  antesDeAbrir?: string
+  /** quantos cliques por tela além do print; 0 só tira prints */
+  cliques?: number
+  chrome?: string
+  /** abre o Chrome sem o sandbox do sistema: no CI do GitHub e como root ele não abre com o sandbox */
+  semSandbox?: boolean
+}
+
+export interface Tiro {
+  funcao: string
+  tema: 'claro' | 'escuro'
+  tela: 'computador' | 'celular'
+  arquivo: string
+  erros: string[]
+}
+
+const LARGURAS = [
+  { nome: 'computador', largura: 1440, altura: 900, celular: false },
+  { nome: 'celular', largura: 400, altura: 860, celular: true },
+] as const
+const TEMAS = ['claro', 'escuro'] as const
+
+/** O que nunca se clica explorando: o que apaga, paga, envia ou sai. */
+export const NAO_CLICAR =
+  /apagar|excluir|remover|deletar|delete|remove|sair|logout|sign out|pagar|comprar|assinar|enviar|send|publicar|desfazer|cancelar conta|revogar|arquivar/i
+
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+class Cdp {
+  private seq = 0
+  private readonly pendentes = new Map<number, { ok: (v: unknown) => void; falha: (e: Error) => void }>()
+  private readonly ouvintes = new Map<string, ((p: Record<string, unknown>) => void)[]>()
+  private constructor(private readonly ws: WebSocket) {
+    ws.addEventListener('message', (ev) => {
+      const m = JSON.parse(String(ev.data)) as {
+        id?: number
+        result?: unknown
+        error?: { message: string }
+        method?: string
+        params?: Record<string, unknown>
+      }
+      if (m.id !== undefined) {
+        const p = this.pendentes.get(m.id)
+        this.pendentes.delete(m.id)
+        if (m.error) p?.falha(new Error(m.error.message))
+        else p?.ok(m.result)
+      } else if (m.method) for (const f of this.ouvintes.get(m.method) ?? []) f(m.params ?? {})
+    })
+  }
+
+  static abre(url: string): Promise<Cdp> {
+    return new Promise((ok, falha) => {
+      const ws = new WebSocket(url)
+      ws.addEventListener('open', () => ok(new Cdp(ws)))
+      ws.addEventListener('error', () => falha(new Error(`não abriu ${url}`)))
+    })
+  }
+
+  envia<T = Record<string, unknown>>(metodo: string, params: Record<string, unknown> = {}): Promise<T> {
+    const id = ++this.seq
+    this.ws.send(JSON.stringify({ id, method: metodo, params }))
+    return new Promise((ok, falha) => this.pendentes.set(id, { ok: ok as (v: unknown) => void, falha }))
+  }
+
+  em(evento: string, f: (p: Record<string, unknown>) => void) {
+    this.ouvintes.set(evento, [...(this.ouvintes.get(evento) ?? []), f])
+  }
+
+  /** O próximo evento com esse nome, ou nada depois de ms. */
+  proximo(evento: string, ms: number): Promise<void> {
+    return new Promise((ok) => {
+      const f = () => {
+        this.ouvintes.set(
+          evento,
+          (this.ouvintes.get(evento) ?? []).filter((x) => x !== f),
+        )
+        clearTimeout(t)
+        ok()
+      }
+      const t = setTimeout(f, ms)
+      this.ouvintes.set(evento, [...(this.ouvintes.get(evento) ?? []), f])
+    })
+  }
+
+  fecha() {
+    this.ws.close()
+  }
+}
+
+export function achaChrome(dado?: string): string {
+  const candidatos = [
+    dado,
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].filter(Boolean) as string[]
+  const achado = candidatos.find((c) => existsSync(c))
+  if (!achado) throw new Error('Não achei o Chrome. Instale o Chrome ou o Chromium, ou diga onde ele está.')
+  return achado
+}
+
+async function abreChrome(binario: string, semSandbox: boolean) {
+  const dados = mkdtempSync(join(tmpdir(), 'explorador-'))
+  const proc = spawn(
+    binario,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${dados}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--disable-background-networking',
+      '--allow-file-access-from-files',
+      ...(semSandbox || process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  )
+  let erroDoChrome = ''
+  proc.stderr?.on('data', (d) => {
+    erroDoChrome = `${erroDoChrome}${d}`.slice(-800)
+  })
+  const arquivoPorta = join(dados, 'DevToolsActivePort')
+  for (let i = 0; i < 300 && !existsSync(arquivoPorta) && proc.exitCode === null; i++) await espera(100)
+  if (!existsSync(arquivoPorta)) throw new Error(`o Chrome não abriu: ${erroDoChrome}`)
+  const [porta] = readFileSync(arquivoPorta, 'utf8').split('\n')
+  const alvos = (await (await fetch(`http://127.0.0.1:${porta}/json/list`)).json()) as {
+    type: string
+    webSocketDebuggerUrl: string
+  }[]
+  const pagina = alvos.find((a) => a.type === 'page')
+  if (!pagina) throw new Error('o Chrome abriu sem página')
+  const cdp = await Cdp.abre(pagina.webSocketDebuggerUrl)
+  const fecha = () => {
+    cdp.fecha()
+    proc.kill()
+    rmSync(dados, { recursive: true, force: true })
+  }
+  return { cdp, fecha }
+}
+
+/** O endereço de uma rota: com {rota} no lugar, ou a rota no fim. */
+export const enderecoDaRota = (endereco: string, rota: string) =>
+  endereco.includes('{rota}') ? endereco.replace('{rota}', rota) : `${endereco.replace(/\/$/, '')}${rota}`
+
+/** Script que acha o que dá para clicar na tela, em ordem estável, sem o que apaga, paga ou envia. */
+const ACHA_CLICAVEIS = `(() => {
+  const nao = ${NAO_CLICAR.toString()}
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth }
+  const els = [...document.querySelectorAll('button, [role=tab], [role=button], a[href^="#"], summary')]
+    .filter((el) => !el.disabled && vis(el))
+    .filter((el) => !nao.test((el.innerText || el.getAttribute('aria-label') || el.title || '').trim()))
+  els.forEach((el, i) => el.setAttribute('data-explorador', String(i)))
+  return els.map((el, i) => ({ i, texto: (el.innerText || el.getAttribute('aria-label') || el.title || '').trim().slice(0, 60) }))
+})()`
+
+export async function explora(o: OpcoesExplorador): Promise<Tiro[]> {
+  const base = /^[a-z]+:\/\//.test(o.endereco)
+    ? o.endereco
+    : `file://${isAbsolute(o.endereco) ? o.endereco : join(o.raiz ?? process.cwd(), o.endereco)}`
+  const { cdp, fecha } = await abreChrome(achaChrome(o.chrome), o.semSandbox === true)
+  const tiros: Tiro[] = []
+  try {
+    let erros: string[] = []
+    cdp.em('Runtime.exceptionThrown', (p) => {
+      const d = p.exceptionDetails as { text?: string; exception?: { description?: string } }
+      erros.push(`exceção: ${(d.exception?.description ?? d.text ?? '').split('\n')[0]}`)
+    })
+    cdp.em('Runtime.consoleAPICalled', (p) => {
+      if (p.type !== 'error') return
+      const args = (p.args as { value?: unknown; description?: string }[]) ?? []
+      erros.push(
+        `console: ${args
+          .map((a) => String(a.value ?? a.description ?? ''))
+          .join(' ')
+          .slice(0, 300)}`,
+      )
+    })
+    cdp.em('Log.entryAdded', (p) => {
+      const e = p.entry as { level: string; text: string; url?: string }
+      if (e.level !== 'error') return
+      // recurso de outro endereço que não carregou é da rede de quem roda, não da tela
+      if (e.url && /^https?:/.test(e.url) && !e.url.startsWith(base.split('#')[0] as string)) return
+      erros.push(`log: ${e.text}${e.url ? ` (${e.url})` : ''}`.slice(0, 300))
+    })
+    await Promise.all([cdp.envia('Page.enable'), cdp.envia('Runtime.enable'), cdp.envia('Log.enable')])
+    if (o.antesDeAbrir) await cdp.envia('Page.addScriptToEvaluateOnNewDocument', { source: o.antesDeAbrir })
+    mkdirSync(o.saida, { recursive: true })
+    const abre = async (rota: string) => {
+      const branco = cdp.proximo('Page.loadEventFired', 5_000)
+      await cdp.envia('Page.navigate', { url: 'about:blank' })
+      await branco
+      erros = []
+      const carregou = cdp.proximo('Page.loadEventFired', 10_000)
+      const nav = await cdp.envia<{ errorText?: string }>('Page.navigate', {
+        url: enderecoDaRota(base, rota),
+      })
+      if (nav.errorText) erros.push(`não abriu: ${nav.errorText}`)
+      await carregou
+      await espera(1500)
+    }
+    for (const f of o.funcoes)
+      for (const t of LARGURAS)
+        for (const tema of TEMAS) {
+          await cdp.envia('Emulation.setDeviceMetricsOverride', {
+            width: t.largura,
+            height: t.altura,
+            deviceScaleFactor: 1,
+            mobile: t.celular,
+          })
+          await cdp.envia('Emulation.setEmulatedMedia', {
+            features: [
+              { name: 'prefers-color-scheme', value: tema === 'escuro' ? 'dark' : 'light' },
+              { name: 'prefers-reduced-motion', value: 'reduce' },
+            ],
+          })
+          await abre(f.rota)
+          const { data } = await cdp.envia<{ data: string }>('Page.captureScreenshot', { format: 'png' })
+          const arquivo = join(o.saida, `${f.id}-${t.nome}-${tema}.png`)
+          writeFileSync(arquivo, Buffer.from(data, 'base64'))
+          const daTela = [...erros]
+          // os cliques: uma vez por função, no computador e no claro
+          if ((o.cliques ?? 0) > 0 && t.nome === 'computador' && tema === 'claro') {
+            const { result } = await cdp.envia<{ result: { value: { i: number; texto: string }[] } }>(
+              'Runtime.evaluate',
+              { expression: ACHA_CLICAVEIS, returnByValue: true },
+            )
+            for (const alvo of (result.value ?? []).slice(0, o.cliques)) {
+              await abre(f.rota)
+              await cdp.envia('Runtime.evaluate', { expression: ACHA_CLICAVEIS })
+              await cdp.envia('Runtime.evaluate', {
+                expression: `document.querySelector('[data-explorador="${alvo.i}"]')?.click()`,
+              })
+              await espera(800)
+              for (const e of erros) daTela.push(`depois de clicar em "${alvo.texto || alvo.i}": ${e}`)
+            }
+          }
+          tiros.push({ funcao: f.id, tema, tela: t.nome, arquivo, erros: [...new Set(daTela)] })
+        }
+  } finally {
+    fecha()
+  }
+  return tiros
+}
+
+/** Na máquina do agente: lê as opções de um arquivo JSON e devolve o resultado em JSON. */
+if (process.argv[2] && process.argv[1] && /explorador\.(ts|mjs|js)$/.test(process.argv[1])) {
+  const o = JSON.parse(readFileSync(process.argv[2], 'utf8')) as OpcoesExplorador
+  explora(o)
+    .then((t) => {
+      process.stdout.write(`${JSON.stringify(t)}\n`)
+      process.exit(0)
+    })
+    .catch((e) => {
+      process.stdout.write(`${JSON.stringify({ erro: (e as Error).message })}\n`)
+      process.exit(1)
+    })
+}

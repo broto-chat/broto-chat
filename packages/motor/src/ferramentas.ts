@@ -47,6 +47,7 @@ import {
   prontidao,
   type RegraContrato,
   validaContrato,
+  validaMapa,
 } from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
@@ -447,6 +448,28 @@ function guardaProva(ctx: Contexto, prova: Omit<ProvaTarefa, 'id' | 'em'>) {
 }
 
 const FORMATOS_DE_VIDEO = new Set(['webm', 'mp4', 'mov'])
+
+let explorador: string | null = null
+/** O explorador num arquivo só, em JavaScript, para rodar na máquina do agente com bun ou node. */
+async function codigoDoExplorador() {
+  if (explorador) return explorador
+  const r = await Bun.build({
+    entrypoints: [join(import.meta.dir, 'explorador.ts')],
+    target: 'node',
+    format: 'esm',
+  })
+  const saida = r.outputs[0]
+  if (!r.success || !saida) throw new Error('não consegui montar o explorador')
+  explorador = await saida.text()
+  return explorador
+}
+
+/** Grava um arquivo na pasta do agente pelos comandos dele (vale na máquina e no servidor). */
+const gravaPeloComando = (ctx: Contexto, caminho: string, conteudo: string) =>
+  rodaNoAgente(
+    ctx,
+    `mkdir -p "$(dirname ${aspas(caminho)})" && printf %s ${aspas(Buffer.from(conteudo).toString('base64'))} | base64 -d > ${aspas(caminho)}`,
+  )
 
 /** Trabalhos em segundo plano andando ao mesmo tempo por agente (ADR 0084). */
 const MAX_TRABALHOS = 3
@@ -906,6 +929,109 @@ export const FERRAMENTAS: Ferramenta[] = [
       )
       if (r.codigo !== 0) throw new Error(r.saida.slice(-1000))
       return `Cópia ${pasta} removida.`
+    },
+  },
+  {
+    nome: 'explorar_app',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Usa o app como uma pessoa usaria e conta o que quebra: abre cada função do mapa de funções num Chrome sem tela, tira prints (claro e escuro, computador e celular), ' +
+      'clica no que dá para clicar (nunca no que apaga, paga, envia ou sai) e junta os erros do console. Lê do broto.json o endereço das provas, como montar e como subir o app. ' +
+      'Só aponte para um ambiente de teste ou de demonstração, nunca para produção. Ao achar erro: uma tarefa por problema, preparar_copia, corrigir a causa, verificar_projeto e anexar_prova.',
+    parametros: obj(
+      {
+        pasta: str('a pasta do repositório dentro da sua; padrão: a sua pasta'),
+        funcoes: { type: 'array', items: { type: 'string' }, description: 'ids do mapa; padrão: todas' },
+        cliques: { type: 'number', description: 'cliques por tela; padrão 6, 0 só tira prints' },
+      },
+      [],
+    ),
+    risco: () => 'alto',
+    titulo: (a) => `Explorar o app${texto(a.pasta) ? ` de ${texto(a.pasta).slice(0, 60)}` : ''}`,
+    deFora: () => 'saída do explorador',
+    async executa(ctx, a) {
+      const pasta = texto(a.pasta) || '.'
+      const raizR = await rodaNoAgente(ctx, `cd ${aspas(pasta)} && git rev-parse --show-toplevel`)
+      if (raizR.codigo !== 0) throw new Error(`${pasta} não é um repositório git`)
+      const raiz = raizR.saida.trim()
+      const lido = await rodaNoAgente(ctx, `cd ${aspas(raiz)} && cat broto.json`)
+      const v = validaContrato(JSON.parse(lido.codigo === 0 && lido.saida.trim() ? lido.saida : 'null'))
+      if (!v.ok) throw new Error('o repositório precisa de um broto.json válido, com mapa e provas')
+      const { mapa, provas } = v.contrato
+      if (!mapa || !provas)
+        throw new Error('o broto.json precisa de "mapa" e "provas" (o endereço das telas)')
+      const mapaLido = await rodaNoAgente(ctx, `cd ${aspas(raiz)} && cat ${aspas(mapa)}`)
+      const m = validaMapa(
+        JSON.parse(mapaLido.codigo === 0 && mapaLido.saida.trim() ? mapaLido.saida : 'null'),
+      )
+      if (!m.ok) throw new Error(`o mapa de funções está inválido: ${m.erros.slice(0, 3).join('; ')}`)
+      const pedidas = Array.isArray(a.funcoes) ? a.funcoes.map(String) : []
+      const funcoes = (
+        pedidas.length ? m.mapa.funcoes.filter((f) => pedidas.includes(f.id)) : m.mapa.funcoes
+      ).map((f) => ({ id: f.id, rota: f.rota }))
+      if (!funcoes.length) throw new Error('nenhuma função do mapa com esses ids')
+      const saida = `provas/explorador-${ctx.execucao.id.slice(0, 8)}`
+      const opcoes = {
+        endereco: provas.endereco,
+        funcoes,
+        saida,
+        raiz,
+        cliques: typeof a.cliques === 'number' ? Math.max(0, Math.min(20, a.cliques)) : 6,
+        ...(provas.antesDeAbrir ? { antesDeAbrir: provas.antesDeAbrir } : {}),
+      }
+      const g1 = await gravaPeloComando(ctx, '.broto/explorador.mjs', await codigoDoExplorador())
+      const g2 = await gravaPeloComando(ctx, '.broto/explorador.json', JSON.stringify(opcoes))
+      if (g1.codigo !== 0 || g2.codigo !== 0)
+        throw new Error('não consegui levar o explorador para a sua pasta')
+      const corre =
+        '(command -v bun >/dev/null && bun .broto/explorador.mjs .broto/explorador.json || node .broto/explorador.mjs .broto/explorador.json)'
+      const passos = [
+        provas.construir ? `(cd ${aspas(raiz)} && ${provas.construir}) >/dev/null 2>&1` : '',
+        provas.iniciar
+          ? `(cd ${aspas(raiz)} && ${provas.iniciar}) >/dev/null 2>&1 & app=$!; sleep 8; ${corre}; kill $app 2>/dev/null; true`
+          : corre,
+      ].filter(Boolean)
+      const r = await rodaNoAgente(ctx, passos.join(' && '), { segundos: 900 })
+      const ultima = r.saida.trim().split('\n').at(-1) ?? ''
+      let tiros: { funcao: string; tema: string; tela: string; arquivo: string; erros: string[] }[]
+      try {
+        const lidoJson = JSON.parse(ultima) as typeof tiros | { erro: string }
+        if (!Array.isArray(lidoJson)) throw new Error(lidoJson.erro)
+        tiros = lidoJson
+      } catch (e) {
+        throw new Error(`o explorador não terminou: ${(e as Error).message || r.saida.slice(-800)}`)
+      }
+      const comErro = tiros.filter((t) => t.erros.length)
+      const nomes = new Map(m.mapa.funcoes.map((f) => [f.id, f.nome]))
+      if (ctx.execucao.tarefaId && ctx.db.tarefa(ctx.execucao.tarefaId))
+        for (const t of comErro.slice(0, 6)) {
+          const e = await entregaDoArquivo(
+            ctx,
+            `${saida}/${t.arquivo.split('/').at(-1)}`,
+            `${nomes.get(t.funcao) ?? t.funcao} com erro`,
+          )
+          guardaProva(ctx, {
+            tipo: 'imagem',
+            titulo: `${nomes.get(t.funcao) ?? t.funcao}: ${t.erros[0]?.slice(0, 80) ?? ''}`,
+            entregaId: e.id,
+            funcao: t.funcao,
+          })
+        }
+      const funcoesComErro = [...new Set(comErro.map((t) => t.funcao))]
+      return [
+        `Explorei ${funcoes.length} função(ões): ${tiros.length} prints em ${saida}.`,
+        funcoesComErro.length
+          ? `${funcoesComErro.length} com erro:\n${funcoesComErro
+              .map((f) => {
+                const t = comErro.filter((x) => x.funcao === f)
+                return `- ${nomes.get(f) ?? f} (${f}), ${t.map((x) => `${x.tela} ${x.tema}`).join(', ')}:\n  ${[...new Set(t.flatMap((x) => x.erros))].slice(0, 5).join('\n  ')}`
+              })
+              .join(
+                '\n',
+              )}\nPara cada problema: uma tarefa, preparar_copia, corrigir a causa, verificar_projeto e anexar_prova com o print de antes e depois.`
+          : 'Nenhum erro no console nem nos cliques.',
+      ].join('\n')
     },
   },
   {
