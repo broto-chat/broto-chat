@@ -15,6 +15,8 @@ export interface Resultado {
   erro?: boolean
   /** uma foto da tela, em PNG base64 (só a mais recente segue no histórico) */
   imagem?: string
+  /** o tipo da imagem quando não é PNG (uma foto anexada, ADR 0068) */
+  imagemTipo?: string
   /** ferramentas liberadas por `buscar_ferramentas` (o Anthropic as recebe como tool_reference) */
   referencias?: string[]
 }
@@ -32,6 +34,7 @@ export function aliviaImagens(turnos: Turno[]): Turno[] {
       if (!r.imagem) continue
       if (viu) {
         delete r.imagem
+        delete r.imagemTipo
         r.conteudo = `${r.conteudo} (foto antiga da tela, omitida)`
       }
       viu = true

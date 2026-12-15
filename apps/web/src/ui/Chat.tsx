@@ -1,4 +1,12 @@
-import type { Agente, Aprovacao, Execucao, Mensagem as Msg, Parte, Passo } from '@broto/tipos'
+import {
+  type Agente,
+  type Aprovacao,
+  type Execucao,
+  type Mensagem as Msg,
+  type Parte,
+  type Passo,
+  tamanhoLegivel,
+} from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
@@ -242,6 +250,7 @@ export function Bolha({
     else if (p.tipo === 'proposta') dentro.push(<CartaoProposta key={i} id={p.propostaId} />)
     else if (p.tipo === 'erro') dentro.push(<ErroConta key={i} texto={p.texto} codigo={p.codigo} compacto />)
     else if (p.tipo === 'escolhas') fora.push(<CartaoEscolhas key={i} mensagemId={m.id} parte={p} />)
+    else if (p.tipo === 'anexo') dentro.push(<AnexoNaMensagem key={i} anexo={p} />)
     else if (p.tipo === 'aprovacao') {
       // o pedido pendente fica em cima do campo de mensagem; aqui o cartão da decisão
       const ap = aprovacoes.find((a) => a.id === p.aprovacaoId)
@@ -581,9 +590,40 @@ export function PrecisaDeVoce({ aprovacoes }: { aprovacoes: Aprovacao[] }) {
 }
 
 /** O campo de mensagem: uma pílula com + à esquerda e enviar (ou parar) à direita. */
+/** Um anexo na mensagem (ADR 0068): imagem aparece; o resto é um cartão que baixa. */
+function AnexoNaMensagem({ anexo }: { anexo: Extract<Parte, { tipo: 'anexo' }> }) {
+  const ws = useEstado((e) => e.ws) as string
+  const url = api.urlAnexo(ws, anexo.id)
+  if (/^image\/(png|jpeg|webp|gif)$/.test(anexo.mime))
+    return (
+      <a className="anexo-imagem" href={url} target="_blank" rel="noreferrer" title={anexo.nome}>
+        <img src={url} alt={anexo.nome} loading="lazy" />
+      </a>
+    )
+  return (
+    <a className="anexo-arquivo" href={url} download={anexo.nome}>
+      <Icone nome="arquivo" tamanho={18} />
+      <span className="anexo-nome">{anexo.nome}</span>
+      <span className="discreto">{tamanhoLegivel(anexo.tamanho)}</span>
+    </a>
+  )
+}
+
+const LIMITE_ANEXO = 10 * 1024 * 1024 - 64 * 1024
+
+interface Pendente {
+  chave: string
+  nome: string
+  tamanho: number
+  estado: 'subindo' | 'pronto' | 'erro'
+  id?: string
+  erro?: string
+}
+
 export function CampoMensagem({
   para,
   envia,
+  anexa,
   agente,
   placeholder,
   onDigitando,
@@ -591,7 +631,9 @@ export function CampoMensagem({
   parar,
 }: {
   para: string
-  envia: (t: string) => Promise<void>
+  envia: (t: string, anexos?: string[]) => Promise<void>
+  /** sobe um arquivo para a conversa (ADR 0068); sem isto, o campo não anexa */
+  anexa?: ((f: File) => Promise<{ id: string }>) | undefined
   agente?: Agente | null | undefined
   placeholder?: string | undefined
   onDigitando?: ((sim: boolean) => void) | undefined
@@ -605,6 +647,33 @@ export function CampoMensagem({
   const [erro, setErro] = useState('')
   const [mais, setMais] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const seletor = useRef<HTMLInputElement>(null)
+  // arquivos escolhidos: sobem na hora e vão na mensagem pelo id (ADR 0068)
+  const [pendentes, setPendentes] = useState<Pendente[]>([])
+  const sobe = (fs: File[]) => {
+    if (!anexa) return
+    for (const f of fs.slice(0, 10)) {
+      const chave = `${f.name}-${f.size}-${Math.random()}`
+      if (f.size > LIMITE_ANEXO) {
+        setPendentes((p) => [
+          ...p,
+          { chave, nome: f.name, tamanho: f.size, estado: 'erro', erro: 'maior que 10 MB' },
+        ])
+        continue
+      }
+      setPendentes((p) => [...p, { chave, nome: f.name, tamanho: f.size, estado: 'subindo' }])
+      anexa(f).then(
+        (a) =>
+          setPendentes((p) => p.map((x) => (x.chave === chave ? { ...x, estado: 'pronto', id: a.id } : x))),
+        (e) =>
+          setPendentes((p) =>
+            p.map((x) => (x.chave === chave ? { ...x, estado: 'erro', erro: (e as Error).message } : x)),
+          ),
+      )
+    }
+  }
+  const prontos = pendentes.filter((p) => p.estado === 'pronto' && p.id).map((p) => p.id as string)
+  const subindo = pendentes.some((p) => p.estado === 'subindo')
   // o Broto do agente acompanha o campo (#420); o texto só é lido aqui, nada vai para log
   const agenteId = agente?.id
   const expressao = agente?.expressao
@@ -664,7 +733,7 @@ export function CampoMensagem({
 
   const manda = async () => {
     const t = texto.trim()
-    if (!t || enviando) return
+    if ((!t && !prontos.length) || enviando || subindo) return
     setEnviando(true)
     setErro('')
     // o gesto do envio sai antes da resposta e vence os eventos do servidor dele (#554);
@@ -673,13 +742,14 @@ export function CampoMensagem({
     try {
       await enviaComGesto(
         t,
-        envia,
+        (x) => envia(x, prontos),
         (r) => {
           if (agenteId) reage(agenteId, r, { daPessoa: true })
         },
         expressao,
       )
       setTexto('')
+      setPendentes([])
     } catch (e) {
       setErro((e as Error).message)
     } finally {
@@ -750,7 +820,54 @@ export function CampoMensagem({
           ))}
         </div>
       )}
-      <div className="campo-pilula">
+      {pendentes.length > 0 && (
+        <ul className="anexos-pendentes" aria-label="Arquivos anexados">
+          {pendentes.map((p) => (
+            <li key={p.chave} className={`anexo-pendente ${p.estado}`} title={p.erro ?? p.nome}>
+              <Icone nome={p.estado === 'erro' ? 'aviso' : 'arquivo'} tamanho={14} />
+              <span className="anexo-nome">{p.nome}</span>
+              <span className="discreto">
+                {p.estado === 'subindo'
+                  ? 'enviando…'
+                  : p.estado === 'erro'
+                    ? p.erro
+                    : tamanhoLegivel(p.tamanho)}
+              </span>
+              <button
+                type="button"
+                aria-label={`Tirar ${p.nome}`}
+                onClick={() => setPendentes((x) => x.filter((y) => y.chave !== p.chave))}
+              >
+                <Icone nome="x" tamanho={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: soltar arquivos é atalho; o + › Anexar faz o mesmo */}
+      <div
+        className="campo-pilula"
+        onDragOver={(e) => {
+          if (anexa && e.dataTransfer.types.includes('Files')) e.preventDefault()
+        }}
+        onDrop={(e) => {
+          if (!anexa || !e.dataTransfer.files.length) return
+          e.preventDefault()
+          sobe([...e.dataTransfer.files])
+        }}
+      >
+        {anexa && (
+          <input
+            ref={seletor}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              sobe([...(e.currentTarget.files ?? [])])
+              e.currentTarget.value = ''
+            }}
+          />
+        )}
         <div className="menu-ancora">
           <button
             type="button"
@@ -783,6 +900,17 @@ export function CampoMensagem({
               >
                 <Icone nome="raio" tamanho={15} /> Usar uma habilidade <kbd className="menu-kbd">/</kbd>
               </button>
+              {anexa && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMais(false)
+                    seletor.current?.click()
+                  }}
+                >
+                  <Icone nome="arquivo" tamanho={15} /> Anexar arquivos
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -799,6 +927,13 @@ export function CampoMensagem({
             if (agenteId) reage(agenteId, 'olha-baixo')
           }}
           onKeyDown={tecla}
+          onPaste={(e) => {
+            const fs = [...e.clipboardData.files]
+            if (anexa && fs.length) {
+              e.preventDefault()
+              sobe(fs)
+            }
+          }}
           placeholder={placeholder ?? `Mensagem para ${para}`}
           aria-label={`Mensagem para ${para}`}
           role="combobox"
@@ -807,7 +942,7 @@ export function CampoMensagem({
           aria-controls={sugestoes.length > 0 || skills.length > 0 ? 'sugestoes-campo' : undefined}
           aria-activedescendant={sugestoes.length > 0 || skills.length > 0 ? `sugestao-${sel}` : undefined}
         />
-        {trabalhando && !texto.trim() && parar ? (
+        {trabalhando && !texto.trim() && !pendentes.length && parar ? (
           <button
             type="button"
             className="campo-enviar parar"
@@ -822,7 +957,7 @@ export function CampoMensagem({
             type="button"
             className="campo-enviar"
             aria-label="Enviar"
-            disabled={!texto.trim() || enviando}
+            disabled={(!texto.trim() && !prontos.length) || enviando || subindo}
             onClick={manda}
           >
             <Icone nome="enviar" tamanho={16} />

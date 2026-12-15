@@ -7,6 +7,7 @@ import {
   type Agente,
   AJUSTES_PADRAO,
   type AjustesWorkspace,
+  type Anexo,
   type Aprovacao,
   type Cargo,
   type CargoTime,
@@ -2971,6 +2972,46 @@ export class Banco {
   }
 
   // ---- entregas
+
+  criaAnexo(d: Omit<Anexo, 'id' | 'criadoEm' | 'mensagemId'>): Anexo {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO anexos (id, workspace_id, conversa_id, pessoa_id, nome, mime, tamanho, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.workspaceId,
+      d.conversaId,
+      d.pessoaId,
+      d.nome,
+      d.mime,
+      d.tamanho,
+      Date.now(),
+    )
+    return this.anexo(id) as Anexo
+  }
+
+  anexo(id: Id): Anexo | null {
+    const l = this.um('SELECT * FROM anexos WHERE id = ?', id)
+    return l
+      ? {
+          id: s(l.id),
+          workspaceId: s(l.workspace_id),
+          conversaId: s(l.conversa_id),
+          pessoaId: s(l.pessoa_id),
+          mensagemId: ou(l.mensagem_id),
+          nome: s(l.nome),
+          mime: s(l.mime),
+          tamanho: n(l.tamanho),
+          criadoEm: n(l.criado_em),
+        }
+      : null
+  }
+
+  /** Liga os anexos à mensagem em que foram enviados: daí em diante, não vão em outra. */
+  usaAnexos(ids: Id[], mensagemId: Id) {
+    for (const id of ids)
+      this.roda('UPDATE anexos SET mensagem_id = ? WHERE id = ? AND mensagem_id IS NULL', mensagemId, id)
+  }
 
   criaEntrega(d: Omit<Entrega, 'id' | 'criadoEm' | 'fixada'>): Entrega {
     const id = novoId()

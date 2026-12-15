@@ -125,7 +125,7 @@ function traduz(turnos: Turno[]) {
           role: 'user',
           content: fotos.map((r) => ({
             type: 'image_url',
-            image_url: { url: `data:image/png;base64,${r.imagem}` },
+            image_url: { url: `data:${r.imagemTipo ?? 'image/png'};base64,${r.imagem}` },
           })),
         })
     }

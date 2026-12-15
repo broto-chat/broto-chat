@@ -89,7 +89,9 @@ export interface PedidoDelegacao {
 }
 
 /** O que uma ferramenta devolve: texto, ou texto e uma foto da tela. */
-export type Saida = string | { texto: string; imagem?: string; aguarda?: Id; referencias?: string[] }
+export type Saida =
+  | string
+  | { texto: string; imagem?: string; imagemTipo?: string; aguarda?: Id; referencias?: string[] }
 
 export interface Ferramenta extends DefinicaoFerramenta {
   grupo: string
@@ -131,6 +133,14 @@ const obj = (props: Record<string, unknown>, obrigatorios: string[] = []) => ({
 })
 const str = (descricao: string) => ({ type: 'string', description: descricao })
 
+const TIPOS_DE_IMAGEM: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+}
+
 export const FERRAMENTAS: Ferramenta[] = [
   {
     nome: 'listar_arquivos',
@@ -160,6 +170,31 @@ export const FERRAMENTAS: Ferramenta[] = [
     async executa(ctx, a) {
       const conteudo = await readFile(dentro(ctx.pasta, texto(a.caminho)), 'utf8')
       return conteudo.length > LIMITE ? `${conteudo.slice(0, LIMITE)}\n…(cortado)` : conteudo
+    },
+  },
+  {
+    nome: 'ver_imagem',
+    grupo: 'arquivos',
+    nivel: 'ler',
+    descricao:
+      'Olha uma imagem da sua pasta (PNG, JPEG, WebP ou GIF, até 5 MB), por exemplo uma foto ou um print que ' +
+      'a pessoa anexou em recebidos/. Você vê a imagem no resultado.',
+    parametros: obj({ caminho: str('caminho relativo à sua pasta') }, ['caminho']),
+    risco: () => 'baixo',
+    titulo: (a) => `Ver ${texto(a.caminho)}`,
+    async executa(ctx, a) {
+      const caminho = texto(a.caminho)
+      const tipo = TIPOS_DE_IMAGEM[extname(caminho).toLowerCase()]
+      if (!tipo) throw new Error('só PNG, JPEG, WebP ou GIF')
+      const alvo = dentro(ctx.pasta, caminho)
+      const info = await stat(alvo)
+      if (info.size > 5 * 1024 * 1024) throw new Error('imagem maior que 5 MB')
+      const dados = await readFile(alvo)
+      return {
+        texto: `Imagem ${caminho} (${tamanhoLegivel(info.size)}).`,
+        imagem: dados.toString('base64'),
+        imagemTipo: tipo,
+      }
     },
   },
   {
@@ -1847,6 +1882,9 @@ export function camadasDe(
 }
 
 export const pastaDoAgente = (dataDir: string, agenteId: string) => join(dataDir, 'agentes', agenteId)
+/** Onde o servidor guarda um anexo enviado numa conversa (ADR 0068). */
+export const caminhoDoAnexo = (dataDir: string, workspaceId: string, anexoId: string) =>
+  join(dataDir, 'anexos', workspaceId, anexoId)
 
 const normaliza = (t: string) =>
   t

@@ -5515,6 +5515,32 @@ kbd {
   padding: 8px 12px;
   border-left: 3px solid var(--acento);
   border-radius: 8px;
+}
+
+/* anexos (ADR 0068): na mensagem e no campo antes de enviar */
+.anexo-imagem {
+  display: block;
+  margin-top: 6px;
+  max-width: 320px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--linha);
+}
+.anexo-imagem img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+.anexo-arquivo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  max-width: 360px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
   background: var(--elevada);
   color: var(--texto);
   text-decoration: none;
@@ -5651,4 +5677,61 @@ kbd {
 .amostra-cor:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.anexo-arquivo:hover {
+  border-color: var(--acento);
+}
+.anexo-nome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.anexos-pendentes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.anexo-pendente {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 9px;
+  background: var(--superficie);
+  font-size: 12.5px;
+}
+.anexo-pendente.erro {
+  border-color: var(--erro);
+}
+.anexo-pendente.subindo {
+  opacity: 0.75;
+}
+.anexo-pendente button {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+.anexo-pendente button:hover {
+  background: var(--elevada);
+  color: var(--texto);
+}
+.bolha a.anexo-arquivo,
+.bolha a.anexo-arquivo span {
+  color: var(--texto);
+  text-decoration: none;
 }

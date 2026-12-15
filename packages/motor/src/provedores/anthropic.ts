@@ -81,7 +81,7 @@ function conteudoDe(r: Resultado) {
   if (r.referencias?.length) return r.referencias.map((nome) => ({ type: 'tool_reference', tool_name: nome }))
   if (r.imagem)
     return [
-      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: r.imagem } },
+      { type: 'image', source: { type: 'base64', media_type: r.imagemTipo ?? 'image/png', data: r.imagem } },
       { type: 'text', text: r.conteudo },
     ]
   return r.conteudo

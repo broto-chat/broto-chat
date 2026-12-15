@@ -428,8 +428,29 @@ export const api = {
     }),
   mensagens: (ws: string, id: string, thread?: string) =>
     pede<Mensagem[]>('GET', w(ws, `/conversas/${id}/mensagens${thread ? `?thread=${thread}` : ''}`)),
-  envia: (ws: string, id: string, texto: string, threadId: string | null = null) =>
-    pede<Mensagem>('POST', w(ws, `/conversas/${id}/mensagens`), { texto, threadId }),
+  envia: (ws: string, id: string, texto: string, threadId: string | null = null, anexos: string[] = []) =>
+    pede<Mensagem>('POST', w(ws, `/conversas/${id}/mensagens`), {
+      texto,
+      threadId,
+      ...(anexos.length ? { anexos } : {}),
+    }),
+  /** sobe um arquivo para a conversa; vai numa mensagem pelo id (ADR 0068) */
+  anexa: async (ws: string, conversaId: string, f: File) => {
+    const r = await fetch(`/api${w(ws, `/conversas/${conversaId}/anexos`)}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/octet-stream',
+        'x-nome': encodeURIComponent(f.name),
+        'x-tipo': f.type,
+      },
+      body: f,
+    })
+    const d = (await r.json().catch(() => ({}))) as { id?: string; erro?: string }
+    if (!r.ok || !d.id) throw new Error(d.erro ?? 'Não foi possível enviar o arquivo.')
+    return d as { id: string }
+  },
+  urlAnexo: (ws: string, id: string) => `/api${w(ws, `/anexos/${id}`)}`,
   lida: (ws: string, id: string) => pede('POST', w(ws, `/conversas/${id}/lida`)),
   mudaConversa: (
     ws: string,

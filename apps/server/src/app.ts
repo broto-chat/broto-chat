@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { resolveTxt } from 'node:dns/promises'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import {
   type Config,
@@ -15,6 +15,7 @@ import {
   Apps,
   aplicaItem,
   type CodigoErroConta,
+  caminhoDoAnexo,
   confereDesfazer,
   confereItem,
   dentro,
@@ -27,6 +28,7 @@ import {
   type EscolhaDeConta,
   escopoDoMotor,
   type GanchosGestao,
+  linhaDeAnexos,
   Motor,
   nomeDeHabilidade,
   nomeDeSlug,
@@ -259,6 +261,41 @@ async function corpo<T extends z.ZodType>(
 function exigeJson(c: { req: { header: (n: string) => string | undefined } }) {
   const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
   if (tipo !== 'application/json') throw new ErroPedido(415, 'Envie o corpo como application/json.')
+}
+
+/** Nome de arquivo seguro para guardar e mostrar: sem pasta, sem controle, até 120 caracteres. */
+export function nomeDeAnexo(bruto: string) {
+  const base = bruto.split(/[\\/]/).pop() ?? ''
+  const limpo = base
+    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+    .replace(/^\.+/, '')
+    .trim()
+  if (!limpo) return ''
+  if (limpo.length <= 120) return limpo
+  const ext = limpo.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? ''
+  return limpo.slice(0, 120 - ext.length) + ext
+}
+
+/** O tipo que fica gravado: o do navegador se parecer um tipo, senão pela extensão. */
+export function tipoDeAnexo(dito: string, nome: string) {
+  const t = dito.trim().toLowerCase()
+  if (/^[a-z]+\/[a-z0-9.+-]+$/.test(t)) return t
+  const ext = nome.split('.').pop()?.toLowerCase() ?? ''
+  const porExt: Record<string, string> = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    pdf: 'application/pdf',
+    txt: 'text/plain',
+    md: 'text/markdown',
+    csv: 'text/csv',
+    json: 'application/json',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  }
+  return porExt[ext] ?? 'application/octet-stream'
 }
 
 class ErroPedido extends Error {
@@ -3285,6 +3322,56 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
+  // anexos (ADR 0068): o arquivo sobe antes, cru, e vai na mensagem pelo id
+  w.post('/conversas/:id/anexos', async (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    const conv = conversaVisivel(c, c.req.param('id'))
+    if (conv.arquivada) throw new ErroPedido(409, 'Este canal está arquivado. Desarquive para escrever.')
+    exigeNoCanal(c, conv, 'enviar')
+    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
+    // corpo cru: um formulário de outro site não consegue mandar este tipo sem pré-voo
+    if (tipo !== 'application/octet-stream')
+      throw new ErroPedido(415, 'Envie o arquivo como application/octet-stream.')
+    const nomeArq = nomeDeAnexo(decodeURIComponent(c.req.header('x-nome') ?? ''))
+    if (!nomeArq) throw new ErroPedido(400, 'Falta o nome do arquivo.')
+    const dados = new Uint8Array(await c.req.arrayBuffer())
+    if (!dados.length) throw new ErroPedido(400, 'Arquivo vazio.')
+    const mime = tipoDeAnexo(c.req.header('x-tipo') ?? '', nomeArq)
+    const a = db.criaAnexo({
+      workspaceId: ws.id,
+      conversaId: conv.id,
+      pessoaId: p.id,
+      nome: nomeArq,
+      mime,
+      tamanho: dados.length,
+    })
+    const alvo = caminhoDoAnexo(cfg.DATA_DIR, ws.id, a.id)
+    await mkdir(join(alvo, '..'), { recursive: true })
+    await writeFile(alvo, dados, { mode: 0o600 })
+    return c.json(a)
+  })
+
+  w.get('/anexos/:id', async (c) => {
+    const ws = c.get('workspace')
+    const a = db.anexo(c.req.param('id'))
+    if (!a || a.workspaceId !== ws.id) throw new ErroPedido(404, 'Anexo não encontrado.')
+    conversaVisivel(c, a.conversaId)
+    const dados = await readFile(caminhoDoAnexo(cfg.DATA_DIR, ws.id, a.id)).catch(() => null)
+    if (!dados) throw new ErroPedido(404, 'Anexo não encontrado.')
+    // imagem abre na tela; o resto só baixa, sem o navegador interpretar
+    const imagem = /^image\/(png|jpeg|webp|gif)$/.test(a.mime)
+    return new Response(dados, {
+      headers: {
+        'content-type': imagem ? a.mime : 'application/octet-stream',
+        'content-disposition': `${imagem ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.nome)}`,
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; sandbox",
+        'cache-control': 'private, max-age=86400',
+      },
+    })
+  })
+
   w.post('/conversas/:id/mensagens', async (c) => {
     const ws = c.get('workspace')
     const p = c.get('pessoa')
@@ -3292,12 +3379,21 @@ export function criaApp(d: Dependencias) {
     const b = await corpo(
       c,
       z.object({
-        texto: z.string().trim().min(1).max(20_000),
+        texto: z.string().trim().max(20_000).default(''),
         threadId: z.string().nullable().default(null),
         // de onde a pessoa escreveu (ADR 0049): hoje só o notch, que vai ao rastro
         onde: z.enum(['conversa', 'notch']).optional(),
+        // arquivos já enviados por esta pessoa nesta conversa (ADR 0068)
+        anexos: z.array(z.string().min(1).max(40)).max(10).default([]),
       }),
     )
+    const anexos = [...new Set(b.anexos)].map((id) => {
+      const a = db.anexo(id)
+      if (!a || a.conversaId !== conv.id || a.pessoaId !== p.id || a.mensagemId)
+        throw new ErroPedido(400, 'Anexo inválido ou já enviado.')
+      return a
+    })
+    if (!b.texto && !anexos.length) throw new ErroPedido(400, 'Escreva algo ou anexe um arquivo.')
     if (b.threadId && db.mensagem(b.threadId)?.conversaId !== conv.id)
       throw new ErroPedido(400, 'Thread de outra conversa.')
     if (conv.arquivada) throw new ErroPedido(409, 'Este canal está arquivado. Desarquive para escrever.')
@@ -3318,7 +3414,23 @@ export function criaApp(d: Dependencias) {
       autorTipo: 'pessoa',
       autorId: p.id,
       texto: b.texto,
+      ...(anexos.length
+        ? {
+            partes: anexos.map((a) => ({
+              tipo: 'anexo' as const,
+              id: a.id,
+              nome: a.nome,
+              mime: a.mime,
+              tamanho: a.tamanho,
+            })),
+          }
+        : {}),
     })
+    if (anexos.length)
+      db.usaAnexos(
+        anexos.map((a) => a.id),
+        m.id,
+      )
     db.marcaLida(conv.id, p.id)
     avisa(ws.id, { tipo: 'mensagem', conversaId: conv.id, mensagem: m })
     // só o fato e os ids: o texto fica na mensagem, nunca no rastro
@@ -3332,8 +3444,8 @@ export function criaApp(d: Dependencias) {
         dados: { conversaId: conv.id, mensagemId: m.id, onde: 'notch' },
       })
 
-    // /habilidade no começo: o pedido leva os passos salvos
-    let pedido = b.texto
+    // /habilidade no começo: o pedido leva os passos salvos; os anexos vão numa linha no fim
+    let pedido = [b.texto, linhaDeAnexos(m.partes)].filter(Boolean).join('\n\n')
     const barra = b.texto.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/)
     if (barra) {
       const h = db.habilidadePorNome(ws.id, barra[1] ?? '')

@@ -70,3 +70,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0063](0063-previa-de-links-nas-mensagens.md) | Prévia de links nas mensagens: o servidor lê o `<head>` com a proteção de rede dos agentes; cartão só de texto, sem imagem (aceito) |
 | [0064](0064-cartao-de-opcoes.md) | Cartão de opções no fim da resposta: um toque responde, uma vez só, e a escolha vira mensagem da pessoa (aceito) |
 | [0066](0066-cor-do-workspace.md) | A cor do workspace vira o acento da interface, ajustada por tema para passar 4,5:1 (aceito) |
+| [0068](0068-anexos-nas-mensagens.md) | Anexos nas mensagens: o arquivo sobe cru, vai na mensagem pelo id e chega à pasta do agente em `recebidos/`; `ver_imagem` (aceito) |

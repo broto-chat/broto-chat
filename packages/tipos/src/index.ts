@@ -402,6 +402,8 @@ export type Parte =
       opcoes: string[]
       resposta?: { pessoaId: Id; opcao: number; em: number }
     }
+  /** arquivo que a pessoa mandou junto da mensagem (ADR 0068) */
+  | { tipo: 'anexo'; id: Id; nome: string; mime: string; tamanho: number }
 
 export interface Passo {
   texto: string
@@ -1981,4 +1983,27 @@ export interface EstadoAtualizacao {
   atualizandoDesde: number | null
   /** a última tentativa, depois de um pedido */
   resultado: ResultadoAtualizacao | null
+}
+
+/** Um arquivo enviado numa conversa, antes e depois de ir numa mensagem (ADR 0068). */
+export interface Anexo {
+  id: Id
+  workspaceId: Id
+  conversaId: Id
+  pessoaId: Id
+  mensagemId: Id | null
+  nome: string
+  mime: string
+  tamanho: number
+  criadoEm: number
+}
+
+/** Onde o agente acha o anexo na pasta dele: recebidos/<6 do id>-<nome>. */
+export const caminhoRecebido = (a: { id: Id; nome: string }) => `recebidos/${a.id.slice(-6)}-${a.nome}`
+
+/** Tamanho para gente: 840 B, 34 KB, 2,1 MB. */
+export function tamanhoLegivel(b: number) {
+  if (b < 1024) return `${b} B`
+  if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`
+  return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
 }

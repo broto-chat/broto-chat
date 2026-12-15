@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { copyFile, mkdir, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
+import { dirname, join } from 'node:path'
 import type { Banco } from '@broto/db'
 import {
   type Agente,
@@ -8,6 +9,7 @@ import {
   type Aviso,
   acessoEfetivo,
   type Conversa,
+  caminhoRecebido,
   custo,
   DELEGACAO_ABERTA,
   type Delegacao,
@@ -39,6 +41,7 @@ import {
   SEGURAR_MIN_MS,
   SISTEMA_VERIFICADOR,
   sugereNomes,
+  tamanhoLegivel,
   type Veredito,
   type Verificacao,
   verificaPorRegras,
@@ -95,6 +98,7 @@ import {
   acaoDe,
   type Contexto,
   camadasDe,
+  caminhoDoAnexo,
   DA_MAQUINA,
   disponiveis,
   type Ferramenta,
@@ -1107,8 +1111,42 @@ export class Motor {
   private linhasDa(conversaId: Id, threadId: Id | null): LinhaConversa[] {
     const msgs = this.db.mensagens(conversaId, threadId ? { threadId } : { limite: 300 })
     return msgs
-      .filter((m) => m.texto)
-      .map((m) => ({ id: m.id, em: m.criadoEm, autor: this.nomeDo(m.autorTipo, m.autorId), texto: m.texto }))
+      .filter((m) => m.texto || m.partes.some((p) => p.tipo === 'anexo'))
+      .map((m) => ({
+        id: m.id,
+        em: m.criadoEm,
+        autor: this.nomeDo(m.autorTipo, m.autorId),
+        texto: [m.texto, linhaDeAnexos(m.partes)].filter(Boolean).join('\n'),
+      }))
+  }
+
+  /**
+   * Os anexos da conversa vão para a pasta do agente antes do turno (ADR 0068), em
+   * recebidos/, para as ferramentas de arquivo lerem. Quem já está lá não é copiado de novo.
+   */
+  private async trazAnexos(e: Execucao, pasta: string) {
+    if (!e.conversaId) return
+    const msgs = this.db.mensagens(e.conversaId, e.threadId ? { threadId: e.threadId } : { limite: 300 })
+    const ws = this.db.conversa(e.conversaId)?.workspaceId
+    if (!ws) return
+    for (const m of msgs)
+      for (const p of m.partes) {
+        if (p.tipo !== 'anexo') continue
+        const destino = join(pasta, caminhoRecebido(p))
+        if (
+          await stat(destino).then(
+            () => true,
+            () => false,
+          )
+        )
+          continue
+        try {
+          await mkdir(dirname(destino), { recursive: true })
+          await copyFile(caminhoDoAnexo(this.o.dataDir, ws, p.id), destino)
+        } catch {
+          // arquivo sumido do disco: a linha do anexo continua, e o agente vê que não está lá
+        }
+      }
   }
 
   /**
@@ -1255,6 +1293,7 @@ export class Motor {
     }
     const pasta = pastaDoAgente(this.o.dataDir, agente.id)
     await mkdir(pasta, { recursive: true })
+    await this.trazAnexos(e, pasta)
     const historico = db.historico<Turno>(e.id)
     if (!historico.length)
       historico.push(this.primeiroTurno(e, agente, ws, await this.orcamentoLocal(agente, ws)))
@@ -1414,6 +1453,7 @@ export class Motor {
               nome: c.nome,
               conteudo,
               ...(r.imagem ? { imagem: r.imagem } : {}),
+              ...(r.imagemTipo ? { imagemTipo: r.imagemTipo } : {}),
               ...(r.referencias ? { referencias: r.referencias } : {}),
             }
       } catch (erro) {
@@ -2578,4 +2618,11 @@ export function indiceDaMemoria(textos: string[]) {
     mostra.unshift(t)
   }
   return { mostra, fora: textos.length - mostra.length }
+}
+
+/** A linha que diz ao agente onde estão os anexos de uma mensagem, na pasta dele. */
+export function linhaDeAnexos(partes: Parte[]) {
+  const as = partes.filter((p): p is Extract<Parte, { tipo: 'anexo' }> => p.tipo === 'anexo')
+  if (!as.length) return ''
+  return `[Anexos na sua pasta: ${as.map((a) => `${caminhoRecebido(a)} (${a.mime}, ${tamanhoLegivel(a.tamanho)})`).join('; ')}]`
 }

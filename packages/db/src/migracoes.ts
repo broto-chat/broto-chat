@@ -851,4 +851,19 @@ export const MIGRACOES: string[] = [
   END;
   INSERT INTO mensagens_busca (mensagens_busca) VALUES ('rebuild');
   `,
+  // arquivos que a pessoa manda nas conversas (ADR 0068); o conteúdo fica no disco
+  `
+  CREATE TABLE anexos (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    conversa_id TEXT NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+    pessoa_id TEXT NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE,
+    mensagem_id TEXT REFERENCES mensagens(id) ON DELETE SET NULL,
+    nome TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    tamanho INTEGER NOT NULL,
+    criado_em INTEGER NOT NULL
+  );
+  CREATE INDEX anexos_conversa ON anexos(conversa_id);
+  `,
 ]

@@ -8,6 +8,7 @@ export { acessoNoMotor, aplicaReducoes, escopoDoMotor } from './escopo'
 export {
   acaoDe,
   camadasDe,
+  caminhoDoAnexo,
   dentro,
   disponiveis,
   FERRAMENTAS,
@@ -52,6 +53,7 @@ export {
 export {
   ErroDecisao,
   type EstadoDoTime,
+  linhaDeAnexos,
   Motor,
   type OpcoesMotor,
   type PonteDaExecucao,
