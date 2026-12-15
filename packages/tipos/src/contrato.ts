@@ -320,3 +320,65 @@ export function comRegra(contrato: ContratoProjeto | null, r: RegraContrato): Co
   const base: ContratoProjeto = contrato ?? { versao: 1, portoes: [], regras: [] }
   return { ...base, regras: [...base.regras.filter((x) => x.id !== r.id), r] }
 }
+
+/** Os números que decidem se o laço já pode juntar sozinho. */
+export interface SaudeDoProjeto {
+  /** commits que entraram no ramo principal na janela */
+  entregas: number
+  /** desses, quantos são reversões */
+  reversoes: number
+  /** as últimas verificações do contrato, mais nova primeiro: passou ou não */
+  verificacoes: boolean[]
+}
+
+/** Limites para juntar sem pessoa: o laço só se automatiza depois de se provar. */
+export const PRONTIDAO = {
+  minEntregas: 10,
+  maxTaxaReversao: 0.02,
+  minVerificacoes: 5,
+  minTaxaVerificacao: 0.8,
+}
+
+export const NOMES_DOS_NIVEIS: Record<NivelConfianca, string> = {
+  0: 'a pessoa revisa tudo',
+  1: 'a pessoa revisa as provas',
+  2: 'junta sozinho com portões e provas',
+  3: 'junta sozinho com portões',
+}
+
+/**
+ * Pode um agente juntar o próprio PR? Nível 0 e 1: nunca. Nível 2: com prova anexada. Nos dois
+ * níveis altos, o contrato precisa de portões e a saúde precisa estar provada: entregas
+ * suficientes, poucas reversões e verificações que costumam passar.
+ */
+export function prontidao(
+  nivel: NivelConfianca,
+  contrato: ContratoProjeto,
+  saude: SaudeDoProjeto,
+  temProva: boolean,
+): { pode: boolean; motivos: string[] } {
+  const motivos: string[] = []
+  if (nivel < 2)
+    return {
+      pode: false,
+      motivos: [`neste projeto ${NOMES_DOS_NIVEIS[nivel]} (nível ${nivel}): quem junta é a pessoa`],
+    }
+  if (!contrato.portoes.length) motivos.push('o contrato não tem portões')
+  if (nivel === 2 && !temProva) motivos.push('o nível 2 pede uma prova anexada à tarefa (anexar_prova)')
+  if (saude.entregas < PRONTIDAO.minEntregas)
+    motivos.push(
+      `só ${saude.entregas} entregas nos últimos 30 dias; o laço precisa de ${PRONTIDAO.minEntregas} para se provar`,
+    )
+  else if (saude.reversoes / saude.entregas > PRONTIDAO.maxTaxaReversao)
+    motivos.push(
+      `${saude.reversoes} de ${saude.entregas} entregas foram revertidas (${Math.round((saude.reversoes / saude.entregas) * 1000) / 10}%); o limite é ${PRONTIDAO.maxTaxaReversao * 100}%`,
+    )
+  const v = saude.verificacoes
+  if (v.length < PRONTIDAO.minVerificacoes)
+    motivos.push(
+      `só ${v.length} verificações do contrato registradas; precisa de ${PRONTIDAO.minVerificacoes}`,
+    )
+  else if (v.filter(Boolean).length / v.length < PRONTIDAO.minTaxaVerificacao)
+    motivos.push(`menos de ${PRONTIDAO.minTaxaVerificacao * 100}% das últimas verificações passaram`)
+  return { pode: !motivos.length, motivos }
+}

@@ -92,3 +92,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0089](0089-laco-de-alta-confianca.md) | Laço de alta confiança: verificar_projeto confere o broto.json na pasta do agente, e o PR (gh ou app do GitHub) só sai com o contrato passando no commit; 3 tentativas e chama a pessoa (aceito) |
 | [0090](0090-provas-na-tarefa.md) | Provas na tarefa: prints, vídeo, diagrama de estados e saída dos testes com anexar_prova; o contrato que passou vira prova, e a revisão na caixa diz quantas provas há (aceito) |
 | [0091](0091-correcao-vira-regra.md) | Correção vira regra: adicionar_regra grava a regra no broto.json com a catraca dos casos de hoje, e o botão "Virar regra do projeto" na mensagem da pessoa pede isso ao agente (aceito) |
+| [0092](0092-niveis-de-confianca.md) | Níveis de confiança por projeto (0 a 3) lidos do ramo principal; juntar sozinho só com portões, provas e o laço provado em 30 dias (entregas, reversões, verificações) (aceito) |

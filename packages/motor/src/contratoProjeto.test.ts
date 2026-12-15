@@ -259,3 +259,87 @@ describe('correção vira regra', () => {
     expect(sh('git status --porcelain', join(pasta, 'regra-ruim')).saida.trim()).toBe('')
   })
 })
+
+describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
+  const db = new Banco()
+  const p = db.criaPessoa('j@b.c', 'Ana', 'x')
+  const w = db.criaWorkspace('Time', p.id)
+  const agente = db.criaAgente(w.id, {
+    nome: 'Caio',
+    funcao: 'Dev',
+    cor: 'turquoise',
+    instrucoes: '',
+    provedor: 'demo',
+    modelo: 'demo',
+    responsavelId: p.id,
+  })
+  const t = db.criaTarefa({ workspaceId: w.id, titulo: 'Juntar', agenteId: agente.id })
+  const e = db.criaExecucao({ workspaceId: w.id, agenteId: agente.id, tarefaId: t.id, pedido: 'x' })
+  const ctx = {
+    db,
+    agente,
+    execucao: e,
+    pasta,
+    avisa: () => {},
+    partes: [],
+    enfileira: () => {},
+    comandos: { segundos: 60, maxSaidaKb: 64 },
+  }
+
+  function projeto(nome: string, nivel: number, commits: number) {
+    const remoto = join(pasta, `${nome}.git`)
+    sh(`git init -q --bare -b main ${remoto}`)
+    const dir = join(pasta, nome)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'broto.json'), JSON.stringify({ ...contrato('true'), confianca: { nivel } }))
+    sh(
+      `git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin ${remoto} && git add -A && git commit -qm inicio`,
+      dir,
+    )
+    for (let i = 0; i < commits; i++)
+      sh(`echo ${i} > f${i} && git add -A && git commit -qm "feat: ${i}"`, dir)
+    sh('git push -q origin main && git remote set-head origin main', dir)
+    return dir
+  }
+  const junta = (pastaRel: string) =>
+    portaoAntesDoPr(ctx, 'rodar_comando', { comando: `cd ${pastaRel} && gh pr merge 1 --squash` })
+
+  test('nível 0 no ramo principal: o agente não junta', async () => {
+    projeto('nivel0', 0, 12)
+    expect(await junta('nivel0')).toContain('quem junta é a pessoa')
+  })
+
+  test('nível 3 com laço provado: junta; e o contrato que passou vira prova da tarefa', async () => {
+    const dir = projeto('nivel3', 3, 12)
+    for (let i = 0; i < 5; i++)
+      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+        pasta: 'nivel3',
+      })
+    expect(await junta('nivel3')).toBeNull()
+    expect(db.tarefa(t.id)?.provas.some((x) => x.titulo === 'O contrato do projeto passou')).toBe(true)
+    expect(db.eventos(w.id, 10, { tipo: 'contrato.verificado', dado: ['repositorio', dir] })).toHaveLength(5)
+  })
+
+  test('subir o nível só no ramo do agente não vale', async () => {
+    const dir = projeto('sobe', 0, 12)
+    writeFileSync(join(dir, 'broto.json'), JSON.stringify({ ...contrato('true'), confianca: { nivel: 3 } }))
+    sh('git commit -qam "sobe o nível"', dir)
+    for (let i = 0; i < 5; i++)
+      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+        pasta: 'sobe',
+      })
+    expect(await junta('sobe')).toContain('nível 0')
+  })
+
+  test('com muitas reversões no principal, não junta', async () => {
+    const dir = projeto('reverte', 3, 10)
+    for (let i = 0; i < 3; i++)
+      sh(`echo r${i} > r${i} && git add -A && git commit -qm "Revert \\"feat: ${i}\\""`, dir)
+    sh('git push -q origin main', dir)
+    for (let i = 0; i < 5; i++)
+      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+        pasta: 'reverte',
+      })
+    expect(await junta('reverte')).toContain('revertidas')
+  })
+})

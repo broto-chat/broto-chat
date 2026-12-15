@@ -10,6 +10,7 @@ import {
   contaAchados,
   desceCatraca,
   pedidoDeRegra,
+  prontidao,
   type RegraContrato,
   relatorioDasRegras,
   totalDaCatraca,
@@ -159,5 +160,45 @@ describe('correção vira regra', () => {
     expect(comRegra(null, cor)).toEqual({ versao: 1, portoes: [], regras: [cor] })
     const outra = { ...cor, mensagem: 'nova' }
     expect(comRegra({ versao: 1, portoes: [], regras: [cor, md] }, outra).regras).toEqual([md, outra])
+  })
+})
+
+describe('prontidão para juntar sozinho', () => {
+  const contrato = { versao: 1 as const, portoes: [{ nome: 't', comando: 'true' }], regras: [] }
+  const saudavel = { entregas: 40, reversoes: 0, verificacoes: [true, true, true, true, true, false] }
+
+  test('nível 0 e 1: quem junta é a pessoa', () => {
+    expect(prontidao(0, contrato, saudavel, true).pode).toBe(false)
+    expect(prontidao(1, contrato, saudavel, true).motivos[0]).toContain('nível 1')
+  })
+
+  test('nível 2 pede prova; nível 3 não', () => {
+    expect(prontidao(2, contrato, saudavel, false).motivos).toEqual([
+      'o nível 2 pede uma prova anexada à tarefa (anexar_prova)',
+    ])
+    expect(prontidao(2, contrato, saudavel, true).pode).toBe(true)
+    expect(prontidao(3, contrato, saudavel, false).pode).toBe(true)
+  })
+
+  test('laço que ainda não se provou não se automatiza', () => {
+    const r = prontidao(
+      3,
+      { ...contrato, portoes: [] },
+      { entregas: 4, reversoes: 0, verificacoes: [true] },
+      true,
+    )
+    expect(r.pode).toBe(false)
+    expect(r.motivos).toEqual([
+      'o contrato não tem portões',
+      'só 4 entregas nos últimos 30 dias; o laço precisa de 10 para se provar',
+      'só 1 verificações do contrato registradas; precisa de 5',
+    ])
+    expect(prontidao(3, contrato, { ...saudavel, reversoes: 2 }, true).motivos[0]).toContain(
+      '2 de 40 entregas',
+    )
+    expect(
+      prontidao(3, contrato, { ...saudavel, verificacoes: [true, false, false, false, true] }, true)
+        .motivos[0],
+    ).toContain('80%')
   })
 })

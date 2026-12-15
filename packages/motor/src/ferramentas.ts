@@ -43,6 +43,8 @@ import {
   comandoDaRegra,
   comRegra,
   contaAchados,
+  NOMES_DOS_NIVEIS,
+  prontidao,
   type RegraContrato,
   validaContrato,
 } from '@broto/tipos/contrato'
@@ -53,7 +55,12 @@ import { htmlParaTexto } from './conteudoDeFora'
 import {
   abrePrPeloApp,
   abrePrPeloGh,
+  contratoDoPrincipal,
+  historicoDoPrincipal,
+  juntaPeloApp,
+  juntaPeloGh,
   pastaDoComando,
+  repositorioDoRemoto,
   textoDaVerificacao,
   verificacoes,
   verificaProjeto,
@@ -311,13 +318,54 @@ async function verificaNoAgente(ctx: Contexto, pasta: string, comPortoes: boolea
   )
   const tentativa =
     v.contrato || v.errosDoContrato.length ? verificacoes.anota(ctx.agente.id, ctx.execucao.id, v) : 0
+  if (v.contrato || v.errosDoContrato.length)
+    ctx.db.registra({
+      workspaceId: ctx.agente.workspaceId,
+      tipo: 'contrato.verificado',
+      atorTipo: 'agente',
+      atorId: ctx.agente.id,
+      resumo: `${ctx.agente.nome} conferiu o contrato de ${v.repositorio ?? v.raiz}: ${v.ok ? 'passou' : 'não passou'}`,
+      dados: {
+        execucaoId: ctx.execucao.id,
+        repositorio: v.repositorio ?? v.raiz,
+        ramo: v.ramo,
+        sha: v.sha,
+        ok: v.ok,
+        regras: v.piorou.length,
+        portoesFalhos: v.portoes.filter((p) => !p.ok).map((p) => p.nome),
+      },
+    })
+  if (v.ok && v.contrato && v.portoes.length && ctx.execucao.tarefaId && ctx.db.tarefa(ctx.execucao.tarefaId))
+    guardaProva(ctx, {
+      tipo: 'saida',
+      titulo: 'O contrato do projeto passou',
+      texto: `${v.ramo} · ${v.sha.slice(0, 7)}\n${v.contrato.regras.length} regras em dia\n${v.portoes.map((p) => `passou  ${p.nome}`).join('\n')}`,
+    })
   return { v, texto: textoDaVerificacao(v, Math.max(tentativa, 1)) }
+}
+
+/** Juntar sozinho: o nível do contrato no ramo principal e a saúde provada do laço decidem. */
+async function podeJuntar(ctx: Contexto, raiz: string, repositorio: string): Promise<string | null> {
+  const rodar = (c: string, segundos?: number) => rodaNoAgente(ctx, c, segundos ? { segundos } : {})
+  const principal = await contratoDoPrincipal(rodar, raiz)
+  if (!principal) return null
+  const nivel = principal.confianca?.nivel ?? 0
+  const historico = await historicoDoPrincipal(rodar, raiz)
+  const recentes = ctx.db
+    .eventos(ctx.agente.workspaceId, 20, { tipo: 'contrato.verificado', dado: ['repositorio', repositorio] })
+    .map((e) => (e.dados as { ok?: boolean }).ok === true)
+  const tarefa = ctx.execucao.tarefaId ? ctx.db.tarefa(ctx.execucao.tarefaId) : null
+  const temProva = !!tarefa?.provas.some((p) => p.titulo !== 'O contrato do projeto passou')
+  const r = prontidao(nivel, principal, { ...historico, verificacoes: recentes }, temProva)
+  if (r.pode) return null
+  return `O PR não foi juntado: ${r.motivos.join('; ')}. Deixe o PR pronto, com as provas, e chame a pessoa para juntar. O nível de confiança (${NOMES_DOS_NIVEIS[nivel]}) só muda no broto.json do ramo principal, por uma pessoa.`
 }
 
 /**
  * O laço de alta confiança: antes de abrir ou juntar um PR num repositório com broto.json, o
  * contrato precisa ter passado naquele commit. Se não passou, o broto confere agora; falhou, o
- * PR não sai e o agente recebe o que corrigir. Devolve o motivo do bloqueio, ou nada.
+ * PR não sai e o agente recebe o que corrigir. Para juntar, vale ainda o nível de confiança do
+ * ramo principal. Devolve o motivo do bloqueio, ou nada.
  */
 export async function portaoAntesDoPr(
   ctx: Contexto,
@@ -328,22 +376,30 @@ export async function portaoAntesDoPr(
     const comando = texto(a.comando)
     if (!abrePrPeloGh(comando)) return null
     const pasta = pastaDoComando(comando)
-    const onde = await rodaNoAgente(ctx, `cd ${aspas(pasta)} && git rev-parse --show-toplevel HEAD`).catch(
-      () => null,
-    )
+    const onde = await rodaNoAgente(
+      ctx,
+      `cd ${aspas(pasta)} && git rev-parse --show-toplevel HEAD && (git remote get-url origin 2>/dev/null || echo)`,
+    ).catch(() => null)
     if (onde?.codigo !== 0) return null
-    const [raiz = '', sha = ''] = onde.saida.split('\n').map((l) => l.trim())
-    if (verificacoes.passouNoCommit(ctx.agente.id, raiz, sha)) return null
-    const { v, texto: t } = await verificaNoAgente(ctx, pasta, true)
-    if (!v.contrato && !v.errosDoContrato.length) return null
-    return v.ok ? null : `O PR não foi aberto: o contrato do projeto precisa passar antes.\n\n${t}`
+    const [raiz = '', sha = '', remoto = ''] = onde.saida.split('\n').map((l) => l.trim())
+    if (!verificacoes.passouNoCommit(ctx.agente.id, raiz, sha)) {
+      const { v, texto: t } = await verificaNoAgente(ctx, pasta, true)
+      if (!v.contrato && !v.errosDoContrato.length) return null
+      if (!v.ok) return `O PR não foi aberto: o contrato do projeto precisa passar antes.\n\n${t}`
+    }
+    return juntaPeloGh(comando) ? podeJuntar(ctx, raiz, repositorioDoRemoto(remoto) ?? raiz) : null
   }
   if (abrePrPeloApp(nome)) {
     const repositorio = `${texto(a.owner)}/${texto(a.repo)}`.toLowerCase()
-    const ramo = texto(a.head) || texto(a.branch)
+    const ramo = (texto(a.head) || texto(a.branch)).replace(/^[^:]+:/, '')
     if (!verificacoes.temContrato(repositorio)) return null
-    if (ramo && verificacoes.passouNoRamo(ctx.agente.id, repositorio, ramo.replace(/^[^:]+:/, '')))
-      return null
+    if (juntaPeloApp(nome)) {
+      const raiz = verificacoes.raizDoRamo(ctx.agente.id, repositorio, ramo)
+      if (!raiz)
+        return `O PR não foi juntado: ${repositorio} tem contrato do projeto e você não conferiu este ramo. Rode verificar_projeto na pasta do repositório primeiro.`
+      return podeJuntar(ctx, raiz, repositorio)
+    }
+    if (ramo && verificacoes.passouNoRamo(ctx.agente.id, repositorio, ramo)) return null
     return `O PR não foi aberto: ${repositorio} tem contrato do projeto (broto.json) e o ramo ${ramo || '(sem ramo)'} ainda não passou nele. Rode verificar_projeto na pasta do repositório, corrija o que falhar e tente de novo.`
   }
   return null
