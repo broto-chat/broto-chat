@@ -25,6 +25,7 @@ import {
   rotuloApagar,
   senhaTrocada,
 } from './contaSeguranca'
+import { ParearCelularSecao } from './ParearCelularSecao'
 
 /** Uma linha de ajuste: título e explicação à esquerda, o controle à direita. */
 export function Linha({
@@ -558,6 +559,7 @@ function Sessoes() {
   )
   return (
     <>
+      <ParearCelularSecao />
       <section className="grupo-ajustes">
         <h3>Sessões abertas</h3>
         <div className="lista-ajustes">{navegadores.map(linha)}</div>

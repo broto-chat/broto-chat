@@ -329,6 +329,11 @@ export const api = {
   /** com 2FA ligado o servidor pede `codigo`; `apagarTokens` apaga os tokens pessoais junto (#597) */
   mudaSenha: (atual: string, nova: string, extra: { codigo?: string; apagarTokens?: boolean } = {}) =>
     pede<SenhaTrocada>('POST', '/conta/senha', { atual, nova, ...extra }),
+  /** #481: bilhete de 2 min e uso único para parear o celular por QR (só sessão de navegador) */
+  emiteParearCelular: () =>
+    pede<{ bilhete: string; url: string; validadeS: number }>('POST', '/conta/parear-celular'),
+  /** #481: o celular gasta o bilhete e abre a própria sessão */
+  entraParearCelular: (bilhete: string) => pede<Conta>('POST', '/conta/parear-celular/entrar', { bilhete }),
   sessoes: () => pede<Sessao[]>('GET', '/conta/sessoes'),
   fechaSessao: (id: string) => pede('DELETE', `/conta/sessoes/${id}`),
   criaToken: (nome: string) =>

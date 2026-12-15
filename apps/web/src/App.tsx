@@ -4,6 +4,7 @@ import { Casca } from './Casca'
 import { casa, useCaminho, vai } from './rota'
 import { abreWorkspace, fechaWorkspace, muda, useEstado } from './store'
 import { type ConviteAberto, Entrar } from './telas/Entrar'
+import { ParearCelular } from './telas/ParearCelular'
 import { RedefinirSenha } from './telas/RedefinirSenha'
 import { Avisos } from './ui/Avisos'
 import { Dicas } from './ui/Dicas'
@@ -69,6 +70,7 @@ function Conteudo() {
   }, [conta, ws, token, convite])
 
   if (caminho === '/redefinir-senha') return <RedefinirSenha />
+  if (caminho === '/parear') return <ParearCelular />
   if (erro)
     return (
       <main className="tela-cheia">

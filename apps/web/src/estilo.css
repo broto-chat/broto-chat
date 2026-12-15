@@ -5735,3 +5735,15 @@ kbd {
   color: var(--texto);
   text-decoration: none;
 }
+
+/* parear celular por QR (#481) */
+.parear-qr {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.qr-celular {
+  width: min(240px, 100%);
+  height: auto;
+  border-radius: var(--raio-controle);
+}
