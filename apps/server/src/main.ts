@@ -33,7 +33,12 @@ chmodSync(c.DATA_DIR, 0o700) // pasta que já existia com permissão ampla (#137
 const db = new Banco(join(c.DATA_DIR, 'broto.db'))
 const cifra = await criaCifra(segredoMestre(c.DATA_DIR, c.BROTO_SECRET))
 const erros = new RegistroErros()
-const { app, motor, apps, maquinas, religaMaquinas } = criaApp({ config: c, db, cifra, erros })
+const { app, motor, apps, maquinas, religaMaquinas, confereContasIaAntigas } = criaApp({
+  config: c,
+  db,
+  cifra,
+  erros,
+})
 // erro que escapou de tudo vai para o log. Promessa rejeitada não derruba o servidor e fica
 // no registro sem workspace, fora do relatório de qualquer dono (#537). Exceção síncrona
 // derruba como antes, porque o estado pode estar quebrado.
@@ -58,6 +63,11 @@ const servidor = Bun.serve({
   },
   websocket: maquinas.websocket,
 })
+try {
+  confereContasIaAntigas()
+} catch (e) {
+  console.error('contas de IA com endereço antigo:', descreveErro(e))
+}
 religaMaquinas().catch((e) => console.error('máquinas deste servidor:', descreveErro(e)))
 console.log(`broto.chat em http://localhost:${servidor.port} · dados em ${c.DATA_DIR}`)
 

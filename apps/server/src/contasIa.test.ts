@@ -489,3 +489,75 @@ describe('runtimes locais (#254)', () => {
     rmSync(dir2, { recursive: true, force: true })
   })
 })
+
+describe('contas antigas com endereço interno (#1019)', () => {
+  const u = pessoa()
+  let ws = ''
+  let wsId: string
+  beforeAll(async () => {
+    ws = (
+      await u('POST', '/api/conta/cadastro', {
+        nome: 'Antiga',
+        email: 'antiga@contas.test',
+        senha: 'senha-bem-longa-1',
+      })
+    ).dados.workspaces[0].id
+    wsId = ws
+  })
+  const salva = (apelido: string, enderecoBase: string) =>
+    banco.criaContaIa({
+      workspaceId: wsId,
+      provedor: 'openai',
+      apelido,
+      email: '',
+      plano: '',
+      ultimos4: '',
+      criadoPor: null,
+      enderecoBase,
+    })
+
+  test('na subida, conta com endereço interno para com motivo e deixa rastro; a pública segue ativa', () => {
+    const interna = salva('Interna', 'https://10.0.0.5/v1')
+    const metadados = salva('Metadados', 'https://169.254.169.254/v1')
+    const publica = salva('Publica', 'https://openrouter.ai/api/v1')
+    app.confereContasIaAntigas()
+    expect(banco.contaIa(interna.id)?.estado).toBe('invalida')
+    expect(banco.contaIa(interna.id)?.motivo).toContain('rede interna')
+    expect(banco.contaIa(metadados.id)?.estado).toBe('invalida')
+    expect(banco.contaIa(publica.id)?.estado).toBe('ativa')
+    const rastro = banco.eventos(wsId, 50, { tipo: 'conta_ia.endereco_recusado' })
+    expect(rastro).toHaveLength(2)
+    // rodar de novo não duplica o rastro
+    app.confereContasIaAntigas()
+    expect(banco.eventos(wsId, 50, { tipo: 'conta_ia.endereco_recusado' })).toHaveLength(2)
+  })
+
+  test('a lista também confere, e reativar com o endereço recusado dá 409 com o motivo', async () => {
+    const c = salva('Local', 'https://192.168.0.9/v1')
+    const lista = await u('GET', `/api/w/${wsId}/contas-ia`)
+    const v = lista.dados.find((x: Json) => x.id === c.id)
+    expect(v.estado).toBe('invalida')
+    expect(v.motivo).toContain('rede interna')
+    const r = await u('PATCH', `/api/w/${wsId}/contas-ia/${c.id}`, { estado: 'ativa' })
+    expect(r.status).toBe(409)
+    expect(r.dados.erro ?? r.texto).toContain('rede interna')
+  })
+
+  test('conta parada por outro motivo e conta local não são tocadas', async () => {
+    const outra = salva('Sem acesso', 'https://10.1.1.1/v1')
+    banco.atualizaContaIa(outra.id, { estado: 'invalida', motivo: 'A chave foi recusada.' })
+    const local = banco.criaContaIa({
+      workspaceId: wsId,
+      provedor: 'ollama',
+      apelido: 'Ollama',
+      email: '',
+      plano: '',
+      ultimos4: '',
+      criadoPor: null,
+      enderecoBase: 'http://127.0.0.1:11434/v1',
+    })
+    app.confereContasIaAntigas()
+    expect(banco.contaIa(outra.id)?.motivo).toBe('A chave foi recusada.')
+    expect(banco.contaIa(local.id)?.estado).toBe('ativa')
+  })
+})

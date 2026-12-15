@@ -150,7 +150,12 @@ import {
 } from './avisoVisivel'
 import type { Cifra } from './cifra'
 import { criaEnviador, type Enviador } from './email'
-import { ipPrivadoLiberado, recusaEnderecoLocal, recusaEnderecoNuvem } from './enderecoLocal'
+import {
+  ipPrivadoLiberado,
+  MOTIVO_ENDERECO_CONTA,
+  recusaEnderecoLocal,
+  recusaEnderecoNuvem,
+} from './enderecoLocal'
 import {
   Bilhetes,
   DURACAO_ENTRADA_LOCAL_MS,
@@ -5121,6 +5126,34 @@ export function criaApp(d: Dependencias) {
       if (velha.provedor === 'claude-code') void loginsClaude.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
     }
   }
+  /**
+   * Conta compatível com OpenAI salva antes da regra de endereço (#1017): se o endereço hoje seria
+   * recusado, ela para com um motivo em português e o aviso aparece na tela de IA (#1019). Se a
+   * regra afrouxar (rede privada liberada pelo admin), ela volta sozinha. Só mexe nas contas que
+   * nós mesmos paramos (pelo texto do motivo): conta parada por outro motivo fica como está.
+   */
+  const confereEnderecosContasIa = (ws: Id) => {
+    for (const conta of db.contasIa(ws)) {
+      if (conta.provedor !== 'openai' || !conta.enderecoBase || conta.estado === 'desativada') continue
+      const recusa = recusaEnderecoNuvem(conta.enderecoBase, { redePrivada: cfg.CONTAS_IA_REDE_PRIVADA })
+      const nossa = conta.estado === 'invalida' && conta.motivo === MOTIVO_ENDERECO_CONTA
+      if (recusa && conta.estado !== 'invalida') {
+        db.atualizaContaIa(conta.id, { estado: 'invalida', limiteAte: null, motivo: MOTIVO_ENDERECO_CONTA })
+        db.registra({
+          workspaceId: ws,
+          tipo: 'conta_ia.endereco_recusado',
+          atorTipo: 'sistema',
+          atorId: null,
+          resumo: `A conta de IA ${conta.apelido} parou: o endereço dela não é aceito mais`,
+          dados: { contaId: conta.id },
+        })
+        avisa(ws, { tipo: 'contas_ia', workspaceId: ws })
+      } else if (!recusa && nossa) {
+        db.atualizaContaIa(conta.id, { estado: 'ativa', motivo: null })
+        avisa(ws, { tipo: 'contas_ia', workspaceId: ws })
+      }
+    }
+  }
   /** a última conferência do login de cada conta Claude (a conferência roda o `claude`, então no máximo a cada 10 min) */
   const conferidaEm = new Map<Id, number>()
   const confereLogins = (ws: Id) => {
@@ -5181,6 +5214,7 @@ export function criaApp(d: Dependencias) {
     exige(c, 'chaves.ia')
     purgaContas()
     confereLogins(c.get('workspace').id)
+    confereEnderecosContasIa(c.get('workspace').id)
     return c.json(db.contasIa(c.get('workspace').id))
   })
 
@@ -5392,6 +5426,8 @@ export function criaApp(d: Dependencias) {
         .some((x) => x.id !== conta.id && x.apelido.toLowerCase() === b.apelido?.toLowerCase())
     )
       throw new ErroPedido(409, `Já existe uma conta chamada ${b.apelido}.`)
+    if (b.estado === 'ativa' && conta.estado === 'invalida' && conta.motivo === MOTIVO_ENDERECO_CONTA)
+      throw new ErroPedido(409, MOTIVO_ENDERECO_CONTA)
     if (b.estado === 'ativa' && conta.estado === 'invalida')
       throw new ErroPedido(409, 'A credencial desta conta não vale mais. Troque a credencial para reativar.')
     const nova = db.atualizaContaIa(conta.id, b)
@@ -6729,6 +6765,11 @@ export function criaApp(d: Dependencias) {
     return p
   }
 
+  /** Na subida: conta de IA com endereço que a regra nova recusa para e avisa (#1019). */
+  const confereContasIaAntigas = () => {
+    for (const w of db.todosWorkspaces()) confereEnderecosContasIa(w.id)
+  }
+
   /** As máquinas "neste servidor" voltam junto com ele. */
   const religaMaquinas = async () => {
     for (const w of db.todosWorkspaces())
@@ -6739,7 +6780,18 @@ export function criaApp(d: Dependencias) {
       }
   }
 
-  return { app, motor, central, apps, maquinas, religaMaquinas, githubApp, avisa, reverificaDominiosSso }
+  return {
+    app,
+    motor,
+    central,
+    apps,
+    maquinas,
+    religaMaquinas,
+    confereContasIaAntigas,
+    githubApp,
+    avisa,
+    reverificaDominiosSso,
+  }
 }
 
 function tipoDe(caminho: string) {
