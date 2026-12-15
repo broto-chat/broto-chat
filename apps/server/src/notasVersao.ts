@@ -37,6 +37,12 @@ const NOTAS: Record<string, string[]> = {
     'Agentes com Claude Code voltam a rodar comandos: o pedido de ok aparece na conversa e o GitHub do time vale.',
   ],
   '0.2.7': ['Chaves do cofre que um processo em segundo plano imprime chegam escondidas na conversa.'],
+  '0.2.8': [
+    'Caixa de entrada própria: o que espera você fica em cima, com aprovar, responder e votar ali mesmo.',
+    'Contrato do projeto: com um broto.json no repositório, o agente confere testes e regras e só abre o PR quando tudo passa.',
+    'Provas na tarefa: prints, vídeo e diagrama de estados para revisar o trabalho rodando, e o botão Virar regra do projeto.',
+    'Até 50 agentes ao mesmo tempo, com o que você pede na frente da fila e o painel Trabalho, Operação.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
