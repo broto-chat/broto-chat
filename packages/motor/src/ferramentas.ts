@@ -32,6 +32,7 @@ import {
   tipoDe,
   type Workspace,
 } from '@broto/tipos'
+import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
 import { htmlParaTexto } from './conteudoDeFora'
@@ -59,6 +60,8 @@ export interface Contexto {
   credencialGit?: () => Promise<string | null>
   /** uma chave ou endereço do workspace (BRAVE_API_KEY, SEARXNG_URL…), cifrado no banco ou do ambiente */
   chave?: (nome: string) => string | undefined
+  /** processos em segundo plano na pasta do servidor, para o agente sem máquina (ADR 0080) */
+  processos?: GerenteDeProcessos
   /** a chamada de ferramenta em curso (para ligar uma delegação à resposta que ela espera) */
   chamadaId?: string
   /** aborta quando a execução para ou a ferramenta estoura o tempo: quem roda processo ou rede deve obedecer */
@@ -146,6 +149,68 @@ const TIPOS_DE_IMAGEM: Record<string, string> = {
 
 /** Quantas imagens da web cada execução já mostrou: até 10. */
 const mostradas = new Map<string, number>()
+
+/**
+ * As variáveis de um comando: as chaves do cofre pedidas e, para git e gh, o GitHub do time
+ * (ADR 0062). Devolve também quem esconder da saída.
+ */
+async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
+  // as chaves do cofre viram variáveis; a saída volta com os valores escondidos
+  const env: Record<string, string> = {}
+  for (const n of Array.isArray(a.segredos) ? a.segredos.map(String) : []) {
+    const it = itemDoCofre(ctx, n)
+    env[it.tipo === 'chave' ? it.nome : n.toUpperCase().replace(/[^A-Z0-9_]/g, '_')] = await valorDoCofre(
+      ctx,
+      it.id,
+    )
+  }
+  const segredosUsados = Object.keys(env)
+  const ocultos = Object.values(env)
+  // git e gh com o GitHub ligado ao time: o mesmo login do conector, sem chave no cofre (ADR 0062)
+  if (/\b(git|gh)\b/.test(texto(a.comando))) {
+    const token = await ctx.credencialGit?.().catch(() => null)
+    if (token) {
+      Object.assign(env, ambienteGitHub(token, env))
+      segredosUsados.push('GitHub do time')
+      ocultos.push(token)
+    }
+  }
+  const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
+  return { env, segredosUsados, esconde }
+}
+
+/** Quem esconder na saída de cada processo (os valores do cofre que ele recebeu); só nesta vida do servidor. */
+const ocultosDoProcesso = new Map<string, (t: string) => string>()
+
+/** "rodando há 3 min", "terminou com código 0 em 42 s", "parado". */
+export function descreveProcesso(
+  p: Pick<Processo, 'estado' | 'inicio' | 'fim' | 'codigo'>,
+  agora = Date.now(),
+) {
+  const dur = (ms: number) =>
+    ms < 60_000
+      ? `${Math.round(ms / 1000)} s`
+      : ms < 3_600_000
+        ? `${Math.round(ms / 60_000)} min`
+        : `${(ms / 3_600_000).toFixed(1)} h`
+  if (p.estado === 'rodando') return `rodando há ${dur(agora - p.inicio)}`
+  if (p.estado === 'terminou')
+    return `terminou com código ${p.codigo ?? '?'} em ${dur((p.fim ?? agora) - p.inicio)}`
+  if (p.estado === 'parado') return 'parado'
+  return 'perdido (a máquina reiniciou ou o processo sumiu)'
+}
+
+/** Pede à máquina do agente ou faz na pasta do servidor. */
+async function pedeProcesso<T>(
+  ctx: Contexto,
+  acao: { acao: 'listar' } | { acao: 'ver'; id: string; linhas: number } | { acao: 'parar'; id: string },
+  local: () => T | Promise<T>,
+): Promise<T> {
+  if (!ctx.maquina) return local()
+  const m = ctx.maquina
+  if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+  return m.central.pede<T>(m.id, { tipo: 'processo', agente: ctx.agente.id, ...acao })
+}
 
 export const FERRAMENTAS: Ferramenta[] = [
   {
@@ -276,28 +341,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       `Rodar \`${texto(a.comando).slice(0, 80)}\`${Array.isArray(a.segredos) && a.segredos.length ? ` com ${a.segredos.join(', ')}` : ''}`,
     deFora: () => 'saída de comando',
     async executa(ctx, a) {
-      // as chaves do cofre viram variáveis; a saída volta com os valores escondidos
-      const env: Record<string, string> = {}
-      for (const n of Array.isArray(a.segredos) ? a.segredos.map(String) : []) {
-        const it = itemDoCofre(ctx, n)
-        env[it.tipo === 'chave' ? it.nome : n.toUpperCase().replace(/[^A-Z0-9_]/g, '_')] = await valorDoCofre(
-          ctx,
-          it.id,
-        )
-      }
-      const segredosUsados = Object.keys(env)
-      const ocultos = Object.values(env)
-      // git e gh com o GitHub ligado ao time: o mesmo login do conector, sem chave no cofre (ADR 0062)
-      if (/\b(git|gh)\b/.test(texto(a.comando))) {
-        const token = await ctx.credencialGit?.().catch(() => null)
-        if (token) {
-          Object.assign(env, ambienteGitHub(token, env))
-          segredosUsados.push('GitHub do time')
-          ocultos.push(token)
-        }
-      }
-      const esconde = (t: string) =>
-        ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
+      const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, a)
       const lim = ctx.comandos ?? LIMITES_COMANDO
       const comando = texto(a.comando)
       const rastro = (
@@ -370,6 +414,148 @@ export const FERRAMENTAS: Ferramenta[] = [
       )
       rastro(r, 'local')
       return mostra(r)
+    },
+  },
+  {
+    nome: 'processo_iniciar',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Inicia um comando que continua rodando em segundo plano no seu computador: servidor de desenvolvimento ' +
+      '(npm run dev), build ou testes demorados, um download grande. Volta na hora com o id; leia a saída com ' +
+      'processo_ver e pare com processo_parar. Por padrão você é acordado nesta conversa quando ele terminar, com o ' +
+      'código e as últimas linhas: não fique conferindo em loop. Para comandos rápidos, use rodar_comando.',
+    parametros: obj(
+      {
+        comando: str('o comando'),
+        nome: str('nome curto, como "dev do site"'),
+        avisar_ao_terminar: { type: 'boolean', description: 'acordar você quando terminar; padrão sim' },
+        segredos: { type: 'array', items: { type: 'string' }, description: 'nomes de chaves do cofre' },
+      },
+      ['comando'],
+    ),
+    risco: () => 'alto',
+    titulo: (a) => `Iniciar \`${texto(a.comando).slice(0, 80)}\` em segundo plano`,
+    async executa(ctx, a) {
+      const comando = texto(a.comando).trim()
+      if (!comando) throw new Error('falta o comando')
+      const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, a)
+      const nome = texto(a.nome).trim().slice(0, 80) || undefined
+      let p: Processo
+      if (ctx.maquina) {
+        const m = ctx.maquina
+        if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+        p = await m.central.pede<Processo>(m.id, {
+          tipo: 'processo',
+          agente: ctx.agente.id,
+          acao: 'iniciar',
+          comando,
+          env,
+          ...(nome ? { nome } : {}),
+        })
+      } else {
+        if (!ctx.processos) throw new Error('processos em segundo plano não estão disponíveis aqui')
+        await mkdir(ctx.pasta, { recursive: true })
+        p = ctx.processos.inicia({
+          agente: ctx.agente.id,
+          pasta: ctx.pasta,
+          comando,
+          ...(nome ? { nome } : {}),
+          env: { ...ambienteSeguro(process.env), ...env },
+        })
+      }
+      ocultosDoProcesso.set(p.id, esconde)
+      ctx.db.registra({
+        workspaceId: ctx.agente.workspaceId,
+        tipo: 'comando.processo',
+        atorTipo: 'agente',
+        atorId: ctx.agente.id,
+        resumo: `${ctx.agente.nome} iniciou \`${esconde(comando).slice(0, 80)}\` em segundo plano`,
+        dados: {
+          execucaoId: ctx.execucao.id,
+          processo: p.id,
+          comando: esconde(comando).slice(0, 2000),
+          segredos: segredosUsados,
+          onde: ctx.maquina ? 'maquina' : 'local',
+        },
+      })
+      const avisa = a.avisar_ao_terminar !== false
+      if (avisa)
+        ctx.db.criaVigia({
+          workspaceId: ctx.agente.workspaceId,
+          agenteId: ctx.agente.id,
+          conversaId: ctx.execucao.conversaId,
+          threadId: ctx.execucao.threadId,
+          pessoaId: ctx.execucao.pessoaId,
+          tipo: 'processo',
+          alvo: { processo: p.id, nome: p.nome, ...(ctx.maquina ? { maquina: ctx.maquina.id } : {}) },
+          motivo: `o processo ${p.nome} terminar`,
+          proximaEm: Date.now() + 10_000,
+          // um servidor de desenvolvimento pode ficar dias no ar: a vigia dura até 7
+          expiraEm: Date.now() + 7 * 86_400_000,
+        })
+      return `Processo ${p.id} (${p.nome}) rodando em segundo plano, pid ${p.pid}.${
+        avisa ? ' Você será acordado aqui quando ele terminar.' : ''
+      } Veja a saída com processo_ver.`
+    },
+  },
+  {
+    nome: 'processo_ver',
+    grupo: 'comandos',
+    nivel: 'ler',
+    descricao:
+      'Mostra o estado de um processo em segundo plano (rodando, terminou, parado), o código de saída, as portas ' +
+      'que ele anunciou e as últimas linhas da saída. Sem id, lista os seus processos.',
+    parametros: obj({
+      id: str('o id do processo; vazio lista todos'),
+      linhas: { type: 'number', description: 'até 400; padrão 80' },
+    }),
+    risco: () => 'baixo',
+    titulo: (a) => (texto(a.id) ? `Ver o processo ${texto(a.id)}` : 'Listar processos'),
+    deFora: () => 'saída de processo',
+    async executa(ctx, a) {
+      const id = texto(a.id).trim()
+      if (!id) {
+        const lista = await pedeProcesso<{ processos: Processo[] }>(ctx, { acao: 'listar' }, () => ({
+          processos: ctx.processos?.lista(ctx.agente.id, ctx.pasta) ?? [],
+        }))
+        if (!lista.processos.length) return 'Você não tem processos em segundo plano.'
+        return lista.processos
+          .slice(-20)
+          .reverse()
+          .map((p) => `${p.id} · ${p.nome} · ${descreveProcesso(p)}`)
+          .join('\n')
+      }
+      const linhas = Math.max(1, Math.min(Number(a.linhas) || 80, 400))
+      const v = await pedeProcesso<VistaProcesso>(ctx, { acao: 'ver', id, linhas }, () => {
+        if (!ctx.processos) throw new Error('esse processo não existe')
+        return ctx.processos.ve(ctx.agente.id, ctx.pasta, id, linhas)
+      })
+      const esconde = ocultosDoProcesso.get(id) ?? ((t: string) => t)
+      return `${v.nome} · ${descreveProcesso(v)}${v.portas.length ? ` · portas ${v.portas.join(', ')}` : ''}\n${
+        esconde(v.saida).slice(-LIMITE) || '(sem saída ainda)'
+      }`
+    },
+  },
+  {
+    nome: 'processo_parar',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao: 'Para um processo em segundo plano seu, com tudo o que ele abriu.',
+    parametros: obj({ id: str('o id do processo') }, ['id']),
+    risco: () => 'baixo',
+    titulo: (a) => `Parar o processo ${texto(a.id)}`,
+    async executa(ctx, a) {
+      const id = texto(a.id).trim()
+      const p = await pedeProcesso<Processo>(ctx, { acao: 'parar', id }, () => {
+        if (!ctx.processos) throw new Error('esse processo não existe')
+        return ctx.processos.para(ctx.agente.id, ctx.pasta, id)
+      })
+      // parado de propósito: ninguém precisa ser acordado por isso
+      for (const v of ctx.db.vigiasDoAgente(ctx.agente.id))
+        if (v.tipo === 'processo' && v.alvo.processo === id)
+          ctx.db.atualizaVigia(v.id, { estado: 'cancelada' })
+      return `${p.nome}: ${descreveProcesso(p)}.`
     },
   },
   {

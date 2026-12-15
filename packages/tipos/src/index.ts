@@ -2045,3 +2045,25 @@ export interface ChatTelegram {
   nomeChat: string
   criadoEm: number
 }
+
+/**
+ * Uma vigia (ADR 0080): o agente volta a esta conversa quando algo acontece. `processo`: um
+ * processo em segundo plano terminou; `gancho`: um link exclusivo foi chamado; `pagina`: uma página
+ * passou a mostrar (ou deixou de mostrar) um texto.
+ */
+export interface Vigia {
+  id: Id
+  workspaceId: Id
+  agenteId: Id
+  conversaId: Id | null
+  threadId: Id | null
+  pessoaId: Id | null
+  tipo: 'processo' | 'gancho' | 'pagina'
+  alvo: Record<string, unknown>
+  motivo: string
+  estado: 'ativa' | 'disparou' | 'vencida' | 'cancelada'
+  proximaEm: number
+  expiraEm: number
+  criadoEm: number
+  disparouEm: number | null
+}

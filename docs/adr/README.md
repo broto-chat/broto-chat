@@ -78,3 +78,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0079](0079-troca-do-segredo-mestre.md) | Troca do BROTO_SECRET num comando: cópia antes, recifra cofre, segredos e 2FA, confere e só então guarda o novo; nunca imprime segredo (aceito) |
 | [0074](0074-busca-na-web-e-imagens-da-web.md) | Busca na web (Brave, SearXNG ou DuckDuckGo sem chave) e imagens da web na resposta, copiadas e entregues (aceito) |
 | [0077](0077-mensagens-de-voz.md) | Mensagens de voz: o áudio vai como anexo e o texto da mensagem é a transcrição (formato OpenAI: OpenAI, Groq ou Whisper do time) (aceito) |
+| [0080](0080-processos-em-segundo-plano-e-vigias.md) | Processos em segundo plano (na máquina ou na pasta do servidor) e vigias que acordam o agente na conversa quando o processo termina (aceito) |

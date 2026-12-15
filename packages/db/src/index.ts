@@ -79,6 +79,7 @@ import {
   type Setor,
   SSO_PADRAO,
   type Tarefa,
+  type Vigia,
   type Workspace,
 } from '@broto/tipos'
 
@@ -587,6 +588,23 @@ const paraEvento = (l: Linha): Evento => ({
  * O banco do broto.chat: um arquivo SQLite e os repositórios em cima dele. Use `:memory:`
  * nos testes.
  */
+const paraVigia = (l: Record<string, unknown>): Vigia => ({
+  id: s(l.id),
+  workspaceId: s(l.workspace_id),
+  agenteId: s(l.agente_id),
+  conversaId: ou(l.conversa_id),
+  threadId: ou(l.thread_id),
+  pessoaId: ou(l.pessoa_id),
+  tipo: s(l.tipo) as Vigia['tipo'],
+  alvo: json<Record<string, unknown>>(l.alvo, {}),
+  motivo: s(l.motivo),
+  estado: s(l.estado) as Vigia['estado'],
+  proximaEm: n(l.proxima_em),
+  expiraEm: n(l.expira_em),
+  criadoEm: n(l.criado_em),
+  disparouEm: l.disparou_em == null ? null : n(l.disparou_em),
+})
+
 export class Banco {
   readonly sql: Database
 
@@ -1858,6 +1876,68 @@ export class Banco {
       ...args,
       Math.min(o.limite ?? 30, 100),
     ).map((l) => ({ mensagem: paraMensagem(l), trecho: s(l.trecho).replace(/\s+/g, ' ').trim() }))
+  }
+
+  // ---- vigias (ADR 0080)
+
+  criaVigia(v: Omit<Vigia, 'id' | 'estado' | 'criadoEm' | 'disparouEm'> & { tokenHash?: string }): Vigia {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO vigias (id, workspace_id, agente_id, conversa_id, thread_id, pessoa_id, tipo, alvo, motivo, estado,
+         proxima_em, expira_em, token_hash, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ativa', ?, ?, ?, ?)`,
+      id,
+      v.workspaceId,
+      v.agenteId,
+      v.conversaId,
+      v.threadId,
+      v.pessoaId,
+      v.tipo,
+      JSON.stringify(v.alvo),
+      v.motivo,
+      v.proximaEm,
+      v.expiraEm,
+      v.tokenHash ?? null,
+      Date.now(),
+    )
+    return this.vigia(id) as Vigia
+  }
+
+  vigia(id: Id): Vigia | null {
+    const l = this.um('SELECT * FROM vigias WHERE id = ?', id)
+    return l ? paraVigia(l) : null
+  }
+
+  /** A vigia ativa de um link de gancho, pelo hash do token. */
+  vigiaDoToken(tokenHash: string): Vigia | null {
+    const l = this.um("SELECT * FROM vigias WHERE token_hash = ? AND estado = 'ativa'", tokenHash)
+    return l ? paraVigia(l) : null
+  }
+
+  /** As vigias ativas que já devem ser conferidas. */
+  vigiasVencidas(agora: number, limite = 100): Vigia[] {
+    return this.todos(
+      "SELECT * FROM vigias WHERE estado = 'ativa' AND proxima_em <= ? ORDER BY proxima_em LIMIT ?",
+      agora,
+      limite,
+    ).map(paraVigia)
+  }
+
+  vigiasDoAgente(agenteId: Id, soAtivas = true): Vigia[] {
+    return this.todos(
+      `SELECT * FROM vigias WHERE agente_id = ? ${soAtivas ? "AND estado = 'ativa'" : ''} ORDER BY criado_em DESC LIMIT 50`,
+      agenteId,
+    ).map(paraVigia)
+  }
+
+  atualizaVigia(id: Id, d: Partial<Pick<Vigia, 'estado' | 'proximaEm' | 'alvo' | 'disparouEm'>>) {
+    const campos: string[] = []
+    const args: unknown[] = []
+    if (d.estado) campos.push('estado = ?') && args.push(d.estado)
+    if (d.proximaEm !== undefined) campos.push('proxima_em = ?') && args.push(d.proximaEm)
+    if (d.alvo) campos.push('alvo = ?') && args.push(JSON.stringify(d.alvo))
+    if (d.disparouEm !== undefined) campos.push('disparou_em = ?') && args.push(d.disparouEm)
+    if (campos.length) this.roda(`UPDATE vigias SET ${campos.join(', ')} WHERE id = ?`, ...args, id)
+    return this.vigia(id)
   }
 
   mensagem(id: Id): Mensagem | null {

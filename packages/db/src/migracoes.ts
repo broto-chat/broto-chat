@@ -882,4 +882,26 @@ export const MIGRACOES: string[] = [
     UNIQUE (workspace_id, chat_id)
   );
   `,
+  // vigias (ADR 0080): o agente volta quando algo acontece (um processo termina, um link é chamado)
+  `
+  CREATE TABLE vigias (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    agente_id TEXT NOT NULL REFERENCES agentes(id) ON DELETE CASCADE,
+    conversa_id TEXT REFERENCES conversas(id) ON DELETE CASCADE,
+    thread_id TEXT,
+    pessoa_id TEXT,
+    tipo TEXT NOT NULL,
+    alvo TEXT NOT NULL DEFAULT '{}',
+    motivo TEXT NOT NULL DEFAULT '',
+    estado TEXT NOT NULL DEFAULT 'ativa',
+    proxima_em INTEGER NOT NULL,
+    expira_em INTEGER NOT NULL,
+    token_hash TEXT,
+    criado_em INTEGER NOT NULL,
+    disparou_em INTEGER
+  );
+  CREATE INDEX vigias_proximas ON vigias(estado, proxima_em);
+  CREATE UNIQUE INDEX vigias_token ON vigias(token_hash) WHERE token_hash IS NOT NULL;
+  `,
 ]

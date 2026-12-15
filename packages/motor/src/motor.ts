@@ -45,9 +45,11 @@ import {
   tamanhoLegivel,
   type Veredito,
   type Verificacao,
+  type Vigia,
   verificaPorRegras,
   type Workspace,
 } from '@broto/tipos'
+import { GerenteDeProcessos, type VistaProcesso } from '@broto/tipos/processos'
 
 /**
  * Como os agentes escrevem e agem na conversa. Vem dos problemas vistos de verdade: plano
@@ -101,6 +103,7 @@ import {
   camadasDe,
   caminhoDoAnexo,
   DA_MAQUINA,
+  descreveProcesso,
   disponiveis,
   type Ferramenta,
   type PedidoDelegacao,
@@ -271,6 +274,9 @@ export class Motor {
   /** workspaces com "parar tudo" em andamento (até as execuções soltarem) */
   private readonly parandoWs = new Set<Id>()
   private relogio: ReturnType<typeof setInterval> | null = null
+  /** processos em segundo plano dos agentes sem máquina, na pasta do servidor (ADR 0080) */
+  readonly processos = new GerenteDeProcessos()
+  private conferindoVigias = false
   private readonly resumindo = new Set<string>()
   private batimento: ReturnType<typeof setInterval> | null = null
   /** timers soltos (voltar a "parado", juntar mensagens): encerra() cancela todos */
@@ -1325,8 +1331,10 @@ export class Motor {
       ...(this.o.cofre ? { cofre: this.o.cofre } : {}),
       ...(this.o.ganchos ? { ganchos: this.o.ganchos } : {}),
       ...(this.o.comandos ? { comandos: this.o.comandos } : {}),
-      chave: (nome: string) => this.o.chave(ws.id, nome),
+      ...(this.o.comandos ? { comandos: this.o.comandos } : {}),
+      processos: this.processos,
     }
+    ctx.buscaSimilar
     ctx.buscaSimilar = this.buscaSimilar(agente, ws.id)
     ctx.delega = (p) => this.delega(e, agente, ctx.chamadaId ?? '', p, partes)
     ctx.recebe = (d) => {
@@ -2347,12 +2355,93 @@ export class Motor {
     this.relogio = setInterval(() => {
       this.verificaRotinas()
       this.verificaPrazos()
+      this.verificaVigias().catch((erro) => console.error('[motor] vigias', descreveErro(erro)))
       // acorda quem esperava uma nova tentativa e as mensagens que juntavam
       this.enfileira()
       this.curaMemorias().catch((erro) => console.error('[motor] curadoria', descreveErro(erro)))
     }, intervaloMs)
     this.verificaRotinas()
     this.verificaPrazos()
+  }
+
+  // ---- vigias (ADR 0080): o agente volta quando algo acontece
+
+  /** Acorda o agente na conversa da vigia, uma vez só, com o que aconteceu. */
+  disparaVigia(v: Vigia, texto: string, titulo: string) {
+    if (v.estado !== 'ativa') return false
+    this.db.atualizaVigia(v.id, { estado: 'disparou', disparouEm: agora() })
+    const agente = this.db.agente(v.agenteId)
+    if (!agente || agente.arquivado) return false
+    this.recebe({
+      workspaceId: v.workspaceId,
+      agenteId: v.agenteId,
+      tipo: 'mensagem',
+      chave: `vigia:${v.id}`,
+      conversaId: v.conversaId,
+      threadId: v.threadId,
+      pessoaId: v.pessoaId,
+      texto,
+      titulo: titulo.slice(0, 80),
+    })
+    return true
+  }
+
+  /** Confere as vigias que venceram a hora: processo que terminou, página que mudou. */
+  async verificaVigias() {
+    if (this.conferindoVigias) return
+    this.conferindoVigias = true
+    try {
+      const t = agora()
+      for (const v of this.db.vigiasVencidas(t)) {
+        if (v.expiraEm <= t) {
+          this.db.atualizaVigia(v.id, { estado: 'vencida' })
+          continue
+        }
+        if (v.tipo === 'processo') await this.confereProcesso(v)
+        else this.db.atualizaVigia(v.id, { proximaEm: v.expiraEm })
+      }
+    } finally {
+      this.conferindoVigias = false
+    }
+  }
+
+  private async confereProcesso(v: Vigia) {
+    const id = String(v.alvo.processo ?? '')
+    const maquinaId = typeof v.alvo.maquina === 'string' ? v.alvo.maquina : null
+    const proxima = () => this.db.atualizaVigia(v.id, { proximaEm: agora() + 15_000 })
+    let p: VistaProcesso
+    try {
+      if (maquinaId) {
+        const central = this.o.maquinas
+        // máquina desligada: confere de novo depois (a vigia vence no prazo dela)
+        if (!central?.ligada(maquinaId))
+          return void this.db.atualizaVigia(v.id, { proximaEm: agora() + 60_000 })
+        p = await central.pede<VistaProcesso>(maquinaId, {
+          tipo: 'processo',
+          agente: v.agenteId,
+          acao: 'ver',
+          id,
+          linhas: 30,
+        })
+      } else p = this.processos.ve(v.agenteId, pastaDoAgente(this.o.dataDir, v.agenteId), id, 30)
+    } catch {
+      // o processo sumiu do estado da máquina: avisa que não dá para saber como terminou
+      this.disparaVigia(
+        v,
+        `Não encontrei mais o processo ${id} (${String(v.alvo.nome ?? '')}): a máquina pode ter reiniciado.`,
+        `Processo ${id}`,
+      )
+      return
+    }
+    if (p.estado === 'rodando') return void proxima()
+    const fim = p.saida.trim().split('\n').slice(-30).join('\n')
+    this.disparaVigia(
+      v,
+      `O processo em segundo plano "${p.nome}" (${p.id}) ${descreveProcesso(p)}.${
+        fim ? `\nÚltimas linhas da saída:\n${fim.slice(-4000)}` : ''
+      }\nSiga o trabalho a partir daqui.`,
+      `Processo ${p.nome} terminou`,
+    )
   }
 
   // ---- delegações entre agentes
@@ -2579,6 +2668,7 @@ export class Motor {
     if (this.relogio) clearInterval(this.relogio)
     if (this.batimento) clearInterval(this.batimento)
     for (const c of this.emCurso.values()) c.abort()
+    this.processos.encerra()
   }
 }
 

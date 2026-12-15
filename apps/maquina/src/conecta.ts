@@ -2,6 +2,7 @@ import { statfs } from 'node:fs/promises'
 import { cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime } from 'node:os'
 import { ambienteSeguro, type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@broto/tipos'
 import { rodaComLimites } from '@broto/tipos/comando'
+import { GerenteDeProcessos } from '@broto/tipos/processos'
 import { atualizaPrograma } from './atualiza'
 import { leBaixado, listaBaixados } from './baixados'
 import { Computador, recursosDoComputador } from './computador'
@@ -78,6 +79,7 @@ export function conectaMaquina(op: OpcoesMaquina) {
   const computador = Boolean(op.computador)
   const telas = computador ? new Computador(op.raiz, op.usa) : new Telas(op.raiz)
   const usos = new RegistroDeUso()
+  const processos = new GerenteDeProcessos()
   const retratos = new Retratos(op.raiz)
   const ultimoRetrato = new Map<string, number>()
   const rodando = new Map<string, number>()
@@ -139,6 +141,26 @@ export function conectaMaquina(op: OpcoesMaquina) {
             else rodando.set(o.agente, n)
           }
         }
+      case 'processo': {
+        const pasta = telas.pasta(o.agente)
+        if (o.acao === 'listar') return { processos: processos.lista(o.agente, pasta) }
+        if (o.acao === 'ver') return processos.ve(o.agente, pasta, o.id, o.linhas)
+        if (o.acao === 'parar') return processos.para(o.agente, pasta, o.id)
+        op.usa?.(o.agente, `processo: ${o.comando.slice(0, 80)}`)
+        const display = telas.display(o.agente)
+        return processos.inicia({
+          agente: o.agente,
+          pasta,
+          comando: o.comando,
+          ...(o.nome ? { nome: o.nome } : {}),
+          env: {
+            ...(ambienteSeguro(process.env) as Record<string, string>),
+            ...(computador ? {} : { HOME: pasta }),
+            ...(display !== null ? { DISPLAY: `:${display}` } : {}),
+            ...(o.env ?? {}),
+          },
+        })
+      }
       case 'retratos': {
         const pasta = telas.pasta(o.agente)
         if (o.acao === 'listar') return { retratos: retratos.lista(o.agente, pasta) }

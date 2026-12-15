@@ -51,6 +51,13 @@ export type Ordem =
   | { tipo: 'baixado'; agente: Id; nome: string }
   /** quem usou a tela do agente (último uso e usos dos últimos 120 s), só para aviso */
   | { tipo: 'uso-tela'; agente: Id }
+  /** processos em segundo plano do agente (ADR 0080): servidor de desenvolvimento, build longo */
+  | ({ tipo: 'processo'; agente: Id } & (
+      | { acao: 'iniciar'; comando: string; nome?: string; env?: Record<string, string> }
+      | { acao: 'ver'; id: string; linhas?: number }
+      | { acao: 'parar'; id: string }
+      | { acao: 'listar' }
+    ))
   /** como a máquina está agora: carga, memória e disco */
   | { tipo: 'saude' }
   /** fecha todas as telas e navegadores e reconecta (os agentes voltam limpos) */
