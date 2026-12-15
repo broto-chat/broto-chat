@@ -3119,6 +3119,30 @@ export function criaApp(d: Dependencias) {
   })
 
   /** Editar uma mensagem sua; se o agente ainda não respondeu, ele lê a versão nova. */
+  // busca nas mensagens que a pessoa vê, com filtro de autor e de conversa (ADR 0067)
+  w.get('/mensagens/busca', (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    const q = (c.req.query('q') ?? '').slice(0, 200)
+    const de = c.req.query('de') || undefined
+    const em = c.req.query('em') || undefined
+    const achados = db.buscaMensagens(ws.id, p.id, q, {
+      ...(de ? { autorId: de } : {}),
+      ...(em ? { conversaId: em } : {}),
+    })
+    return c.json(
+      achados.map(({ mensagem: m, trecho }) => ({
+        id: m.id,
+        conversaId: m.conversaId,
+        threadId: m.threadId,
+        autorTipo: m.autorTipo,
+        autorId: m.autorId,
+        criadoEm: m.criadoEm,
+        trecho,
+      })),
+    )
+  })
+
   w.patch('/mensagens/:id', async (c) => {
     const ws = c.get('workspace')
     const m = db.mensagem(c.req.param('id'))

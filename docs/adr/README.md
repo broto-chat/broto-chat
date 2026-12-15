@@ -66,3 +66,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0061](0061-leituras-de-apps-oficiais-e-aprovar-sempre.md) | Leituras de apps oficiais (catálogo, no endereço do fornecedor) não pedem ok; "aprovar sempre" resolve os pedidos iguais que esperam (aceito, muda a 0047) |
 | [0062](0062-git-com-o-github-do-time.md) | git e gh nos comandos do agente usam o GitHub ligado ao time (helper de credencial só para github.com), sem chave no cofre (aceito) |
 | [0065](0065-o-agente-diz-o-que-vai-fazer.md) | O agente diz numa linha o que vai fazer antes de trabalho demorado (`avisar_agora`), uma vez por tarefa, sem @ nem segredo (aceito) |
+| [0067](0067-busca-nas-mensagens.md) | Busca nas mensagens do workspace no ⌘K: índice FTS5, só o que a pessoa vê, filtros `de:` e `em:` (aceito) |

@@ -5492,3 +5492,16 @@ kbd {
 .avatar-app {
   color: var(--texto-suave);
 }
+
+/* mensagens achadas no ⌘K (ADR 0067): o trecho com os achados marcados */
+.busca .trecho-busca {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.busca .trecho-busca mark {
+  background: color-mix(in srgb, var(--acento) 24%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}

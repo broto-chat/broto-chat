@@ -1813,6 +1813,51 @@ export class Banco {
     return m
   }
 
+  /**
+   * Busca nas mensagens que a pessoa vê (ADR 0067): todas as palavras, por prefixo, sem acento.
+   * Mais novas primeiro. O trecho marca os achados entre \u0002 e \u0003.
+   */
+  buscaMensagens(
+    workspaceId: Id,
+    pessoaId: Id,
+    consulta: string,
+    o: { autorId?: Id; conversaId?: Id; limite?: number } = {},
+  ): { mensagem: Mensagem; trecho: string }[] {
+    const palavras = consulta
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((x) => x.length > 1)
+      .slice(0, 12)
+    if (!palavras.length) return []
+    const filtros: string[] = []
+    const args: unknown[] = []
+    if (o.autorId) {
+      filtros.push('AND m.autor_id = ?')
+      args.push(o.autorId)
+    }
+    if (o.conversaId) {
+      filtros.push('AND m.conversa_id = ?')
+      args.push(o.conversaId)
+    }
+    return this.todos(
+      `SELECT m.*, snippet(mensagens_busca, 0, char(2), char(3), '…', 16) AS trecho
+       FROM mensagens_busca b JOIN mensagens m ON m.rowid = b.rowid
+       JOIN conversas c ON c.id = m.conversa_id
+       WHERE mensagens_busca MATCH ? AND c.workspace_id = ? AND m.autor_tipo != 'sistema'
+         AND EXISTS (SELECT 1 FROM participantes p
+                     WHERE p.conversa_id = m.conversa_id AND p.tipo = 'pessoa' AND p.ref_id = ?)
+         ${filtros.join(' ')}
+       ORDER BY m.criado_em DESC, m.rowid DESC LIMIT ?`,
+      palavras.map((x) => `"${x}"*`).join(' '),
+      workspaceId,
+      pessoaId,
+      ...args,
+      Math.min(o.limite ?? 30, 100),
+    ).map((l) => ({ mensagem: paraMensagem(l), trecho: s(l.trecho).replace(/\s+/g, ' ').trim() }))
+  }
+
   mensagem(id: Id): Mensagem | null {
     const l = this.um('SELECT * FROM mensagens WHERE id = ?', id)
     return l ? paraMensagem(l) : null
@@ -1847,7 +1892,7 @@ export class Banco {
       : this.todos(
           `SELECT m.*, (SELECT count(*) FROM mensagens r WHERE r.thread_id = m.id) AS respostas
            FROM mensagens m WHERE m.conversa_id = ? AND m.thread_id IS NULL AND m.criado_em < ?
-           ORDER BY m.criado_em DESC LIMIT ?`,
+           ORDER BY m.criado_em DESC, m.rowid DESC LIMIT ?`,
           conversaId,
           antes,
           limite,
@@ -1860,7 +1905,7 @@ export class Banco {
     return this.todos(
       `SELECT m.* FROM mensagens m JOIN conversas c ON c.id = m.conversa_id
        WHERE c.workspace_id = ? AND m.criado_em >= ? AND m.texto LIKE '%@%'
-       ORDER BY m.criado_em DESC LIMIT ?`,
+       ORDER BY m.criado_em DESC, m.rowid DESC LIMIT ?`,
       workspaceId,
       desde,
       limite,

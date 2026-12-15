@@ -833,4 +833,22 @@ export const MIGRACOES: string[] = [
   );
   CREATE INDEX integracoes_ws ON integracoes(workspace_id);
   `,
+  // busca nas mensagens do workspace (ADR 0067): índice de texto que acompanha a tabela
+  `
+  CREATE VIRTUAL TABLE mensagens_busca USING fts5(
+    texto, content = 'mensagens', content_rowid = 'rowid',
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+  CREATE TRIGGER mensagens_busca_ai AFTER INSERT ON mensagens BEGIN
+    INSERT INTO mensagens_busca (rowid, texto) VALUES (new.rowid, new.texto);
+  END;
+  CREATE TRIGGER mensagens_busca_ad AFTER DELETE ON mensagens BEGIN
+    INSERT INTO mensagens_busca (mensagens_busca, rowid, texto) VALUES ('delete', old.rowid, old.texto);
+  END;
+  CREATE TRIGGER mensagens_busca_au AFTER UPDATE OF texto ON mensagens BEGIN
+    INSERT INTO mensagens_busca (mensagens_busca, rowid, texto) VALUES ('delete', old.rowid, old.texto);
+    INSERT INTO mensagens_busca (rowid, texto) VALUES (new.rowid, new.texto);
+  END;
+  INSERT INTO mensagens_busca (mensagens_busca) VALUES ('rebuild');
+  `,
 ]

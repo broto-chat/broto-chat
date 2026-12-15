@@ -1,10 +1,13 @@
 import type { PaginaWiki } from '@broto/tipos'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../api'
+import { type AchadoMensagem, api } from '../api'
 import { vai } from '../rota'
 import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
+import { quando } from '../ui/base'
 import { Icone } from '../ui/Icone'
+import { nomeDoAutor } from '../ui/pecas'
+import { filtrosDaBusca, pedacosDoTrecho, porNome } from './buscaFiltros'
 
 /** ⌘K: ir para algo ou pedir a um agente ("seiva, resuma…"). */
 export function Busca({ fecha }: { fecha: () => void }) {
@@ -23,12 +26,49 @@ export function Busca({ fecha }: { fecha: () => void }) {
       .catch(() => {})
   }, [ws])
 
+  // mensagens: o servidor procura enquanto a pessoa digita (um pouco depois da última tecla)
+  const filtros = useMemo(() => filtrosDaBusca(q), [q])
+  const deId = useMemo(() => {
+    if (!filtros.de || !painel) return undefined
+    return (porNome(painel.agentes, filtros.de) ?? porNome(painel.membros, filtros.de))?.id ?? '-'
+  }, [filtros.de, painel])
+  const emId = useMemo(() => {
+    if (!filtros.em || !painel) return undefined
+    const canal = porNome(
+      painel.conversas.filter((c) => c.tipo === 'canal'),
+      filtros.em,
+    )
+    const agente = porNome(painel.agentes, filtros.em)
+    const direta = agente && painel.conversas.find((c) => c.agenteId === agente.id && c.tipo !== 'canal')
+    return (canal ?? direta)?.id ?? '-'
+  }, [filtros.em, painel])
+  const [achados, setAchados] = useState<AchadoMensagem[]>([])
+  useEffect(() => {
+    const procura = filtros.texto.length >= 2
+    if (!procura) {
+      setAchados([])
+      return
+    }
+    let vivo = true
+    const t = setTimeout(() => {
+      api
+        .buscaMensagens(ws, filtros.texto, { ...(deId ? { de: deId } : {}), ...(emId ? { em: emId } : {}) })
+        .then((r) => vivo && setAchados(r))
+        .catch(() => vivo && setAchados([]))
+    }, 180)
+    return () => {
+      vivo = false
+      clearTimeout(t)
+    }
+  }, [ws, filtros.texto, deId, emId])
+  const comFiltro = Boolean(filtros.de || filtros.em)
+
   const opcoes = useMemo(() => {
     if (!painel) return []
     const t = q.trim().toLowerCase()
     const r: {
       chave: string
-      rotulo: string
+      rotulo: React.ReactNode
       sub: string
       grupo: string
       icone: React.ReactNode
@@ -145,10 +185,38 @@ export function Busca({ fecha }: { fecha: () => void }) {
         faz: () => vai(`/w/${ws}${c}`),
       })
     }
+    for (const m of achados) {
+      const conv = painel.conversas.find((c) => c.id === m.conversaId)
+      const onde = !conv
+        ? ''
+        : conv.tipo === 'canal'
+          ? `#${conv.nome}`
+          : (painel.agentes.find((a) => a.id === conv.agenteId)?.nome ?? conv.nome)
+      const autor = nomeDoAutor(
+        { autorTipo: m.autorTipo, autorId: m.autorId } as Parameters<typeof nomeDoAutor>[0],
+        painel.agentes,
+        painel.membros,
+      )
+      r.push({
+        chave: `m${m.id}`,
+        grupo: 'Mensagens',
+        rotulo: (
+          <span className="trecho-busca">
+            {pedacosDoTrecho(m.trecho).map((p, i) =>
+              // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de um trecho
+              p.achado ? <mark key={i}>{p.texto}</mark> : <span key={i}>{p.texto}</span>,
+            )}
+          </span>
+        ),
+        sub: [autor, onde, quando(m.criadoEm)].filter(Boolean).join(' · '),
+        icone: <Icone nome="conversa" tamanho={18} />,
+        faz: () => vai(`/w/${ws}/c/${m.conversaId}?m=${encodeURIComponent(m.threadId ?? m.id)}`),
+      })
+    }
     // qualquer texto que não achou nada vira um pedido ao agente principal
     const principal =
       painel.agentes.find((a) => a.id === painel.workspace.ajustes.principalId) ?? painel.agentes[0]
-    if (t && !pedidoPara && principal && t.length > 3) {
+    if (t && !pedidoPara && !comFiltro && principal && t.length > 3) {
       r.push({
         chave: 'pedir-principal',
         grupo: 'Pedir',
@@ -168,11 +236,13 @@ export function Busca({ fecha }: { fecha: () => void }) {
     }
     // sem busca: as conversas e as páginas; com busca: o que achou, por grupo
     const limite: Record<string, number> = t
-      ? { Pedir: 2, Conversas: 6, Biblioteca: 5, 'Ir para': 6 }
+      ? comFiltro
+        ? { Mensagens: 20 }
+        : { Pedir: 2, Conversas: 6, Mensagens: 8, Biblioteca: 5, 'Ir para': 6 }
       : { Conversas: 6, 'Ir para': 7, Biblioteca: 0 }
-    const ordem = ['Pedir', 'Conversas', 'Ir para', 'Biblioteca']
+    const ordem = ['Pedir', 'Conversas', 'Mensagens', 'Ir para', 'Biblioteca']
     return ordem.flatMap((g) => r.filter((x) => x.grupo === g).slice(0, limite[g] ?? 0))
-  }, [painel, q, ws, wiki])
+  }, [painel, q, ws, wiki, achados, comFiltro])
 
   const escolhe = async (i: number) => {
     const o = opcoes[i]
@@ -194,7 +264,7 @@ export function Busca({ fecha }: { fecha: () => void }) {
               setQ(e.target.value)
               setSel(0)
             }}
-            placeholder="Ir para… ou “seiva, resuma a semana”"
+            placeholder="Ir para, buscar mensagens (de:, em:) ou “seiva, resuma a semana”"
             aria-label="Buscar ou pedir"
             onKeyDown={(e) => {
               if (e.key === 'Escape') fecha()

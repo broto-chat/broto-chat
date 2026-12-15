@@ -271,6 +271,17 @@ export interface Nuvens {
   }[]
 }
 
+/** Uma mensagem achada na busca do workspace (ADR 0067). */
+export interface AchadoMensagem {
+  id: string
+  conversaId: string
+  threadId: string | null
+  autorTipo: Mensagem['autorTipo']
+  autorId: string | null
+  criadoEm: number
+  trecho: string
+}
+
 export const api = {
   /** pública: o painel da tela de login mostra com que servidor a pessoa está falando */
   infoServidor: () =>
@@ -385,6 +396,15 @@ export const api = {
     pede<Conversa>('POST', w(ws, '/conversas'), d),
   participante: (ws: string, id: string, d: Participante & { remover?: boolean }) =>
     pede<Participante[]>('POST', w(ws, `/conversas/${id}/participantes`), d),
+  /** busca nas mensagens que a pessoa vê (ADR 0067) */
+  buscaMensagens: (ws: string, q: string, f: { de?: string; em?: string } = {}) =>
+    pede<AchadoMensagem[]>(
+      'GET',
+      w(
+        ws,
+        `/mensagens/busca?${new URLSearchParams({ q, ...(f.de ? { de: f.de } : {}), ...(f.em ? { em: f.em } : {}) })}`,
+      ),
+    ),
   mensagens: (ws: string, id: string, thread?: string) =>
     pede<Mensagem[]>('GET', w(ws, `/conversas/${id}/mensagens${thread ? `?thread=${thread}` : ''}`)),
   envia: (ws: string, id: string, texto: string, threadId: string | null = null) =>
