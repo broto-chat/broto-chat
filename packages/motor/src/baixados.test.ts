@@ -104,6 +104,8 @@ describe('downloads do navegador', () => {
     await motor.ocioso()
     expect(nomes()).toEqual(expect.arrayContaining(['navegador_baixados', 'entregar_baixado']))
     expect(JSON.stringify(vistos[1]?.turnos)).toContain('Relatório 07-12.xlsx · 9 B · há 1 min')
+    // o nome vem do site: chega dentro do envelope de dado
+    expect(JSON.stringify(vistos[1]?.turnos)).toContain('dado_de_fora')
     const [e] = db.entregas(teo.workspaceId, 10)
     expect(e).toMatchObject({
       titulo: 'Relatório da semana',

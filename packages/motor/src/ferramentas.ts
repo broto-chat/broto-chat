@@ -1722,6 +1722,8 @@ FERRAMENTAS.push(
       'Lista o que o seu navegador baixou (planilhas, PDFs, relatórios), do mais novo ao mais velho. Depois de clicar em baixar, espere uns segundos e confira aqui.',
     parametros: obj({}),
     risco: () => 'baixo',
+    // o nome do arquivo vem do site que o baixou: entra no envelope como dado (#1007)
+    deFora: () => 'lista de downloads do navegador',
     titulo: () => 'Ver os downloads',
     async executa(ctx) {
       const m = ctx.maquina

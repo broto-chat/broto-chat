@@ -170,6 +170,7 @@ describe('motor: todo resultado de fora vai no envelope', () => {
       'navegador_ler',
       'navegador_clicar',
       'navegador_preencher',
+      'navegador_baixados',
     ])
       expect(deFora).toContain(nome)
     // o que é do próprio broto não vai embrulhado
