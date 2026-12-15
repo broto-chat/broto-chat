@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
@@ -15,7 +15,10 @@ import {
 } from './contratoProjeto'
 import { ferramenta, portaoAntesDoPr } from './ferramentas'
 
-const pasta = mkdtempSync(join(tmpdir(), 'broto-contrato-'))
+// git de verdade: sob carga da máquina cada teste passa de 5 s
+setDefaultTimeout(30_000)
+
+const pasta = realpathSync(mkdtempSync(join(tmpdir(), 'broto-contrato-')))
 process.on('exit', () => rmSync(pasta, { recursive: true, force: true }))
 const env = { PATH: process.env.PATH ?? '', HOME: pasta, GIT_CONFIG_NOSYSTEM: '1' }
 
@@ -296,9 +299,10 @@ describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
       `git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin ${remoto} && git add -A && git commit -qm inicio`,
       dir,
     )
-    for (let i = 0; i < commits; i++)
-      sh(`echo ${i} > f${i} && git add -A && git commit -qm "feat: ${i}"`, dir)
-    sh('git push -q origin main && git remote set-head origin main', dir)
+    sh(
+      `i=0; while [ $i -lt ${commits} ]; do echo $i > f$i && git add -A && git commit -qm "feat: $i"; i=$((i+1)); done; git push -q origin main && git remote set-head origin main`,
+      dir,
+    )
     return dir
   }
   const junta = (pastaRel: string) =>
