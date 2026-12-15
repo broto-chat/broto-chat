@@ -5742,6 +5742,51 @@ kbd {
   text-decoration: none;
 }
 
+/* rotina sugerida ao conectar um app (ADR 0069) */
+.rotina-sugerida {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--acento) 35%, var(--linha));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--acento) 5%, var(--superficie));
+}
+.rotina-sugerida.feita {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rotina-sugerida.feita p {
+  margin: 0;
+  flex: 1;
+}
+.rotina-sugerida-topo {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.rotina-sugerida-topo > svg {
+  margin-top: 2px;
+  color: var(--acento);
+}
+.rotina-sugerida-titulo {
+  margin: 0 0 2px;
+  font-weight: 600;
+}
+.rotina-sugerida-topo .pequeno {
+  margin: 0;
+}
+.rotina-sugerida-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rotina-sugerida-acoes .pequeno {
+  margin: 0;
+}
+
 /* parear celular por QR (#481) */
 .parear-qr {
   display: grid;

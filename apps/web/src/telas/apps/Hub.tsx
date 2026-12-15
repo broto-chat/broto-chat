@@ -18,6 +18,7 @@ import { ConectarApp, ESTADO, IconeApp, ListaFerramentas } from '../Apps'
 import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
 import { Integracoes } from './Integracoes'
+import { RotinaSugerida } from './RotinaSugerida'
 
 const chaveDe = (c: Conexao) => `app:${c.id}`
 /** Conexão que nunca terminou de ligar: sem entrar na conta, ou com erro e nenhuma ferramenta ainda. */
@@ -118,6 +119,15 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
     }
     return null
   }, [])
+  // a conexão que acabou de entrar (volta do OAuth): ganha a rotina sugerida logo abaixo do aviso
+  const recemConectada = useMemo(() => {
+    try {
+      const id = new URLSearchParams(location.search).get('conectado')
+      return id ? (conexoes.find((c) => c.id === id) ?? null) : null
+    } catch {
+      return null
+    }
+  }, [conexoes])
   const vitrine = CATALOGO_APPS.filter((a) => a.destaque).slice(0, 5)
   const githubFalta = github && github.estado !== 'instalado'
   // conexão que nunca terminou (OAuth sem entrar, sem ferramentas): fica em Para configurar
@@ -272,6 +282,7 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
           </button>
         </p>
       </section>
+      {recemConectada && <RotinaSugerida conexao={recemConectada} />}
       {proprio && <ConectarApp app="mcp" fecha={() => setProprio(false)} />}
     </>
   )
@@ -424,6 +435,7 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
         />
       </header>
       {c.erro && c.estado !== 'ligada' && <p className="papel-texto-erro">{c.erro}</p>}
+      <RotinaSugerida conexao={c} />
       {entrar && (
         <p>
           <a href={entrar} target="_blank" rel="noreferrer">
