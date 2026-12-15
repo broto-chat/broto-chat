@@ -176,6 +176,8 @@ export function conectaMaquina(op: OpcoesMaquina) {
       }
       case 'tela':
         return telas.foto(o.agente)
+      case 'miniatura':
+        return telas.miniatura(o.agente, Math.min(960, Math.max(160, o.largura ?? 480)))
       case 'mouse':
         return telas.mouse(o.agente, o)
       case 'teclado':
@@ -296,6 +298,7 @@ export function conectaMaquina(op: OpcoesMaquina) {
         return
       }
       if (m.t === 'pede') {
+        if (m.nomeAgente && 'agente' in m.ordem) telas.nomeia(m.ordem.agente, m.nomeAgente)
         andamento.comeca(conexao, m.id, m.ordem.tipo)
         let resposta: DaMaquina
         try {

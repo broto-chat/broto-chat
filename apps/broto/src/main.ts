@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { spawn, spawnSync } from 'bun'
 import raiz from '../../../package.json'
+import { PACOTES_AREA, PACOTES_TELA } from '../../maquina/src/areaDeTrabalho'
 import { conectaMaquina } from '../../maquina/src/conecta'
 import { recursos, tem } from '../../maquina/src/tela'
 import { diagnostico } from './doctor'
@@ -135,7 +136,9 @@ function verificar() {
   } else {
     if (r.tela) ok('tela dos agentes (Xtigervnc, xdotool, ImageMagick)')
     else falta('tela dos agentes: rode "broto preparar"')
-    if (r.janelas) ok(`gerenciador de janelas (${r.janelas})`)
+    if (r.areaCompleta) ok('área de trabalho completa (barra, doca, arquivos e terminal)')
+    else if (r.janelas)
+      falta(`área de trabalho só com o gerenciador de janelas (${r.janelas}): rode "broto preparar"`)
     else falta('gerenciador de janelas: rode "broto preparar"')
   }
   if (r.navegador) ok(`navegador (${r.navegador})`)
@@ -164,14 +167,7 @@ function preparar() {
     return
   }
   const sudo = process.getuid?.() === 0 ? [] : ['sudo']
-  const pacotes = [
-    'tigervnc-standalone-server',
-    'openbox',
-    'xdotool',
-    'imagemagick',
-    'x11-xserver-utils',
-    'fonts-noto-color-emoji',
-  ]
+  const pacotes = [...PACOTES_TELA, ...PACOTES_AREA]
   console.log(`Vou instalar: ${pacotes.join(' ')}${recursos().navegador ? '' : ' e o navegador'}`)
   const roda = (cmd: string[]) => {
     const p = spawnSync([...sudo, ...cmd], {
@@ -182,7 +178,7 @@ function preparar() {
     if (p.exitCode !== 0) process.exit(p.exitCode ?? 1)
   }
   roda(['apt-get', 'update', '-qq'])
-  roda(['apt-get', 'install', '-y', '-qq', ...pacotes])
+  roda(['apt-get', 'install', '-y', '-qq', '--no-install-recommends', ...pacotes])
   if (!recursos().navegador) {
     const arq = spawnSync(['dpkg', '--print-architecture']).stdout.toString().trim()
     if (arq === 'amd64') {

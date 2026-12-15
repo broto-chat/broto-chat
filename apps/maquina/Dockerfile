@@ -10,6 +10,7 @@ FROM oven/bun:1-debian
 ARG SUDO_AGENTE=sim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       tigervnc-standalone-server openbox xdotool imagemagick x11-xserver-utils \
+      xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal dbus-x11 adwaita-icon-theme gnome-themes-extra elementary-xfce-icon-theme \
       chromium fonts-noto fonts-noto-color-emoji ca-certificates curl wget git openssh-client \
       python3 python3-pip python3-venv python3-dev build-essential pkg-config \
       sudo procps less nano jq ripgrep unzip zip xz-utils file \

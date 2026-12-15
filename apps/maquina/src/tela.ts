@@ -2,20 +2,24 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { type Subprocess, spawn, spawnSync } from 'bun'
+import { preparaVisual, Sessao, temAreaCompleta } from './areaDeTrabalho'
 import { ligaCompartilhada } from './arquivos'
 import { preparaDownloads } from './baixados'
 import { type AcaoPagina, lancaNavegador, type Navegador, naPagina } from './pagina'
 
 /**
- * A área de trabalho de cada agente: um Xtigervnc (servidor X e VNC num processo só) com um
- * gerenciador de janelas e o navegador do agente. O VNC escuta só num socket de arquivo, que só
- * este programa abre; quem assiste passa pelo servidor do broto.chat.
+ * A área de trabalho de cada agente: um Xtigervnc (servidor X e VNC num processo só) com a área de
+ * trabalho completa (barra, doca, arquivos, terminal) quando instalada, ou só um gerenciador de
+ * janelas, e o navegador do agente. O VNC escuta só num socket de arquivo, que só este programa
+ * abre; quem assiste passa pelo servidor do broto.chat.
  */
 
 const LARGURA = 1280
 const ALTURA = 800
 
-export const tem = (prog: string) => spawnSync(['sh', '-c', `command -v ${prog}`]).exitCode === 0
+export { tem } from './areaDeTrabalho'
+
+import { tem } from './areaDeTrabalho'
 
 /** Os programas que a tela precisa; sem eles a máquina trabalha só com comandos. */
 export function recursos() {
@@ -25,6 +29,7 @@ export function recursos() {
     tela: tem('Xtigervnc') && tem('xdotool') && tem('import'),
     navegador,
     janelas: ['openbox', 'xfwm4', 'fluxbox'].find(tem) ?? null,
+    areaCompleta: temAreaCompleta(),
   }
 }
 
@@ -33,12 +38,14 @@ interface Desktop {
   socket: string
   x: Subprocess
   janelas: Subprocess | null
+  sessao: Sessao | null
   navegador: Navegador | null
 }
 
 export class Telas {
   private telas = new Map<string, Desktop>()
   private proximo = 40
+  private nomes = new Map<string, string>()
   /** pastas de agente com o link da compartilhada já conferido nesta vida do programa */
   private ligadas = new Set<string>()
   constructor(private raiz: string) {}
@@ -98,16 +105,65 @@ export class Telas {
       x.kill()
       throw new Error('a tela não ligou')
     }
-    const env = { ...process.env, DISPLAY: `:${display}`, HOME: this.pasta(agente) }
-    if (tem('xsetroot')) spawnSync(['xsetroot', '-solid', '#2a2a2a'], { env })
-    const janelas = r.janelas ? spawn([r.janelas], { env, stdout: 'ignore', stderr: 'ignore' }) : null
-    const d: Desktop = { display, socket, x, janelas, navegador: null }
+    const home = this.pasta(agente)
+    const env = { ...process.env, DISPLAY: `:${display}`, HOME: home }
+    if (tem('xsetroot')) spawnSync(['xsetroot', '-solid', '#14171c'], { env })
+    let sessao: Sessao | null = null
+    let janelas: Subprocess | null = null
+    if (r.areaCompleta) {
+      preparaVisual({
+        home,
+        nome: this.nomes.get(agente) ?? 'agente',
+        navegador: r.navegador,
+        perfil: join(home, '.navegador'),
+        largura: LARGURA,
+        altura: ALTURA,
+      })
+      sessao = new Sessao(env)
+      await sessao.liga()
+    } else if (r.janelas) janelas = spawn([r.janelas], { env, stdout: 'ignore', stderr: 'ignore' })
+    const d: Desktop = { display, socket, x, janelas, sessao, navegador: null }
     this.telas.set(agente, d)
     return d
   }
 
   private env(d: Desktop, agente: string) {
-    return { ...process.env, DISPLAY: `:${d.display}`, HOME: this.pasta(agente) }
+    return d.sessao?.env ?? { ...process.env, DISPLAY: `:${d.display}`, HOME: this.pasta(agente) }
+  }
+
+  /** O nome que aparece na área de trabalho ("Computador de Lia"). */
+  nomeia(agente: string, nome: string) {
+    this.nomes.set(agente, nome)
+  }
+
+  /** A tela já está ligada (a miniatura nunca liga uma tela só para se mostrar). */
+  ligada(agente: string) {
+    const d = this.telas.get(agente)
+    return Boolean(d && d.x.exitCode === null)
+  }
+
+  /** Uma miniatura leve (JPEG reduzido) da tela que já está ligada; null quando está desligada. */
+  async miniatura(agente: string, largura = 480) {
+    const d = this.telas.get(agente)
+    if (!d || d.x.exitCode !== null) return null
+    const p = spawnSync(
+      [
+        'import',
+        '-display',
+        `:${d.display}`,
+        '-window',
+        'root',
+        '-resize',
+        `${largura}x`,
+        '-quality',
+        '72',
+        'jpeg:-',
+      ],
+      { env: this.env(d, agente) },
+    )
+    if (p.exitCode !== 0) return null
+    const altura = Math.round((ALTURA * largura) / LARGURA)
+    return { jpg: Buffer.from(p.stdout).toString('base64'), largura, altura }
   }
 
   /** Foto da tela, em PNG. */
@@ -185,8 +241,7 @@ export class Telas {
       '--disable-background-networking',
       '--disable-component-update',
       // a depuração vai por pipe (lancaNavegador): não abre porta de rede
-      '--window-position=0,0',
-      `--window-size=${LARGURA},${ALTURA}`,
+      ...(d.sessao ? ['--start-maximized'] : ['--window-position=0,0', `--window-size=${LARGURA},${ALTURA}`]),
       ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
       url,
     ]
@@ -202,6 +257,9 @@ export class Telas {
         await Bun.sleep(500)
       }
     }
+    // a pessoa pode ter aberto o navegador pela doca: com o mesmo perfil, o novo só repassaria o
+    // endereço e sairia, sem controle. Fecha o dela (os logins ficam no perfil) e abre o do agente
+    spawnSync(['pkill', '-f', '--', `--user-data-dir=${perfil}`])
     preparaDownloads(perfil, this.pasta(agente))
     d.navegador = lancaNavegador(r.navegador, args, this.env(d, agente))
     await Bun.sleep(1500)
@@ -242,6 +300,7 @@ export class Telas {
     if (!d) return
     d.navegador?.kill()
     d.janelas?.kill()
+    d.sessao?.desliga()
     d.x.kill()
     this.telas.delete(agente)
   }

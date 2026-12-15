@@ -38,6 +38,7 @@ const FOTO_TELA = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="htt
 <rect x="640" y="330" width="480" height="300" rx="10" fill="#e8e6dc"/>
 </svg>`)}`
 api.urlFotoTela = () => FOTO_TELA
+api.urlMiniaturaTela = () => FOTO_TELA
 
 // ---- leitor de arquivos
 

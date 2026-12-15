@@ -274,7 +274,7 @@ if [ "$TELA" = 1 ] && command -v apt-get >/dev/null 2>&1; then
   diz "instalando a tela e o navegador dos agentes"
   export DEBIAN_FRONTEND=noninteractive
   $SUDO apt-get update -qq
-  $SUDO apt-get install -y -qq tigervnc-standalone-server openbox xdotool imagemagick x11-xserver-utils fonts-noto-color-emoji >/dev/null
+  $SUDO apt-get install -y -qq --no-install-recommends tigervnc-standalone-server openbox xdotool imagemagick x11-xserver-utils fonts-noto-core fonts-noto-color-emoji xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal dbus-x11 adwaita-icon-theme gnome-themes-extra elementary-xfce-icon-theme >/dev/null
   if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
     if [ "$(dpkg --print-architecture)" = amd64 ]; then
       curl -fsSL -o "$TMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb

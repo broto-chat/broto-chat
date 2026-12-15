@@ -239,10 +239,14 @@ describe('/eventos só entrega o que a pessoa vê (#593)', () => {
     const memAna = await ana('GET', `/api/w/${ws}/agentes/${agenteId}/memorias`)
     expect(memAna.status).toBe(200)
     expect(JSON.stringify(memAna.dados)).toContain('MEMORIA-RESTRITA')
-    for (const fim of ['', '/uso', '/foto'])
+    for (const fim of ['', '/uso', '/foto', '/miniatura'])
       expect((await bia('GET', `/api/w/${ws}/maquinas/${maquinaId}/tela/${agenteId}${fim}`)).status).toBe(404)
     expect((await ana('GET', `/api/w/${ws}/maquinas/${maquinaId}/tela/${agenteId}`)).status).toBe(200)
     expect((await ana('GET', `/api/w/${ws}/maquinas/${maquinaId}/tela/${agenteId}/uso`)).status).toBe(200)
+    // máquina desligada: a miniatura não liga nada e devolve vazio (a página mostra o repouso)
+    expect((await ana('GET', `/api/w/${ws}/maquinas/${maquinaId}/tela/${agenteId}/miniatura`)).status).toBe(
+      204,
+    )
     // volta a Bia ao escopo de antes
     await ana('PATCH', `/api/w/${ws}/membros/${biaId}`, { escopo: null })
   })

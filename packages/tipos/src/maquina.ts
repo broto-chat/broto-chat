@@ -17,6 +17,8 @@ export type Ordem =
       maxSaidaKb?: number
     }
   | { tipo: 'tela'; agente: Id; conversa?: Id }
+  /** miniatura leve da tela já ligada: nunca liga a tela e não conta como uso */
+  | { tipo: 'miniatura'; agente: Id; largura?: number }
   | {
       tipo: 'mouse'
       agente: Id
@@ -139,8 +141,12 @@ export interface RespostaTela {
   altura: number
 }
 
+/** A miniatura: JPEG em base64, ou null quando a tela está desligada. */
+export type RespostaMiniatura = { jpg: string; largura: number; altura: number } | null
+
 export type DoServidor =
-  | { t: 'pede'; id: string; ordem: Ordem }
+  /** nomeAgente: para a área de trabalho mostrar "Computador de Lia" */
+  | { t: 'pede'; id: string; ordem: Ordem; nomeAgente?: string }
   | { t: 'abre-tela'; sessao: string; agente: Id; somenteVer: boolean }
   | { t: 'fecha-tela'; sessao: string }
   | { t: 'tchau'; motivo: string }

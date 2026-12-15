@@ -10,6 +10,7 @@ import type {
   Ordem,
   OrdemRegistrada,
   RespostaExec,
+  RespostaMiniatura,
   RespostaTela,
 } from '@broto/tipos'
 import { ambienteSeguro } from '@broto/tipos'
@@ -134,7 +135,7 @@ export class CentralMaquinas {
     const inicio = Date.now()
     const anota = (ok: boolean, erro: string | null) => {
       // a foto da tela e a saúde não entram: são leituras frequentes, não ações
-      if (ordem.tipo === 'tela' || ordem.tipo === 'saude') return
+      if (ordem.tipo === 'tela' || ordem.tipo === 'miniatura' || ordem.tipo === 'saude') return
       this.registra(maquinaId, {
         em: inicio,
         agenteId: 'agente' in ordem ? ordem.agente : null,
@@ -163,7 +164,8 @@ export class CentralMaquinas {
         },
         relogio,
       })
-      const m: DoServidor = { t: 'pede', id, ordem }
+      const nomeAgente = 'agente' in ordem ? this.o.db.agente(ordem.agente)?.nome : undefined
+      const m: DoServidor = { t: 'pede', id, ordem, ...(nomeAgente ? { nomeAgente } : {}) }
       l.ws.send(JSON.stringify(m))
     })
   }
@@ -195,6 +197,11 @@ export class CentralMaquinas {
 
   tela(maquinaId: Id, agente: Id) {
     return this.pede<RespostaTela>(maquinaId, { tipo: 'tela', agente }, 30_000)
+  }
+
+  /** Miniatura da tela já ligada (null quando desligada): não liga a tela nem conta como uso. */
+  miniatura(maquinaId: Id, agente: Id, largura = 480) {
+    return this.pede<RespostaMiniatura>(maquinaId, { tipo: 'miniatura', agente, largura }, 15_000)
   }
 
   /** Quem assumiu a tela do agente (uma pessoa), ou null se é o agente quem usa. */

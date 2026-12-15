@@ -726,6 +726,8 @@ export const api = {
   /** foto da tela (miniatura); o ao vivo vai por WebSocket */
   urlFotoTela: (ws: string, maquina: string, agente: string) =>
     `/api/w/${ws}/maquinas/${maquina}/tela/${agente}/foto?t=${Date.now()}`,
+  urlMiniaturaTela: (ws: string, maquina: string, agente: string, largura = 480) =>
+    `/api/w/${ws}/maquinas/${maquina}/tela/${agente}/miniatura?largura=${largura}&t=${Date.now()}`,
   urlTelaAoVivo: (ws: string, maquina: string, agente: string, assumir: boolean) =>
     `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/w/${ws}/maquinas/${maquina}/tela/${agente}?modo=${assumir ? 'assumir' : 'assistir'}`,
   cofre: (ws: string) => pede<ItemCofre[]>('GET', w(ws, '/cofre')),

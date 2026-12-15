@@ -102,9 +102,10 @@ Com Docker: `docker compose up -d` (os dados ficam no volume `dados`); para atua
 
 Em **Configurações › Máquinas** você escolhe onde os agentes trabalham:
 
-- **Neste servidor:** o broto.chat liga a máquina sozinho, no mesmo computador ou VPS. Para ter
-  tela e navegador, instale no Linux `tigervnc-standalone-server openbox xdotool imagemagick` e
-  o Chrome ou o Chromium.
+- **Neste servidor:** o broto.chat liga a máquina sozinho, no mesmo computador ou VPS. Para cada
+  agente ter um computador com área de trabalho (barra, doca, arquivos, terminal e navegador),
+  rode `broto preparar` no Linux: ele instala o Xtigervnc, as peças da área de trabalho e o
+  Chrome ou o Chromium.
 - **Contêiner Docker:** `docker build -t broto-maquina apps/maquina` uma vez; cada máquina vira
   um contêiner isolado.
 - **Outra máquina:** rode o comando que aparece ao adicionar

@@ -5380,6 +5380,24 @@ export function criaApp(d: Dependencias) {
     })
   })
 
+  /**
+   * Miniatura leve (JPEG reduzido) da tela já ligada. Tela desligada ou máquina fora: 204, e a
+   * página mostra a área de trabalho em repouso. Nunca liga a tela só para a miniatura.
+   */
+  w.get('/maquinas/:id/tela/:agente/miniatura', async (c) => {
+    const ws = c.get('workspace')
+    const m = doWs(db.maquina(c.req.param('id')), ws)
+    const a = doWs(db.agente(c.req.param('agente')), ws)
+    if (!visao(c).ve(a.id)) throw new ErroPedido(404, 'Não encontrado.')
+    if (!maquinas.ligada(m.id)) return c.body(null, 204)
+    const largura = Math.min(960, Math.max(160, Number(c.req.query('largura')) || 480))
+    const t = await maquinas.miniatura(m.id, a.id, largura).catch(() => null)
+    if (!t) return c.body(null, 204)
+    return new Response(Buffer.from(t.jpg, 'base64'), {
+      headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' },
+    })
+  })
+
   w.get('/maquinas/:id/tela/:agente', (c) => {
     const ws = c.get('workspace')
     const m = doWs(db.maquina(c.req.param('id')), ws)

@@ -43,10 +43,11 @@ BUN="$(command -v bun 2>/dev/null || echo "$HOME/.bun/bin/bun")"
 
 if [ "$TELA" = 1 ]; then
   if command -v apt-get >/dev/null 2>&1; then
-    echo "broto.chat: instalando a tela (Xtigervnc, openbox, xdotool) e o navegador"
+    echo "broto.chat: instalando a tela (área de trabalho com barra, arquivos e terminal) e o navegador"
     $SUDO apt-get update -qq
-    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
       tigervnc-standalone-server openbox xdotool imagemagick x11-xserver-utils \
+      xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal dbus-x11 adwaita-icon-theme gnome-themes-extra elementary-xfce-icon-theme \
       fonts-noto fonts-noto-color-emoji ca-certificates curl
     if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1; then
       if [ "$(dpkg --print-architecture)" = amd64 ]; then

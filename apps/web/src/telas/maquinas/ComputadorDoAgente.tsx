@@ -1,5 +1,5 @@
 import type { Agente } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
 import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
@@ -198,28 +198,111 @@ export function ComputadorDoAgente({ agente }: { agente: Agente }) {
 }
 
 /** A tela do agente em miniatura, no topo do painel: atualiza sozinha enquanto ele trabalha. */
+/** Uma foto que é quase toda de uma cor (tela ainda desenhando, apagada): não entra. */
+async function temConteudo(img: HTMLImageElement) {
+  const c = document.createElement('canvas')
+  c.width = 16
+  c.height = 10
+  const g = c.getContext('2d')
+  if (!g) return true
+  g.drawImage(img, 0, 0, 16, 10)
+  const px = g.getImageData(0, 0, 16, 10).data
+  let min = 255
+  let max = 0
+  for (let i = 0; i < px.length; i += 4) {
+    const l = ((px[i] ?? 0) + (px[i + 1] ?? 0) + (px[i + 2] ?? 0)) / 3
+    if (l < min) min = l
+    if (l > max) max = l
+  }
+  return max - min > 6
+}
+
+/**
+ * A miniatura da tela do agente. Por baixo, sempre, a área de trabalho em repouso; por cima, a
+ * última foto boa. A foto nova só troca a velha depois de carregada (nunca pisca), um pedido por
+ * vez (nunca empilha), e só enquanto a miniatura aparece na tela e a aba está à vista. A miniatura
+ * nunca liga a tela do agente: desligada, fica o repouso.
+ */
 export function MiniaturaTela({ agente, abre }: { agente: Agente; abre: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const m = useEstado((e) =>
     e.painel?.maquinas.find((x) => x.id === maquinaDoAgente(agente, e.painel?.workspace)),
   )
-  const [n, setN] = useState(0)
+  const [foto, setFoto] = useState<string | null>(null)
+  const [visivel, setVisivel] = useState(true)
+  const caixa = useRef<HTMLButtonElement>(null)
   const trabalhando =
     agente.estado === 'trabalhando' || agente.estado === 'pensando' || agente.estado === 'esperando'
+  const ligada = Boolean(m && m.estado === 'ligada' && m.sistema?.tela)
+  const maquinaId = m?.id
+
   useEffect(() => {
-    if (!trabalhando) return
-    const t = setInterval(() => setN((x) => x + 1), 3000)
-    return () => clearInterval(t)
-  }, [trabalhando])
-  if (!m || m.estado !== 'ligada' || !m.sistema?.tela) return null
+    const el = caixa.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const o = new IntersectionObserver(([x]) => setVisivel(Boolean(x?.isIntersecting)))
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!ligada || !maquinaId || !visivel) return
+    let vivo = true
+    let ocupado = false
+    let atual: string | null = null
+    const pega = async () => {
+      if (ocupado || document.visibilityState !== 'visible') return
+      ocupado = true
+      try {
+        const r = await fetch(api.urlMiniaturaTela(ws, maquinaId, agente.id), { credentials: 'same-origin' })
+        if (!vivo || r.status !== 200) return
+        const url = URL.createObjectURL(await r.blob())
+        const img = new Image()
+        img.src = url
+        await img.decode()
+        if (!vivo || !(await temConteudo(img))) {
+          URL.revokeObjectURL(url)
+          return
+        }
+        const velho = atual
+        atual = url
+        setFoto(url)
+        if (velho) requestAnimationFrame(() => URL.revokeObjectURL(velho))
+      } catch {
+        // foto que não veio: fica a anterior
+      } finally {
+        ocupado = false
+      }
+    }
+    pega()
+    const t = setInterval(pega, trabalhando ? 2500 : 15_000)
+    const volta = () => document.visibilityState === 'visible' && pega()
+    document.addEventListener('visibilitychange', volta)
+    return () => {
+      vivo = false
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', volta)
+      if (atual) URL.revokeObjectURL(atual)
+    }
+  }, [ligada, maquinaId, visivel, trabalhando, ws, agente.id])
+
+  if (!ligada) return null
   return (
     <button
+      ref={caixa}
       type="button"
       className="miniatura-tela"
       onClick={abre}
       aria-label={`Abrir a tela de ${agente.nome}`}
     >
-      <img key={n} src={api.urlFotoTela(ws, m.id, agente.id)} alt="" />
+      <span className="miniatura-repouso" aria-hidden="true">
+        <span className="repouso-barra" />
+        <span className="repouso-doca">
+          <span />
+          <span />
+          <span />
+        </span>
+      </span>
+      {foto && <img src={foto} alt="" className="miniatura-foto" />}
       <span className="miniatura-rotulo">
         {trabalhando && <span className="ponto-vivo" />} Tela de {agente.nome}
       </span>

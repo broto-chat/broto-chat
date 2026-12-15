@@ -413,6 +413,13 @@ export class Computador {
     return this.vez(agente, 'viu a tela', () => driver.foto())
   }
 
+  /** O computador de uma pessoa não vira miniatura: a tela dela só aparece quando alguém abre. */
+  miniatura(_agente: string, _largura?: number): Promise<null> {
+    return Promise.resolve(null)
+  }
+
+  nomeia(_agente: string, _nome: string) {}
+
   mouse(agente: string, o: Mouse) {
     return this.vez(agente, `mouse: ${o.acao}`, () => {
       driver.mouse(o)
