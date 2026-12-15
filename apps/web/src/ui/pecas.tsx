@@ -363,11 +363,11 @@ export function CartaoAprovacao({
   const agente = useEstado((e) => e.painel?.agentes.find((a) => a.id === aprovacao.agenteId))
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
-  const decide = async (d: 'aprovada' | 'recusada', sempre = false, como?: ComoAprovou) => {
+  const decide = async (d: 'aprovada' | 'recusada', sempre = false, como?: ComoAprovou, trabalho = false) => {
     setOcupado(true)
     setErro('')
     try {
-      await api.decide(ws, aprovacao.id, d, sempre, como, aprovacao.versao)
+      await api.decide(ws, aprovacao.id, d, sempre, como, aprovacao.versao, trabalho)
     } catch (e) {
       setErro(erroDaDecisao(e, atualiza, (e as Error).message))
     } finally {
@@ -447,6 +447,17 @@ export function CartaoAprovacao({
             Recusar
           </Botao>
           <span className="espaco" />
+          {aprovacao.liberavel && !aprovacao.irreversivel && (
+            <Botao
+              tipo="fantasma"
+              pequeno
+              disabled={ocupado}
+              onClick={() => decide('aprovada', false, undefined, true)}
+              title="Aprova este pedido e o que vier deste mesmo trabalho e possa ser desfeito"
+            >
+              Aprovar o resto deste trabalho
+            </Botao>
+          )}
           {aprovacao.liberavel && !aprovacao.irreversivel && (
             <Botao
               tipo="fantasma"

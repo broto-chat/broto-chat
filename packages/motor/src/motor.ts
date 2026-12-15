@@ -30,16 +30,22 @@ import {
   limiteDe,
   MAX_BLOQUEIOS,
   MAX_BLOQUEIOS_SEGUIDOS,
+  MAX_CADEIA,
   MAX_VOLTAS_TAREFA,
   type Maquina,
   type Memoria,
+  type Mensagem,
   type MetodoDecisao,
+  marcadosNoTexto,
   mesmaLembranca,
   NOME_CAMPO,
   type Ordem,
   type Parte,
   type Passo,
   type Provedor as ProvedorId,
+  profundidadeDaChave,
+  prometeuVoltar,
+  quaseIgual,
   type Rotina,
   SEGURAR_MIN_MS,
   SISTEMA_VERIFICADOR,
@@ -1072,6 +1078,7 @@ export class Motor {
       agente.acessos.comandos === 'escrever'
         ? 'Para mudar código de um repositório, prepare a sua cópia com preparar_copia (um ramo e uma pasta só seus, para vários agentes trabalharem no mesmo repositório sem conflito) e remova com remover_copia depois do PR. Em repositório com broto.json (o contrato do projeto): rode verificar_projeto antes de dizer que terminou e antes de abrir PR; o PR só sai com o contrato passando, e você corrige a causa em vez de contornar. Correção que a pessoa fizer e que vale sempre vira regra no broto.json (padrão, arquivos e como corrigir), não nota de memória. Não crie markdown, comentário nem nota que ninguém pediu. Chame cada tela pelo nome do mapa de funções, se o projeto tiver.'
         : '',
+      'Num canal, @Nome na sua resposta chama o colega: ele lê e responde ali mesmo. Para o trabalho andar, termine chamando quem faz o próximo passo (o dev, a QA, o PM). Se disser que volta depois, marque com agendar_retorno; se não marcar, o broto marca por você.',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
       REGRA_ENVELOPE,
@@ -1321,7 +1328,9 @@ export class Motor {
     // rotina sem novidade não posta nada: o agente responde só a marca de silêncio
     const silencio = e.rotinaId
       ? `\n\n(Se não houver nada novo ou útil para contar, responda apenas ${SILENCIO} e nada será postado.)`
-      : ''
+      : this.semPessoa(e)
+        ? `\n\n(Quem te acordou foi um colega ou o sistema, não uma pessoa. Se nada mudou desde a sua última mensagem, responda apenas ${SILENCIO}: repetir o mesmo status não ajuda ninguém.)`
+        : ''
     return {
       papel: 'usuario',
       texto: `${contexto}${origem}: ${e.pedido}${silencio}${this.rotinaDaTarefa(e)}`,
@@ -1593,6 +1602,8 @@ export class Motor {
           sinal,
           (s) => f.executa({ ...ctx, sinal: s }, c.argumentos),
         )
+        if (['agendar_retorno', 'voltar_quando', 'agendar_rotina_para'].includes(c.nome))
+          this.comVolta.add(e.id)
         if (typeof r !== 'string' && r.aguarda) {
           marcaUltimo('esperando')
           return { chamadaId: c.id, nome: c.nome, conteudo: '', aguarda: r.aguarda }
@@ -1921,7 +1932,17 @@ export class Motor {
               conteudo: `Bloqueado pela política de autonomia (${v.motivo}). Não tente de novo nem contorne; diga à pessoa o que ficou faltando.`,
               erro: true,
             })
-          } else if (f && v?.decisao === 'perguntar') pendentes.push({ c, v })
+          } else if (
+            f &&
+            v?.decisao === 'perguntar' &&
+            !(
+              this.trabalhoLiberado.has(e.id) &&
+              v.liberavel &&
+              !f.pedePessoa &&
+              !ehIrreversivel(acaoDe(f, c.argumentos))
+            )
+          )
+            pendentes.push({ c, v })
           else if (
             f &&
             v?.verificar &&
@@ -2125,10 +2146,148 @@ export class Motor {
     return m
   }
 
+  /**
+   * A execução não veio de uma pessoa: um colega, um retorno, uma vigia ou o sistema acordou o
+   * agente. Aí ele pode ficar quieto quando nada mudou. Pedido de colega que espera resposta
+   * (delegação) sempre responde.
+   */
+  private semPessoa(e: Execucao) {
+    if (e.delegacaoId) return false
+    const eventos = this.db.eventosDaExecucao(e.id)
+    if (!eventos.length) return false
+    return !eventos.some(
+      (ev) =>
+        (ev.tipo === 'mensagem' && (!ev.chave || ev.chave.startsWith('mensagem:'))) || ev.tipo === 'refazer',
+    )
+  }
+
+  /** O agente já disse quase isso aqui há pouco, e ninguém falou depois: não repete. */
+  private repete(e: Execucao, agente: Agente, texto: string) {
+    if (!e.conversaId || !texto) return false
+    const ultima = this.db
+      .mensagens(e.conversaId, e.threadId ? { threadId: e.threadId } : { limite: 3 })
+      .at(-1)
+    const repetiu =
+      !!ultima &&
+      ultima.autorTipo === 'agente' &&
+      ultima.autorId === agente.id &&
+      agora() - ultima.criadoEm < 30 * 60_000 &&
+      quaseIgual(ultima.texto, texto, 0.35)
+    if (repetiu)
+      this.db.registra({
+        workspaceId: e.workspaceId,
+        tipo: 'agente.calou',
+        atorTipo: 'agente',
+        atorId: agente.id,
+        resumo: `${agente.nome} ia repetir o que acabou de dizer e ficou quieto`,
+        dados: { execucaoId: e.id, conversaId: e.conversaId },
+      })
+    return repetiu
+  }
+
+  /** Quem fez o par de chamadas entre dois agentes nos últimos 30 minutos (contra pingue-pongue). */
+  private readonly pares = new Map<string, number[]>()
+
+  /**
+   * A resposta de um agente num canal acorda quem ela chama (@Nome, ou "Nome," no começo), como a
+   * mensagem de uma pessoa. A cadeia tem um limite de passos sem uma pessoa no meio, e dois
+   * agentes não trocam mais de 8 chamadas em 30 minutos.
+   */
+  private acordaMarcados(e: Execucao, agente: Agente, m: Mensagem) {
+    const conv = e.conversaId ? this.db.conversa(e.conversaId) : null
+    if (conv?.tipo !== 'canal' || !m.texto) return
+    const modos = conv.respostas ?? {}
+    const quemPediu = e.delegacaoId ? this.db.delegacao(e.delegacaoId)?.deAgenteId : null
+    const candidatos = this.db
+      .agentes(e.workspaceId)
+      .filter((a) => !a.arquivado && a.id !== agente.id && a.id !== quemPediu && modos[a.id] !== 'nunca')
+    const ids = marcadosNoTexto(m.texto, candidatos)
+    if (!ids.length) return
+    const eventos = this.db.eventosDaExecucao(e.id)
+    const daPessoa = eventos.some((ev) => ev.tipo === 'mensagem' && ev.chave?.startsWith('mensagem:'))
+    const passo = (daPessoa ? 0 : Math.max(0, ...eventos.map((ev) => profundidadeDaChave(ev.chave)))) + 1
+    if (passo > MAX_CADEIA) {
+      this.db.registra({
+        workspaceId: e.workspaceId,
+        tipo: 'agente.cadeia_longa',
+        atorTipo: 'agente',
+        atorId: agente.id,
+        resumo: `${agente.nome} chamou um colega, mas a cadeia já tinha ${MAX_CADEIA} agentes sem uma pessoa no meio`,
+        dados: { execucaoId: e.id, conversaId: conv.id },
+      })
+      return
+    }
+    const t = agora()
+    for (const id of ids) {
+      const par = [agente.id, id].sort().join('|')
+      const vezes = (this.pares.get(par) ?? []).filter((x) => t - x < 30 * 60_000)
+      if (vezes.length >= 8) continue
+      this.pares.set(par, [...vezes, t])
+      this.db.adicionaParticipante(conv.id, { tipo: 'agente', id })
+      this.recebe({
+        workspaceId: e.workspaceId,
+        agenteId: id,
+        tipo: 'mensagem',
+        chave: `marca:${m.id}:${id}:${passo}`,
+        conversaId: conv.id,
+        threadId: e.threadId,
+        pessoaId: e.pessoaId,
+        texto: `${agente.nome} escreveu em #${conv.nome}: ${m.texto}`,
+        titulo: m.texto.slice(0, 80),
+      })
+    }
+  }
+
+  /**
+   * Trabalhos em que a pessoa aprovou "este e o resto deste trabalho": os próximos pedidos que
+   * podem ser liberados e que voltam atrás rodam sem perguntar de novo, só nesta execução.
+   */
+  readonly trabalhoLiberado = new Set<Id>()
+
+  /** Execuções que já marcaram a própria volta (retorno, vigia, rotina). */
+  private readonly comVolta = new Set<Id>()
+
+  /**
+   * O agente disse que volta ("volto a olhar daqui a duas horas", "te conto quando ele
+   * responder") e não marcou nada: o broto marca o retorno por ele, para o trabalho não parar.
+   */
+  private cumprePromessa(e: Execucao, agente: Agente, texto: string) {
+    const minutos = prometeuVoltar(texto)
+    if (minutos === null || this.comVolta.has(e.id) || !e.conversaId) return
+    if (this.db.delegacoesDaOrigem(e.id).some((d) => DELEGACAO_ABERTA.includes(d.estado))) return
+    const trecho = texto.replace(/\s+/g, ' ').slice(0, 300)
+    const r = this.db.criaRotina({
+      workspaceId: e.workspaceId,
+      agenteId: agente.id,
+      nome: `Retorno: ${trecho.slice(0, 60)}`,
+      quando: 'uma vez',
+      instrucao: `Você tinha dito: "${trecho}". Confira como está agora e conte o que mudou. Se ainda depende de alguém, diga de quem e do quê, uma vez só.`,
+      conversaId: e.conversaId,
+      proximaEm: agora() + minutos * 60_000,
+    })
+    this.avisa(e.workspaceId, { tipo: 'rotina', rotina: r })
+    this.db.registra({
+      workspaceId: e.workspaceId,
+      tipo: 'agente.retorno_marcado',
+      atorTipo: 'sistema',
+      atorId: null,
+      resumo: `${agente.nome} disse que voltaria; o retorno ficou marcado para daqui a ${minutos} min`,
+      dados: { execucaoId: e.id, rotinaId: r.id },
+    })
+  }
+
   private conclui(e: Execucao, agente: Agente, texto: string, passos: Passo[], partes: Parte[]) {
     const comPassos: Parte[] = passos.length ? [{ tipo: 'passos', itens: passos }, ...partes] : partes
-    const calado = Boolean(e.rotinaId) && texto.includes(SILENCIO) && !partes.length
-    if (!calado) this.posta(e, agente, texto.replaceAll(SILENCIO, '').trim(), comPassos)
+    const semPessoa = this.semPessoa(e)
+    const limpo = texto.replaceAll(SILENCIO, '').trim()
+    const calado =
+      ((Boolean(e.rotinaId) || semPessoa) && texto.includes(SILENCIO) && !partes.length) ||
+      (semPessoa && !partes.length && this.repete(e, agente, limpo))
+    // resposta vazia e sem nada anexado não vira uma bolha em branco na conversa
+    const vazia = !limpo && !partes.length
+    const m = calado || vazia ? null : this.posta(e, agente, limpo, comPassos)
+    if (m) this.acordaMarcados(e, agente, m)
+    if (!calado) this.cumprePromessa(e, agente, limpo)
     this.estado(e.workspaceId, agente.id, 'respondeu')
     this.fechaDelegacao(e, 'concluida', texto)
     this.talvezResuma(e, agente).catch((erro) =>
@@ -2734,11 +2893,23 @@ export class Motor {
     ]
       .filter(Boolean)
       .join('\n')
+    // trabalho combinado para um canal: acontece lá, à vista do time, e não na conversa de quem pediu
+    let conversaDoTrabalho = e.conversaId
+    let threadDoTrabalho = e.threadId
+    if (p.onde) {
+      const nome = p.onde.replace(/^#/, '').trim().toLowerCase()
+      const canal = db.canais(de.workspaceId).find((c) => c.nome.toLowerCase() === nome && !c.arquivada)
+      if (!canal) throw new Error(`não existe o canal ${p.onde}`)
+      db.adicionaParticipante(canal.id, { tipo: 'agente', id: alvo.id })
+      db.adicionaParticipante(canal.id, { tipo: 'agente', id: de.id })
+      conversaDoTrabalho = canal.id
+      threadDoTrabalho = null
+    }
     const x = db.criaExecucao({
       workspaceId: de.workspaceId,
       agenteId: alvo.id,
-      conversaId: e.conversaId,
-      threadId: e.threadId,
+      conversaId: conversaDoTrabalho,
+      threadId: threadDoTrabalho,
       pessoaId: e.pessoaId,
       pedido,
       titulo: `Pedido de ${de.nome}`,

@@ -43,6 +43,12 @@ const NOTAS: Record<string, string[]> = {
     'Provas na tarefa: prints, vídeo e diagrama de estados para revisar o trabalho rodando, e o botão Virar regra do projeto.',
     'Até 50 agentes ao mesmo tempo, com o que você pede na frente da fila e o painel Trabalho, Operação.',
   ],
+  '0.2.9': [
+    'Agente que chama outro com @ na resposta acorda o colega, e o fluxo PM, dev e QA anda sozinho.',
+    'No canal, sem @, responde quem já está na conversa; "Lia, ..." também chama.',
+    'Quem diz que volta depois tem o retorno marcado, e status repetido não sai de novo.',
+    'Aprovar o resto deste trabalho: um ok libera os próximos pedidos que podem ser desfeitos.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */

@@ -93,6 +93,7 @@ import {
   limiteDe,
   type Mensagem,
   type Mudanca,
+  marcadosNoTexto,
   montaCaixa,
   montaOperacao,
   PERMISSOES,
@@ -109,6 +110,7 @@ import {
   podeFalar,
   podeNoCanal,
   podeReduzir,
+  quemRespondeSemMarca,
   type RespostaSaude,
   redige,
   type Setor,
@@ -3854,12 +3856,35 @@ export function criaApp(d: Dependencias) {
     }
     if (conv.tipo === 'canal') {
       const modos = conv.respostas ?? {}
+      const doCanal = db
+        .participantes(conv.id)
+        .filter((x) => x.tipo === 'agente')
+        .map((x) => db.agente(x.id))
+        .filter((a): a is Agente => !!a && !a.arquivado && a.workspaceId === ws.id && modos[a.id] !== 'nunca')
+      // pelo nome também vale: "Max, refina isso" ou "oi rui" chamam quem está no canal
+      for (const id of marcadosNoTexto(texto, doCanal)) {
+        const a = doCanal.find((x) => x.id === id)
+        if (a) alvos.set(a.id, a)
+      }
       for (const [id, modo] of Object.entries(modos)) {
         if (modo === 'nunca') alvos.delete(id)
         else if (modo === 'sempre' && !alvos.has(id)) {
           const a = db.agente(id)
           if (a && !a.arquivado && a.workspaceId === ws.id) alvos.set(a.id, a)
         }
+      }
+      // sem ninguém chamado: responde quem já está na conversa (a thread, ou o canal nas últimas horas)
+      if (!alvos.size) {
+        const quem = quemRespondeSemMarca({
+          agora: Date.now(),
+          agentesDoCanal: doCanal.map((a) => a.id),
+          thread: b.threadId
+            ? db.mensagens(conv.id, { threadId: b.threadId }).filter((x) => x.id !== m.id)
+            : [],
+          canal: db.mensagens(conv.id, { limite: 40 }).filter((x) => x.id !== m.id),
+        })
+        const a = quem ? doCanal.find((x) => x.id === quem) : null
+        if (a) alvos.set(a.id, a)
       }
     }
     // cada agente recebe na caixa de entrada: mensagens seguidas viram uma execução só
@@ -4172,6 +4197,8 @@ export function criaApp(d: Dependencias) {
       z.object({
         decisao: z.enum(['aprovada', 'recusada']),
         sempre: z.boolean().default(false),
+        // aprovar este e o resto deste trabalho (o que pode ser liberado e volta atrás)
+        trabalho: z.boolean().default(false),
         // cofre_pedir: o que a pessoa digitou no cartão; vai direto para o cofre
         valor: z.string().min(1).max(20_000).optional(),
         usuario: z.string().trim().max(200).optional(),
@@ -4267,6 +4294,24 @@ export function criaApp(d: Dependencias) {
       throw e
     }
     if (!feita) throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
+    if (b.trabalho && b.decisao === 'aprovada' && ap.liberavel) {
+      motor.trabalhoLiberado.add(ap.execucaoId)
+      // os pedidos do mesmo trabalho que já esperam saem junto
+      for (const x of db.aprovacoes(ws.id, 'pendente')) {
+        if (x.id === ap.id || x.execucaoId !== ap.execucaoId || !x.liberavel || x.irreversivel) continue
+        try {
+          motor.decide(x.id, 'aprovada', c.get('pessoa').id, b.onde, { metodo: 'toque' })
+        } catch {}
+      }
+      db.registra({
+        workspaceId: ws.id,
+        tipo: 'aprovacao.trabalho_liberado',
+        atorTipo: 'pessoa',
+        atorId: c.get('pessoa').id,
+        resumo: `Liberou o resto do trabalho de ${dono?.nome ?? 'um agente'}`,
+        dados: { execucaoId: ap.execucaoId, aprovacaoId: ap.id },
+      })
+    }
     if (b.sempre && b.decisao === 'aprovada' && ap.liberavel) {
       const a = db.agente(ap.agenteId)
       // ferramenta de app: o "sempre" fica preso à impressão que a pessoa viu no pedido (ADR 0047);

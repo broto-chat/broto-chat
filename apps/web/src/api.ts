@@ -526,10 +526,13 @@ export const api = {
     como?: { metodo: 'toque' | 'segurar' | 'segurar_teclado'; segurouMs?: number },
     /** versão do pedido que a pessoa viu: se ele mudou, o servidor recusa com 409 (#533, #560) */
     versao?: string,
+    /** aprovar este e o resto deste trabalho */
+    trabalho = false,
   ) =>
     pede<Aprovacao>('POST', w(ws, `/aprovacoes/${id}`), {
       decisao,
       sempre,
+      ...(trabalho ? { trabalho } : {}),
       ...(como ?? {}),
       ...(versao ? { versao } : {}),
     }),

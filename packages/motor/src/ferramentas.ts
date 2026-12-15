@@ -18,11 +18,14 @@ import {
   type Id,
   leEstados,
   linksDe,
+  MAX_CADEIA,
+  marcadosNoTexto,
   mesmaLembranca,
   type Ordem,
   type PaginaWiki,
   type Parte,
   type ProvaTarefa,
+  profundidadeDaChave,
   type RespostaBaixado,
   type RespostaBaixados,
   type RespostaExec,
@@ -135,6 +138,8 @@ export interface PedidoDelegacao {
   limites?: string
   esperar: boolean
   prazoMin: number
+  /** canal onde o trabalho acontece, como "#tarefas"; sem ele, nesta conversa */
+  onde?: string
 }
 
 /** O que uma ferramenta devolve: texto, ou texto e uma foto da tela. */
@@ -1919,6 +1924,9 @@ export const FERRAMENTAS: Ferramenta[] = [
         ),
         limites: str('o que ele não deve fazer ou até onde ir (ex.: só ler, não mandar nada para fora)'),
         esperar: { type: 'boolean', description: 'esperar a resposta para continuar (padrão: sim)' },
+        onde: str(
+          'canal onde ele trabalha e responde, como "#tarefas"; use quando o time combinou que o assunto fica num canal. Sem isto, nesta conversa',
+        ),
         prazo_minutos: { type: 'number', description: 'quanto esperar antes de desistir (padrão 30)' },
       },
       ['agente', 'pedido'],
@@ -1935,6 +1943,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         limites: texto(a.limites),
         esperar: a.esperar !== false,
         prazoMin: typeof a.prazo_minutos === 'number' ? a.prazo_minutos : 30,
+        ...(texto(a.onde).trim() ? { onde: texto(a.onde).trim() } : {}),
       })
     },
   },
@@ -2022,22 +2031,25 @@ FERRAMENTAS.push(
       const m = ctx.db.criaMensagem({ conversaId, autorTipo: 'agente', autorId: ctx.agente.id, texto: msg })
       ctx.avisa({ tipo: 'mensagem', conversaId, mensagem: m })
       ctx.partes.push({ tipo: 'fala', conversaId, mensagemId: m.id, onde })
-      // os colegas marcados leem e respondem lá; quem foi acordado por outro agente não acorda mais
-      // ninguém, para dois agentes não ficarem se chamando sem fim
-      const acordadoPorAgente = ctx.db
-        .eventosDaExecucao(ctx.execucao.id)
-        .some((ev) => ev.chave?.startsWith('fala:'))
+      // os colegas marcados leem e respondem lá; a cadeia de agentes acordando agentes tem um
+      // limite de passos sem uma pessoa no meio, para não ficarem se chamando sem fim
+      const eventos = ctx.db.eventosDaExecucao(ctx.execucao.id)
+      const daPessoa = eventos.some((ev) => ev.tipo === 'mensagem' && ev.chave?.startsWith('mensagem:'))
+      const passo = (daPessoa ? 0 : Math.max(0, ...eventos.map((ev) => profundidadeDaChave(ev.chave)))) + 1
       const marcados: string[] = []
-      if (para.startsWith('#') && ctx.recebe && !acordadoPorAgente)
-        for (const [, n] of msg.matchAll(/@([\p{L}\d_-]+)/gu)) {
-          const alvo = n ? ctx.db.agentePorNome(ws, n) : null
-          if (!alvo || alvo.id === ctx.agente.id || alvo.arquivado || marcados.includes(alvo.nome)) continue
+      if (para.startsWith('#') && ctx.recebe && passo <= MAX_CADEIA)
+        for (const id of marcadosNoTexto(
+          msg,
+          ctx.db.agentes(ws).filter((x) => !x.arquivado),
+        )) {
+          const alvo = ctx.db.agente(id)
+          if (!alvo || alvo.id === ctx.agente.id || marcados.includes(alvo.nome)) continue
           ctx.db.adicionaParticipante(conversaId, { tipo: 'agente', id: alvo.id })
           ctx.recebe({
             workspaceId: ws,
             agenteId: alvo.id,
             tipo: 'mensagem',
-            chave: `fala:${m.id}:${alvo.id}`,
+            chave: `fala:${m.id}:${alvo.id}:${passo}`,
             conversaId,
             pessoaId: ctx.execucao.pessoaId,
             texto: `${ctx.agente.nome} escreveu em ${onde}: ${msg}`,

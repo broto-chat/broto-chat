@@ -177,3 +177,63 @@ describe('aprovações presas ao pedido (#533)', () => {
     expect(motor.decide('nao-existe', 'aprovada', p.id)).toBeNull()
   })
 })
+
+describe('aprovar o resto deste trabalho', () => {
+  test('com o trabalho liberado, o pedido seguinte que volta atrás roda sem perguntar', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'broto-aprov-trab-'))
+    pastas.push(dataDir)
+    const db = new Banco()
+    const p = db.criaPessoa('t@a.com', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    let volta = 0
+    const provedor: Provedor = {
+      async responde(): Promise<Resposta> {
+        volta++
+        if (volta > 2) return { texto: 'feito', chamadas: [], uso }
+        const comando = volta === 1 ? 'echo um' : 'echo dois'
+        return {
+          texto: '',
+          chamadas: [{ id: `c${volta}`, nome: 'rodar_comando', argumentos: { comando } } as Chamada],
+          uso,
+        }
+      },
+    }
+    const motor = new Motor({
+      db,
+      dataDir,
+      avisa: () => {},
+      chave: () => undefined,
+      ollamaUrl: 'http://localhost:11434',
+      claudeBin: 'claude',
+      provedorDe: () => provedor,
+      juntaMs: 0,
+    })
+    const agente = db.criaAgente(w.id, {
+      nome: 'Teo',
+      funcao: 'Dev',
+      cor: 'turquoise',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      acessos: { comandos: 'escrever' },
+      responsavelId: p.id,
+    })
+    const conversa = motor.direta(w.id, p.id, agente)
+    const e = db.criaExecucao({
+      workspaceId: w.id,
+      agenteId: agente.id,
+      conversaId: conversa.id,
+      pedido: 'rode',
+    })
+    motor.enfileira(e)
+    await motor.ocioso()
+    const [primeira] = db.aprovacoes(w.id, 'pendente')
+    expect(primeira?.liberavel).toBe(true)
+    motor.trabalhoLiberado.add(e.id)
+    motor.decide(primeira?.id as string, 'aprovada', p.id)
+    await motor.ocioso()
+    expect(db.aprovacoes(w.id, 'pendente')).toHaveLength(0)
+    expect(db.execucao(e.id)?.estado).toBe('pronta')
+    expect(volta).toBe(3)
+  })
+})

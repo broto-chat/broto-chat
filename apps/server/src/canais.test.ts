@@ -12,9 +12,10 @@ const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
 let app: ReturnType<typeof criaApp>
 let cookie = ''
 let ws = ''
+const banco = new Banco()
 
 beforeAll(async () => {
-  app = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('x'.repeat(32)) })
+  app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('x'.repeat(32)) })
 })
 afterAll(() => {
   app.motor.encerra()
@@ -128,5 +129,37 @@ describe('canais: nome repetido (#703)', () => {
     const x = await pede('PATCH', `/api/w/${w}/conversas/${suporte.id}`, { nome: 'Geral' })
     expect(x.status).toBe(409)
     expect((await pede('PATCH', `/api/w/${w}/conversas/${suporte.id}`, { nome: 'suporte' })).status).toBe(200)
+  })
+})
+
+describe('canais: quem responde sem @', () => {
+  test('pelo nome no começo, na thread do agente e, com um agente só no canal, ele', async () => {
+    const r = await pede('POST', '/api/conta/cadastro', {
+      nome: 'Rafa',
+      email: 'rafa-semarroba@ex.com',
+      senha: '12345678',
+    })
+    const w = r.dados.workspaces[0].id
+    const seiva = (await pede('GET', `/api/w/${w}`)).dados.agentes[0]
+    const c = (await pede('POST', `/api/w/${w}/conversas`, { nome: 'tarefas' })).dados
+    const db = banco
+    db.adicionaParticipante(c.id, { tipo: 'agente', id: seiva.id })
+    const execucoes = async () => {
+      await app.motor.ocioso()
+      return (await pede('GET', `/api/w/${w}/execucoes`)).dados.length
+    }
+    const antes = await execucoes()
+    await pede('POST', `/api/w/${w}/conversas/${c.id}/mensagens`, { texto: 'alguém vê isso?' })
+    expect(await execucoes()).toBe(antes + 1)
+    await pede('POST', `/api/w/${w}/conversas/${c.id}/mensagens`, { texto: `${seiva.nome}, e agora?` })
+    expect(await execucoes()).toBe(antes + 2)
+    const raiz = db.criaMensagem({
+      conversaId: c.id,
+      autorTipo: 'agente',
+      autorId: seiva.id,
+      texto: 'Abri o PR.',
+    })
+    await pede('POST', `/api/w/${w}/conversas/${c.id}/mensagens`, { texto: 'ficou bom', threadId: raiz.id })
+    expect(await execucoes()).toBe(antes + 3)
   })
 })
