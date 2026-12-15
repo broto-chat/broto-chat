@@ -9,6 +9,8 @@ import { ponteDoApp } from '../Computador'
 import { Linha } from '../Conta'
 import { TopoAjustes } from '../TopoAjustes'
 import { faixaDe, notasCurtas, situacao } from './atualizacaoTexto'
+import { InstalacaoGuiada } from './InstalacaoGuiada'
+import { SaudeDoServidor } from './SaudeDoServidor'
 
 /*
  * Versão nova (ADR 0058): o estado do servidor fica num só lugar da página, para a faixa do alto e
@@ -203,6 +205,7 @@ export function ServidorSecao() {
   return (
     <>
       {topo}
+      <SaudeDoServidor />
       <section className="grupo-ajustes">
         <h3>Versão</h3>
         <div className="lista-ajustes">
@@ -287,6 +290,7 @@ export function ServidorSecao() {
           )}
         </div>
       </section>
+      <InstalacaoGuiada />
     </>
   )
 }

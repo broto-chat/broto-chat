@@ -36,6 +36,7 @@ import type {
   RegrasCerebro,
   RespostaSaude,
   Rotina,
+  SaudeServidor,
   Sessao,
   Setor,
   Tarefa,
@@ -291,6 +292,11 @@ export const api = {
   atualizacao: () => pede<EstadoAtualizacao>('GET', '/servidor/atualizacao'),
   procuraAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/procurar'),
   aplicaAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/aplicar'),
+  /** #483: saúde do servidor (cópia, HTTPS, disco, máquinas); 403 para quem não administra */
+  saudeServidor: (ws: string) => pede<SaudeServidor>('GET', w(ws, '/servidor/saude')),
+  /** #480: o que há de novo na versão em uso e se esta pessoa já viu */
+  notasVersao: () => pede<{ versao: string; notas: string[]; visto: boolean }>('GET', '/conta/notas-versao'),
+  vistoNotasVersao: () => pede<{ ok: boolean }>('POST', '/conta/notas-versao/visto'),
   mudaAtualizacao: (automatica: boolean) =>
     pede<EstadoAtualizacao>('PATCH', '/servidor/atualizacao', { automatica }),
   /** #537: o app conta um erro seu ao workspace (sem dado pessoal) */

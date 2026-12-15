@@ -6303,3 +6303,11 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
   padding: 0;
   user-select: all;
 }
+
+.notas-versao-lista {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.notas-versao-lista li + li {
+  margin-top: 0.4rem;
+}

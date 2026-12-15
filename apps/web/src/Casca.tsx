@@ -14,6 +14,7 @@ import { Equipe } from './telas/Equipe'
 import { NovoAgente } from './telas/NovoAgente'
 import { rascunhos } from './telas/rascunhoNoAparelho'
 import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
+import { Novidades } from './telas/servidor/Novidades'
 import { Trabalho } from './telas/Trabalho'
 import { Broto } from './ui/Broto'
 import { iniciais } from './ui/base'
@@ -518,6 +519,7 @@ export function Casca({ caminho }: { caminho: string }) {
         </main>
       </div>
 
+      <Novidades />
       {busca && <Busca fecha={() => setBusca(false)} />}
       {atalhos && <Atalhos fecha={() => setAtalhos(false)} />}
     </div>
