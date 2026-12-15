@@ -34,3 +34,28 @@ de uma trava que o próprio agente não consiga afrouxar.
 - Reversão é medida pelo título do commit; reverter "na mão" com outro título não conta.
 - O app do GitHub só junta ramo que o próprio agente conferiu, porque é a conferência que diz onde
   está a pasta do repositório.
+
+## Limites conhecidos (revisão de segurança, 15/12/2026)
+
+As travas do broto são um aviso firme para um agente que segue as regras, não uma barreira contra
+um agente que as quer contornar. A barreira real é a **proteção de branch do remoto** (revisão
+obrigatória de uma pessoa e CI verde antes de juntar na `main`), que o agente não consegue mudar com
+o token que usa. O que o código faz e não faz:
+
+- **A trava do `gh` é um padrão no texto do comando** e passa por: `bash -c "gh pr merge"`, caminho
+  absoluto (`/usr/bin/gh pr merge`), `gh -R dono/repo pr merge`, `gh api -X PUT .../merge`, um
+  script salvo em arquivo e `git push origin HEAD:main`. Nenhum desses é barrado pelo broto.
+- **O nível e o histórico vêm do git do clone do agente** (`origin/main` depois de um `git fetch`).
+  Um agente que forja `refs/remotes/origin/main` ou troca o `origin` muda o que o broto lê. Ler o
+  contrato e a lista de arquivos do PR pelo conector do GitHub do servidor, e negar a junção
+  automática de PR que altera `broto.json`, a catraca, o mapa, as provas ou `.github/`, fica numa
+  segunda etapa (issue #1064).
+- **Juntar pelo app exige a verificação do mesmo commit** (`merge_pull_request` só passa se o
+  `verificar_projeto` passou no commit atual da pasta do ramo), em qualquer nível e mesmo sem
+  `broto.json`. O registro é da memória do servidor, não do agente. Ele atesta o clone do agente,
+  não o commit que o remoto tem no PR.
+- O registro de verificações vive na memória do servidor: reiniciar apaga, e o agente confere de
+  novo.
+
+Por isso o nível 2 ou 3 só deve ser ligado num repositório com proteção de branch no remoto. Quem
+decide o escopo dessa proteção é a pessoa dona da conta.

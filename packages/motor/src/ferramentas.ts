@@ -318,7 +318,9 @@ async function verificaNoAgente(ctx: Contexto, pasta: string, comPortoes: boolea
     comPortoes,
   )
   const tentativa =
-    v.contrato || v.errosDoContrato.length ? verificacoes.anota(ctx.agente.id, ctx.execucao.id, v) : 0
+    v.contrato || v.errosDoContrato.length || v.repositorio
+      ? verificacoes.anota(ctx.agente.id, ctx.execucao.id, v)
+      : 0
   if (v.contrato || v.errosDoContrato.length)
     ctx.db.registra({
       workspaceId: ctx.agente.workspaceId,
@@ -393,13 +395,19 @@ export async function portaoAntesDoPr(
   if (abrePrPeloApp(nome)) {
     const repositorio = `${texto(a.owner)}/${texto(a.repo)}`.toLowerCase()
     const ramo = (texto(a.head) || texto(a.branch)).replace(/^[^:]+:/, '')
-    if (!verificacoes.temContrato(repositorio)) return null
     if (juntaPeloApp(nome)) {
+      // juntar exige a conferência do mesmo commit, em qualquer nível e mesmo sem contrato
+      // conhecido: o registro é do servidor, o agente não o fabrica
       const raiz = verificacoes.raizDoRamo(ctx.agente.id, repositorio, ramo)
-      if (!raiz)
-        return `O PR não foi juntado: ${repositorio} tem contrato do projeto e você não conferiu este ramo. Rode verificar_projeto na pasta do repositório primeiro.`
+      const atual = raiz
+        ? await rodaNoAgente(ctx, `cd ${aspas(raiz)} && git rev-parse HEAD`).catch(() => null)
+        : null
+      const sha = atual?.codigo === 0 ? atual.saida.trim() : ''
+      if (!raiz || !sha || !verificacoes.passouNoCommit(ctx.agente.id, raiz, sha))
+        return `O PR não foi juntado: o broto não viu o verificar_projeto passar no commit atual do ramo ${ramo || '(sem ramo)'} de ${repositorio}. Rode verificar_projeto na pasta do repositório, corrija o que falhar e tente de novo.`
       return podeJuntar(ctx, raiz, repositorio)
     }
+    if (!verificacoes.temContrato(repositorio)) return null
     if (ramo && verificacoes.passouNoRamo(ctx.agente.id, repositorio, ramo)) return null
     return `O PR não foi aberto: ${repositorio} tem contrato do projeto (broto.json) e o ramo ${ramo || '(sem ramo)'} ainda não passou nele. Rode verificar_projeto na pasta do repositório, corrija o que falhar e tente de novo.`
   }

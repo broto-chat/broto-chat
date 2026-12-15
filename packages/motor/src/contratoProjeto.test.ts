@@ -342,4 +342,35 @@ describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
       })
     expect(await junta('reverte')).toContain('revertidas')
   })
+
+  const juntaPeloApp = (ramo: string) =>
+    portaoAntesDoPr(ctx, 'github__merge_pull_request', { owner: 'o', repo: 'r', pullNumber: 1, head: ramo })
+  const verifica = (pastaRel: string) =>
+    (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+      pasta: pastaRel,
+    })
+
+  test('o app não junta sem verificar_projeto do mesmo commit, em qualquer nível', async () => {
+    const dir = projeto('app-sem', 3, 12)
+    sh('git remote set-url origin https://github.com/o/r.git', dir)
+    expect(await juntaPeloApp('main')).toContain('não viu o verificar_projeto')
+    await verifica('app-sem')
+    // outro commit depois da conferência: a conferência velha não vale
+    sh('echo x > novo && git add -A && git commit -qm "feat: novo"', dir)
+    expect(await juntaPeloApp('main')).toContain('não viu o verificar_projeto')
+  })
+
+  test('o app junta repositório sem broto.json só depois de conferir', async () => {
+    const dir = join(pasta, 'app-sem-contrato')
+    mkdirSync(dir, { recursive: true })
+    sh(
+      'git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin https://github.com/o/r2.git && git commit -q --allow-empty -m inicio',
+      dir,
+    )
+    const ramo = (r: string) =>
+      portaoAntesDoPr(ctx, 'github__merge_pull_request', { owner: 'o', repo: r, head: 'main' })
+    expect(await ramo('r2')).toContain('não viu o verificar_projeto')
+    await verifica('app-sem-contrato')
+    expect(await ramo('r2')).toBeNull()
+  })
 })
