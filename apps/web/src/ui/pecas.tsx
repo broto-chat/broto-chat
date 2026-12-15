@@ -122,7 +122,7 @@ export function CartaoEnquete({
   parte: Extract<Parte, { tipo: 'enquete' }>
 }) {
   const ws = useEstado((e) => e.ws) as string
-  const membros = useEstado((e) => e.painel?.membros ?? [])
+  const membros = useEstado((e) => e.painel?.membros) ?? []
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
@@ -196,7 +196,7 @@ export function CartaoEscolhas({
   parte: Extract<Parte, { tipo: 'escolhas' }>
 }) {
   const ws = useEstado((e) => e.ws) as string
-  const membros = useEstado((e) => e.painel?.membros ?? [])
+  const membros = useEstado((e) => e.painel?.membros) ?? []
   const eu = useEstado((e) => e.conta?.pessoa?.id)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')

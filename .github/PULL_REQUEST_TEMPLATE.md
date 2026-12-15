@@ -15,5 +15,5 @@ Fecha #
 - [ ] Sem segredos, chaves ou .env no código, nos logs ou na descrição
 - [ ] Dependência nova justificada na issue, com checagem de vulnerabilidade
 - [ ] Decisão de arquitetura nova tem ADR
-- [ ] Tela nova ou alterada: capturas anexadas
+- [ ] Tela nova ou alterada: provas de `bun run prova` (ou o artefato do fluxo provas) e a função no mapa
 - [ ] Correção que se repete virou regra no `broto.json`, não uma linha no AGENTS.md

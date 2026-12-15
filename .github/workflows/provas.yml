@@ -1,0 +1,60 @@
+name: provas
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "packages/tokens/**"
+      - "packages/tipos/**"
+      - "broto.json"
+      - "docs/mapa-de-funcoes.json"
+      - "scripts/prova.ts"
+  # Explorador da noite: todas as telas do mapa, claro e escuro, computador e celular.
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: provas-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  provas:
+    name: prints das telas e erros do console
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: provas do PR
+        if: github.event_name == 'pull_request'
+        run: bun run prova
+      - name: explorador, todas as telas
+        if: github.event_name != 'pull_request'
+        run: bun run prova --todas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provas
+          path: prova/
+          retention-days: 14
+      - name: abre ou atualiza a issue do explorador
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          titulo="Explorador da noite achou erro nas telas"
+          corpo="A rodada ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} achou erro no console. Os prints e o relatorio.json estão no artefato provas."
+          n=$(gh issue list --state open --search "in:title \"$titulo\"" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$corpo"; else gh issue create --title "$titulo" --body "$corpo"; fi

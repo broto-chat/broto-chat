@@ -1,0 +1,217 @@
+{
+  "versao": 1,
+  "funcoes": [
+    {
+      "id": "inicio",
+      "nome": "Início",
+      "rota": "/",
+      "oQue": "Resumo do time: quem trabalha, o que pede você e o que chegou."
+    },
+    {
+      "id": "caixa",
+      "nome": "Caixa de entrada",
+      "rota": "/caixa",
+      "oQue": "O que espera você em cima, com a ação na linha; menções, diretas e threads por dia."
+    },
+    {
+      "id": "conversa-direta",
+      "nome": "Conversa direta com um agente",
+      "rota": "/c/cv-dm-ag-seiva",
+      "oQue": "Falar com um agente, ver o trabalho dele e responder o que ele pede."
+    },
+    {
+      "id": "canal",
+      "nome": "Canal",
+      "rota": "/c/cv-produto",
+      "oQue": "Pessoas e agentes no mesmo canal, com menções, threads e enquetes."
+    },
+    {
+      "id": "novo-agente",
+      "nome": "Novo agente",
+      "rota": "/novo",
+      "oQue": "Montar um agente a partir de um modelo ou do zero."
+    },
+    {
+      "id": "equipe-lista",
+      "nome": "Equipe em lista",
+      "rota": "/equipe/lista",
+      "oQue": "Todos os agentes e pessoas, com estado e função."
+    },
+    {
+      "id": "equipe-organograma",
+      "nome": "Organograma",
+      "rota": "/equipe/organograma",
+      "oQue": "Quem responde a quem."
+    },
+    {
+      "id": "equipe-mapa",
+      "nome": "Mapa da equipe",
+      "rota": "/equipe/mapa",
+      "oQue": "Setores e quem trabalha com quem."
+    },
+    {
+      "id": "agente-visao",
+      "nome": "Agente: visão geral",
+      "rota": "/a/ag-seiva/visao",
+      "oQue": "O que o agente fez, gasto e trabalhos recentes."
+    },
+    {
+      "id": "agente-instrucoes",
+      "nome": "Agente: instruções",
+      "rota": "/a/ag-seiva/instrucoes",
+      "oQue": "Como o agente trabalha, modelo e esforço."
+    },
+    {
+      "id": "agente-aparencia",
+      "nome": "Agente: aparência",
+      "rota": "/a/ag-seiva/aparencia",
+      "oQue": "Cor, expressão e chapéu do Broto do agente."
+    },
+    {
+      "id": "agente-memoria",
+      "nome": "Agente: memória",
+      "rota": "/a/ag-seiva/memoria",
+      "oQue": "O que o agente lembra, para ler, corrigir ou apagar."
+    },
+    {
+      "id": "agente-acesso",
+      "nome": "Agente: acesso",
+      "rota": "/a/ag-seiva/acesso",
+      "oQue": "Apps, comandos, sites e o que pede ok."
+    },
+    {
+      "id": "agente-cerebro",
+      "nome": "Agente: cérebro",
+      "rota": "/a/ag-seiva/cerebro",
+      "oQue": "As páginas da wiki que o agente consulta."
+    },
+    {
+      "id": "agente-computador",
+      "nome": "Agente: computador",
+      "rota": "/a/ag-seiva/computador",
+      "oQue": "A máquina do agente, processos e o que ele vê na tela."
+    },
+    {
+      "id": "agente-rotinas",
+      "nome": "Agente: rotinas",
+      "rota": "/a/ag-seiva/rotinas",
+      "oQue": "O que o agente faz sozinho, por horário ou gatilho."
+    },
+    {
+      "id": "trabalho-tarefas",
+      "nome": "Tarefas",
+      "rota": "/trabalho/tarefas",
+      "oQue": "Quadro de tarefas do time, com dono e estado."
+    },
+    {
+      "id": "trabalho-rotinas",
+      "nome": "Rotinas",
+      "rota": "/trabalho/rotinas",
+      "oQue": "Todas as rotinas do time, com a última execução."
+    },
+    {
+      "id": "biblioteca-arquivos",
+      "nome": "Arquivos",
+      "rota": "/biblioteca/arquivos",
+      "oQue": "Tudo que os agentes entregaram."
+    },
+    {
+      "id": "biblioteca-habilidades",
+      "nome": "Habilidades",
+      "rota": "/biblioteca/habilidades",
+      "oQue": "Habilidades do time, versões e quem usa."
+    },
+    {
+      "id": "biblioteca-wiki",
+      "nome": "Cérebro do time",
+      "rota": "/biblioteca/wiki",
+      "oQue": "A wiki que os agentes leem e escrevem."
+    },
+    {
+      "id": "ajustes-conta",
+      "nome": "Sua conta",
+      "rota": "/ajustes/conta",
+      "oQue": "Nome, foto, senha e língua."
+    },
+    {
+      "id": "ajustes-notificacoes",
+      "nome": "Notificações",
+      "rota": "/ajustes/notificacoes",
+      "oQue": "Avisos no navegador, no celular e por e-mail."
+    },
+    {
+      "id": "ajustes-claude",
+      "nome": "Conectar ao Claude",
+      "rota": "/ajustes/claude",
+      "oQue": "Usar o broto de dentro do Claude."
+    },
+    {
+      "id": "ajustes-geral",
+      "nome": "Ajustes gerais",
+      "rota": "/ajustes/geral",
+      "oQue": "Agente principal, tema e língua do time."
+    },
+    {
+      "id": "ajustes-autonomia",
+      "nome": "Autonomia",
+      "rota": "/ajustes/autonomia",
+      "oQue": "O que os agentes fazem sozinhos e o que pede ok."
+    },
+    {
+      "id": "ajustes-ia",
+      "nome": "IA e uso",
+      "rota": "/ajustes/ia",
+      "oQue": "Contas de IA, ordem de uso e gasto."
+    },
+    {
+      "id": "ajustes-apps",
+      "nome": "Apps",
+      "rota": "/ajustes/apps",
+      "oQue": "Conectar GitHub, Google, Slack e outros."
+    },
+    {
+      "id": "ajustes-maquinas",
+      "nome": "Máquinas",
+      "rota": "/ajustes/maquinas",
+      "oQue": "Computadores e servidores onde os agentes trabalham."
+    },
+    {
+      "id": "ajustes-cofre",
+      "nome": "Cofre",
+      "rota": "/ajustes/cofre",
+      "oQue": "Chaves que os agentes usam sem ver o valor."
+    },
+    {
+      "id": "ajustes-pessoas",
+      "nome": "Pessoas",
+      "rota": "/ajustes/pessoas",
+      "oQue": "Quem está no time e o papel de cada um."
+    },
+    { "id": "ajustes-cargos", "nome": "Cargos", "rota": "/ajustes/cargos", "oQue": "Permissões por cargo." },
+    {
+      "id": "ajustes-sso",
+      "nome": "Login e SSO",
+      "rota": "/ajustes/sso",
+      "oQue": "Entrar com a conta da empresa."
+    },
+    {
+      "id": "ajustes-historico",
+      "nome": "Histórico de mudanças",
+      "rota": "/ajustes/historico",
+      "oQue": "O que mudou no time e desfazer."
+    },
+    {
+      "id": "ajustes-auditoria",
+      "nome": "Auditoria",
+      "rota": "/ajustes/auditoria",
+      "oQue": "Registro de tudo que pessoas e agentes fizeram."
+    },
+    {
+      "id": "ajustes-workspace",
+      "nome": "Workspace",
+      "rota": "/ajustes/workspace",
+      "oQue": "Nome, cor e marca do espaço."
+    },
+    { "id": "uso", "nome": "Uso", "rota": "/uso", "oQue": "Quanto cada agente gastou." }
+  ]
+}

@@ -26,13 +26,56 @@ export interface RegraContrato {
 }
 
 export interface ProvasContrato {
-  /** comando que sobe o app para as provas, se precisar */
+  /** comando que monta o app antes das provas e termina (um build) */
+  construir?: string
+  /** comando que sobe o app e fica rodando (um servidor); para no fim */
   iniciar?: string
-  /** endereço onde o app abre */
-  endereco?: string
-  /** rotas do mapa de funções que entram em toda prova */
-  rotas?: string[]
+  /** endereço de cada tela, com {rota} no lugar da rota: http://localhost:3000{rota} ou um arquivo#{rota} */
+  endereco: string
+  /** ids do mapa de funções que entram em toda prova; vazio: todas */
+  funcoes?: string[]
+  /** JavaScript que roda antes de cada tela abrir, como guardar uma preferência */
+  antesDeAbrir?: string
 }
+
+/** Uma função do app vista por quem usa: o vocabulário comum entre pessoas e agentes. */
+export interface FuncaoDoMapa {
+  id: string
+  nome: string
+  /** rota concreta, que abre a tela */
+  rota: string
+  /** o que a pessoa faz ali, numa frase */
+  oQue: string
+}
+
+export interface MapaFuncoes {
+  versao: 1
+  funcoes: FuncaoDoMapa[]
+}
+
+export function validaMapa(bruto: unknown): { ok: true; mapa: MapaFuncoes } | { ok: false; erros: string[] } {
+  const erros: string[] = []
+  const b = (bruto ?? {}) as Record<string, unknown>
+  if (b.versao !== 1) erros.push('versao precisa ser 1')
+  if (!Array.isArray(b.funcoes) || !b.funcoes.length)
+    erros.push('funcoes precisa ser uma lista com ao menos uma')
+  const ids = new Set<string>()
+  for (const [i, f] of (Array.isArray(b.funcoes) ? b.funcoes : []).entries()) {
+    const x = (f ?? {}) as Record<string, unknown>
+    if (!ehTexto(x.id) || !ID.test(x.id)) erros.push(`funcoes[${i}]: id em minúsculas com hífen`)
+    else if (ids.has(x.id)) erros.push(`funcoes[${i}]: id repetido "${x.id}"`)
+    else ids.add(x.id)
+    if (!ehTexto(x.nome)) erros.push(`funcoes[${i}]: falta o nome`)
+    if (!ehTexto(x.rota) || !x.rota.startsWith('/')) erros.push(`funcoes[${i}]: rota começa com /`)
+    if (!ehTexto(x.oQue)) erros.push(`funcoes[${i}]: falta o que a pessoa faz ali`)
+  }
+  if (erros.length) return { ok: false, erros }
+  return { ok: true, mapa: b as unknown as MapaFuncoes }
+}
+
+/** O endereço de uma rota para as provas. */
+export const enderecoDaRota = (endereco: string, rota: string) =>
+  endereco.includes('{rota}') ? endereco.replace('{rota}', rota) : `${endereco.replace(/\/$/, '')}${rota}`
 
 /** 0: pessoa revisa tudo. 1: revisa as provas. 2: junta sozinho com portões e provas. 3: junta sozinho. */
 export type NivelConfianca = 0 | 1 | 2 | 3
@@ -116,6 +159,9 @@ export function validaContrato(
     erros.push('confianca.nivel vai de 0 a 3')
   for (const k of ['catraca', 'mapa'] as const)
     if (b[k] !== undefined && !ehTexto(b[k])) erros.push(`${k} precisa ser um caminho`)
+  const provas = b.provas as Record<string, unknown> | undefined
+  if (provas !== undefined && !ehTexto(provas?.endereco))
+    erros.push('provas.endereco precisa do endereço das telas')
   if (erros.length) return { ok: false, erros }
   return {
     ok: true,

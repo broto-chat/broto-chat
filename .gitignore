@@ -13,3 +13,6 @@ build/
 # ajudante do notch (Swift)
 .build/
 .swiftpm/
+
+# provas do bun run prova
+prova/

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { FaixaSemHttps } from './FaixaSemHttps'
-import { casa, vai } from './rota'
+import { casa, rotaPeloHash, vai } from './rota'
 import { fechaWorkspace, muda, useEstado } from './store'
 import { Agente } from './telas/Agente'
 import { Ajustes } from './telas/Ajustes'
@@ -94,6 +94,16 @@ export function Casca({ caminho }: { caminho: string }) {
     const ir = (e: Event) => vai(`/w/${ws0}/${(e as CustomEvent<string>).detail}`)
     window.addEventListener('broto:ir', ir)
     return () => window.removeEventListener('broto:ir', ir)
+  }, [ws0])
+  useEffect(() => {
+    if (!ws0 || !rotaPeloHash) return
+    const segue = () => {
+      const h = decodeURIComponent(location.hash.slice(1))
+      if (h.startsWith('/')) vai(`/w/${ws0}${h === '/' ? '' : h}`)
+    }
+    segue()
+    window.addEventListener('hashchange', segue)
+    return () => window.removeEventListener('hashchange', segue)
   }, [ws0])
   const [atalhos, setAtalhos] = useState(false)
   const [busca, setBusca] = useState(false)

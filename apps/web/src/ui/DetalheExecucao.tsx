@@ -37,7 +37,7 @@ const EFEITO: Record<Efeito['estado'], { texto: string; papel: 'pronto' | 'erro'
  */
 export function DetalheExecucao({ id, fecha }: { id: string; fecha: () => void }) {
   const ws = useEstado((e) => e.ws) as string
-  const agentes = useEstado((e) => e.painel?.agentes ?? [])
+  const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const [d, setD] = useState<DetalheDaExecucao | null>(null)
   const [erro, setErro] = useState('')
   useEffect(() => {

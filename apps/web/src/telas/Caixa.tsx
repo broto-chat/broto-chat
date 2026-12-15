@@ -944,7 +944,7 @@ function AcaoNaCaixa({ acao }: { acao: NonNullable<ItemCaixa['acao']> }) {
  */
 export function PerguntasDeOutroLugar({ agenteId, conversaId }: { agenteId: string; conversaId: string }) {
   const ws = useEstado((e) => e.ws) as string
-  const itens = useEstado((e) => e.caixa?.itens ?? []).filter(
+  const itens = (useEstado((e) => e.caixa?.itens) ?? []).filter(
     (i) =>
       i.pendente &&
       i.acao &&

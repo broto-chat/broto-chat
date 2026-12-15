@@ -96,11 +96,33 @@
       "mensagem": "Código não cita ADR para se justificar. O porquê fica no ADR, que aponta para o código; no código, um nome claro ou uma regra no broto.json."
     },
     {
+      "id": "seletor-instavel",
+      "padrao": "useEstado\\([^;]*[^)] \\?\\? (\\[\\]|\\{\\})\\)",
+      "arquivos": ["apps/web/src/*.ts", "apps/web/src/*.tsx"],
+      "mensagem": "O seletor do useEstado devolve lista ou objeto novo a cada leitura, e a tela entra em laço infinito. Devolva o valor do estado e ponha o ?? fora: useEstado((e) => e.x) ?? []."
+    },
+    {
       "id": "todo-sem-dono",
       "padrao": "(TODO|FIXME|XXX)([^A-Za-z]|$)",
       "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts"],
       "mensagem": "TODO no código não tem dono e fica velho. Abra uma issue e tire o comentário, ou resolva agora."
     }
   ],
+  "mapa": "docs/mapa-de-funcoes.json",
+  "provas": {
+    "construir": "bun run --filter @broto/web demo",
+    "endereco": "apps/web/dist-demo/demo.html#{rota}",
+    "antesDeAbrir": "try { localStorage.setItem('broto-tema', 'sistema') } catch {}",
+    "funcoes": [
+      "inicio",
+      "caixa",
+      "conversa-direta",
+      "canal",
+      "equipe-lista",
+      "agente-visao",
+      "trabalho-tarefas",
+      "ajustes-geral"
+    ]
+  },
   "confianca": { "nivel": 1 }
 }

@@ -95,7 +95,7 @@ const ESTADO: Record<Proposta['estado'], { texto: string; papel: 'atencao' | 'pr
  */
 export function CartaoProposta({ id }: { id: string }) {
   const ws = useEstado((e) => e.ws) as string
-  const agentes = useEstado((e) => e.painel?.agentes ?? [])
+  const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const p = usaProposta(id)
   const nomeia = usaNomeia()
   const [abertos, setAbertos] = useState<Set<number>>(new Set())

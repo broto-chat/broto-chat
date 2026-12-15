@@ -5,6 +5,9 @@ import { useSyncExternalStore } from 'react'
  * página roda num quadro isolado, guarda o caminho em memória.
  */
 const memoria = import.meta.env.VITE_ROTA === 'memoria'
+
+/** Na demonstração, o endereço depois do # abre uma tela do workspace: demo.html#/caixa. */
+export const rotaPeloHash = memoria
 let atual = '/'
 const ouvintes = new Set<() => void>()
 const avisa = () => {

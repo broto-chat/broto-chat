@@ -684,7 +684,7 @@ const disco = (agenteId: string) => {
 
 function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): Agente {
   const a: Agente = {
-    id: novoId('ag'),
+    id: d.id ?? novoId('ag'),
     workspaceId: ws.id,
     nome: d.nome,
     funcao: d.funcao ?? '',
@@ -743,10 +743,10 @@ function criaConversa(
   tipo: Conversa['tipo'],
   nome: string,
   parts: Participante[],
-  extra: { descricao?: string; agenteId?: string | null; criadoEm?: number } = {},
+  extra: { id?: string; descricao?: string; agenteId?: string | null; criadoEm?: number } = {},
 ) {
   const c = {
-    id: novoId('cv'),
+    id: extra.id ?? novoId('cv'),
     workspaceId: ws.id,
     tipo,
     nome,
@@ -770,7 +770,7 @@ function direta(a: Agente) {
       { tipo: 'pessoa', id: eu.id },
       { tipo: 'agente', id: a.id },
     ],
-    { agenteId: a.id },
+    { agenteId: a.id, id: `cv-dm-${a.id}` },
   )
 }
 
@@ -2157,6 +2157,7 @@ function semeia() {
   const t0 = agora()
   const seiva = criaAgente(
     {
+      id: 'ag-seiva',
       nome: 'Seiva',
       funcao: 'Braço direito',
       cor: 'ouro',
@@ -2170,6 +2171,7 @@ function semeia() {
   )
   const teo = criaAgente(
     {
+      id: 'ag-teo',
       nome: 'Teo',
       funcao: 'Dev',
       cor: 'bleu',
@@ -2187,6 +2189,7 @@ function semeia() {
   )
   const ana = criaAgente(
     {
+      id: 'ag-ana',
       nome: 'Ana',
       funcao: 'Pesquisa',
       cor: 'violet',
@@ -2201,6 +2204,7 @@ function semeia() {
   )
   const rui = criaAgente(
     {
+      id: 'ag-rui',
       nome: 'Rui',
       funcao: 'Financeiro',
       cor: 'vert',
@@ -2214,6 +2218,7 @@ function semeia() {
   )
   const bia = criaAgente(
     {
+      id: 'ag-bia',
       nome: 'Bia',
       funcao: 'QA',
       cor: 'rose',
@@ -2228,6 +2233,7 @@ function semeia() {
   )
   const max = criaAgente(
     {
+      id: 'ag-max',
       nome: 'Max',
       funcao: 'Vendas',
       cor: 'orange',
@@ -2544,6 +2550,7 @@ function semeia() {
     'geral',
     [...todos, ...[seiva, rui].map((a) => ({ tipo: 'agente' as const, id: a.id }))],
     {
+      id: 'cv-geral',
       descricao: 'Todo mundo do time',
       criadoEm: t0 - 40 * DIA,
     },
@@ -2552,13 +2559,14 @@ function semeia() {
     'canal',
     'produto',
     [...todos, ...[seiva, teo, ana, bia].map((a) => ({ tipo: 'agente' as const, id: a.id }))],
-    { descricao: 'Decisões do produto e do design', criadoEm: t0 - 30 * DIA },
+    { id: 'cv-produto', descricao: 'Decisões do produto e do design', criadoEm: t0 - 30 * DIA },
   )
   const lancamento = criaConversa(
     'canal',
     'lancamento',
     [...todos, { tipo: 'agente', id: max.id }, { tipo: 'agente', id: ana.id }],
     {
+      id: 'cv-lancamento',
       descricao: 'Plano de lançamento do beta',
       criadoEm: t0 - 8 * DIA,
     },
