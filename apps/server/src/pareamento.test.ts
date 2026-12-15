@@ -168,10 +168,11 @@ test('ver o link mostra quem entra e o aparelho, sem gastar o bilhete nem abrir 
     const r = await ver(b.bilhete)
     expect(r.status).toBe(200)
     expect(r.headers.get('set-cookie')).toBeNull()
-    const j = (await r.json()) as { nome: string; dispositivo: string; restaS: number }
+    const j = (await r.json()) as { nome: string; dispositivo: string; restaS: number; validadeDias: number }
     expect(j.nome).toBe('Ana')
     expect(j.dispositivo).toContain('Safari')
     expect(j.restaS).toBeGreaterThan(0)
+    expect(j.validadeDias).toBeGreaterThan(0)
   }
   expect((await ver(b.bilhete, 'text/plain')).status).toBe(415)
   // só Entrar cria a sessão
@@ -181,4 +182,19 @@ test('ver o link mostra quem entra e o aparelho, sem gastar o bilhete nem abrir 
   const c2 = await emite()
   Date.now = () => real() + 3 * 60_000
   expect((await ver(c2.bilhete)).status).toBe(401)
+})
+
+test('ver o link conta também os pedidos que dão certo e passa a recusar com 429 (#1050)', async () => {
+  const { app, emite } = await monta()
+  const b = await emite()
+  const ver = () =>
+    app.request('/api/conta/parear-celular/ver', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ bilhete: b.bilhete }),
+    })
+  let ultimo = 200
+  for (let i = 0; i < 200 && ultimo === 200; i++) ultimo = (await ver()).status
+  expect(ultimo).toBe(429)
+  expect((await ver()).headers.get('retry-after')).not.toBeNull()
 })

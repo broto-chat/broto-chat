@@ -874,6 +874,8 @@ export function criaApp(d: Dependencias) {
   const porConta = new Limitador(cfg.LIMITE_TENTATIVAS, janelaMs)
   const porTokenIp = new Limitador(cfg.LIMITE_TENTATIVAS * 3, janelaMs)
   const porCadastro = new Limitador(cfg.LIMITE_TENTATIVAS, janelaMs)
+  // /parear-celular/ver (#1050): conta também o pedido que dá certo, para não virar sonda de bilhetes
+  const porVerPareamento = new Limitador(cfg.LIMITE_TENTATIVAS * 3, janelaMs)
   const totp = new BloqueioTotp(5)
   const ipDe = (c: Context) => ipDoPedido(c, cfg.TRUST_PROXY)
   for (const caminho of ['/scim/*', '/api/gatilho/*', '/api/mcp/*', '/api/convite/*', '/api/v1/*'])
@@ -1491,8 +1493,9 @@ export function criaApp(d: Dependencias) {
   app.post('/api/conta/parear-celular/ver', async (c) => {
     exigeJson(c)
     const chaveIp = ipDe(c)
-    const espera = porIp.espera(chaveIp)
+    const espera = Math.max(porIp.espera(chaveIp), porVerPareamento.espera(chaveIp))
     if (espera) return recusaComEspera(c, espera)
+    porVerPareamento.falhou(chaveIp)
     const b = await corpo(c, z.object({ bilhete: z.string().min(1).max(200) }))
     const v = pareamentos.espia(b.bilhete)
     const pessoa = v ? db.pessoa(v.pessoaId) : null
@@ -1504,6 +1507,7 @@ export function criaApp(d: Dependencias) {
       nome: pessoa.nome,
       dispositivo: nomeDoNavegador(c.req.header('user-agent') ?? ''),
       restaS: v.restaS,
+      validadeDias: DURACAO_SESSAO_CELULAR_MS / 86_400_000,
     })
   })
   app.post('/api/conta/parear-celular/entrar', async (c) => {
