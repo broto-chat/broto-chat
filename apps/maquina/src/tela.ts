@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { type Subprocess, spawn, spawnSync } from 'bun'
+import { ligaCompartilhada } from './arquivos'
 import { preparaDownloads } from './baixados'
 import { type AcaoPagina, lancaNavegador, type Navegador, naPagina } from './pagina'
 
@@ -38,11 +39,17 @@ interface Desktop {
 export class Telas {
   private telas = new Map<string, Desktop>()
   private proximo = 40
+  /** pastas de agente com o link da compartilhada já conferido nesta vida do programa */
+  private ligadas = new Set<string>()
   constructor(private raiz: string) {}
 
   pasta(agente: string) {
     const p = join(this.raiz, 'agentes', agente.replace(/[^a-zA-Z0-9_-]/g, ''))
     mkdirSync(p, { recursive: true })
+    if (!this.ligadas.has(p)) {
+      ligaCompartilhada(this.raiz, p)
+      this.ligadas.add(p)
+    }
     return p
   }
 

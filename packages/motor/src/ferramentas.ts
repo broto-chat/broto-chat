@@ -18,6 +18,7 @@ import {
   type Id,
   linksDe,
   mesmaLembranca,
+  type Ordem,
   type PaginaWiki,
   type Parte,
   type RespostaBaixado,
@@ -226,6 +227,56 @@ async function pedeProcesso<T>(
   return m.central.pede<T>(m.id, { tipo: 'processo', agente: ctx.agente.id, ...acao })
 }
 
+/** Um item de pasta, venha da máquina ou do disco do servidor. */
+type ItemDePasta = { nome: string; pasta: boolean }
+
+/**
+ * Os arquivos do agente onde ele trabalha (ADR 0083): na máquina, se ele tem uma, a mesma pasta
+ * dos comandos; senão, a pasta dele no servidor. Ler cai na pasta do servidor quando o arquivo
+ * não está na máquina (um anexo que não chegou lá, um arquivo de antes da máquina).
+ */
+export function arquivosDe(ctx: Contexto) {
+  const local = {
+    async listar(caminho: string): Promise<ItemDePasta[]> {
+      const alvo = dentro(ctx.pasta, caminho)
+      await mkdir(alvo, { recursive: true })
+      const itens = await readdir(alvo, { withFileTypes: true })
+      return itens.map((i) => ({ nome: i.name, pasta: i.isDirectory() }))
+    },
+    ler: (caminho: string) => readFile(dentro(ctx.pasta, caminho)),
+    async escrever(caminho: string, dados: Buffer) {
+      const alvo = dentro(ctx.pasta, caminho)
+      await mkdir(dirname(alvo), { recursive: true })
+      await writeFile(alvo, dados)
+    },
+  }
+  const m = ctx.maquina
+  if (!m) return local
+  const pede = <T>(ordem: { acao: string; caminho: string; base64?: string }) => {
+    if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+    dentro(ctx.pasta, ordem.caminho)
+    return m.central.pede<T>(m.id, { tipo: 'arquivo', agente: ctx.agente.id, ...ordem } as Ordem, 60_000)
+  }
+  return {
+    async listar(caminho: string) {
+      return (await pede<{ itens: ItemDePasta[] }>({ acao: 'listar', caminho })).itens
+    },
+    async ler(caminho: string) {
+      try {
+        return Buffer.from((await pede<{ base64: string }>({ acao: 'ler', caminho })).base64, 'base64')
+      } catch (erro) {
+        const noServidor = await local.ler(caminho).catch(() => null)
+        if (noServidor) return noServidor
+        throw erro
+      }
+    },
+    async escrever(caminho: string, dados: Buffer) {
+      if (dados.length > 10 * 1024 * 1024) throw new Error('arquivo maior que 10 MB')
+      await pede({ acao: 'escrever', caminho, base64: dados.toString('base64') })
+    },
+  }
+}
+
 export const FERRAMENTAS: Ferramenta[] = [
   {
     nome: 'listar_arquivos',
@@ -236,11 +287,9 @@ export const FERRAMENTAS: Ferramenta[] = [
     risco: () => 'baixo',
     titulo: (a) => `Listar ${texto(a.pasta, 'a pasta')}`,
     async executa(ctx, a) {
-      const alvo = dentro(ctx.pasta, texto(a.pasta, '.'))
-      await mkdir(alvo, { recursive: true })
-      const itens = await readdir(alvo, { withFileTypes: true })
+      const itens = await arquivosDe(ctx).listar(texto(a.pasta, '.'))
       if (!itens.length) return '(pasta vazia)'
-      return itens.map((i) => (i.isDirectory() ? `${i.name}/` : i.name)).join('\n')
+      return itens.map((i) => (i.pasta ? `${i.nome}/` : i.nome)).join('\n')
     },
   },
   {
@@ -253,7 +302,7 @@ export const FERRAMENTAS: Ferramenta[] = [
     titulo: (a) => `Ler ${texto(a.caminho)}`,
     deFora: (a) => `arquivo ${texto(a.caminho)}`,
     async executa(ctx, a) {
-      const conteudo = await readFile(dentro(ctx.pasta, texto(a.caminho)), 'utf8')
+      const conteudo = (await arquivosDe(ctx).ler(texto(a.caminho))).toString('utf8')
       return conteudo.length > LIMITE ? `${conteudo.slice(0, LIMITE)}\n…(cortado)` : conteudo
     },
   },
@@ -271,12 +320,10 @@ export const FERRAMENTAS: Ferramenta[] = [
       const caminho = texto(a.caminho)
       const tipo = TIPOS_DE_IMAGEM[extname(caminho).toLowerCase()]
       if (!tipo) throw new Error('só PNG, JPEG, WebP ou GIF')
-      const alvo = dentro(ctx.pasta, caminho)
-      const info = await stat(alvo)
-      if (info.size > 5 * 1024 * 1024) throw new Error('imagem maior que 5 MB')
-      const dados = await readFile(alvo)
+      const dados = await arquivosDe(ctx).ler(caminho)
+      if (dados.length > 5 * 1024 * 1024) throw new Error('imagem maior que 5 MB')
       return {
-        texto: `Imagem ${caminho} (${tamanhoLegivel(info.size)}).`,
+        texto: `Imagem ${caminho} (${tamanhoLegivel(dados.length)}).`,
         imagem: dados.toString('base64'),
         imagemTipo: tipo,
       }
@@ -294,9 +341,7 @@ export const FERRAMENTAS: Ferramenta[] = [
     risco: () => 'baixo',
     titulo: (a) => `Escrever ${texto(a.caminho)}`,
     async executa(ctx, a) {
-      const alvo = dentro(ctx.pasta, texto(a.caminho))
-      await mkdir(dirname(alvo), { recursive: true })
-      await writeFile(alvo, texto(a.conteudo))
+      await arquivosDe(ctx).escrever(texto(a.caminho), Buffer.from(texto(a.conteudo), 'utf8'))
       return `Escrevi ${texto(a.caminho)} (${texto(a.conteudo).length} caracteres).`
     },
   },
@@ -315,6 +360,12 @@ export const FERRAMENTAS: Ferramenta[] = [
     async executa(ctx, a) {
       const caminho = texto(a.caminho)
       const alvo = dentro(ctx.pasta, caminho)
+      // na máquina, o arquivo vem para a pasta do agente no servidor, de onde a entrega é baixada
+      if (ctx.maquina) {
+        const dados = await arquivosDe(ctx).ler(caminho)
+        await mkdir(dirname(alvo), { recursive: true })
+        await writeFile(alvo, dados)
+      }
       const info = await stat(alvo)
       const formato = extname(caminho).slice(1).toLowerCase() || 'txt'
       const e = ctx.db.criaEntrega({

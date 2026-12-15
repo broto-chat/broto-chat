@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { copyFile, mkdir, stat } from 'node:fs/promises'
+import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs'
+import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Banco } from '@broto/db'
@@ -268,6 +269,26 @@ export function oQueAMaquinaTem(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
     'Servidor de desenvolvimento, build ou testes demorados: use processo_iniciar e siga a conversa; você é avisado quando terminar.',
   ]
   return partes.join(' ')
+}
+
+/**
+ * A pasta compartilhada (ADR 0083) aparece como `compartilhada/` na pasta do agente. Um nome que
+ * já existe ali fica como está; sem link no sistema, o agente segue sem ela.
+ */
+export function ligaCompartilhada(comum: string, pasta: string) {
+  try {
+    mkdirSync(comum, { recursive: true })
+    const link = join(pasta, 'compartilhada')
+    if (existsSync(link) || lstatOu(link)) return
+    symlinkSync(comum, link, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch {}
+}
+const lstatOu = (p: string) => {
+  try {
+    return lstatSync(p)
+  } catch {
+    return null
+  }
 }
 
 /** Resposta de rotina que não tem nada a dizer: a execução termina sem postar. */
@@ -1023,6 +1044,7 @@ export class Motor {
         ? 'Você tem um computador próprio, com tela de 1280×800, navegador e terminal. Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar, cofre_digitar, rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.'
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
       agente.maquinaId ? oQueAMaquinaTem(this.db.maquina(agente.maquinaId)) : '',
+      `Na sua pasta, compartilhada/ é a mesma para todos os agentes ${agente.maquinaId ? 'deste computador' : 'do time'}: procure lá antes de clonar um repositório ou baixar algo grande, e ponha lá o que os outros vão usar (repositórios, dados, ferramentas). Nunca ponha lá senhas, chaves, .env ou logins.`,
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
       REGRA_ENVELOPE,
@@ -1191,7 +1213,7 @@ export class Motor {
    * Os anexos da conversa vão para a pasta do agente antes do turno (ADR 0068), em
    * recebidos/, para as ferramentas de arquivo lerem. Quem já está lá não é copiado de novo.
    */
-  private async trazAnexos(e: Execucao, pasta: string) {
+  private async trazAnexos(e: Execucao, pasta: string, maquinaId: Id | null) {
     if (!e.conversaId) return
     const msgs = this.db.mensagens(e.conversaId, e.threadId ? { threadId: e.threadId } : { limite: 300 })
     const ws = this.db.conversa(e.conversaId)?.workspaceId
@@ -1199,21 +1221,50 @@ export class Motor {
     for (const m of msgs)
       for (const p of m.partes) {
         if (p.tipo !== 'anexo') continue
-        const destino = join(pasta, caminhoRecebido(p))
-        if (
-          await stat(destino).then(
-            () => true,
-            () => false,
-          )
+        const relativo = caminhoRecebido(p)
+        const destino = join(pasta, relativo)
+        const ja = await stat(destino).then(
+          () => true,
+          () => false,
         )
-          continue
-        try {
-          await mkdir(dirname(destino), { recursive: true })
-          await copyFile(caminhoDoAnexo(this.o.dataDir, ws, p.id), destino)
-        } catch {
-          // arquivo sumido do disco: a linha do anexo continua, e o agente vê que não está lá
-        }
+        if (!ja)
+          try {
+            await mkdir(dirname(destino), { recursive: true })
+            await copyFile(caminhoDoAnexo(this.o.dataDir, ws, p.id), destino)
+          } catch {
+            // arquivo sumido do disco: a linha do anexo continua, e o agente vê que não está lá
+            continue
+          }
+        if (maquinaId) await this.levaParaAMaquina(maquinaId, e.agenteId, relativo, destino)
       }
+  }
+
+  /**
+   * Um anexo também vai para a pasta do agente na máquina (ADR 0083), onde rodam os comandos.
+   * Máquina desligada ou arquivo grande: fica só no servidor, e as ferramentas de arquivo leem de lá.
+   */
+  private async levaParaAMaquina(maquinaId: Id, agenteId: Id, caminho: string, origem: string) {
+    const central = this.o.maquinas
+    if (!central?.ligada(maquinaId)) return
+    try {
+      const info = await stat(origem)
+      if (info.size > 10 * 1024 * 1024) return
+      const { existe } = await central.pede<{ existe: boolean }>(maquinaId, {
+        tipo: 'arquivo',
+        agente: agenteId,
+        acao: 'existe',
+        caminho,
+      })
+      if (existe) return
+      const base64 = (await readFile(origem)).toString('base64')
+      await central.pede(
+        maquinaId,
+        { tipo: 'arquivo', agente: agenteId, acao: 'escrever', caminho, base64 },
+        60_000,
+      )
+    } catch {
+      // a máquina recusou ou caiu no meio: o anexo continua no servidor
+    }
   }
 
   /**
@@ -1360,7 +1411,8 @@ export class Motor {
     }
     const pasta = pastaDoAgente(this.o.dataDir, agente.id)
     await mkdir(pasta, { recursive: true })
-    await this.trazAnexos(e, pasta)
+    if (!agente.maquinaId) ligaCompartilhada(join(this.o.dataDir, 'compartilhadas', ws.id), pasta)
+    await this.trazAnexos(e, pasta, agente.maquinaId)
     const historico = db.historico<Turno>(e.id)
     if (!historico.length)
       historico.push(this.primeiroTurno(e, agente, ws, await this.orcamentoLocal(agente, ws)))

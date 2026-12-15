@@ -81,3 +81,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0080](0080-processos-em-segundo-plano-e-vigias.md) | Processos em segundo plano (na máquina ou na pasta do servidor) e vigias que acordam o agente na conversa quando o processo termina (aceito) |
 | [0081](0081-voltar-quando-pagina-ou-link.md) | Voltar quando: vigia de página (texto aparece, some ou a página muda) e link de retorno que acorda o agente com o que chegou (aceito) |
 | [0082](0082-computador-linux-de-trabalho.md) | O computador do agente é um Linux de trabalho: Node, pnpm, Python e compiladores na imagem e na VPS, npm -g na pasta do agente, e o prompt diz o que a máquina tem (aceito) |
+| [0083](0083-arquivos-na-maquina-e-pasta-compartilhada.md) | As ferramentas de arquivo trabalham na máquina do agente (anexos e entregas vão e voltam), e uma pasta compartilhada por computador ou por time (aceito) |

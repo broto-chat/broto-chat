@@ -59,6 +59,13 @@ export type Ordem =
       | { acao: 'listar' }
     ))
   /** como a máquina está agora: carga, memória e disco */
+  /** os arquivos da pasta do agente na máquina (ADR 0083); o conteúdo vai em base64, até 10 MB */
+  | ({ tipo: 'arquivo'; agente: Id } & (
+      | { acao: 'listar'; caminho: string }
+      | { acao: 'ler'; caminho: string }
+      | { acao: 'escrever'; caminho: string; base64: string }
+      | { acao: 'existe'; caminho: string }
+    ))
   | { tipo: 'saude' }
   /** fecha todas as telas e navegadores e reconecta (os agentes voltam limpos) */
   | { tipo: 'reinicia' }

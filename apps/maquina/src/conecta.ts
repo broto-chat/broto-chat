@@ -4,6 +4,7 @@ import { type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@
 import { rodaComLimites } from '@broto/tipos/comando'
 import { GerenteDeProcessos } from '@broto/tipos/processos'
 import { ambienteDoAgente, programasInstalados } from './ambiente'
+import { arquivo } from './arquivos'
 import { atualizaPrograma } from './atualiza'
 import { leBaixado, listaBaixados } from './baixados'
 import { Computador, recursosDoComputador } from './computador'
@@ -137,6 +138,10 @@ export function conectaMaquina(op: OpcoesMaquina) {
             else rodando.set(o.agente, n)
           }
         }
+      case 'arquivo': {
+        const { tipo: _, agente, ...ordem } = o
+        return arquivo(telas.pasta(agente), ordem)
+      }
       case 'processo': {
         const pasta = telas.pasta(o.agente)
         if (o.acao === 'listar') return { processos: processos.lista(o.agente, pasta) }
