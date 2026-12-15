@@ -42,6 +42,17 @@ describe('conferência do SQL', () => {
     expect(motivo('   ')).toContain('vazia')
   })
 
+  test('recusa função proibida com nome entre aspas ou escape unicode', () => {
+    for (const q of [
+      'select "pg_read_file"(\'/etc/passwd\')',
+      "select pg_catalog.\"set_config\"('a', 'b', false)",
+      'select U&"pg_read_file"(\'/etc/passwd\')',
+      'select u&"\\0070g_read_file"(\'/etc/passwd\')',
+    ])
+      expect(confereConsulta(q).ok).toBe(false)
+    expect(confereConsulta('select "pg_read_file" from t').ok).toBe(true)
+  })
+
   test('soOCodigo esconde o conteúdo de textos e comentários', () => {
     expect(soOCodigo('select \'drop; table\' /* ; */ from "a;b"')).toBe('select \'\'   from "x"')
   })

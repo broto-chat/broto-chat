@@ -20,7 +20,7 @@ const PROIBIDAS =
  * Tira comentários e o conteúdo de textos (aspas simples, identificadores entre aspas e blocos com
  * $tag$), para as conferências olharem só o código.
  */
-export function soOCodigo(consulta: string) {
+export function soOCodigo(consulta: string, nomes = false) {
   let saida = ''
   let i = 0
   const n = consulta.length
@@ -45,15 +45,20 @@ export function soOCodigo(consulta: string) {
       if (nivel > 0) throw new Error('comentário sem fim')
       saida += ' '
     } else if (c === "'" || c === '"') {
+      if (c === '"' && /u&$/i.test(consulta.slice(Math.max(0, i - 2), i)))
+        throw new Error('nome com escape unicode (U&"...") não roda por aqui')
       i++
+      let dentro = ''
       while (i < n) {
-        if (consulta[i] === c && consulta[i + 1] === c) i += 2
-        else if (consulta[i] === c) break
-        else i++
+        if (consulta[i] === c && consulta[i + 1] === c) {
+          dentro += c
+          i += 2
+        } else if (consulta[i] === c) break
+        else dentro += consulta[i++]
       }
       if (i >= n) throw new Error('texto entre aspas sem fim')
       i++
-      saida += c === "'" ? "''" : '"x"'
+      saida += c === "'" ? "''" : nomes ? dentro : '"x"'
     } else if (c === '$') {
       const m = consulta.slice(i).match(/^\$([A-Za-z_]\w*)?\$/)
       if (!m) {
@@ -95,7 +100,13 @@ export function confereConsulta(
       ?.toLowerCase() ?? ''
   if (!COMECOS.has(primeira))
     return { ok: false, motivo: 'só consultas de leitura: SELECT, WITH, TABLE, VALUES, EXPLAIN ou SHOW' }
-  const proibida = codigo.match(PROIBIDAS)?.[1]
+  let comNomes: string
+  try {
+    comNomes = soOCodigo(bruta, true)
+  } catch (erro) {
+    return { ok: false, motivo: (erro as Error).message }
+  }
+  const proibida = (codigo.match(PROIBIDAS) ?? comNomes.match(PROIBIDAS))?.[1]
   if (proibida) return { ok: false, motivo: `a função ${proibida} não roda por aqui` }
   if (/\binto\b/i.test(codigo) && primeira !== 'explain')
     return { ok: false, motivo: 'SELECT INTO cria tabela; não roda por aqui' }
