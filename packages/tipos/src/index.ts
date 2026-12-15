@@ -835,6 +835,8 @@ export interface Maquina {
     /** tem navegador */
     navegador: boolean
     versao: string
+    /** o que a máquina já tem para o agente: "node 22.11", "pnpm", "sudo apt" (ADR 0082) */
+    programas?: string[]
   } | null
   ultimoSinal: number | null
   erro: string | null

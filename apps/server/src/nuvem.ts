@@ -148,5 +148,5 @@ export function criaNuvens(f: Busca = fetch): ProvedorNuvem[] {
 /** O cloud-init: instala a máquina com tela e a deixa ligada como serviço. */
 export const inicioDaVps = (servidor: string, token: string) => `#!/bin/sh
 set -e
-curl -fsSL ${servidor}/api/maquina/instalar.sh | BROTO_PASTA=/opt/broto-maquina sh -s -- --token ${token} --tela --servico
+curl -fsSL ${servidor}/api/maquina/instalar.sh | BROTO_PASTA=/opt/broto-maquina sh -s -- --token ${token} --tela --dev --servico
 `

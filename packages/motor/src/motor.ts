@@ -30,6 +30,7 @@ import {
   MAX_BLOQUEIOS,
   MAX_BLOQUEIOS_SEGUIDOS,
   MAX_VOLTAS_TAREFA,
+  type Maquina,
   type Memoria,
   type MetodoDecisao,
   mesmaLembranca,
@@ -233,6 +234,42 @@ export interface MaquinasDoMotor {
 }
 
 const agora = () => Date.now()
+/**
+ * O que o computador do agente já tem e como instalar o resto (ADR 0082). A lista vem da máquina
+ * ao ligar; entra no prompt só o que tem cara de nome de programa.
+ */
+const aptDo = (programas: string[]) =>
+  programas.includes('sudo apt')
+    ? ' e pacotes do sistema com sudo apt-get install -y'
+    : programas.includes('apt (root)')
+      ? ' e pacotes do sistema com apt-get install -y'
+      : ''
+
+export function oQueAMaquinaTem(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
+  const sis = m?.sistema
+  if (!sis) return ''
+  const programas = (sis.programas ?? [])
+    .filter((p) => typeof p === 'string' && /^[\w.+ ()-]{1,30}$/.test(p))
+    .slice(0, 20)
+  const so = /^linux/i.test(sis.so)
+    ? 'Linux'
+    : /^darwin/i.test(sis.so)
+      ? 'macOS'
+      : /^win/i.test(sis.so)
+        ? 'Windows'
+        : sis.so.slice(0, 30)
+  const partes = [
+    `O seu computador é ${so}${programas.length ? ` e já tem ${programas.join(', ')}` : ''}.`,
+    m.tipo === 'conectada'
+      ? 'É o computador de uma pessoa: instale só o que o trabalho pede, dentro da sua pasta, e pergunte antes de mexer no sistema.'
+      : 'Você pode instalar o que o trabalho pedir: dependências do projeto (npm, pnpm, yarn, bun, pip num venv: python3 -m venv .venv), ' +
+        `ferramentas globais com npm i -g (ficam na sua pasta)${aptDo(programas)}. ` +
+        'Clone e rode projetos na sua pasta, sem pedir licença para isso.',
+    'Servidor de desenvolvimento, build ou testes demorados: use processo_iniciar e siga a conversa; você é avisado quando terminar.',
+  ]
+  return partes.join(' ')
+}
+
 /** Resposta de rotina que não tem nada a dizer: a execução termina sem postar. */
 export const SILENCIO = '[[silencio]]'
 const MAX_TENTATIVAS = 3
@@ -985,6 +1022,7 @@ export class Motor {
       agente.maquinaId
         ? 'Você tem um computador próprio, com tela de 1280×800, navegador e terminal. Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar, cofre_digitar, rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.'
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
+      agente.maquinaId ? oQueAMaquinaTem(this.db.maquina(agente.maquinaId)) : '',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
       REGRA_ENVELOPE,

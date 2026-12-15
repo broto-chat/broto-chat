@@ -114,7 +114,7 @@ describe('máquinas na nuvem', () => {
     expect(cria?.auth).toBe('Bearer dop_v1_teste')
     expect(cria?.corpo.name).toBe(nomeDeHost('Máquina da Seiva', r.dados.maquina.id))
     expect(cria?.corpo.user_data).toContain('https://broto.exemplo.com/api/maquina/instalar.sh')
-    expect(cria?.corpo.user_data).toContain('--tela --servico')
+    expect(cria?.corpo.user_data).toContain('--tela --dev --servico')
     const del = await pede('DELETE', `/api/w/${ws}/maquinas/${r.dados.maquina.id}`)
     expect(del.status).toBe(200)
     expect(chamadas.some((c) => c.metodo === 'DELETE' && c.url.endsWith('/droplets/4242'))).toBe(true)

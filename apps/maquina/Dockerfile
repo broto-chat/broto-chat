@@ -1,17 +1,38 @@
-# A máquina dos agentes num contêiner: área de trabalho virtual, navegador e o programa que liga
-# ao servidor do broto.chat. Construir na raiz do repositório:
+# A máquina dos agentes num contêiner: um Linux de trabalho com área de trabalho virtual,
+# navegador, Node (npm, pnpm, yarn pelo corepack), Bun, Python e compiladores, e o programa que
+# liga ao servidor do broto.chat (ADR 0082). Construir na raiz do repositório:
 #   docker build -f apps/maquina/Dockerfile -t broto-maquina .
+# Sem sudo para os agentes (pacotes do sistema ficam como estão):
+#   docker build -f apps/maquina/Dockerfile --build-arg SUDO_AGENTE=nao -t broto-maquina .
+FROM node:22-bookworm-slim AS node
+
 FROM oven/bun:1-debian
+ARG SUDO_AGENTE=sim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       tigervnc-standalone-server openbox xdotool imagemagick x11-xserver-utils \
-      chromium fonts-noto fonts-noto-color-emoji ca-certificates curl git python3 \
+      chromium fonts-noto fonts-noto-color-emoji ca-certificates curl wget git openssh-client \
+      python3 python3-pip python3-venv python3-dev build-essential pkg-config \
+      sudo procps less nano jq ripgrep unzip zip xz-utils file \
     && rm -rf /var/lib/apt/lists/*
+# Node da imagem oficial, com npm e o corepack (pnpm e yarn sob demanda)
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+    && corepack enable pnpm yarn \
+    && node --version && npm --version
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY packages/tipos packages/tipos
 COPY apps/maquina apps/maquina
 RUN bun install --filter @broto/maquina --production
-RUN useradd -m agente && mkdir -p /dados && chown agente /dados
+# O contêiner é o limite de isolamento: com sudo, os agentes desta máquina instalam pacotes do
+# sistema (apt) e podem mexer em tudo dentro dele, inclusive na pasta uns dos outros.
+RUN useradd -m -s /bin/bash agente && mkdir -p /dados && chown agente /dados \
+    && if [ "$SUDO_AGENTE" = sim ]; then \
+         echo 'agente ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/agente && chmod 440 /etc/sudoers.d/agente; \
+       fi
 USER agente
 ENV BROTO_RAIZ=/dados
 CMD ["bun", "apps/maquina/src/main.ts"]

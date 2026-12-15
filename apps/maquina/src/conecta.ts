@@ -1,8 +1,9 @@
 import { statfs } from 'node:fs/promises'
 import { cpus, freemem, hostname, loadavg, platform, release, totalmem, uptime } from 'node:os'
-import { ambienteSeguro, type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@broto/tipos'
+import { type DaMaquina, type DoServidor, type Ordem, VERSAO_PROTOCOLO } from '@broto/tipos'
 import { rodaComLimites } from '@broto/tipos/comando'
 import { GerenteDeProcessos } from '@broto/tipos/processos'
+import { ambienteDoAgente, programasInstalados } from './ambiente'
 import { atualizaPrograma } from './atualiza'
 import { leBaixado, listaBaixados } from './baixados'
 import { Computador, recursosDoComputador } from './computador'
@@ -49,13 +50,8 @@ async function exec(
     cmd,
     {
       cwd: pasta,
-      env: {
-        ...ambienteSeguro(process.env),
-        // no computador da pessoa o HOME continua o dela (os logins do git, do Claude Code…)
-        ...(computador ? {} : { HOME: pasta }),
-        ...(display !== null ? { DISPLAY: `:${display}` } : {}),
-        ...(o.env ?? {}),
-      },
+      // no computador da pessoa o HOME continua o dela (os logins do git, do Claude Code…)
+      env: ambienteDoAgente({ pasta, computador, display, extra: o.env }),
     },
     {
       segundos: Math.min(600, o.segundos ?? 120),
@@ -153,12 +149,7 @@ export function conectaMaquina(op: OpcoesMaquina) {
           pasta,
           comando: o.comando,
           ...(o.nome ? { nome: o.nome } : {}),
-          env: {
-            ...(ambienteSeguro(process.env) as Record<string, string>),
-            ...(computador ? {} : { HOME: pasta }),
-            ...(display !== null ? { DISPLAY: `:${display}` } : {}),
-            ...(o.env ?? {}),
-          },
+          env: ambienteDoAgente({ pasta, computador, display, extra: o.env }),
         })
       }
       case 'retratos': {
@@ -283,6 +274,7 @@ export function conectaMaquina(op: OpcoesMaquina) {
           tela: r.tela,
           navegador: Boolean(r.navegador),
           versao: '0.1.0',
+          programas: programasInstalados(),
         },
       })
       log(`ligada em ${op.servidor}`)
