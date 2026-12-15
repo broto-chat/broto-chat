@@ -91,6 +91,7 @@ import {
 import type { OpcoesRede } from './destinoSeguro'
 import { ErroDeConta, logaBruto } from './erroDeConta'
 import { aplicaReducoes } from './escopo'
+import { ErroHabilidade, type HabilidadeDaExecucao, habilidadeDaExecucao } from './habilidadeDaExecucao'
 import {
   acaoDe,
   type Contexto,
@@ -530,6 +531,39 @@ export class Motor {
       else this.ctxLocal.delete(k)
     }
     return c ? orcamentoDeContexto(c.t) : undefined
+  }
+
+  /**
+   * Rascunho de habilidade a partir de uma execução pronta (#996, ADR 0031). Só nome da ferramenta e
+   * título filtrado dos passos: argumentos e segredos nunca entram. Quem grava (como `proposta`) é o
+   * servidor. Lança ErroHabilidade se a execução não serve.
+   */
+  rascunhoDeHabilidade(execucaoId: Id): HabilidadeDaExecucao {
+    const e = this.db.execucao(execucaoId)
+    if (!e) throw new ErroHabilidade('Execução não encontrada.')
+    const agente = this.db.agente(e.agenteId)
+    const ws = agente ? this.db.workspace(agente.workspaceId) : null
+    if (!agente || !ws) throw new ErroHabilidade('Execução não encontrada.')
+    const acesso = {
+      ...agente,
+      acessos: { ...agente.acessos, gestao: acessoEfetivo(agente, 'gestao', ws.ajustes.principalId) },
+    }
+    const kit = [
+      ...disponiveis(acesso.acessos).filter((f) => acesso.maquinaId || !DA_MAQUINA.has(f.nome)),
+      ...(this.o.apps?.ferramentasPara(acesso) ?? []),
+    ]
+    const aprovadas = new Set(
+      this.db
+        .aprovacoesDaExecucao(e.id)
+        .map((a) => (a as { chamadaId?: string }).chamadaId)
+        .filter((x): x is string => !!x),
+    )
+    return habilidadeDaExecucao(
+      e,
+      this.db.historico<Turno>(e.id),
+      (nome) => kit.find((f) => f.nome === nome),
+      aprovadas,
+    )
   }
 
   /** Para uma execução: aborta o provedor e marca como parada. */

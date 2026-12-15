@@ -23,6 +23,7 @@ import {
   desfaz,
   type ErroDeConta,
   ErroDecisao,
+  ErroHabilidade,
   type EscolhaDeConta,
   escopoDoMotor,
   type GanchosGestao,
@@ -3335,6 +3336,47 @@ export function criaApp(d: Dependencias) {
       delegacoes: db.delegacoesDaOrigem(e.id),
       origem: e.delegacaoId ? db.delegacao(e.delegacaoId) : null,
     })
+  })
+
+  /** Salvar a execução como habilidade (#996): entra como proposta, a pessoa revisa e ativa. */
+  w.post('/execucoes/:id/habilidade', async (c) => {
+    const ws = c.get('workspace')
+    const e = doWs(db.execucao(c.req.param('id')), ws)
+    if (!visao(c).ve(e.agenteId) || !leitor(c).trabalho(e)) throw new ErroPedido(404, 'Não encontrado.')
+    const b = await corpo(
+      c,
+      z.object({
+        nome: esquemaHabilidade.shape.nome,
+        titulo: z.string().trim().min(1).max(120).optional(),
+        descricao: z.string().trim().max(300).default(''),
+      }),
+    )
+    if (db.habilidadePorNome(ws.id, b.nome, true))
+      throw new ErroPedido(409, `Já existe a habilidade /${b.nome}.`)
+    let r: ReturnType<typeof motor.rascunhoDeHabilidade>
+    try {
+      r = motor.rascunhoDeHabilidade(e.id)
+    } catch (err) {
+      if (err instanceof ErroHabilidade) throw new ErroPedido(400, err.message)
+      throw err
+    }
+    const h = db.propoeHabilidade({
+      workspaceId: ws.id,
+      nome: b.nome,
+      titulo: redige(b.titulo ?? r.titulo),
+      descricao: redige(b.descricao),
+      instrucao: r.instrucao,
+    })
+    db.registra({
+      workspaceId: ws.id,
+      tipo: 'habilidade.da_execucao',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: `Salvou uma execução como habilidade proposta /${b.nome}`,
+      dados: { habilidadeId: h.id, ...r.origem },
+    })
+    avisa(ws.id, { tipo: 'habilidade', habilidade: h })
+    return c.json({ habilidade: h, passos: r.passos.length, origem: r.origem }, 201)
   })
 
   w.post('/execucoes/:id/parar', (c) => {

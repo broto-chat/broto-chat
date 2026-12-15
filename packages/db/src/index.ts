@@ -3353,6 +3353,25 @@ export class Banco {
     return h ? this.habilidade((h as Habilidade).id) : null
   }
 
+  /** Habilidade que nasce de uma execução pronta: entra como proposta, na versão 1 (ADR 0031). */
+  propoeHabilidade(d: { workspaceId: Id; nome: string; titulo: string; descricao: string; instrucao: string }) {
+    let id = ''
+    this.sql.transaction(() => {
+      const h = this.criaHabilidade(d)
+      id = h.id
+      this.roda("UPDATE habilidades SET estado = 'proposta' WHERE id = ?", h.id)
+      this.roda(
+        'INSERT INTO habilidade_versoes (habilidade_id, versao, titulo, descricao, instrucao, criado_em) VALUES (?, 1, ?, ?, ?, ?)',
+        h.id,
+        d.titulo,
+        d.descricao,
+        d.instrucao,
+        Date.now(),
+      )
+    })()
+    return this.habilidade(id) as Habilidade
+  }
+
   atualizaHabilidade(
     id: Id,
     d: Partial<Pick<Habilidade, 'nome' | 'titulo' | 'descricao' | 'instrucao' | 'agenteId'>>,
