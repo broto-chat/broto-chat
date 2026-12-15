@@ -1,0 +1,203 @@
+import { describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import {
+  abrePrPeloApp,
+  abrePrPeloGh,
+  pastaDoComando,
+  RegistroVerificacoes,
+  repositorioDoRemoto,
+  textoDaVerificacao,
+  verificacoes,
+  verificaProjeto,
+} from './contratoProjeto'
+import { ferramenta, portaoAntesDoPr } from './ferramentas'
+
+const pasta = mkdtempSync(join(tmpdir(), 'broto-contrato-'))
+process.on('exit', () => rmSync(pasta, { recursive: true, force: true }))
+const env = { PATH: process.env.PATH ?? '', HOME: pasta, GIT_CONFIG_NOSYSTEM: '1' }
+
+const sh = (c: string, cwd = pasta) => {
+  const p = Bun.spawnSync(['sh', '-c', c], { cwd, env, stdout: 'pipe', stderr: 'pipe' })
+  return { codigo: p.exitCode ?? 1, saida: `${p.stdout}${p.stderr}`, estouro: null }
+}
+const rodar = async (c: string) => sh(c)
+
+function repo(nome: string, contrato: object | null, arquivos: Record<string, string> = {}) {
+  const dir = join(pasta, nome)
+  mkdirSync(dir, { recursive: true })
+  for (const [k, v] of Object.entries(arquivos)) {
+    mkdirSync(join(dir, k, '..'), { recursive: true })
+    writeFileSync(join(dir, k), v)
+  }
+  if (contrato) writeFileSync(join(dir, 'broto.json'), JSON.stringify(contrato))
+  sh(
+    'git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin git@github.com:Time/App.git && git add -A && git commit -qm x',
+    dir,
+  )
+  return dir
+}
+
+const contrato = (portao: string) => ({
+  versao: 1,
+  portoes: [{ nome: 'testes', comando: portao, segundos: 20 }],
+  regras: [{ id: 'sem-cor', padrao: '#[0-9a-f]{6}', arquivos: ['src/*'], mensagem: 'Use token.' }],
+})
+
+describe('leitura do comando e do remoto', () => {
+  test('acha a pasta do cd e o gh pr', () => {
+    expect(pastaDoComando('cd app && gh pr create --fill')).toBe('app')
+    expect(pastaDoComando("cd 'meu app'; gh pr create")).toBe('meu app')
+    expect(pastaDoComando('gh pr create')).toBe('.')
+    expect(abrePrPeloGh('cd x && gh pr create --draft')).toBe(true)
+    expect(abrePrPeloGh('gh pr merge 3 --squash')).toBe(true)
+    expect(abrePrPeloGh('gh pr view 3')).toBe(false)
+    expect(abrePrPeloApp('github__create_pull_request')).toBe(true)
+    expect(abrePrPeloApp('github__list_pull_requests')).toBe(false)
+  })
+
+  test('dono e repositório do remoto', () => {
+    expect(repositorioDoRemoto('git@github.com:Time/App.git')).toBe('time/app')
+    expect(repositorioDoRemoto('https://github.com/time/app')).toBe('time/app')
+    expect(repositorioDoRemoto('https://gitlab.com/time/app')).toBeNull()
+  })
+})
+
+describe('verificaProjeto', () => {
+  test('sem broto.json: passa, sem contrato', async () => {
+    const dir = repo('sem', null, { 'a.txt': 'x' })
+    const v = await verificaProjeto(rodar, dir, true)
+    expect(v.contrato).toBeNull()
+    expect(v.ok).toBe(true)
+    expect(textoDaVerificacao(v, 1)).toContain('não tem broto.json')
+  })
+
+  test('regra quebrada e portão que falha voltam com o que corrigir', async () => {
+    const dir = repo('quebra', contrato('echo falhou && exit 1'), { 'src/a.ts': "const c = '#abcdef'\n" })
+    const v = await verificaProjeto(rodar, dir, true)
+    expect(v.ok).toBe(false)
+    expect(v.repositorio).toBe('time/app')
+    expect(v.piorou).toEqual([{ regra: 'sem-cor', arquivo: 'src/a.ts', antes: 0, agora: 1 }])
+    const t = textoDaVerificacao(v, 1)
+    expect(t).toContain('Regra sem-cor: Use token.')
+    expect(t).toContain('Portão testes falhou')
+    expect(t).toContain('falhou')
+    expect(textoDaVerificacao(v, 3)).toContain('Pare aqui')
+  })
+
+  test('caso antigo na catraca passa; arquivo novo fora da catraca não', async () => {
+    const dir = repo('catraca', contrato('true'), {
+      'src/a.ts': "'#abcdef'\n",
+      'broto.catraca.json': JSON.stringify({ 'sem-cor': { 'src/a.ts': 1 } }),
+    })
+    expect((await verificaProjeto(rodar, dir, true)).ok).toBe(true)
+    writeFileSync(join(dir, 'src/b.ts'), "'#123456'\n")
+    const v = await verificaProjeto(rodar, dir, false)
+    expect(v.ok).toBe(false)
+    expect(v.portoes).toEqual([])
+  })
+
+  test('contrato inválido não passa', async () => {
+    const dir = repo('invalido', { versao: 2 })
+    const v = await verificaProjeto(rodar, dir, true)
+    expect(v.ok).toBe(false)
+    expect(textoDaVerificacao(v, 1)).toContain('broto.json')
+  })
+})
+
+describe('registro das verificações', () => {
+  test('conta as tentativas que falharam e zera quando passa', () => {
+    let t = 0
+    const r = new RegistroVerificacoes(() => t)
+    const v = {
+      raiz: '/r',
+      sha: 'a',
+      ramo: 'feat/x',
+      repositorio: 'time/app',
+      contrato: { versao: 1 as const, portoes: [], regras: [] },
+      errosDoContrato: [],
+      piorou: [],
+      melhorou: [],
+      relatorioRegras: '',
+      portoes: [],
+      ok: false,
+    }
+    expect(r.anota('ag', 'e1', v)).toBe(1)
+    expect(r.anota('ag', 'e1', v)).toBe(2)
+    expect(r.passouNoCommit('ag', '/r', 'a')).toBe(false)
+    expect(r.anota('ag', 'e1', { ...v, ok: true })).toBe(0)
+    expect(r.passouNoCommit('ag', '/r', 'a')).toBe(true)
+    expect(r.passouNoRamo('ag', 'Time/App', 'feat/x')).toBe(true)
+    expect(r.temContrato('time/app')).toBe(true)
+    t = 7 * 3_600_000
+    expect(r.passouNoCommit('ag', '/r', 'a')).toBe(false)
+  })
+})
+
+describe('o PR só sai com o contrato passando', () => {
+  const db = new Banco()
+  const p = db.criaPessoa('a@b.c', 'Ana', 'x')
+  const w = db.criaWorkspace('Time', p.id)
+  const agente = db.criaAgente(w.id, {
+    nome: 'Teo',
+    funcao: 'Dev',
+    cor: 'turquoise',
+    instrucoes: '',
+    provedor: 'demo',
+    modelo: 'demo',
+    responsavelId: p.id,
+  })
+  const ctx = {
+    db,
+    agente,
+    execucao: { id: 'x-pr' } as never,
+    pasta,
+    avisa: () => {},
+    partes: [],
+    enfileira: () => {},
+    comandos: { segundos: 30, maxSaidaKb: 64 },
+  }
+
+  test('gh pr create num repositório com regra quebrada não roda o gh', async () => {
+    repo('pr', contrato('true'), { 'src/a.ts': "'#abcdef'\n" })
+    const r = String(
+      await (ferramenta('rodar_comando') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+        comando: 'cd pr && gh pr create --fill',
+      }),
+    )
+    expect(r).toContain('O PR não foi aberto')
+    expect(r).toContain('Regra sem-cor')
+  })
+
+  test('com o contrato passando no commit, o portão libera', async () => {
+    const dir = repo('pr-ok', contrato('true'), { 'src/a.ts': 'ok\n' })
+    expect(
+      await portaoAntesDoPr(ctx, 'rodar_comando', { comando: 'cd pr-ok && gh pr create --fill' }),
+    ).toBeNull()
+    const sha = sh('git rev-parse HEAD', dir).saida.trim()
+    expect(verificacoes.passouNoCommit(agente.id, dir, sha)).toBe(true)
+  })
+
+  test('pelo app: repositório com contrato e ramo sem verificação fica barrado', async () => {
+    const b = await portaoAntesDoPr(ctx, 'github__create_pull_request', {
+      owner: 'time',
+      repo: 'app',
+      head: 'outro',
+    })
+    expect(b).toContain('ainda não passou')
+    expect(
+      await portaoAntesDoPr(ctx, 'github__create_pull_request', { owner: 'x', repo: 'y', head: 'z' }),
+    ).toBeNull()
+  })
+
+  test('verificar_projeto devolve o relatório', async () => {
+    const r = String(
+      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+        pasta: 'pr-ok',
+      }),
+    )
+    expect(r).toContain('Contrato em dia')
+  })
+})

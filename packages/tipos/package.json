@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./comando": "./src/comando.ts",
+    "./contrato": "./src/contrato.ts",
     "./cron": "./src/cron.ts",
     "./processos": "./src/processos.ts",
     "./versoes": "./src/versoes.ts"

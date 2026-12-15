@@ -33,10 +33,19 @@ import {
   tipoDe,
   type Workspace,
 } from '@broto/tipos'
+import { aspas } from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
 import { htmlParaTexto } from './conteudoDeFora'
+import {
+  abrePrPeloApp,
+  abrePrPeloGh,
+  pastaDoComando,
+  textoDaVerificacao,
+  verificacoes,
+  verificaProjeto,
+} from './contratoProjeto'
 import { buscaSegura, conferirDestino, type OpcoesRede, resolverDoSistema } from './destinoSeguro'
 import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
 import type { GanchosGestao } from './gestao'
@@ -191,6 +200,141 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   }
   const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
   return { env, segredosUsados, esconde }
+}
+
+/**
+ * Roda um comando na pasta do agente (na máquina dele, se tiver), com o ambiente dos comandos, e
+ * deixa o rastro. A saída volta com os segredos escondidos.
+ */
+export async function rodaNoAgente(
+  ctx: Contexto,
+  comando: string,
+  op: { segredos?: string[]; segundos?: number } = {},
+): Promise<{
+  codigo: number
+  saida: string
+  estouro: 'tempo' | 'saida' | null
+  lim: { segundos: number; maxSaidaKb: number }
+}> {
+  const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, {
+    comando,
+    segredos: op.segredos ?? [],
+  })
+  const base = ctx.comandos ?? LIMITES_COMANDO
+  const lim = { ...base, segundos: op.segundos ?? base.segundos }
+  const rastro = (
+    r: { codigo: number; estouro: 'tempo' | 'saida' | null; ms: number; bytes: number; retrato?: string },
+    onde: string,
+  ) =>
+    ctx.db.registra({
+      workspaceId: ctx.agente.workspaceId,
+      tipo: 'comando.executado',
+      atorTipo: 'agente',
+      atorId: ctx.agente.id,
+      resumo: `${ctx.agente.nome} rodou \`${esconde(comando).slice(0, 80)}\`: ${
+        r.estouro ? `encerrado (${r.estouro === 'tempo' ? 'tempo' : 'saída'})` : `saída ${r.codigo}`
+      }`,
+      dados: {
+        execucaoId: ctx.execucao.id,
+        comando: esconde(comando).slice(0, 2000),
+        segredos: segredosUsados,
+        onde,
+        codigo: r.codigo,
+        estouro: r.estouro,
+        ms: r.ms,
+        bytes: r.bytes,
+        ...(r.retrato ? { retrato: r.retrato } : {}),
+      },
+    })
+  if (ctx.maquina) {
+    const m = ctx.maquina
+    if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+    const t0 = Date.now()
+    const r = await m.central.pede<RespostaExec>(
+      m.id,
+      {
+        tipo: 'exec',
+        agente: ctx.agente.id,
+        comando,
+        env,
+        segundos: lim.segundos,
+        maxSaidaKb: lim.maxSaidaKb,
+      },
+      (lim.segundos + 15) * 1000,
+    )
+    rastro(
+      {
+        codigo: r.codigo,
+        estouro: r.estouro ?? null,
+        ms: Date.now() - t0,
+        bytes: r.saida.length,
+        ...(typeof r.retrato === 'string' && /^\d{10,16}-[0-9a-f]{6}$/.test(r.retrato)
+          ? { retrato: r.retrato }
+          : {}),
+      },
+      'maquina',
+    )
+    return { codigo: r.codigo, saida: esconde(r.saida), estouro: r.estouro ?? null, lim }
+  }
+  await mkdir(ctx.pasta, { recursive: true })
+  const r = await rodaComLimites(
+    ['sh', '-c', comando],
+    {
+      cwd: ctx.pasta,
+      env: { ...ambienteSeguro(process.env), ...env },
+      ...(ctx.sinal ? { sinal: ctx.sinal } : {}),
+    },
+    lim,
+  )
+  rastro(r, 'local')
+  return { codigo: r.codigo, saida: esconde(r.saida), estouro: r.estouro, lim }
+}
+
+/** Roda o contrato do repositório com os comandos do agente e anota o resultado. */
+async function verificaNoAgente(ctx: Contexto, pasta: string, comPortoes: boolean) {
+  const v = await verificaProjeto(
+    (c, segundos) => rodaNoAgente(ctx, c, segundos ? { segundos } : {}),
+    pasta,
+    comPortoes,
+  )
+  const tentativa =
+    v.contrato || v.errosDoContrato.length ? verificacoes.anota(ctx.agente.id, ctx.execucao.id, v) : 0
+  return { v, texto: textoDaVerificacao(v, Math.max(tentativa, 1)) }
+}
+
+/**
+ * O laço de alta confiança: antes de abrir ou juntar um PR num repositório com broto.json, o
+ * contrato precisa ter passado naquele commit. Se não passou, o broto confere agora; falhou, o
+ * PR não sai e o agente recebe o que corrigir. Devolve o motivo do bloqueio, ou nada.
+ */
+export async function portaoAntesDoPr(
+  ctx: Contexto,
+  nome: string,
+  a: Record<string, unknown>,
+): Promise<string | null> {
+  if (nome === 'rodar_comando') {
+    const comando = texto(a.comando)
+    if (!abrePrPeloGh(comando)) return null
+    const pasta = pastaDoComando(comando)
+    const onde = await rodaNoAgente(ctx, `cd ${aspas(pasta)} && git rev-parse --show-toplevel HEAD`).catch(
+      () => null,
+    )
+    if (onde?.codigo !== 0) return null
+    const [raiz = '', sha = ''] = onde.saida.split('\n').map((l) => l.trim())
+    if (verificacoes.passouNoCommit(ctx.agente.id, raiz, sha)) return null
+    const { v, texto: t } = await verificaNoAgente(ctx, pasta, true)
+    if (!v.contrato && !v.errosDoContrato.length) return null
+    return v.ok ? null : `O PR não foi aberto: o contrato do projeto precisa passar antes.\n\n${t}`
+  }
+  if (abrePrPeloApp(nome)) {
+    const repositorio = `${texto(a.owner)}/${texto(a.repo)}`.toLowerCase()
+    const ramo = texto(a.head) || texto(a.branch)
+    if (!verificacoes.temContrato(repositorio)) return null
+    if (ramo && verificacoes.passouNoRamo(ctx.agente.id, repositorio, ramo.replace(/^[^:]+:/, '')))
+      return null
+    return `O PR não foi aberto: ${repositorio} tem contrato do projeto (broto.json) e o ramo ${ramo || '(sem ramo)'} ainda não passou nele. Rode verificar_projeto na pasta do repositório, corrija o que falhar e tente de novo.`
+  }
+  return null
 }
 
 /** Trabalhos em segundo plano andando ao mesmo tempo por agente (ADR 0084). */
@@ -462,79 +606,37 @@ export const FERRAMENTAS: Ferramenta[] = [
       `Rodar \`${texto(a.comando).slice(0, 80)}\`${Array.isArray(a.segredos) && a.segredos.length ? ` com ${a.segredos.join(', ')}` : ''}`,
     deFora: () => 'saída de comando',
     async executa(ctx, a) {
-      const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, a)
-      const lim = ctx.comandos ?? LIMITES_COMANDO
       const comando = texto(a.comando)
-      const rastro = (
-        r: { codigo: number; estouro: 'tempo' | 'saida' | null; ms: number; bytes: number; retrato?: string },
-        onde: string,
-      ) =>
-        ctx.db.registra({
-          workspaceId: ctx.agente.workspaceId,
-          tipo: 'comando.executado',
-          atorTipo: 'agente',
-          atorId: ctx.agente.id,
-          resumo: `${ctx.agente.nome} rodou \`${esconde(comando).slice(0, 80)}\`: ${
-            r.estouro ? `encerrado (${r.estouro === 'tempo' ? 'tempo' : 'saída'})` : `saída ${r.codigo}`
-          }`,
-          dados: {
-            execucaoId: ctx.execucao.id,
-            comando: esconde(comando).slice(0, 2000),
-            segredos: segredosUsados,
-            onde,
-            codigo: r.codigo,
-            estouro: r.estouro,
-            ms: r.ms,
-            bytes: r.bytes,
-            ...(r.retrato ? { retrato: r.retrato } : {}),
-          },
-        })
-      const mostra = (r: { codigo: number; saida: string; estouro: 'tempo' | 'saida' | null }) => {
-        const corpo = esconde(r.saida).slice(0, LIMITE) || '(sem saída)'
-        return `${r.estouro ? `${avisoDeEstouro(r.estouro, lim)}\n` : ''}código de saída ${r.codigo}\n${corpo}`
-      }
-      if (ctx.maquina) {
-        const m = ctx.maquina
-        if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
-        const t0 = Date.now()
-        const r = await m.central.pede<RespostaExec>(
-          m.id,
-          {
-            tipo: 'exec',
-            agente: ctx.agente.id,
-            comando,
-            env,
-            segundos: lim.segundos,
-            maxSaidaKb: lim.maxSaidaKb,
-          },
-          (lim.segundos + 15) * 1000,
-        )
-        rastro(
-          {
-            codigo: r.codigo,
-            estouro: r.estouro ?? null,
-            ms: Date.now() - t0,
-            bytes: r.saida.length,
-            ...(typeof r.retrato === 'string' && /^\d{10,16}-[0-9a-f]{6}$/.test(r.retrato)
-              ? { retrato: r.retrato }
-              : {}),
-          },
-          'maquina',
-        )
-        return mostra({ codigo: r.codigo, saida: r.saida, estouro: r.estouro ?? null })
-      }
-      await mkdir(ctx.pasta, { recursive: true })
-      const r = await rodaComLimites(
-        ['sh', '-c', comando],
-        {
-          cwd: ctx.pasta,
-          env: { ...ambienteSeguro(process.env), ...env },
-          ...(ctx.sinal ? { sinal: ctx.sinal } : {}),
-        },
-        lim,
-      )
-      rastro(r, 'local')
-      return mostra(r)
+      const bloqueio = await portaoAntesDoPr(ctx, 'rodar_comando', a)
+      if (bloqueio) return bloqueio
+      const r = await rodaNoAgente(ctx, comando, {
+        segredos: Array.isArray(a.segredos) ? a.segredos.map(String) : [],
+      })
+      const corpo = r.saida.slice(0, LIMITE) || '(sem saída)'
+      return `${r.estouro ? `${avisoDeEstouro(r.estouro, r.lim)}\n` : ''}código de saída ${r.codigo}\n${corpo}`
+    },
+  },
+  {
+    nome: 'verificar_projeto',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Confere o contrato do projeto (broto.json na raiz do repositório): as regras com a catraca e os portões (lint, tipos, testes...). ' +
+      'Rode antes de dizer que terminou e antes de abrir PR: o PR só sai com o contrato passando no commit. Falhou? Corrija a causa e rode de novo; ' +
+      'nunca desligue a checagem nem contorne a regra. Depois de 3 falhas no mesmo trabalho, pare e chame a pessoa.',
+    parametros: obj(
+      {
+        pasta: str('a pasta do repositório dentro da sua; padrão: a sua pasta'),
+        portoes: { type: 'boolean', description: 'rodar também os portões; padrão sim' },
+      },
+      [],
+    ),
+    risco: () => 'alto',
+    titulo: (a) => `Conferir o contrato${texto(a.pasta) ? ` de ${texto(a.pasta).slice(0, 60)}` : ''}`,
+    deFora: () => 'saída de comando',
+    async executa(ctx, a) {
+      const { texto: t } = await verificaNoAgente(ctx, texto(a.pasta) || '.', a.portoes !== false)
+      return t
     },
   },
   {

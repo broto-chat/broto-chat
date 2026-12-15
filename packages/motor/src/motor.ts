@@ -87,6 +87,7 @@ import {
 } from './buscaFerramentas'
 import { type OpcoesContas, provedorComContas } from './contas'
 import { envelope, REGRA_ENVELOPE } from './conteudoDeFora'
+import { abrePrPeloApp } from './contratoProjeto'
 import {
   CURAR_A_CADA_MS,
   CURAR_A_PARTIR,
@@ -111,6 +112,7 @@ import {
   mascaraDoProcesso,
   type PedidoDelegacao,
   pastaDoAgente,
+  portaoAntesDoPr,
   redeDoAgente,
   SAIDA_RETIDA,
   type Saida,
@@ -1062,6 +1064,9 @@ export class Motor {
       agente.acessos.tarefas === 'escrever'
         ? 'Trabalho de mais que alguns passos (investigar, montar ou consertar um projeto, revisar muita coisa): use trabalhar_em_segundo_plano, diga numa linha o que vai fazer e termine a sua vez; o relatório chega na conversa quando acabar.'
         : '',
+      agente.acessos.comandos === 'escrever'
+        ? 'Em repositório com broto.json (o contrato do projeto): rode verificar_projeto antes de dizer que terminou e antes de abrir PR; o PR só sai com o contrato passando, e você corrige a causa em vez de contornar. Correção que a pessoa fizer e que vale sempre vira regra no broto.json (padrão, arquivos e como corrigir), não nota de memória. Não crie markdown, comentário nem nota que ninguém pediu. Chame cada tela pelo nome do mapa de funções, se o projeto tiver.'
+        : '',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
       REGRA_ENVELOPE,
@@ -1557,6 +1562,10 @@ export class Motor {
           conteudo: `Você não tem acesso à ferramenta ${c.nome}.`,
           erro: true,
         }
+      }
+      if (abrePrPeloApp(c.nome)) {
+        const bloqueio = await portaoAntesDoPr(ctx, c.nome, c.argumentos).catch(() => null)
+        if (bloqueio) return { chamadaId: c.id, nome: c.nome, conteudo: bloqueio, erro: true }
       }
       passo(f.titulo(c.argumentos), 'rodando')
       this.estado(ws.id, agente.id, 'trabalhando', f.titulo(c.argumentos))
