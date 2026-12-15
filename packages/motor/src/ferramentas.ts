@@ -16,11 +16,13 @@ import {
   cortaNoOrcamento,
   type Execucao,
   type Id,
+  leEstados,
   linksDe,
   mesmaLembranca,
   type Ordem,
   type PaginaWiki,
   type Parte,
+  type ProvaTarefa,
   type RespostaBaixado,
   type RespostaBaixados,
   type RespostaExec,
@@ -337,6 +339,49 @@ export async function portaoAntesDoPr(
   return null
 }
 
+/**
+ * Cria a entrega de um arquivo da pasta do agente (trazido da máquina, se for o caso) e põe o
+ * cartão na conversa.
+ */
+async function entregaDoArquivo(ctx: Contexto, caminho: string, titulo: string) {
+  const alvo = dentro(ctx.pasta, caminho)
+  // na máquina, o arquivo vem para a pasta do agente no servidor, de onde a entrega é baixada
+  if (ctx.maquina) {
+    const dados = await arquivosDe(ctx).ler(caminho)
+    await mkdir(dirname(alvo), { recursive: true })
+    await writeFile(alvo, dados)
+  }
+  const info = await stat(alvo)
+  const formato = extname(caminho).slice(1).toLowerCase() || 'txt'
+  const e = ctx.db.criaEntrega({
+    workspaceId: ctx.agente.workspaceId,
+    agenteId: ctx.agente.id,
+    execucaoId: ctx.execucao.id,
+    titulo,
+    formato,
+    caminho,
+    tamanho: info.size,
+  })
+  const inicio = TIPOS_DE_IMAGEM[`.${formato}`]
+    ? ''
+    : (await readFile(alvo, 'utf8').catch(() => '')).replace(/\s+/g, ' ').slice(0, 140)
+  ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: inicio })
+  ctx.avisa({ tipo: 'entrega', entrega: e })
+  return e
+}
+
+/** Junta uma prova à tarefa da execução e avisa a tela. */
+function guardaProva(ctx: Contexto, prova: Omit<ProvaTarefa, 'id' | 'em'>) {
+  const t = tarefaDa(ctx)
+  const x = ctx.db.atualizaTarefa(t.id, {
+    provas: [...t.provas, { ...prova, id: crypto.randomUUID(), em: Date.now() }],
+  })
+  if (x) ctx.avisa({ tipo: 'tarefa', tarefa: x })
+  return x ?? t
+}
+
+const FORMATOS_DE_VIDEO = new Set(['webm', 'mp4', 'mov'])
+
 /** Trabalhos em segundo plano andando ao mesmo tempo por agente (ADR 0084). */
 const MAX_TRABALHOS = 3
 const ESTADO_DO_TRABALHO: Record<string, string> = {
@@ -558,28 +603,7 @@ export const FERRAMENTAS: Ferramenta[] = [
     risco: () => 'baixo',
     titulo: (a) => `Entregar ${texto(a.titulo, texto(a.caminho))}`,
     async executa(ctx, a) {
-      const caminho = texto(a.caminho)
-      const alvo = dentro(ctx.pasta, caminho)
-      // na máquina, o arquivo vem para a pasta do agente no servidor, de onde a entrega é baixada
-      if (ctx.maquina) {
-        const dados = await arquivosDe(ctx).ler(caminho)
-        await mkdir(dirname(alvo), { recursive: true })
-        await writeFile(alvo, dados)
-      }
-      const info = await stat(alvo)
-      const formato = extname(caminho).slice(1).toLowerCase() || 'txt'
-      const e = ctx.db.criaEntrega({
-        workspaceId: ctx.agente.workspaceId,
-        agenteId: ctx.agente.id,
-        execucaoId: ctx.execucao.id,
-        titulo: texto(a.titulo, caminho),
-        formato,
-        caminho,
-        tamanho: info.size,
-      })
-      const inicio = (await readFile(alvo, 'utf8').catch(() => '')).replace(/\s+/g, ' ').slice(0, 140)
-      ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: inicio })
-      ctx.avisa({ tipo: 'entrega', entrega: e })
+      const e = await entregaDoArquivo(ctx, texto(a.caminho), texto(a.titulo, texto(a.caminho)))
       return `Entrega criada: ${e.titulo}.`
     },
   },
@@ -1090,6 +1114,75 @@ export const FERRAMENTAS: Ferramenta[] = [
       return falta.length
         ? `Feito. Próximo: ${falta[0]?.id}. ${falta[0]?.texto}`
         : 'Feito. Todos os itens do plano estão prontos.'
+    },
+  },
+  {
+    nome: 'anexar_prova',
+    grupo: 'tarefas',
+    nivel: 'escrever',
+    categoria: 'tarefas',
+    descricao:
+      'Anexa à tarefa uma prova de que funciona, para a revisão olhar antes do código. Mande uma das três: ' +
+      'caminho de um print ou vídeo da tela rodando (png, jpg, webp, gif, webm, mp4) na sua pasta; ' +
+      'estados, o diagrama do ponto de vista de quem usa, uma transição por linha ("Lista vazia -> Com itens: adicionar"); ' +
+      'ou saida, o resultado de um teste ou comando. Diga em funcao qual função do mapa de funções a prova mostra, se o projeto tiver mapa. ' +
+      'Antes de pôr a tarefa em revisão, anexe ao menos uma prova.',
+    parametros: obj(
+      {
+        titulo: str('o que a prova mostra, curto'),
+        caminho: str('print ou vídeo na sua pasta'),
+        estados: str('transições, uma por linha: origem -> destino: ação'),
+        saida: str('saída de teste ou comando'),
+        funcao: str('id da função no mapa de funções'),
+      },
+      ['titulo'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Anexar a prova ${texto(a.titulo).slice(0, 60)}`,
+    async executa(ctx, a) {
+      const titulo = texto(a.titulo).trim().slice(0, 120)
+      if (!titulo) throw new Error('diga o que a prova mostra')
+      const funcao = texto(a.funcao).trim().slice(0, 60) || undefined
+      const dadas = ['caminho', 'estados', 'saida'].filter((k) => texto(a[k]).trim())
+      if (dadas.length !== 1) throw new Error('mande uma só: caminho, estados ou saida')
+      tarefaDa(ctx)
+      let t: ReturnType<typeof guardaProva>
+      if (texto(a.caminho).trim()) {
+        const caminho = texto(a.caminho).trim()
+        const formato = extname(caminho).slice(1).toLowerCase()
+        const video = FORMATOS_DE_VIDEO.has(formato)
+        if (!video && !TIPOS_DE_IMAGEM[`.${formato}`])
+          throw new Error('a prova em arquivo é um print (png, jpg, webp, gif) ou um vídeo (webm, mp4, mov)')
+        const e = await entregaDoArquivo(ctx, caminho, titulo)
+        t = guardaProva(ctx, {
+          tipo: video ? 'video' : 'imagem',
+          titulo,
+          entregaId: e.id,
+          ...(funcao ? { funcao } : {}),
+        })
+      } else if (texto(a.estados).trim()) {
+        const { transicoes, erros } = leEstados(texto(a.estados))
+        if (erros.length) throw new Error(erros.slice(0, 3).join('; '))
+        if (transicoes.length < 2)
+          throw new Error('um diagrama de estados precisa de ao menos duas transições')
+        t = guardaProva(ctx, {
+          tipo: 'estados',
+          titulo,
+          texto: transicoes
+            .map((x) => `${x.de} -> ${x.para}${x.acao ? `: ${x.acao}` : ''}`)
+            .join('\n')
+            .slice(0, 4000),
+          ...(funcao ? { funcao } : {}),
+        })
+      } else {
+        t = guardaProva(ctx, {
+          tipo: 'saida',
+          titulo,
+          texto: texto(a.saida).slice(-4000),
+          ...(funcao ? { funcao } : {}),
+        })
+      }
+      return `Prova anexada à tarefa #${t.numero}: ${titulo}. A tarefa tem ${t.provas.length} prova(s).`
     },
   },
   {

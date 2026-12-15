@@ -160,7 +160,9 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `rv:${t.id}:${t.atualizadoEm}`,
       tipo: 'revisao',
       titulo: `#${t.numero} ${t.titulo}`,
-      texto: 'Pronta para a sua revisão',
+      texto: (t.provas ?? []).length
+        ? `Pronta para a sua revisão · ${t.provas.length === 1 ? '1 prova' : `${t.provas.length} provas`}`
+        : 'Pronta para a sua revisão · sem provas',
       em: t.atualizadoEm,
       agenteId: t.agenteId,
       autor: agente(t.agenteId)?.nome ?? 'Alguém',

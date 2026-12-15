@@ -5761,6 +5761,66 @@ details[open] > summary::before {
   color: var(--texto-suave);
 }
 
+/* provas da tarefa: prints, vídeo, estados e saída */
+.provas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+}
+.prova {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  font-size: 13px;
+}
+.prova img,
+.prova video {
+  width: 100%;
+  border-radius: var(--raio-controle);
+  border: 1px solid var(--linha);
+  display: block;
+}
+.prova pre {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  font-family: var(--fonte-codigo);
+  font-size: 12px;
+  white-space: pre-wrap;
+  color: var(--texto-suave);
+}
+.prova-saida,
+.prova-estados {
+  grid-column: 1 / -1;
+}
+.prova-estados {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.prova-estados li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.prova-estados svg {
+  color: var(--texto-fraco);
+}
+.prova-estado {
+  padding: 1px 8px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-chip);
+  background: var(--elevada);
+}
+
 /* SAML e SCIM no login da empresa */
 .sso-certificado {
   width: 100%;

@@ -657,6 +657,8 @@ export interface Tarefa {
   plano: ItemPlano[]
   /** o diário de progresso: o que foi feito e o que vem depois, para a próxima sessão retomar */
   progresso: RegistroProgresso[]
+  /** provas do trabalho rodando: prints, vídeo, diagrama de estados, a saída da verificação */
+  provas: ProvaTarefa[]
   /** o agente continua sozinho enquanto houver item aberto (até o limite de voltas) */
   continuar: boolean
   /** quantas vezes o agente já voltou sozinho a esta tarefa */
@@ -676,6 +678,49 @@ export interface ItemPlano {
 export interface RegistroProgresso {
   em: number
   texto: string
+}
+
+/**
+ * Uma prova de que o trabalho funciona, para a revisão olhar antes do diff. Imagem e vídeo são
+ * entregas (o arquivo fica na biblioteca); estados e saída guardam o texto aqui.
+ */
+export interface ProvaTarefa {
+  id: Id
+  tipo: 'imagem' | 'video' | 'estados' | 'saida'
+  titulo: string
+  /** a função do mapa de funções que a prova mostra */
+  funcao?: string
+  entregaId?: Id
+  /** estados: uma transição por linha, "origem -> destino: ação"; saída: o texto */
+  texto?: string
+  em: number
+}
+
+/** Uma transição do diagrama de estados de uma prova. */
+export interface TransicaoEstado {
+  de: string
+  para: string
+  acao: string
+}
+
+/** Lê "origem -> destino: ação", uma por linha. Linha fora do formato volta como erro. */
+export function leEstados(texto: string): { transicoes: TransicaoEstado[]; erros: string[] } {
+  const transicoes: TransicaoEstado[] = []
+  const erros: string[] = []
+  texto.split('\n').forEach((bruta, i) => {
+    const l = bruta.trim()
+    if (!l) return
+    // sem regex com repetição aninhada: a linha vem do agente e pode ser longa
+    const seta = l.indexOf('->')
+    const de = seta > 0 ? l.slice(0, seta).trim() : ''
+    const resto = seta > 0 ? l.slice(seta + 2) : ''
+    const doisPontos = resto.indexOf(':')
+    const para = (doisPontos >= 0 ? resto.slice(0, doisPontos) : resto).trim()
+    const acao = doisPontos >= 0 ? resto.slice(doisPontos + 1).trim() : ''
+    if (!de || !para) erros.push(`linha ${i + 1}: use "origem -> destino: ação"`)
+    else transicoes.push({ de, para, acao })
+  })
+  return { transicoes, erros }
 }
 
 /**

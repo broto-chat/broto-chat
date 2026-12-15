@@ -919,4 +919,8 @@ export const MIGRACOES: string[] = [
   );
   CREATE INDEX push_inscricoes_pessoa ON push_inscricoes (pessoa_id);
   `,
+  // provas do trabalho na tarefa: prints, vídeo, estados e a saída da verificação
+  `
+  ALTER TABLE tarefas ADD COLUMN provas TEXT NOT NULL DEFAULT '[]';
+  `,
 ]

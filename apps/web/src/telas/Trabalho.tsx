@@ -10,6 +10,7 @@ import { DataEscolha, Escolha, HoraEscolha, Numero } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
 import { opcoesAgentes } from '../ui/opcoes'
 import { PaginaComAbas } from '../ui/Pagina'
+import { Provas } from '../ui/Provas'
 
 const ABAS: [string, string][] = [
   ['tarefas', 'Tarefas'],
@@ -361,6 +362,14 @@ function Tarefas() {
                             />
                           </label>
                         </div>
+                        {(t.provas.length > 0 || t.estado === 'revisao') && (
+                          <div className="tarefa-plano">
+                            <strong className="pequeno">
+                              Provas{t.provas.length ? ` · ${t.provas.length}` : ''}
+                            </strong>
+                            <Provas ws={ws} provas={t.provas} />
+                          </div>
+                        )}
                         {t.plano.length > 0 && (
                           <div className="tarefa-plano">
                             <div className="linha">

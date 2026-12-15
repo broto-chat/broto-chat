@@ -872,6 +872,7 @@ function criaTarefa(d: Partial<Tarefa> & { titulo: string }): Tarefa {
     arquivada: false,
     comentarios: [],
     plano: [],
+    provas: [],
     progresso: [],
     continuar: true,
     voltas: 0,
@@ -3211,7 +3212,26 @@ function semeia() {
   tf('Relatório de custos de outubro', 'revisao', rui, 3 * DIA)
   tf('Testar a tela de rotinas no celular', 'a_fazer', bia, 5 * HORA)
   tf('Ata da reunião de produto', 'feita', seiva, 5 * HORA)
-  tf('Plano da semana do beta', 'revisao', seiva, 3 * HORA)
+  const planoBeta = tf('Plano da semana do beta', 'revisao', seiva, 3 * HORA)
+  Object.assign(planoBeta, {
+    provas: [
+      {
+        id: 'pv-1',
+        tipo: 'estados',
+        titulo: 'Como o plano anda, do ponto de vista de quem usa',
+        texto:
+          'Rascunho -> Em revisão: Seiva entrega\nEm revisão -> Aprovado: você aprova\nEm revisão -> Rascunho: você pede ajuste',
+        em: t0 - 2 * HORA,
+      },
+      {
+        id: 'pv-2',
+        tipo: 'saida',
+        titulo: 'O contrato do projeto passou',
+        texto: 'plano-beta · 4c1e9a2\n12 regras em dia\npassou  lint\npassou  testes',
+        em: t0 - 2 * HORA,
+      },
+    ],
+  })
 
   // rotinas
   const rt = (
