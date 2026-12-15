@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { classificaHttp, classificaSaidaDeCli, ErroDeConta } from './erroDeConta'
+import { classificaHttp, classificaSaidaDeCli, ErroDeConta, voltaPorExtenso } from './erroDeConta'
 
 const exemploBia = JSON.stringify({
   type: 'result',
@@ -115,5 +115,35 @@ describe('erro de conta de IA', () => {
     expect(e.codigo).toBe('sem_conta')
     expect(e.message).toContain('Nenhuma conta de IA (Anthropic) conectada')
     expect(e.message).not.toContain('ANTHROPIC_API_KEY')
+  })
+})
+
+describe('limite semanal do Claude Code', () => {
+  // a saída real do CLI quando a conta bate o limite da semana (cortada no que importa)
+  const cru = JSON.stringify({
+    is_error: true,
+    api_error_status: 429,
+    api_error_type: 'rate_limit_error',
+    api_error: 'usage_limit_reached',
+    result: "You've hit your weekly limit · resets Dec 16 at 7pm (America/Maceio)",
+    terminal_reason: 'api_error',
+  })
+
+  test('vira limite esgotado, com a hora em que volta', () => {
+    const e = classificaSaidaDeCli('Claude Code', 1, cru, '')
+    expect(e.codigo).toBe('limite_esgotado')
+    expect(e.message).not.toContain('weekly')
+  })
+
+  test('a hora de volta por extenso, no fuso que o CLI diz', () => {
+    const agora = Date.parse('2026-12-15T21:40:00Z')
+    expect(voltaPorExtenso('resets Dec 16 at 7pm (America/Maceio)', agora)).toBe(
+      Date.parse('2026-12-16T22:00:00Z'),
+    )
+    expect(voltaPorExtenso('resets 7:30pm (UTC)', agora)).toBe(Date.parse('2026-12-16T19:30:00Z'))
+    expect(voltaPorExtenso('resets Jan 2 at 9am (America/Sao_Paulo)', agora)).toBe(
+      Date.parse('2027-01-02T12:00:00Z'),
+    )
+    expect(voltaPorExtenso('sem hora nenhuma', agora)).toBeUndefined()
   })
 })

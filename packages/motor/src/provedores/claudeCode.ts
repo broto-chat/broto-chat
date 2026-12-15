@@ -51,6 +51,9 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
             : process.env),
           ...(o.pasta ? { CLAUDE_CONFIG_DIR: o.pasta } : {}),
           MCP_TOOL_TIMEOUT: String(30 * 60_000 + 30_000),
+          // as ferramentas do broto vêm todas na hora: adiadas atrás da busca, o modelo não as via
+          // e respondia que não tinha como mexer na tela
+          ENABLE_TOOL_SEARCH: 'false',
         },
       })
       if (p.sinal?.aborted) proc.kill()

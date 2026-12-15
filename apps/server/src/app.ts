@@ -769,6 +769,9 @@ export function criaApp(d: Dependencias) {
       },
       maquinas,
       maquinaPadrao: (ws) => maquinaDoTime(ws),
+      registraErro: (wsId, e, onde) => {
+        erros.registra('servidor', e, onde, wsId)
+      },
       cofre: async (id) => {
         const v = db.valorCofre(id)
         return v ? await cifra.decifra(v) : null

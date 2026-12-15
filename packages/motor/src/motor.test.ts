@@ -8,7 +8,7 @@ import { descreve, proxima, valida } from '@broto/tipos/cron'
 import { classificaSaidaDeCli, ErroDeConta } from './erroDeConta'
 import { dentro, ferramenta } from './ferramentas'
 import type { Provedor } from './historico'
-import { ErroDecisao, Motor, resumoDe } from './motor'
+import { comoEOComputador, ErroDecisao, Motor, resumoDe } from './motor'
 import { demo } from './provedores/demo'
 
 const pastas: string[] = []
@@ -796,6 +796,35 @@ describe('resiliência', () => {
     expect(JSON.stringify(msg)).not.toMatch(/duration_api_ms|session_id/)
   })
 
+  test('falha do CLI vai ao relatório de erros do dono, sem segredo, e nunca ao chat', async () => {
+    const registrados: { ws: string; tipo: string; mensagem: string; onde: string }[] = []
+    const x = prepara(
+      {
+        async responde() {
+          throw classificaSaidaDeCli(
+            'Claude Code',
+            1,
+            '',
+            'error: unknown option --effort token=abc123456789',
+          )
+        },
+      },
+      { registraErro: (ws, e, onde) => registrados.push({ ws, ...e, onde }) },
+    )
+    const e = x.pede('oi')
+    await x.motor.ocioso()
+    expect(x.db.execucao(e.id)?.estado).toBe('falhou')
+    expect(registrados).toHaveLength(1)
+    expect(registrados[0]).toMatchObject({
+      ws: x.w.id,
+      tipo: 'provedor.falha_do_provedor',
+      onde: 'Claude Code de Teo',
+    })
+    expect(registrados[0]?.mensagem).toContain('unknown option --effort')
+    expect(registrados[0]?.mensagem).not.toContain('abc123456789')
+    expect(JSON.stringify(x.db.mensagens(x.conversa.id))).not.toContain('unknown option')
+  })
+
   test('conta nunca conectada: falha na hora com o código sem_conta', async () => {
     const x = prepara({
       async responde() {
@@ -1069,5 +1098,16 @@ describe('segurar para aprovar (#199)', () => {
   test('reversível aprova com um toque', () => {
     const { motor, p, ap } = pendente(false)
     expect(motor.decide(ap.id, 'aprovada', p.id)?.estado).toBe('aprovada')
+  })
+})
+
+describe('comoEOComputador', () => {
+  test('a área de trabalho Linux do broto e o computador de uma pessoa são descritos cada um do seu jeito', () => {
+    expect(comoEOComputador({ tipo: 'servidor', sistema: { so: 'linux 6.8' } as never })).toContain(
+      'área de trabalho Linux',
+    )
+    const mac = comoEOComputador({ tipo: 'conectada', sistema: { so: 'darwin 25.0.0' } as never })
+    expect(mac).toContain('macOS')
+    expect(mac).not.toContain('Linux')
   })
 })

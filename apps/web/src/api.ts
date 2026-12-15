@@ -399,6 +399,7 @@ export const api = {
   salvaPreferencias: (ws: string, p: Preferencias) => pede<Preferencias>('PUT', w(ws, '/preferencias'), p),
   /** O Broto da pessoa (#789, ADR 0048): vale em todos os workspaces, app e notch */
   urlExportar: (ws: string) => `/api${w(ws, '/exportar')}`,
+  urlRelatorioErros: (ws: string) => `/api${w(ws, '/erros/relatorio')}`,
   previaTime: (ws: string, arquivo: unknown, escolha?: string[]) =>
     pede<PreviaTime>('POST', w(ws, '/time/previa'), { arquivo, ...(escolha ? { escolha } : {}) }),
   importaTime: (

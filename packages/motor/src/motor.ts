@@ -47,6 +47,7 @@ import {
   prometeuVoltar,
   quaseIgual,
   type Rotina,
+  redige,
   SEGURAR_MIN_MS,
   SISTEMA_VERIFICADOR,
   sugereNomes,
@@ -211,6 +212,8 @@ export interface OpcoesMotor {
    * escolhida nos ajustes ou, numa VPS, liga "Este servidor" na primeira vez
    */
   maquinaPadrao?: (ws: Workspace) => Promise<Id | null> | Id | null
+  /** o erro de um provedor, já sem segredos, para o relatório de erros do dono do workspace */
+  registraErro?: (wsId: Id, erro: { tipo: string; mensagem: string }, onde: string) => void
   /** o valor de um item do cofre, decifrado na hora de usar */
   cofre?: (itemId: Id) => Promise<string | null>
   /** o que a gestão do braço direito faz fora do banco */
@@ -255,6 +258,18 @@ const aptDo = (programas: string[]) =>
     : programas.includes('apt (root)')
       ? ' e pacotes do sistema com apt-get install -y'
       : ''
+
+/**
+ * Como é a tela do agente: a área de trabalho Linux que o broto liga para ele, ou o computador de
+ * uma pessoa (macOS, Windows), com a tela, o mouse e o teclado de verdade dela.
+ */
+export function comoEOComputador(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
+  const so = m?.sistema?.so ?? ''
+  if (!so || /^linux/i.test(so))
+    return 'Você tem um computador próprio, com tela de 1280×800 e área de trabalho Linux: barra de cima com o menu de aplicativos e as janelas abertas, doca embaixo com navegador, arquivos e terminal. Um programa com janela que você rodar com rodar_comando abre nesta tela.'
+  const nome = /^darwin/i.test(so) ? 'macOS' : /^win/i.test(so) ? 'Windows' : 'o sistema dele'
+  return `Você usa um computador de verdade (${nome}): tela_ver mostra a tela dele, e mouse e teclado mexem nos apps abertos de quem o emprestou, então confira antes de clicar e não feche o que você não abriu. O navegador_abrir abre um navegador só seu, com o seu perfil, ao lado dos apps da pessoa.`
+}
 
 export function oQueAMaquinaTem(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
   const sis = m?.sistema
@@ -1095,10 +1110,10 @@ export class Motor {
       linguagem,
       COMO_ESCREVER,
       agente.provedor === 'claude-code'
-        ? `Comandos de terminal (git, gh, npm, scripts) você roda com a ferramenta rodar_comando do broto, e servidores ou builds longos com processo_iniciar: eles ${agente.maquinaId ? 'rodam no seu computador, ' : ''}levam o GitHub do time e, quando pedem ok, o pedido aparece na conversa. O terminal próprio está desligado.${agente.maquinaId ? ' Arquivos também pelas ferramentas do broto (ler_arquivo, escrever_arquivo, listar_arquivos), porque estão no seu computador.' : ''}`
+        ? `Comandos de terminal (git, gh, npm, scripts) você roda com a ferramenta rodar_comando do broto, e servidores ou builds longos com processo_iniciar: eles ${agente.maquinaId ? 'rodam no seu computador, ' : ''}levam o GitHub do time e, quando pedem ok, o pedido aparece na conversa. O terminal próprio está desligado. As ferramentas do broto (tela, navegador, cofre, tarefas, colegas) aparecem para você com o prefixo mcp__broto__, como mcp__broto__tela_ver: use-as antes de dizer que não consegue.${agente.maquinaId ? ' Arquivos também pelas ferramentas do broto (ler_arquivo, escrever_arquivo, listar_arquivos), porque estão no seu computador.' : ''}`
         : '',
       agente.maquinaId
-        ? 'Você tem um computador próprio, com tela de 1280×800 e área de trabalho Linux: barra de cima com o menu de aplicativos e as janelas abertas, doca embaixo com navegador, arquivos e terminal. Um programa com janela que você rodar com rodar_comando abre nesta tela. Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar; cofre_digitar põe o usuário ou a senha direto no campo da página com campo_da_pagina; rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.'
+        ? `${comoEOComputador(this.db.maquina(agente.maquinaId))} Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar; cofre_digitar põe o usuário ou a senha direto no campo da página com campo_da_pagina; rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.`
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
       agente.maquinaId ? oQueAMaquinaTem(this.db.maquina(agente.maquinaId)) : '',
       `Na sua pasta, compartilhada/ é a mesma para todos os agentes ${agente.maquinaId ? 'deste computador' : 'do time'}: procure lá antes de clonar um repositório ou baixar algo grande, e ponha lá o que os outros vão usar (repositórios, dados, ferramentas). Nunca ponha lá senhas, chaves, .env ou logins.`,
@@ -2072,7 +2087,18 @@ export class Motor {
       const msgBruta = (erro as Error).message
       const msg = erroLegivel(msgBruta)
       // erro temporário (limite de uso, rede, provedor fora do ar): espera e tenta de novo
-      if (erro instanceof ErroDeConta) logaBruto(erro)
+      if (erro instanceof ErroDeConta) {
+        logaBruto(erro)
+        // a saída do programa nunca vai à conversa, mas o dono acha o motivo no relatório de erros
+        this.o.registraErro?.(
+          ws.id,
+          {
+            tipo: `provedor.${erro.codigo}`,
+            mensagem: redige(erro.bruto).replace(/\s+/g, ' ').slice(0, 500),
+          },
+          `${erro.provedor} de ${agente.nome}`,
+        )
+      }
       if (!(erro instanceof ErroDeConta) && TEMPORARIO.test(msgBruta) && e.tentativas < MAX_TENTATIVAS) {
         const espera = Math.min(15_000 * 2 ** e.tentativas, 300_000) + Math.floor(Math.random() * 3000)
         passos = [

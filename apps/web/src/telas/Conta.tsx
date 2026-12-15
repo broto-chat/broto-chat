@@ -1127,6 +1127,20 @@ export function WorkspaceSecao() {
                 <Icone nome="download" tamanho={14} /> Baixar
               </a>
             </Linha>
+            {dono && (
+              <Linha
+                titulo="Relatório de erros"
+                texto="Os erros recentes deste servidor, sem dados pessoais nem chaves: o motivo de quando um agente não conseguiu terminar."
+              >
+                <a
+                  className="botao botao-secundario botao-p"
+                  href={api.urlRelatorioErros(ws.id)}
+                  download="erros-broto.json"
+                >
+                  <Icone nome="download" tamanho={14} /> Baixar
+                </a>
+              </Linha>
+            )}
           </div>
         </section>
       )}

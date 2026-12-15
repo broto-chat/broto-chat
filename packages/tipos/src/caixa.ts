@@ -98,7 +98,7 @@ export function erroLegivel(erro: string): string {
     return 'O limite de uso da conta de IA acabou. Espere um pouco ou troque a conta.'
   if (/not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|\b401\b|expired/i.test(erro))
     return 'A conta de IA está desconectada ou o login venceu. Entre de novo em Configurações › Contas de IA.'
-  return 'A conta de IA falhou. Tente de novo; se repetir, veja os registros do servidor.'
+  return 'A conta de IA falhou. Tente de novo; se repetir, o motivo está em Configurações › Workspace › Relatório de erros.'
 }
 
 /** Monta a caixa de entrada de uma pessoa, do mais novo para o mais antigo. */

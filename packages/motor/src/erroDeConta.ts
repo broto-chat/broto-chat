@@ -60,7 +60,7 @@ export function mensagemDoErro(codigo: CodigoErroConta, provedor: string, voltaE
         : `O limite de uso da conta de IA (${provedor}) acabou. Espere um pouco ou troque a conta.`
     }
     default:
-      return `O ${provedor} não conseguiu terminar. Tente de novo; se repetir, veja os registros do servidor.`
+      return `O ${provedor} não conseguiu terminar. Tente de novo; se repetir, o motivo está em Configurações › Workspace › Relatório de erros.`
   }
 }
 
@@ -71,15 +71,82 @@ const LOGIN_EXPIRADO =
 const DESCONECTADO =
   /not logged in|please run \/?login|(?:claude|codex) (?:\/)?login|invalid api key|invalid x-api-key|incorrect api key|authentication[_ ]error|unauthori[sz]ed|\b401\b|oauth.*(?:revoked|invalid)|no credentials|logged out/i
 const LIMITE =
-  /usage limit|limit reached|rate[ _-]?limit|too many requests|\b429\b|hit your limit|quota exceeded/i
+  /usage[ _]limit|limit[ _]reached|rate[ _-]?limit|too many requests|\b429\b|hit your (?:\w+ )?limit|(?:weekly|daily|session) limit|quota exceeded/i
 
 /** Instante de volta quando o provedor manda um epoch em segundos (ex.: "limit reached|1765555200"). */
-function voltaEmDe(texto: string): number | undefined {
+function voltaEmDe(texto: string, agora = Date.now()): number | undefined {
   const m =
     /limit reached\s*[|∙·]\s*(\d{10})\b/i.exec(texto) ?? /resets?_?at"?\s*[:=]\s*"?(\d{10})\b/i.exec(texto)
+  if (m) {
+    const ms = Number(m[1]) * 1000
+    return Number.isFinite(ms) && ms > agora ? ms : undefined
+  }
+  return voltaPorExtenso(texto, agora)
+}
+
+const MESES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/** Diferença, em ms, entre a hora num fuso e a hora UTC naquele instante. */
+function desvioDoFuso(fuso: string, instante: number): number {
+  const partes = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: fuso,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    })
+      .formatToParts(new Date(instante))
+      .map((p) => [p.type, p.value]),
+  )
+  const comoUtc = Date.UTC(
+    Number(partes.year),
+    Number(partes.month) - 1,
+    Number(partes.day),
+    Number(partes.hour),
+    Number(partes.minute),
+    Number(partes.second),
+  )
+  return comoUtc - instante
+}
+
+/**
+ * "resets Dec 16 at 7pm (America/Maceio)" ou "resets 7:30pm (UTC)", como o Claude Code escreve
+ * o fim de um limite. Sem fuso conhecido, devolve undefined.
+ */
+export function voltaPorExtenso(texto: string, agora = Date.now()): number | undefined {
+  const m =
+    /resets?\s+(?:(\w{3})\w*\s+(\d{1,2})\s+at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*\(([\w/+-]+)\)/i.exec(
+      texto,
+    )
   if (!m) return undefined
-  const ms = Number(m[1]) * 1000
-  return Number.isFinite(ms) && ms > Date.now() ? ms : undefined
+  const [, mes, dia, h, min, ampm, fuso] = m
+  let hora = Number(h)
+  if (ampm?.toLowerCase() === 'pm' && hora < 12) hora += 12
+  if (ampm?.toLowerCase() === 'am' && hora === 12) hora = 0
+  try {
+    const hoje = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone: fuso, year: 'numeric', month: 'numeric', day: 'numeric' })
+        .formatToParts(new Date(agora))
+        .map((p) => [p.type, p.value]),
+    )
+    let ano = Number(hoje.year)
+    const mesIdx = mes ? MESES.indexOf(mes.toLowerCase()) : Number(hoje.month) - 1
+    if (mesIdx < 0) return undefined
+    const diaN = dia ? Number(dia) : Number(hoje.day)
+    // mês anterior ao de hoje: é do ano que vem (dezembro para janeiro)
+    if (mes && mesIdx < Number(hoje.month) - 1) ano += 1
+    const local = Date.UTC(ano, mesIdx, diaN, hora, Number(min ?? 0))
+    let ms = local - desvioDoFuso(fuso as string, local)
+    // só a hora, e ela já passou hoje: é amanhã
+    if (!mes && ms <= agora) ms += 86_400_000
+    return ms > agora ? ms : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** O texto útil da saída de um CLI: o JSON do Claude Code traz `result`; o resto é ruído. */
@@ -87,8 +154,14 @@ function textoDoCli(saida: string, erro: string): { texto: string; status?: numb
   let status: number | undefined
   const partes: string[] = [erro]
   try {
-    const d = JSON.parse(saida) as { result?: unknown; error?: unknown; api_error_status?: unknown }
+    const d = JSON.parse(saida) as {
+      result?: unknown
+      error?: unknown
+      api_error?: unknown
+      api_error_status?: unknown
+    }
     if (typeof d.result === 'string') partes.push(d.result)
+    if (typeof d.api_error === 'string') partes.push(d.api_error)
     if (typeof d.error === 'string') partes.push(d.error)
     if (typeof d.api_error_status === 'number') status = d.api_error_status
   } catch {
@@ -109,7 +182,7 @@ export function classificaTexto(
   if (status === 402 || CREDITO.test(texto)) codigo = 'credito_esgotado'
   else if (LOGIN_EXPIRADO.test(texto)) codigo = 'login_expirado'
   else if (status === 401 || DESCONECTADO.test(texto)) codigo = 'conta_desconectada'
-  else if (LIMITE.test(texto) && !(status && status >= 500)) codigo = 'limite_esgotado'
+  else if (status === 429 || (LIMITE.test(texto) && !(status && status >= 500))) codigo = 'limite_esgotado'
   return new ErroDeConta(codigo, provedor, bruto, volta)
 }
 
