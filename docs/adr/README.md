@@ -76,6 +76,7 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0071](0071-conversas-pelo-telegram.md) | Conversas pelo Telegram: um bot por workspace lido por long polling, cada pessoa liga o chat por link, tudo pelas rotas do app com um token pessoal revogável (aceito) |
 | [0072](0072-assinatura-do-sha256sums.md) | O SHA256SUMS de cada lançamento é assinado com minisign e a chave pública fica no código; verificação pronta, ligação ao atualizador depois da chave do Enrick (proposto) |
 | [0079](0079-troca-do-segredo-mestre.md) | Troca do BROTO_SECRET num comando: cópia antes, recifra cofre, segredos e 2FA, confere e só então guarda o novo; nunca imprime segredo (aceito) |
+| [0073](0073-web-push-sem-dependencia.md) | Avisos no celular por Web Push direto do servidor, com `node:crypto`, chaves VAPID cifradas, endereço só de serviço de push conhecido e a mesma regra do e-mail (aceito) |
 | [0074](0074-busca-na-web-e-imagens-da-web.md) | Busca na web (Brave, SearXNG ou DuckDuckGo sem chave) e imagens da web na resposta, copiadas e entregues (aceito) |
 | [0077](0077-mensagens-de-voz.md) | Mensagens de voz: o áudio vai como anexo e o texto da mensagem é a transcrição (formato OpenAI: OpenAI, Groq ou Whisper do time) (aceito) |
 | [0078](0078-enquetes.md) | Enquetes do agente: cada pessoa da conversa vota, fecha no prazo ou quando todos votaram, e o resultado volta ao agente (aceito) |

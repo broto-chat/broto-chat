@@ -908,4 +908,15 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE execucoes ADD COLUMN segundo_plano INTEGER NOT NULL DEFAULT 0;
   `,
+  // inscrições de Web Push (#478): uma por aparelho, presa à pessoa; sai junto com a conta
+  `
+  CREATE TABLE push_inscricoes (
+    endpoint TEXT PRIMARY KEY,
+    pessoa_id TEXT NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    criado_em INTEGER NOT NULL
+  );
+  CREATE INDEX push_inscricoes_pessoa ON push_inscricoes (pessoa_id);
+  `,
 ]

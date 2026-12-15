@@ -1321,6 +1321,38 @@ export class Banco {
     )
   }
 
+  // ---- inscrições de Web Push (#478)
+
+  /** Grava o aparelho; o mesmo endereço passa para quem inscreveu por último. */
+  guardaPush(pessoaId: Id, i: { endpoint: string; p256dh: string; auth: string }) {
+    this.roda(
+      `INSERT INTO push_inscricoes (endpoint, pessoa_id, p256dh, auth, criado_em) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (endpoint) DO UPDATE SET pessoa_id = excluded.pessoa_id, p256dh = excluded.p256dh, auth = excluded.auth`,
+      i.endpoint,
+      pessoaId,
+      i.p256dh,
+      i.auth,
+      Date.now(),
+    )
+  }
+
+  pushDe(pessoaId: Id): { endpoint: string; p256dh: string; auth: string }[] {
+    return this.todos('SELECT endpoint, p256dh, auth FROM push_inscricoes WHERE pessoa_id = ?', pessoaId).map(
+      (l) => ({
+        endpoint: s(l.endpoint),
+        p256dh: s(l.p256dh),
+        auth: s(l.auth),
+      }),
+    )
+  }
+
+  /** Sem `pessoaId` apaga de qualquer um (inscrição que o serviço de push disse estar morta). */
+  apagaPush(endpoint: string, pessoaId?: Id) {
+    if (pessoaId)
+      this.roda('DELETE FROM push_inscricoes WHERE endpoint = ? AND pessoa_id = ?', endpoint, pessoaId)
+    else this.roda('DELETE FROM push_inscricoes WHERE endpoint = ?', endpoint)
+  }
+
   /** A pessoa já viu as notas desta versão? */
   notaVista(pessoaId: Id, versao: string): boolean {
     return !!this.um('SELECT 1 AS x FROM notas_vistas WHERE pessoa_id = ? AND versao = ?', pessoaId, versao)

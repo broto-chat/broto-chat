@@ -204,6 +204,7 @@ import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
 import { motorDeVoz, transcreve } from './voz'
+import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
 
 type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
 
@@ -245,6 +246,8 @@ export interface Dependencias {
   previas?: PreviasDeLink
   existeArquivo?: (caminho: string) => boolean
   horaAgora?: () => number
+  /** troca o fetch do Web Push (testes) */
+  buscaPush?: (url: string, init: RequestInit) => Promise<Response>
 }
 
 const hashDe = (x: string) => createHash('sha256').update(x).digest()
@@ -801,9 +804,8 @@ export function criaApp(d: Dependencias) {
     return sil.de <= sil.ate ? agora >= sil.de && agora < sil.ate : agora >= sil.de || agora < sil.ate
   }
 
-  /** Avisos por e-mail, para quem pediu, fora do horário de silêncio. */
+  /** Avisos por e-mail e por Web Push (#478), para quem pediu, fora do horário de silêncio. */
   const porEmail = (wsId: Id, a: Aviso) => {
-    if (!enviador) return
     const ws = db.workspace(wsId)
     if (!ws) return
     let tipo: keyof Preferencias['notificacoes']['tipos'] | null = null
@@ -811,6 +813,7 @@ export function criaApp(d: Dependencias) {
     let texto = ''
     let so: Id | null = null
     let para: Id[] | null = null
+    let caminho = `/w/${wsId}`
     if (a.tipo === 'aprovacao' && a.aprovacao.estado === 'pendente') {
       const ag = db.agente(a.aprovacao.agenteId)
       if (ag) para = destinoDoPedido(ag, db.setores(wsId))
@@ -832,6 +835,7 @@ export function criaApp(d: Dependencias) {
           .map((x) => x.id)
       tipo = 'entregas'
       assunto = `Pronto: ${a.entrega.titulo}`
+      caminho = `/w/${wsId}/biblioteca`
       texto = `${a.entrega.formato.toUpperCase()} pronto na Biblioteca:\n${cfg.PUBLIC_URL}/w/${wsId}/biblioteca`
     } else if (a.tipo === 'mensagem' && a.mensagem.autorTipo === 'agente') {
       const ag = db.agente(a.mensagem.autorId ?? '')
@@ -841,12 +845,18 @@ export function criaApp(d: Dependencias) {
       if (citado) {
         tipo = 'mencoes'
         so = citado.id
+        caminho = `/w/${wsId}/c/${a.conversaId}`
         assunto = `${ag?.nome ?? 'Um agente'} mencionou você`
         texto = `${a.mensagem.texto.slice(0, 2000)}\n\n${cfg.PUBLIC_URL}/w/${wsId}/c/${a.conversaId}`
       }
     }
     if (!tipo) return
-    for (const m of db.quemQuerAviso(wsId, tipo)) {
+    for (const m of db.membros(wsId)) {
+      const pref = db.preferencias(wsId, m.id)
+      if (!pref.notificacoes.tipos[tipo]) continue
+      const porMail = !!enviador && pref.notificacoes.email
+      const aparelhos = db.pushDe(m.id)
+      if (!porMail && aparelhos.length === 0) continue
       if (so && m.id !== so) continue
       if (para && !para.includes(m.id)) continue
       // a mesma regra das rotas e do /eventos (#698); na dúvida, não manda
@@ -855,8 +865,26 @@ export function criaApp(d: Dependencias) {
         pode = emailVisivel(ws, m.id, a)
       } catch {}
       if (!pode) continue
-      if (emSilencio(db.preferencias(wsId, m.id), ws.ajustes.fuso)) continue
-      enviador({ para: m.email, assunto, texto }).catch((e) => log.error('e-mail', { erro: descreveErro(e) }))
+      if (emSilencio(pref, ws.ajustes.fuso)) continue
+      if (porMail && enviador)
+        enviador({ para: m.email, assunto, texto }).catch((e) =>
+          log.error('e-mail', { erro: descreveErro(e) }),
+        )
+      if (aparelhos.length > 0)
+        void empurra(aparelhos, {
+          titulo: assunto,
+          texto: texto.split('\n')[0] ?? '',
+          url: caminho,
+          etiqueta: tipo,
+        }).catch((e) => log.error('push', { erro: descreveErro(e) }))
+    }
+  }
+  /** Manda o aviso a cada aparelho; inscrição que o serviço diz estar morta é apagada. */
+  const empurra = async (aparelhos: Inscricao[], aviso: AvisoPush) => {
+    const k = await chavesVapid(db, cifra)
+    const contato = cfg.PUBLIC_URL.startsWith('https://') ? cfg.PUBLIC_URL : 'https://broto.chat'
+    for (const i of aparelhos) {
+      if ((await enviaPush(i, aviso, k, contato, d.buscaPush)) === 'expirada') db.apagaPush(i.endpoint)
     }
   }
   /**
@@ -1396,6 +1424,37 @@ export function criaApp(d: Dependencias) {
   app.post('/api/conta/notas-versao/visto', (c) => {
     const p = eu(c)
     db.marcaNotaVista(p.id, VERSAO)
+    return c.json({ ok: true })
+  })
+
+  // ---- Web Push (#478): a chave pública é do servidor; a inscrição é de cada aparelho da pessoa
+  app.get('/api/push/chave', async (c) => {
+    eu(c)
+    return c.json({ chave: (await chavesVapid(db, cifra)).publica })
+  })
+  app.post('/api/push/inscricoes', async (c) => {
+    const p = eu(c)
+    const b = await corpo(
+      c,
+      z.object({
+        endpoint: z.string().max(2048),
+        keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
+      }),
+    )
+    if (!endpointValido(b.endpoint))
+      return c.json({ erro: 'Esse endereço de aviso não é de um navegador conhecido.' }, 400)
+    try {
+      cifraCorpo({ endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth }, Buffer.from('x'))
+    } catch {
+      return c.json({ erro: 'As chaves do aparelho não estão certas.' }, 400)
+    }
+    db.guardaPush(p.id, { endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth })
+    return c.json({ ok: true })
+  })
+  app.delete('/api/push/inscricoes', async (c) => {
+    const p = eu(c)
+    const b = await corpo(c, z.object({ endpoint: z.string().max(2048) }))
+    db.apagaPush(b.endpoint, p.id)
     return c.json({ ok: true })
   })
 

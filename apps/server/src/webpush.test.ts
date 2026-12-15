@@ -1,0 +1,259 @@
+/** Web Push (#478): vetor do RFC 8291, chaves VAPID, endereços aceitos e rotas. Sem rede. */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createECDH, createPublicKey, createVerify } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+import { autorizacaoVapid, chavesVapid, cifraCorpo, endpointValido, enviaPush } from './webpush'
+
+setDefaultTimeout(30_000)
+const b = (s: string) => Buffer.from(s, 'base64url')
+
+// RFC 8291, apêndice A
+const UA = {
+  endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+  p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+  auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+}
+
+describe('cifra e assinatura', () => {
+  test('o corpo cifrado bate com o vetor do RFC 8291', () => {
+    const r = cifraCorpo(UA, Buffer.from('When I grow up, I want to be a watermelon'), {
+      privada: b('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'),
+      sal: b('DGv6ra1nlYgDCS1FRnbzlw'),
+    })
+    expect(r.toString('base64url')).toBe(
+      'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
+    )
+  })
+  test('inscrição com chave torta é recusada', () => {
+    expect(() => cifraCorpo({ ...UA, auth: 'curto' }, Buffer.from('x'))).toThrow()
+    expect(() => cifraCorpo({ ...UA, p256dh: 'curto' }, Buffer.from('x'))).toThrow()
+  })
+  test('o VAPID é um JWT ES256 que a chave pública confere', () => {
+    const e = createECDH('prime256v1')
+    e.generateKeys()
+    const k = {
+      publica: e.getPublicKey().toString('base64url'),
+      privada: e.getPrivateKey().toString('base64url'),
+    }
+    const h = autorizacaoVapid('https://fcm.googleapis.com/fcm/send/abc', k, 'https://broto.chat', 1_000_000)
+    const jwt = /t=([\w-]+\.[\w-]+\.[\w-]+)/.exec(h)?.[1] ?? ''
+    const [cab, corpo, ass] = jwt.split('.') as [string, string, string]
+    expect(JSON.parse(b(corpo).toString())).toMatchObject({
+      aud: 'https://fcm.googleapis.com',
+      sub: 'https://broto.chat',
+    })
+    const pub = e.getPublicKey()
+    const chave = createPublicKey({
+      key: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: pub.subarray(1, 33).toString('base64url'),
+        y: pub.subarray(33).toString('base64url'),
+      },
+      format: 'jwk',
+    })
+    expect(
+      createVerify('SHA256')
+        .update(`${cab}.${corpo}`)
+        .verify({ key: chave, dsaEncoding: 'ieee-p1363' }, b(ass)),
+    ).toBe(true)
+    expect(h).toContain(`k=${k.publica}`)
+  })
+  test('só serviços de push de navegador, por https e sem porta', () => {
+    expect(endpointValido('https://fcm.googleapis.com/fcm/send/x')).toBe(true)
+    expect(endpointValido('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true)
+    expect(endpointValido('https://web.push.apple.com/x')).toBe(true)
+    for (const ruim of [
+      'http://fcm.googleapis.com/x',
+      'https://127.0.0.1/x',
+      'https://localhost/x',
+      'https://169.254.169.254/latest',
+      'https://fcm.googleapis.com.evil.com/x',
+      'https://evil.com/?fcm.googleapis.com',
+      'https://fcm.googleapis.com:8443/x',
+      'https://u:p@fcm.googleapis.com/x',
+      'nao-e-url',
+    ])
+      expect(endpointValido(ruim)).toBe(false)
+  })
+})
+
+describe('envio', () => {
+  const k = (() => {
+    const e = createECDH('prime256v1')
+    e.generateKeys()
+    return {
+      publica: e.getPublicKey().toString('base64url'),
+      privada: e.getPrivateKey().toString('base64url'),
+    }
+  })()
+  const aviso = { titulo: 't', texto: 'x', url: '/w/1' }
+  test('manda cifrado, com VAPID e sem seguir redirecionamento; 410 e 404 expiram', async () => {
+    let visto: RequestInit | undefined
+    const ok = async (_: string, i: RequestInit) => {
+      visto = i
+      return new Response(null, { status: 201 })
+    }
+    expect(await enviaPush(UA, aviso, k, 'https://broto.chat', ok)).toBe('enviado')
+    expect(visto?.redirect).toBe('error')
+    const cab = (visto?.headers ?? {}) as Record<string, string>
+    expect(String(cab.authorization)).toStartWith('vapid t=')
+    const corpoEnviado = visto?.body as Buffer
+    expect(Buffer.from(corpoEnviado).toString()).not.toContain('"titulo"')
+    for (const status of [404, 410])
+      expect(
+        await enviaPush(UA, aviso, k, 'https://broto.chat', async () => new Response(null, { status })),
+      ).toBe('expirada')
+    expect(
+      await enviaPush(UA, aviso, k, 'https://broto.chat', async () => new Response(null, { status: 500 })),
+    ).toBe('falhou')
+    expect(
+      await enviaPush(UA, aviso, k, 'https://broto.chat', async () => {
+        throw new Error('rede')
+      }),
+    ).toBe('falhou')
+  })
+  test('endereço fora da lista nunca vira pedido', async () => {
+    let chamou = false
+    const r = await enviaPush(
+      { ...UA, endpoint: 'https://127.0.0.1/x' },
+      aviso,
+      k,
+      'https://broto.chat',
+      async () => {
+        chamou = true
+        return new Response(null, { status: 201 })
+      },
+    )
+    expect(r).toBe('expirada')
+    expect(chamou).toBe(false)
+  })
+})
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-push-'))
+const banco = new Banco()
+let criado: ReturnType<typeof criaApp>
+let cookie = ''
+let ws = ''
+const pedidos: { url: string; init: RequestInit }[] = []
+let statusDoPush = 201
+let cifra: Awaited<ReturnType<typeof criaCifra>>
+const pede = async (metodo: string, caminho: string, corpo?: unknown, comCookie = true) => {
+  const r = await criado.app.request(`http://localhost${caminho}`, {
+    method: metodo,
+    headers: { ...(corpo ? { 'content-type': 'application/json' } : {}), ...(comCookie ? { cookie } : {}) },
+    ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+  })
+  // biome-ignore lint/suspicious/noExplicitAny: resposta de teste, conferida com expect
+  return { status: r.status, dados: (await r.json().catch(() => null)) as any }
+}
+
+describe('rotas', () => {
+  beforeAll(async () => {
+    cifra = await criaCifra('s'.repeat(32))
+    const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
+    criado = criaApp({
+      config: cfg,
+      db: banco,
+      cifra,
+      buscaPush: async (url, init) => {
+        pedidos.push({ url, init })
+        return new Response(null, { status: statusDoPush })
+      },
+    })
+    const r = await criado.app.request('http://localhost/api/conta/cadastro', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nome: 'Ana', email: 'ana@push.test', senha: 'senha-bem-longa-1' }),
+    })
+    cookie = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+    ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
+  })
+  afterAll(() => {
+    criado.motor.encerra()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('chave pública só para quem entrou; a privada nunca sai nem fica em claro', async () => {
+    expect((await pede('GET', '/api/push/chave', undefined, false)).status).toBe(401)
+    const r = await pede('GET', '/api/push/chave')
+    expect(r.status).toBe(200)
+    expect(b(r.dados.chave)).toHaveLength(65)
+    expect(JSON.stringify(r.dados)).not.toContain('privada')
+    const k = await chavesVapid(banco, cifra)
+    expect(k.publica).toBe(r.dados.chave)
+    const guardado = JSON.stringify(banco.estadoServidor('vapid')?.valor)
+    expect(guardado).not.toContain(k.privada)
+  })
+
+  test('inscreve, troca de dono pelo endereço e remove; recusa endereço e chave ruins', async () => {
+    const corpo = { endpoint: UA.endpoint, keys: { p256dh: UA.p256dh, auth: UA.auth } }
+    expect((await pede('POST', '/api/push/inscricoes', corpo, false)).status).toBe(401)
+    expect(
+      (await pede('POST', '/api/push/inscricoes', { ...corpo, endpoint: 'https://127.0.0.1/x' })).status,
+    ).toBe(400)
+    expect(
+      (await pede('POST', '/api/push/inscricoes', { ...corpo, endpoint: 'http://fcm.googleapis.com/x' }))
+        .status,
+    ).toBe(400)
+    expect(
+      (await pede('POST', '/api/push/inscricoes', { ...corpo, keys: { p256dh: 'x', auth: 'y' } })).status,
+    ).toBe(400)
+    expect((await pede('POST', '/api/push/inscricoes', corpo)).status).toBe(200)
+    const ana = banco.pessoaPorEmail('ana@push.test')
+    expect(banco.pushDe(ana?.id ?? '')).toHaveLength(1)
+    // repetir não duplica
+    await pede('POST', '/api/push/inscricoes', corpo)
+    expect(banco.pushDe(ana?.id ?? '')).toHaveLength(1)
+    expect((await pede('DELETE', '/api/push/inscricoes', { endpoint: UA.endpoint })).status).toBe(200)
+    expect(banco.pushDe(ana?.id ?? '')).toHaveLength(0)
+  })
+
+  test('um aviso de entrega vai ao aparelho, e inscrição morta é apagada', async () => {
+    const corpo = { endpoint: UA.endpoint, keys: { p256dh: UA.p256dh, auth: UA.auth } }
+    await pede('POST', '/api/push/inscricoes', corpo)
+    const ana = banco.pessoaPorEmail('ana@push.test')
+    const [ag] = banco.agentes(ws)
+    if (!ag || !ana) throw new Error('sem agente')
+    const ex = banco.criaExecucao({ workspaceId: ws, agenteId: ag.id, pedido: 'p', titulo: 't' })
+    const entrega = banco.criaEntrega({
+      workspaceId: ws,
+      agenteId: ag.id,
+      execucaoId: ex.id,
+      titulo: 'Relatório',
+      formato: 'pdf',
+      caminho: 'x.pdf',
+      tamanho: 1,
+    })
+    const pref = banco.preferencias(ws, ana.id)
+    const liga = (v: boolean) =>
+      banco.definePreferencias(ws, ana.id, {
+        ...pref,
+        notificacoes: { ...pref.notificacoes, tipos: { ...pref.notificacoes.tipos, entregas: v } },
+      })
+    liga(true)
+    pedidos.length = 0
+    criado.avisa(ws, { tipo: 'entrega', entrega })
+    await Bun.sleep(50)
+    expect(pedidos).toHaveLength(1)
+    expect(pedidos[0]?.url).toBe(UA.endpoint)
+    // quem desligou o tipo de aviso não recebe
+    liga(false)
+    criado.avisa(ws, { tipo: 'entrega', entrega })
+    await Bun.sleep(50)
+    expect(pedidos).toHaveLength(1)
+    liga(true)
+    // o serviço diz que a inscrição morreu (410): ela some
+    statusDoPush = 410
+    criado.avisa(ws, { tipo: 'entrega', entrega })
+    await Bun.sleep(50)
+    expect(pedidos).toHaveLength(2)
+    expect(banco.pushDe(ana.id)).toHaveLength(0)
+  })
+})
