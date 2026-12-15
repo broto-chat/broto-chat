@@ -36,6 +36,7 @@ const NOTAS: Record<string, string[]> = {
   '0.2.6': [
     'Agentes com Claude Code voltam a rodar comandos: o pedido de ok aparece na conversa e o GitHub do time vale.',
   ],
+  '0.2.7': ['Chaves do cofre que um processo em segundo plano imprime chegam escondidas na conversa.'],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
