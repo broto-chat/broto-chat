@@ -1,5 +1,5 @@
-/* A ilha do notch (ADR 0039, passo 3). Cores só de tokens.css (cópia de packages/tokens); o preto
-   é o do hardware: a ilha tem de sumir no notch. */
+/* A ilha do notch (ADR 0039, passo 3; movimento e estilo: ADR 0105). Cores só de tokens.css
+   (cópia de packages/tokens); o preto é o do hardware: a ilha tem de sumir no notch. */
 html,
 body {
   margin: 0;
@@ -14,18 +14,35 @@ body {
     system-ui,
     sans-serif;
   color: var(--notch-texto);
+  -webkit-font-smoothing: antialiased;
 }
+
+/* ---- molas: crescer passa um pouco e volta; encolher é direto e mais rápido ---- */
+:root {
+  --mola: cubic-bezier(0.32, 1.22, 0.42, 1);
+  --mola-tempo: 0.52s;
+  --volta: cubic-bezier(0.45, 0, 0.2, 1);
+  --volta-tempo: 0.34s;
+}
+
 #ilha {
   position: absolute;
   top: 0;
   background: #000;
   overflow: hidden;
   box-sizing: border-box;
-  /* mola de abrir (resposta 0,5 s, amortecimento 0,72, como o Coucou): passa um pouco e volta; com movimento reduzido, sem transição */
   transition:
-    left 0.5s cubic-bezier(0.34, 1.3, 0.64, 1),
-    width 0.5s cubic-bezier(0.34, 1.3, 0.64, 1),
-    height 0.5s cubic-bezier(0.34, 1.3, 0.64, 1);
+    left var(--mola-tempo) var(--mola),
+    width var(--mola-tempo) var(--mola),
+    height var(--mola-tempo) var(--mola),
+    border-radius var(--mola-tempo) var(--mola);
+}
+#ilha.encolhe {
+  transition:
+    left var(--volta-tempo) var(--volta),
+    width var(--volta-tempo) var(--volta),
+    height var(--volta-tempo) var(--volta),
+    border-radius var(--volta-tempo) var(--volta);
 }
 #ilha.sem-movimento {
   transition: none;
@@ -40,16 +57,147 @@ body {
   border-radius: 14px;
 }
 #ilha.aberta {
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 30px 30px;
 }
 #ilha.cartao.aberta {
-  border-radius: 22px;
+  border-radius: 30px;
 }
+
+/* as orelhas: a curva côncava de cada lado faz a ilha escorrer para a borda da tela */
+.orelha {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  transition: left var(--mola-tempo) var(--mola);
+}
+.orelha.encolhe {
+  transition: left var(--volta-tempo) var(--volta);
+}
+.orelha.sem-movimento {
+  transition: none;
+}
+.orelha[hidden] {
+  display: none;
+}
+.orelha.esquerda {
+  background: radial-gradient(circle at 0 100%, transparent 13.5px, #000 14px);
+}
+.orelha.direita {
+  background: radial-gradient(circle at 100% 100%, transparent 13.5px, #000 14px);
+}
+
+/* ---- o conteúdo: centrado no notch e no tamanho final, entra e sai em camadas ---- */
+.conteudo {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+}
+.conteudo.sai {
+  pointer-events: none;
+  animation: sai 0.16s var(--volta) forwards;
+}
+.conteudo.entra > :not(.faixa) {
+  animation: entra 0.3s var(--mola) 0.16s both;
+}
+.conteudo.entra > .cabecalho {
+  animation-delay: 0.3s;
+}
+@keyframes sai {
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.97);
+  }
+}
+@keyframes entra {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.97);
+  }
+}
+
+/* os atores: os Brotos, numa camada que desliza entre as vistas */
+.atores {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: auto;
+  transition:
+    transform var(--mola-tempo) var(--mola),
+    scale var(--mola-tempo) var(--mola),
+    opacity 0.2s linear;
+}
+#ilha.encolhe .ator {
+  transition:
+    transform var(--volta-tempo) var(--volta),
+    scale var(--volta-tempo) var(--volta),
+    opacity 0.16s linear;
+}
+#ilha.sem-movimento .ator {
+  transition: none;
+}
+.ator.nasce {
+  opacity: 0;
+}
+.ator.some {
+  opacity: 0;
+  pointer-events: none;
+}
+.vaga {
+  display: block;
+  flex: none;
+}
+
+/* o halo: a cor do estado atrás do Broto, bem difusa */
+.halo {
+  position: relative;
+}
+.halo::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--cor-halo) 55%, transparent),
+    transparent
+  );
+  filter: blur(6px);
+  opacity: var(--forca-halo, 0.45);
+  pointer-events: none;
+}
+.halo-esperando {
+  --cor-halo: var(--atencao);
+  --forca-halo: 0.6;
+}
+.halo-trabalhando {
+  --cor-halo: var(--acento);
+}
+.halo-dormindo {
+  --cor-halo: var(--notch-texto);
+  --forca-halo: 0.18;
+}
+
 .faixa {
   display: flex;
   align-items: center;
   justify-content: space-between;
   box-sizing: border-box;
+  flex: none;
 }
 .aba {
   display: flex;
@@ -68,6 +216,7 @@ body {
   color: var(--atencao);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  animation: aparece 0.3s var(--mola) both;
 }
 .corpo {
   padding: 0 10px 12px;
@@ -78,7 +227,10 @@ body {
   overflow: hidden;
 }
 .corpo.avisoCorpo {
-  padding: 8px 12px 12px;
+  position: relative;
+  flex: 1;
+  padding: 0 14px;
+  justify-content: center;
 }
 .corpo.duas {
   flex-direction: row;
@@ -109,14 +261,59 @@ body {
   justify-content: center;
 }
 .cartao {
+  position: relative;
   background: var(--notch-cartao);
+  border: 1px solid rgba(255, 255, 255, 0.035);
   border-radius: 20px;
   padding: 0 12px 8px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow: hidden;
 }
+
+/* o véu: a cor do que o cartão diz, subindo do pé dele */
+.veu {
+  --cor-veu: transparent;
+  --forca-veu: 45%;
+}
+.veu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    120% 90% at 50% 130%,
+    color-mix(in srgb, var(--cor-veu) var(--forca-veu), transparent),
+    transparent 70%
+  );
+  pointer-events: none;
+}
+.veu > * {
+  position: relative;
+  z-index: 1;
+}
+.veu-atencao {
+  --cor-veu: var(--atencao);
+  --forca-veu: 34%;
+}
+.veu-acento {
+  --cor-veu: var(--acento);
+  --forca-veu: 40%;
+}
+.veu-pronto {
+  --cor-veu: var(--pronto);
+  --forca-veu: 45%;
+}
+.veu-erro {
+  --cor-veu: var(--erro);
+  --forca-veu: 50%;
+}
+.veu-neutro {
+  --cor-veu: var(--notch-texto);
+  --forca-veu: 8%;
+}
+
 .tituloCartao {
   display: flex;
   align-items: center;
@@ -137,14 +334,19 @@ body {
 .vazioCartao {
   flex-direction: row;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   height: 98px;
-  padding: 0 16px;
+  padding: 0 18px;
 }
 .vazioTextos {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+.tudoEmDia {
+  color: var(--notch-texto);
+  font-size: 14px;
+  font-weight: 500;
 }
 .vazioSub {
   color: var(--notch-fraco);
@@ -157,6 +359,7 @@ body {
   height: 34px;
   padding: 0 12px;
   box-sizing: border-box;
+  flex: none;
 }
 .acoes {
   display: flex;
@@ -173,15 +376,15 @@ button.aba-inicio {
   background: transparent;
   border: none;
   color: var(--notch-suave);
-  border-radius: 8px;
+  border-radius: 999px;
 }
 button.icone:hover,
 button.aba-inicio:hover {
-  background: var(--elevada);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--notch-texto);
 }
 button.aba-inicio.ativa {
-  background: var(--elevada);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--notch-texto);
 }
 .grade {
@@ -194,6 +397,9 @@ button.aba-inicio.ativa {
   border-radius: 50%;
   background: var(--cor-ag);
   flex: none;
+}
+.faixa .carinha {
+  animation: aparece 0.32s var(--mola) calc(var(--i, 0) * 35ms + 0.12s) both;
 }
 /* olhos: dois pontos escuros; dormindo, dois riscos */
 .carinha::before,
@@ -227,34 +433,46 @@ button.aba-inicio.ativa {
 .carinha.trabalhando {
   animation: viva 1.6s ease-in-out infinite;
 }
-#ilha.sem-movimento .carinha {
-  animation: none;
-}
 .pilulas {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
+  gap: 6px;
   overflow: hidden;
 }
+/* as pílulas na cor do agente: fundo e borda tingidos, o nome mais claro */
 .pilula {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 8px 0 6px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
-  font-size: 11px;
+  background: color-mix(in srgb, var(--cor-ag, var(--notch-fraco)) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cor-ag, var(--notch-fraco)) 32%, transparent);
+  font-size: 11.5px;
   white-space: nowrap;
   min-width: 0;
-  color: var(--notch-suave);
+  box-sizing: border-box;
+  color: color-mix(in srgb, var(--cor-ag, var(--notch-suave)) 75%, var(--notch-texto));
+}
+.conteudo.entra .pilula {
+  animation: aparece 0.3s var(--mola) calc(var(--i, 0) * 35ms + 0.22s) both;
 }
 .pilulaNome {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .pilula.dormindo {
-  color: var(--notch-fraco);
+  opacity: 0.6;
+}
+.pilula.mais {
+  color: var(--notch-suave);
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
 }
 .linha {
   display: flex;
@@ -275,6 +493,44 @@ button.aba-inicio.ativa {
 .vazio {
   color: var(--notch-fraco);
 }
+
+/* o aviso: uma marca na cor do que houve e o traço que conta os 3 s */
+.marca {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--notch-suave);
+}
+.marca-pronto {
+  background: var(--pronto);
+}
+.marca-erro {
+  background: var(--erro);
+}
+.marca-atencao {
+  background: var(--atencao);
+}
+.tempoAviso {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 160px;
+  height: 2px;
+  margin-left: -80px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.35);
+  transform-origin: center;
+  animation-name: conta;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes conta {
+  to {
+    transform: scaleX(0);
+  }
+}
+
 .pedido {
   display: flex;
   align-items: center;
@@ -306,25 +562,27 @@ button.aba-inicio.ativa {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.pedido .quem .texto.resultado {
+  color: var(--atencao);
+}
 /* Permitir e Recusar empilhados: sobra a largura para o texto */
 .pedido .acoesPedido {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   flex: none;
-  width: 72px;
+  width: 76px;
 }
 .pedido .acoesPedido button {
-  height: 21px;
+  height: 20px;
   padding: 0 6px;
   font-size: 11px;
-  line-height: 19px;
+  line-height: 18px;
   white-space: nowrap;
   box-sizing: border-box;
 }
-.tudoEmDia {
-  color: var(--notch-texto);
-}
+
+/* a execução: o ponto ao vivo e o fio do passo, que sobe a cada passo novo */
 .execucao {
   display: flex;
   align-items: center;
@@ -333,12 +591,73 @@ button.aba-inicio.ativa {
   flex: none;
   min-width: 0;
 }
-.execucao .texto {
+.janelaPasso {
+  position: relative;
   flex: 1;
   min-width: 0;
+  height: 32px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+  mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
+}
+.passo {
+  position: absolute;
+  inset: 0;
+  line-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.passo.sai {
+  color: var(--notch-fraco);
+  font-weight: 400;
+  animation: passoSai 0.45s cubic-bezier(0.3, 0.9, 0.3, 1) forwards;
+}
+.passo.entra {
+  animation: passoEntra 0.45s cubic-bezier(0.3, 0.9, 0.3, 1) both;
+}
+@keyframes passoSai {
+  to {
+    transform: translateY(-30px);
+    opacity: 0;
+  }
+}
+@keyframes passoEntra {
+  from {
+    transform: translateY(30px);
+  }
+}
+/* o passo de agora brilha: uma faixa clara atravessa o texto a cada 2,2 s */
+.brilho {
+  color: transparent;
+  background:
+    linear-gradient(
+      100deg,
+      var(--notch-suave) 0%,
+      var(--notch-suave) 35%,
+      var(--notch-texto) 50%,
+      var(--notch-suave) 65%,
+      var(--notch-suave) 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: brilha 2.2s linear infinite;
+}
+.passo.entra.brilho {
+  animation:
+    passoEntra 0.45s cubic-bezier(0.3, 0.9, 0.3, 1) both,
+    brilha 2.2s linear infinite;
+}
+@keyframes brilha {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
 }
 .ponto {
   width: 6px;
@@ -347,9 +666,6 @@ button.aba-inicio.ativa {
   background: var(--pronto);
   flex: none;
   animation: viva 1.6s ease-in-out infinite;
-}
-#ilha.sem-movimento .ponto {
-  animation: none;
 }
 @keyframes viva {
   50% {
@@ -370,19 +686,36 @@ button.maisNoApp {
   color: var(--risco);
   font-size: 11px;
 }
+/* botões em pílula: claros no fundo escuro, afundam um pouco ao apertar */
 button {
   font: inherit;
+  font-weight: 500;
   color: var(--notch-texto);
-  background: var(--elevada);
-  border: 1px solid var(--linha-campo);
-  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  border: none;
+  border-radius: 999px;
   padding: 2px 10px;
   cursor: pointer;
+  transition:
+    background 0.12s linear,
+    transform 0.12s var(--volta);
+}
+button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+button:active:not(:disabled) {
+  transform: scale(0.94);
 }
 button.principal {
+  background: var(--notch-texto);
+  color: #0b0c0e;
+}
+button.principal:hover:not(:disabled) {
   background: var(--principal);
-  color: var(--sobre-principal);
-  border-color: var(--principal);
+}
+button.maisNoApp:hover:not(:disabled) {
+  background: transparent;
+  color: var(--notch-suave);
 }
 button:disabled {
   opacity: 0.5;
@@ -416,4 +749,33 @@ button:focus-visible {
   font-size: 12px;
   padding: 2px 8px;
   white-space: nowrap;
+}
+
+/* movimento reduzido do Mac ou economia de energia: nada desliza, nada brilha, nada pisca
+   (o id ganha de qualquer regra de classe acima) */
+#ilha.sem-movimento,
+#ilha.sem-movimento *,
+#ilha.sem-movimento *::before,
+#ilha.sem-movimento *::after,
+#ilha.sem-movimento ~ .orelha {
+  animation: none;
+  transition: none;
+}
+#ilha.sem-movimento .brilho {
+  color: var(--notch-texto);
+  background: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #ilha,
+  #ilha *,
+  #ilha *::before,
+  #ilha *::after,
+  #ilha ~ .orelha {
+    animation: none;
+    transition: none;
+  }
+  #ilha .brilho {
+    color: var(--notch-texto);
+    background: none;
+  }
 }

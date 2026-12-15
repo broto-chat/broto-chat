@@ -105,3 +105,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0102](0102-reacoes-nas-mensagens.md) | Reações nas mensagens: oito emojis para pessoas e agentes, tabela própria, ferramenta reagir e silêncio só quando o agente de fato reagiu (aceito) |
 | [0103](0103-arquivo-binario-nunca-vira-texto.md) | Arquivo binário nunca vira texto: resumo só de texto, tipo pela extensão e binário na dúvida, nome com extensão no download, vídeo tocando na conversa (aceito) |
 | [0104](0104-banco-postgres-so-leitura.md) | Banco Postgres só de leitura: endereço no cofre, ferramenta banco_consultar, uma instrução de leitura, transação READ ONLY com tempo limite e até 200 linhas (aceito) |
+| [0105](0105-notch-vivo-movimento-e-estilo.md) | Notch vivo: duas molas, conteúdo que entra e sai em camadas, Brotos como atores que deslizam entre as vistas, orelhas, véus, halo, fio do passo, aviso com tempo, gestos, preferências do Broto e chapéu da época (aceito) |

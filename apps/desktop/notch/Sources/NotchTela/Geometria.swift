@@ -177,7 +177,7 @@ extension Medidas {
 }
 
 extension Medidas {
-  /// cabeçalho do aberto (spec v5 da #503, as medidas do Coucou): aba Início, ↗ e ×, 34 pt
+  /// cabeçalho do aberto (spec v5 da #503): aba Início, ↗ e ×, 34 pt
   public static let cabecalho: CGFloat = 34
   /// o aberto é sempre desta largura, vazio ou não: duas colunas (cartão da esquerda e cartão dos
   /// agentes), 10 pt de borda e 10 pt entre elas
@@ -223,7 +223,7 @@ public struct ConteudoAberto: Equatable {
   public var mais: Int { pedidos - pedidosVisiveis + execucoes - execucoesVisiveis }
 }
 
-/// Largura do aberto: sempre 640, as duas colunas do Coucou (10 + 322 + 10 + 288 + 10).
+/// Largura do aberto: sempre 640, as duas colunas (10 + 322 + 10 + 288 + 10).
 public func larguraDoAberto(_ c: ConteudoAberto) -> CGFloat {
   Medidas.larguraAberta
 }

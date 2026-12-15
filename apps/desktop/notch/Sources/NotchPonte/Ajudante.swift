@@ -54,7 +54,7 @@ public final class Ajudante {
   public private(set) var abertoPelaPessoa = false
   /// Quanto dura o aviso, em segundos.
   public static let duracaoAviso: Double = 3
-  /// Aberto, recolhe sozinho depois de tanto tempo sem a pessoa voltar (como o Coucou: 15 s).
+  /// Aberto, recolhe sozinho depois de tanto tempo sem a pessoa voltar (15 s).
   public static let fechaSozinhoApos: Double = 15
   /// O mouse saiu do aberto: recolhe só depois deste tempo, para um deslize para fora não fechar (0,6 s).
   public static let esperaDaSaida: Double = 0.6

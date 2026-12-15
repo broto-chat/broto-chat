@@ -15,7 +15,11 @@ aplicam `Ajudante.movimentoAtual` e ouvem `aoMudarMovimento`:
 - movimento reduzido (acessibilidade do Mac): parado;
 - recolhido: 4 quadros por segundo; aviso e aberto: animação cheia.
 
-O painel informa a vista com `mudaVista`. Energia e movimento reduzido vêm de `Sistema.swift`
+O painel informa a vista com `mudaVista`.
+
+Na página (`web/notch.js` e `web/notch.css`, ADR 0105): a ilha cresce com mola e encolhe direto, o
+conteúdo troca em camadas e os Brotos são atores que deslizam entre as vistas, sem remontar a cada
+cena. Movimento reduzido e economia de energia desligam tudo isso. Energia e movimento reduzido vêm de `Sistema.swift`
 (notificações do sistema e uma conferência a cada 30 s).
 
 Passo 2 de 6: a ponte e o painel no lugar certo, ainda sem o broto (passo 3).
