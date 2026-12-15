@@ -1,0 +1,156 @@
+/**
+ * O agente que recebeu um login do cofre consegue usá-lo na tela sem ver o valor, mesmo com o
+ * cofre só em leitura. Sem rede: o provedor segue um roteiro e a máquina é falsa.
+ */
+import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import type { Agente, Id, Ordem } from '@broto/tipos'
+import type { Chamada, Pedido, Provedor, Resposta } from './historico'
+import { type MaquinasDoMotor, Motor } from './motor'
+
+const SENHA = 'S3nh4-do-homolog'
+const pastas: string[] = []
+afterEach(() => {
+  for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true })
+})
+
+function prepara(chamadas: Chamada[], acessoCofre: 'ler' | 'escrever' | 'nenhum' = 'ler') {
+  const dataDir = mkdtempSync(join(tmpdir(), 'broto-cofre-digitar-'))
+  pastas.push(dataDir)
+  const db = new Banco()
+  const p = db.criaPessoa('ana@b.c', 'Ana', 'x')
+  const w = db.criaWorkspace('Time', p.id)
+  const maquina = db.criaMaquina({ workspaceId: w.id, nome: 'Este servidor', tipo: 'servidor' }, 'h')
+  const vistos: Pedido[] = []
+  let i = 0
+  const provedor: Provedor = {
+    async responde(pedido: Pedido): Promise<Resposta> {
+      vistos.push(pedido)
+      const c = chamadas[i++]
+      return { texto: c ? '' : 'pronto', chamadas: c ? [c] : [], uso: { entrada: 1, saida: 1 } }
+    },
+  }
+  const ordens: Ordem[] = []
+  const central: MaquinasDoMotor = {
+    ligada: () => true,
+    assumidaPor: () => null,
+    async pede<T>(_m: Id, o: Ordem) {
+      ordens.push(o)
+      if (o.tipo === 'pagina')
+        return {
+          feito: 'Preenchi "Senha".',
+          // uma página mal feita que mostra o que foi digitado não pode vazar o valor
+          pagina: {
+            url: 'https://homolog.x',
+            titulo: 'Entrar',
+            texto: `Senha: ${SENHA}`,
+            links: [],
+            campos: [],
+          },
+        } as T
+      return { png: 'iVBORw0KGgo=', largura: 1280, altura: 800 } as T
+    },
+  }
+  const motor = new Motor({
+    db,
+    dataDir,
+    avisa: () => {},
+    chave: () => undefined,
+    ollamaUrl: 'http://localhost:11434',
+    claudeBin: 'claude',
+    provedorDe: (_a: Agente) => provedor,
+    maquinas: central,
+    maquinaPadrao: () => maquina.id,
+    cofre: async () => SENHA,
+  })
+  const lia = db.criaAgente(w.id, {
+    nome: 'Lia',
+    funcao: 'QA',
+    cor: 'turquoise',
+    instrucoes: '',
+    provedor: 'demo',
+    modelo: 'demo',
+    acessos: { conversas: 'escrever', computador: 'escrever', cofre: acessoCofre },
+    responsavelId: p.id,
+  })
+  db.criaItemCofre(
+    {
+      workspaceId: w.id,
+      tipo: 'login',
+      nome: 'homolog',
+      site: 'https://homolog.x',
+      usuario: 'qa@x',
+      descricao: '',
+      agentes: [lia.id],
+      criadoPor: p.id,
+    },
+    'cifrado',
+  )
+  const conversa = motor.direta(w.id, p.id, lia)
+  const pede = (texto: string) => {
+    db.criaMensagem({ conversaId: conversa.id, autorTipo: 'pessoa', autorId: p.id, texto })
+    const e = db.criaExecucao({
+      workspaceId: w.id,
+      agenteId: lia.id,
+      conversaId: conversa.id,
+      pedido: texto,
+      pessoaId: p.id,
+    })
+    motor.enfileira(e)
+    return e
+  }
+  // pede o ok da pessoa (risco médio) e segue com ele
+  const aprovaTudo = async () => {
+    await motor.ocioso()
+    for (const ap of db.aprovacoes(w.id, 'pendente')) motor.decide(ap.id, 'aprovada', p.id)
+    await motor.ocioso()
+  }
+  return { motor, pede, vistos, ordens, aprovaTudo }
+}
+
+const nomes = (p?: Pedido) => (p?.ferramentas ?? []).map((f) => f.nome)
+
+describe('cofre_digitar', () => {
+  test('com o cofre em leitura, o agente tem como digitar o login que recebeu', async () => {
+    const { motor, pede, vistos } = prepara([])
+    pede('teste o login')
+    await motor.ocioso()
+    expect(nomes(vistos[0])).toEqual(expect.arrayContaining(['cofre_listar', 'cofre_pedir', 'cofre_digitar']))
+  })
+
+  test('sem acesso ao cofre, nada de digitar', async () => {
+    const { motor, pede, vistos } = prepara([], 'nenhum')
+    pede('teste o login')
+    await motor.ocioso()
+    expect(nomes(vistos[0])).not.toContain('cofre_digitar')
+  })
+
+  test('no campo da página: a senha vai para o navegador e nunca volta ao agente', async () => {
+    const { pede, vistos, ordens, aprovaTudo } = prepara([
+      {
+        id: 'c1',
+        nome: 'cofre_digitar',
+        argumentos: { nome: 'homolog', campo: 'senha', campo_da_pagina: 'Senha', enviar: true },
+      },
+    ])
+    pede('entre no homolog')
+    await aprovaTudo()
+    const ordem = ordens.find((o) => o.tipo === 'pagina') as Extract<Ordem, { tipo: 'pagina' }>
+    expect(ordem).toMatchObject({ acao: 'preencher', alvo: 'Senha', texto: SENHA, enviar: true })
+    const depois = JSON.stringify(vistos.at(-1)?.turnos)
+    expect(depois).toContain('Pus a senha de \\"homolog\\" no campo \\"Senha\\" e enviei')
+    expect(depois).not.toContain(SENHA)
+  })
+
+  test('sem campo da página, digita onde o cursor está', async () => {
+    const { pede, ordens, aprovaTudo } = prepara([
+      { id: 'c1', nome: 'cofre_digitar', argumentos: { nome: 'homolog', campo: 'usuario' } },
+    ])
+    pede('entre no homolog')
+    await aprovaTudo()
+    expect(ordens.find((o) => o.tipo === 'teclado')).toMatchObject({ texto: 'qa@x' })
+  })
+})

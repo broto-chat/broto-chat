@@ -147,7 +147,7 @@ export function lancaNavegador(
 const ACHA = `
 const visivel = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
 const rotulo = (el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText)
-  || el.placeholder || el.innerText || el.value || el.name || el.title || '').trim().replace(/\\s+/g, ' ')
+  || el.placeholder || el.innerText || (el.type !== 'password' ? el.value : '') || el.name || el.title || '').trim().replace(/\\s+/g, ' ')
 const acha = (alvo, seletor) => {
   try { const el = document.querySelector(alvo); if (el) return el } catch {}
   const quer = alvo.trim().toLowerCase()

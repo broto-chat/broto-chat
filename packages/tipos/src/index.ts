@@ -1801,7 +1801,8 @@ export const GRUPOS_FERRAMENTAS: { id: string; nome: string; descricao: string; 
   {
     id: 'cofre',
     nome: 'Cofre',
-    descricao: 'Ler: ver os nomes e pedir um login ou chave a você. Escrever: usar, sem ver os valores',
+    descricao:
+      'Ler: ver os nomes, pedir um login ou chave a você e digitar os que recebeu, sem ver os valores. Escrever: também usar as chaves nos comandos',
     padrao: 'ler',
   },
   {

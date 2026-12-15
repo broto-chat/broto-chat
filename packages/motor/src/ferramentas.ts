@@ -3014,24 +3014,41 @@ FERRAMENTAS.push(
   {
     nome: 'cofre_digitar',
     grupo: 'cofre',
-    nivel: 'escrever',
+    // o item do cofre já é liberado agente por agente: quem pode pedir e recebeu o login pode usá-lo
+    nivel: 'ler',
     descricao:
-      'Digita, na sua tela, o usuário ou a senha de um login do cofre (ou o valor de uma chave) onde o cursor está. Você não vê o valor. Clique no campo antes.',
+      'Põe o usuário ou a senha de um login do cofre (ou o valor de uma chave) num campo, sem você ver o valor. ' +
+      'Com campo_da_pagina (o rótulo, o placeholder ou um seletor CSS, como "Senha" ou "#password"), preenche direto no navegador; sem ele, digita onde o cursor está, então clique no campo antes. ' +
+      'Use sempre isto para senha: navegador_preencher e tela_digitar nunca recebem senha.',
     parametros: obj(
       {
         nome: str('nome do item no cofre'),
-        campo: { type: 'string', enum: ['usuario', 'senha'], description: 'o que digitar (chaves: senha)' },
+        campo: { type: 'string', enum: ['usuario', 'senha'], description: 'o que pôr (chaves: senha)' },
+        campo_da_pagina: str('opcional: rótulo, placeholder ou seletor do campo no navegador'),
+        enviar: { type: 'boolean', description: 'com campo_da_pagina, enviar o formulário depois' },
       },
       ['nome', 'campo'],
     ),
     risco: () => 'medio',
-    titulo: (a) => `Digitar ${a.campo === 'usuario' ? 'o usuário' : 'a senha'} de "${texto(a.nome)}"`,
+    titulo: (a) =>
+      `Pôr ${a.campo === 'usuario' ? 'o usuário' : 'a senha'} de "${texto(a.nome)}"${texto(a.campo_da_pagina) ? ` em "${texto(a.campo_da_pagina).slice(0, 30)}"` : ''}${a.enviar ? ' e enviar' : ''}`,
     async executa(ctx, a) {
-      const m = maquinaLivre(ctx)
       const it = itemDoCofre(ctx, texto(a.nome))
       const valor = a.campo === 'usuario' && it.tipo === 'login' ? it.usuario : await valorDoCofre(ctx, it.id)
+      const qual = a.campo === 'usuario' ? 'o usuário' : 'a senha'
+      const alvo = texto(a.campo_da_pagina).trim()
+      if (alvo) {
+        const r = await naPagina(ctx, { acao: 'preencher', alvo, texto: valor, enviar: Boolean(a.enviar) })
+        // o valor nunca volta ao agente, nem no texto da página
+        const esconde = (t: string) => (valor.length >= 3 ? t.split(valor).join('••••') : t)
+        return comFoto(
+          ctx,
+          `Pus ${qual} de "${it.nome}" no campo "${alvo}"${a.enviar ? ' e enviei' : ''}.\n\n${esconde(descrevePagina(r.pagina, 2000))}`,
+        )
+      }
+      const m = maquinaLivre(ctx)
       await m.central.pede(m.id, { tipo: 'teclado', agente: ctx.agente.id, ...conv(ctx), texto: valor })
-      return foto(ctx, `Digitei ${a.campo === 'usuario' ? 'o usuário' : 'a senha'} de "${it.nome}".`)
+      return foto(ctx, `Digitei ${qual} de "${it.nome}".`)
     },
   },
 )

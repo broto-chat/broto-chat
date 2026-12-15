@@ -7,6 +7,7 @@ import { Banco } from '@broto/db'
 import { demo, Motor, type Provedor } from '@broto/motor'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
+import { emFluxo } from './mcp'
 
 const dir = mkdtempSync(join(tmpdir(), 'broto-mcp-'))
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
@@ -157,4 +158,28 @@ describe('MCP', () => {
 test('quem procura OAuth recebe 404 em JSON (o conector é sem OAuth)', async () => {
   const r = await app.app.request('/.well-known/oauth-protected-resource')
   expect(r.status).toBe(404)
+})
+
+describe('MCP em fluxo', () => {
+  test('o cabeçalho sai na hora, pings mantêm a conexão viva e a resposta chega como mensagem', async () => {
+    let solta: (v: unknown) => void = () => {}
+    const resposta = new Promise((r) => {
+      solta = r
+    })
+    const r = emFluxo(() => resposta, undefined, 10)
+    expect(r.headers.get('content-type')).toBe('text/event-stream')
+    const leitor = (r.body as ReadableStream<Uint8Array>).getReader()
+    const dec = new TextDecoder()
+    let lido = ''
+    while (!lido.includes(': ping')) lido += dec.decode((await leitor.read()).value)
+    solta({ jsonrpc: '2.0', id: 7, result: { ok: true } })
+    for (;;) {
+      const { value, done } = await leitor.read()
+      if (done) break
+      lido += dec.decode(value)
+    }
+    expect(lido.startsWith(': aberto')).toBe(true)
+    const dados = lido.split('\n').find((l) => l.startsWith('data: '))
+    expect(JSON.parse(dados?.slice(6) ?? '{}')).toEqual({ jsonrpc: '2.0', id: 7, result: { ok: true } })
+  })
 })

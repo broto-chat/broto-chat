@@ -101,11 +101,63 @@ export async function respondeMcp(c: Context, cat: CatalogoMcp | null): Promise<
     return c.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON inválido' } }, 400)
   }
   const lista = Array.isArray(corpo) ? corpo : [corpo]
-  const respostas = (
-    await Promise.all(lista.filter((p) => p.id !== undefined).map((p) => um(p, cat)))
-  ).filter(Boolean)
-  if (!respostas.length) return c.body(null, 202)
-  return c.json(Array.isArray(corpo) ? respostas : respostas[0])
+  const responde = async () => {
+    const respostas = (
+      await Promise.all(lista.filter((p) => p.id !== undefined).map((p) => um(p, cat)))
+    ).filter(Boolean)
+    return Array.isArray(corpo) ? respostas : respostas[0]
+  }
+  if (!lista.some((p) => p.id !== undefined)) {
+    await responde()
+    return c.body(null, 202)
+  }
+  // uma chamada de ferramenta pode esperar uma pessoa por meia hora: em fluxo, o cabeçalho sai na
+  // hora e um ping a cada 20 s mantém a conexão viva (clientes HTTP e proxies cortam em minutos)
+  const longa = lista.some((p) => p.method === 'tools/call')
+  if (longa && (c.req.header('accept') ?? '').includes('text/event-stream'))
+    return emFluxo(responde, c.req.raw.signal)
+  return c.json(await responde())
+}
+
+/** Resposta do MCP em fluxo de eventos: pings em comentário até a resposta, que sai como uma mensagem. */
+export function emFluxo(responde: () => Promise<unknown>, sinal?: AbortSignal, pingMs = 20_000): Response {
+  const cod = new TextEncoder()
+  let ping: ReturnType<typeof setInterval> | undefined
+  let fechado = false
+  const corpo = new ReadableStream<Uint8Array>({
+    start(ctl) {
+      const manda = (t: string) => {
+        if (!fechado) ctl.enqueue(cod.encode(t))
+      }
+      manda(': aberto\n\n')
+      ping = setInterval(() => manda(': ping\n\n'), pingMs)
+      sinal?.addEventListener('abort', () => clearInterval(ping), { once: true })
+      responde()
+        .then((r) => manda(`event: message\ndata: ${JSON.stringify(r)}\n\n`))
+        .catch((e) =>
+          manda(
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: (e as Error).message } })}\n\n`,
+          ),
+        )
+        .finally(() => {
+          clearInterval(ping)
+          if (fechado) return
+          fechado = true
+          ctl.close()
+        })
+    },
+    cancel() {
+      fechado = true
+      clearInterval(ping)
+    },
+  })
+  return new Response(corpo, {
+    headers: {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      'x-accel-buffering': 'no',
+    },
+  })
 }
 
 // ---- o conector de uma pessoa: ferramentas que chamam a própria API com o token dela

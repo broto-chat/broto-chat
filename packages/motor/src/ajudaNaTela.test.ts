@@ -155,3 +155,37 @@ describe('página que monta no navegador', () => {
     expect(dicaDePaginaVazia('x'.repeat(500), true)).toBe('')
   })
 })
+
+describe('decisão depois que o agente parou', () => {
+  test('aprovada quando o trabalho já tinha terminado: o agente acorda na mesma conversa para seguir', async () => {
+    const { db, motor, p, w, pede, vistos } = prepara([
+      { id: 'c1', nome: 'pedir_ajuda_na_tela', argumentos: { o_que: 'Digitar a senha do homolog' } },
+    ])
+    const e = pede('teste o login do homolog')
+    await motor.ocioso()
+    const [ap] = db.aprovacoes(w.id, 'pendente')
+    db.atualizaExecucao(e.id, { estado: 'parada' })
+    motor.decide(ap?.id ?? '', 'aprovada', p.id)
+    await motor.ocioso()
+    const nova = db.execucoes(w.id).find((x) => x.id !== e.id)
+    expect(nova?.conversaId).toBe(e.conversaId)
+    const primeiro = vistos.at(-1)?.turnos?.[0]
+    const pedido = primeiro && 'texto' in primeiro ? String(primeiro.texto) : ''
+    expect(pedido).toContain(
+      'Ana aprovou "Preciso de você na tela: Digitar a senha do homolog" depois que você parou',
+    )
+    expect(pedido).not.toContain('Quem te acordou foi um colega')
+  })
+
+  test('decidida a tempo, nada de trabalho a mais', async () => {
+    const { db, motor, p, w, pede } = prepara([
+      { id: 'c1', nome: 'pedir_ajuda_na_tela', argumentos: { o_que: 'Entrar na conta' } },
+    ])
+    pede('entre na conta')
+    await motor.ocioso()
+    const [ap] = db.aprovacoes(w.id, 'pendente')
+    motor.decide(ap?.id ?? '', 'aprovada', p.id)
+    await motor.ocioso()
+    expect(db.execucoes(w.id)).toHaveLength(1)
+  })
+})
