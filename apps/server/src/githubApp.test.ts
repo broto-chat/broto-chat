@@ -14,8 +14,11 @@ import { criaCifra } from './cifra'
 import {
   assinaturaValida,
   COAUTOR_GITHUB,
+  EVENTOS_GITHUB,
   jwtDoApp,
   mensagemDeCommit,
+  PERMISSOES_GITHUB,
+  problemasDoManifest,
   SEGREDO_GITHUB_APP,
   urlPublicaValida,
 } from './githubApp'
@@ -182,6 +185,8 @@ describe('fluxo completo', () => {
       pull_requests: 'write',
       issues: 'write',
     })
+    expect(problemasDoManifest(m.manifest)).toEqual([])
+    expect(m.manifest.default_events).toEqual([])
     expect(m.manifest.redirect_url).toBe(`${PUBLICA}/api/w/${ws}/github-app/callback`)
     expect(m.manifest.public).toBe(false)
     const state = new URL(m.acao).searchParams.get('state') as string
@@ -337,5 +342,30 @@ describe('fluxo completo', () => {
     expect(man.status).toBe(400)
     expect(((await man.json()) as Json).erro).toContain('PUBLIC_URL')
     local.motor.encerra()
+  })
+})
+
+describe('manifest do GitHub App', () => {
+  const permissoes = { metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write' }
+  test('o manifest do app não tem problemas', () => {
+    expect(
+      problemasDoManifest({ default_permissions: PERMISSOES_GITHUB, default_events: EVENTOS_GITHUB }),
+    ).toEqual([])
+  })
+  test('recusa installation e evento sem permissão', () => {
+    const p = problemasDoManifest({
+      default_permissions: permissoes,
+      default_events: ['installation', 'installation_repositories'],
+    })
+    expect(p).toHaveLength(2)
+    expect(
+      problemasDoManifest({ default_permissions: { metadata: 'read' }, default_events: ['push', 'issues'] }),
+    ).toHaveLength(2)
+    expect(
+      problemasDoManifest({
+        default_permissions: permissoes,
+        default_events: ['push', 'issues', 'pull_request'],
+      }),
+    ).toEqual([])
   })
 })

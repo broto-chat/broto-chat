@@ -35,6 +35,33 @@ export const PERMISSOES_GITHUB = {
   issues: 'write',
 } as const
 
+/**
+ * Eventos pedidos no manifest. O GitHub entrega `installation` e
+ * `installation_repositories` a todo app e recusa o manifest que os lista.
+ */
+export const EVENTOS_GITHUB: readonly string[] = []
+
+const PERMISSAO_DO_EVENTO: Record<string, string> = {
+  pull_request: 'pull_requests',
+  issues: 'issues',
+  push: 'contents',
+}
+
+/** Problemas que o GitHub apontaria no manifest. Vazio quer dizer válido. */
+export function problemasDoManifest(manifest: {
+  default_permissions: Record<string, string>
+  default_events: readonly string[]
+}): string[] {
+  const problemas: string[] = []
+  for (const e of manifest.default_events) {
+    if (e.startsWith('installation')) problemas.push(`evento ${e} não vai no manifest`)
+    else if (!manifest.default_permissions[PERMISSAO_DO_EVENTO[e] ?? e]) {
+      problemas.push(`evento ${e} sem a permissão correspondente`)
+    }
+  }
+  return problemas
+}
+
 export const SEGREDO_GITHUB_APP = 'github-app:credenciais'
 export const SEGREDO_GITHUB_INSTALACAO = 'github-app:instalacao'
 
@@ -275,7 +302,7 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
       hook_attributes: { url: `${base}/api/github-app/${ws.id}/webhook`, active: true },
       public: false,
       default_permissions: PERMISSOES_GITHUB,
-      default_events: ['installation'],
+      default_events: [...EVENTOS_GITHUB],
     }
     rastro(ws.id, 'github.manifest_criado', 'Começou a conectar o GitHub (manifest montado)', quem)
     return c.json({
