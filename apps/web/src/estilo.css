@@ -1168,6 +1168,40 @@ kbd {
   background: none;
   padding: 0;
 }
+/* tabelas nas mensagens: rolam de lado quando não cabem, sem empurrar a conversa */
+.texto .tabela-md {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 6px 0;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.texto .tabela-md table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: 13.5px;
+}
+.texto .tabela-md th,
+.texto .tabela-md td {
+  padding: 7px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--linha);
+  white-space: nowrap;
+}
+.texto .tabela-md td {
+  white-space: normal;
+  min-width: 80px;
+}
+.texto .tabela-md th {
+  background: var(--elevada);
+  font-weight: 600;
+  color: var(--texto);
+}
+.texto .tabela-md tr:last-child td {
+  border-bottom: 0;
+}
+
 .titulo-md {
   font-weight: 650;
 }

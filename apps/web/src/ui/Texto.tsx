@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 
 /**
  * Markdown curto das mensagens: parágrafos, listas, **negrito**, `código`, blocos de código,
- * links e @menções. Sem HTML cru: tudo vira elemento React.
+ * tabelas, links (soltos ou [texto](endereço)) e @menções. Sem HTML cru: tudo vira elemento React.
  */
 export function Texto({ texto, nomes = [] }: { texto: string; nomes?: string[] }) {
   const blocos: ReactNode[] = []
@@ -36,6 +36,41 @@ export function Texto({ texto, nomes = [] }: { texto: string; nomes?: string[] }
             <li key={j}>{inline(t, nomes)}</li>
           ))}
         </Tag>,
+      )
+      continue
+    }
+    if (ehTabela(linhas, i)) {
+      const cab = celulas(l)
+      const alinha = celulas(linhas[i + 1] as string).map(alinhamento)
+      const corpo: string[][] = []
+      i += 2
+      while (i < linhas.length && /^\s*\|/.test(linhas[i] as string))
+        corpo.push(celulas(linhas[i++] as string))
+      blocos.push(
+        <div key={k++} className="tabela-md">
+          <table>
+            <thead>
+              <tr>
+                {cab.map((c, j) => (
+                  <th key={j} style={alinha[j] ? { textAlign: alinha[j] } : undefined}>
+                    {inline(c, nomes)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {corpo.map((linha, r) => (
+                <tr key={r}>
+                  {cab.map((_, j) => (
+                    <td key={j} style={alinha[j] ? { textAlign: alinha[j] } : undefined}>
+                      {inline(linha[j] ?? '', nomes)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       )
       continue
     }
@@ -73,7 +108,8 @@ export function Texto({ texto, nomes = [] }: { texto: string; nomes?: string[] }
     while (
       i < linhas.length &&
       (linhas[i] as string).trim() &&
-      !/^(```|\s*([-*]|\d+\.)\s|#{1,3}\s|>)/.test(linhas[i] as string)
+      !/^(```|\s*([-*]|\d+\.)\s|#{1,3}\s|>)/.test(linhas[i] as string) &&
+      !ehTabela(linhas, i)
     ) {
       par.push(linhas[i++] as string)
     }
@@ -91,10 +127,39 @@ export function Texto({ texto, nomes = [] }: { texto: string; nomes?: string[] }
   return <div className="texto">{blocos}</div>
 }
 
+/** Uma tabela começa numa linha com | seguida da linha de traços (| --- | :---: |). */
+function ehTabela(linhas: string[], i: number) {
+  const a = linhas[i]
+  const b = linhas[i + 1]
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    /^\s*\|.*\|/.test(a) &&
+    /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(b)
+  )
+}
+
+/** As células de uma linha de tabela, sem as barras das pontas; \| é uma barra dentro da célula. */
+function celulas(linha: string): string[] {
+  const t = linha
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+  return t.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'))
+}
+
+function alinhamento(sep: string): 'left' | 'center' | 'right' | undefined {
+  const s = sep.trim()
+  if (s.startsWith(':') && s.endsWith(':')) return 'center'
+  if (s.endsWith(':')) return 'right'
+  if (s.startsWith(':')) return 'left'
+  return undefined
+}
+
 function inline(t: string, nomes: string[]): ReactNode[] {
   const partes: ReactNode[] = []
   const re =
-    /(\[\[[^\]]+\]\]|\*\*[^*]+\*\*|(?<![\p{L}\d])_[^_\s][^_]*_(?![\p{L}\d])|`[^`]+`|https?:\/\/[^\s)]+|@[\p{L}\d_-]+)/gu
+    /(\[\[[^\]]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|(?<![\p{L}\d])_[^_\s][^_]*_(?![\p{L}\d])|`[^`]+`|https?:\/\/[^\s)]+|@[\p{L}\d_-]+)/gu
   let ultimo = 0
   let k = 0
   for (const m of t.matchAll(re)) {
@@ -106,6 +171,20 @@ function inline(t: string, nomes: string[]): ReactNode[] {
       partes.push(
         <a key={k++} href={`#wiki-${alvo.trim()}`} data-wiki={alvo.trim()} className="link-wiki">
           {(rotulo ?? alvo).trim()}
+        </a>,
+      )
+    } else if (s.startsWith('[')) {
+      // [texto](https://…): o texto, com o endereço no link
+      const fim = s.indexOf('](')
+      partes.push(
+        <a
+          key={k++}
+          href={s.slice(fim + 2, -1)}
+          target="_blank"
+          rel="noreferrer"
+          title={s.slice(fim + 2, -1)}
+        >
+          {s.slice(1, fim)}
         </a>,
       )
     } else if (s.startsWith('**')) partes.push(<strong key={k++}>{s.slice(2, -2)}</strong>)
