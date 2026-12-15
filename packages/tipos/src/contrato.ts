@@ -162,6 +162,10 @@ export function validaContrato(
   const provas = b.provas as Record<string, unknown> | undefined
   if (provas !== undefined && !ehTexto(provas?.endereco))
     erros.push('provas.endereco precisa do endereço das telas')
+  else if (provas !== undefined) {
+    const motivo = problemaNoEnderecoDasProvas(provas.endereco as string)
+    if (motivo) erros.push(`provas.endereco ${motivo}`)
+  }
   if (erros.length) return { ok: false, erros }
   return {
     ok: true,
@@ -171,6 +175,33 @@ export function validaContrato(
       regras: regras as RegraContrato[],
     },
   }
+}
+
+/**
+ * O endereço das provas só pode ser a própria máquina (localhost, 127.x ou ::1, em http ou https)
+ * ou um arquivo dentro do repositório. Nada de produção, de outro site nem de arquivo fora da pasta.
+ */
+export function problemaNoEnderecoDasProvas(endereco: string): string | null {
+  const e = endereco.trim()
+  if (/\s/.test(e) || [...e].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127))
+    return 'não pode ter espaço nem caractere de controle'
+  const esquema = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(e)?.[1]?.toLowerCase()
+  if (esquema === 'http' || esquema === 'https') {
+    let url: URL
+    try {
+      url = new URL(e.replace('{rota}', '/'))
+    } catch {
+      return 'não é um endereço válido'
+    }
+    if (url.username || url.password) return 'não pode ter usuário nem senha'
+    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+    const local = host === 'localhost' || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host)
+    return local ? null : 'precisa ser localhost: as provas rodam só em ambiente de teste ou de demonstração'
+  }
+  if (esquema && esquema.length > 1) return 'precisa ser localhost ou um arquivo do repositório'
+  if (e.startsWith('/') || e.startsWith('\\') || /^[A-Za-z]:/.test(e)) return 'não pode ser caminho absoluto'
+  if (e.split(/[\\/#?]/).includes('..')) return 'não pode sair da pasta do repositório (..)'
+  return null
 }
 
 /** Aspas simples para o bash, sem deixar nada escapar. */

@@ -953,6 +953,11 @@ export const FERRAMENTAS: Ferramenta[] = [
         pasta: str('a pasta do repositório dentro da sua; padrão: a sua pasta'),
         funcoes: { type: 'array', items: { type: 'string' }, description: 'ids do mapa; padrão: todas' },
         cliques: { type: 'number', description: 'cliques por tela; padrão 6, 0 só tira prints' },
+        construir: str(
+          'o "construir" das provas do broto.json, igual, para a pessoa ver no pedido; vazio se não houver',
+        ),
+        iniciar: str('o "iniciar" das provas do broto.json, igual; vazio se não houver'),
+        antes_de_abrir: str('o "antesDeAbrir" das provas do broto.json, igual; vazio se não houver'),
       },
       [],
     ),
@@ -970,6 +975,16 @@ export const FERRAMENTAS: Ferramenta[] = [
       const { mapa, provas } = v.contrato
       if (!mapa || !provas)
         throw new Error('o broto.json precisa de "mapa" e "provas" (o endereço das telas)')
+      const queRoda = {
+        construir: provas.construir ?? '',
+        iniciar: provas.iniciar ?? '',
+        antes_de_abrir: provas.antesDeAbrir ?? '',
+      }
+      const conferidos = Object.entries(queRoda).every(([k, esperado]) => texto(a[k]) === esperado)
+      if (!conferidos)
+        throw new Error(
+          `Estes comandos do broto.json vão rodar na sua máquina. Chame explorar_app de novo passando-os, iguais, para a pessoa ver no pedido: ${JSON.stringify(queRoda)} (endereço: ${provas.endereco})`,
+        )
       const mapaLido = await rodaNoAgente(ctx, `cd ${aspas(raiz)} && cat ${aspas(mapa)}`)
       const m = validaMapa(
         JSON.parse(mapaLido.codigo === 0 && mapaLido.saida.trim() ? mapaLido.saida : 'null'),

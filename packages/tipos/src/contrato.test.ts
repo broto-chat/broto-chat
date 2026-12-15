@@ -57,6 +57,30 @@ describe('validaContrato', () => {
     expect(r.erros).toContain('confianca.nivel vai de 0 a 3')
   })
 
+  test('o endereço das provas é a própria máquina ou um arquivo do repositório', () => {
+    const com = (endereco: string) =>
+      validaContrato({ versao: 1, portoes: [], regras: [], provas: { endereco } })
+    for (const bom of [
+      'http://localhost:3000{rota}',
+      'https://127.0.0.1:8443{rota}',
+      'http://[::1]:5173{rota}',
+      'apps/web/dist-demo/demo.html#{rota}',
+    ])
+      expect(com(bom).ok).toBe(true)
+    for (const ruim of [
+      'https://app.exemplo.com{rota}',
+      'http://localhost.exemplo.com{rota}',
+      'http://user:senha@localhost{rota}',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      '/etc/passwd',
+      '../fora/index.html#{rota}',
+      'web/../../fora.html',
+      'web/index html',
+    ])
+      expect(com(ruim).ok).toBe(false)
+  })
+
   test('recusa o que não é objeto', () => {
     expect(validaContrato([]).ok).toBe(false)
     expect(validaContrato(null).ok).toBe(false)

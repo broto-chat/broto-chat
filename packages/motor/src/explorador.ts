@@ -44,7 +44,7 @@ const TEMAS = ['claro', 'escuro'] as const
 
 /** O que nunca se clica explorando: o que apaga, paga, envia ou sai. */
 export const NAO_CLICAR =
-  /apagar|excluir|remover|deletar|delete|remove|sair|logout|sign out|pagar|comprar|assinar|enviar|send|publicar|desfazer|cancelar conta|revogar|arquivar/i
+  /apagar|excluir|remover|deletar|delete|remove|destroy|sair|logout|log out|sign out|desconectar|disconnect|pagar|pay\b|comprar|buy|purchase|assinar|subscribe|enviar|send|publicar|publish|deploy|desfazer|cancelar|cancel|revogar|revoke|arquivar|archive|resetar|reset|zerar|limpar|clear|desativar|disable|desligar|transferir|transfer|convidar|invite|aprovar|approve|recusar|reject|restaurar|restore|sobrescrever|overwrite|confirmar|confirm/i
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

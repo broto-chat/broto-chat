@@ -31,7 +31,63 @@ describe('explorador', () => {
   test('nunca clica no que apaga, paga, envia ou sai', () => {
     for (const t of ['Apagar tudo', 'Excluir conta', 'Sair', 'Pagar agora', 'Enviar e-mail'])
       expect(NAO_CLICAR.test(t)).toBe(true)
+    for (const t of [
+      'Cancelar assinatura',
+      'Desconectar',
+      'Delete',
+      'Resetar',
+      'Limpar tudo',
+      'Publish',
+      'Confirmar',
+    ])
+      expect(NAO_CLICAR.test(t)).toBe(true)
     for (const t of ['Abrir detalhe', 'Ver mais', 'Filtros']) expect(NAO_CLICAR.test(t)).toBe(false)
+  })
+
+  test('os comandos do broto.json só rodam depois de aparecerem, iguais, no pedido', async () => {
+    const dir = join(pasta, 'app2')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'mapa.json'),
+      JSON.stringify({ versao: 1, funcoes: [{ id: 'a', nome: 'A', rota: '/', oQue: 'x' }] }),
+    )
+    writeFileSync(
+      join(dir, 'broto.json'),
+      JSON.stringify({
+        versao: 1,
+        portoes: [],
+        regras: [],
+        mapa: 'mapa.json',
+        provas: { endereco: 'web/index.html#{rota}', iniciar: 'touch rodou' },
+      }),
+    )
+    sh('git init -q -b main && git add -A && git -c user.email=a@b.c -c user.name=a commit -qm x', dir)
+    const db = new Banco()
+    const p = db.criaPessoa('f@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const agente = db.criaAgente(w.id, {
+      nome: 'Bia',
+      funcao: 'QA',
+      cor: 'rose',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: p.id,
+    })
+    const ctx = {
+      db,
+      agente,
+      execucao: { id: 'explora02' } as never,
+      pasta,
+      avisa: () => {},
+      partes: [],
+      enfileira: () => {},
+      comandos: { segundos: 60, maxSaidaKb: 256 },
+    }
+    const f = ferramenta('explorar_app') as NonNullable<ReturnType<typeof ferramenta>>
+    await expect(f.executa(ctx, { pasta: 'app2' })).rejects.toThrow('touch rodou')
+    await expect(f.executa(ctx, { pasta: 'app2', iniciar: 'outra coisa' })).rejects.toThrow('vão rodar')
+    expect(existsSync(join(dir, 'rodou'))).toBe(false)
   })
 
   test.skipIf(!temChrome)(
