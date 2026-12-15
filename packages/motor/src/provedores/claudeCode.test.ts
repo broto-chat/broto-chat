@@ -37,12 +37,14 @@ describe('provedor Claude Code', () => {
     const f = falso()
     const r = await claudeCode(f.bin).responde({
       ...base,
-      ponte: { url: 'http://x/api/mcp/ponte', token: 'brt_abc' },
+      ponte: { url: 'http://x/api/mcp/ponte', token: 'brt_abc', semNativas: ['Bash', 'BashOutput'] },
     })
     expect(r.texto).toBe('oi')
     expect(r.uso).toEqual({ entrada: 3, saida: 4 })
     const a = f.args()
     expect(a[a.indexOf('--allowedTools') + 1]).toBe('mcp__broto')
+    // o terminal próprio fica desligado: os comandos vão pelo broto (ADR 0085)
+    expect(a[a.indexOf('--disallowedTools') + 1]).toBe('Bash,BashOutput')
     expect(a).not.toContain('--dangerously-skip-permissions')
     expect(a[a.indexOf('--permission-mode') + 1]).toBe('acceptEdits')
     expect(a).not.toContain('--model')
@@ -57,6 +59,7 @@ describe('provedor Claude Code', () => {
     const a = f.args()
     expect(a).not.toContain('--mcp-config')
     expect(a).not.toContain('--allowedTools')
+    expect(a).not.toContain('--disallowedTools')
     expect(a[a.indexOf('--model') + 1]).toBe('sonnet')
   })
 

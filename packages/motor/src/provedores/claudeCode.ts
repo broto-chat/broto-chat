@@ -38,6 +38,7 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
         }
         // as ferramentas do broto já passam pela autonomia do broto: o Claude Code não pergunta de novo
         args.push('--mcp-config', JSON.stringify(mcp), '--allowedTools', 'mcp__broto')
+        if (p.ponte.semNativas?.length) args.push('--disallowedTools', p.ponte.semNativas.join(','))
       }
       const proc = Bun.spawn(args, {
         cwd: p.pasta,

@@ -291,6 +291,11 @@ const lstatOu = (p: string) => {
   }
 }
 
+/** O terminal do Claude Code: desligado, os comandos vão pelo rodar_comando do broto (ADR 0085). */
+const TERMINAL_DO_CLI = ['Bash', 'BashOutput', 'KillShell', 'KillBash']
+/** As ferramentas de arquivo do Claude Code: desligadas quando os arquivos estão na máquina. */
+const ARQUIVOS_DO_CLI = ['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'LS']
+
 /** Um trabalho em segundo plano vai mais longe que uma resposta na conversa (ADR 0084). */
 const voltasDe = (e: Pick<Execucao, 'segundoPlano'>, base: number) =>
   e.segundoPlano ? Math.max(40, base * 3) : base
@@ -1044,6 +1049,9 @@ export class Motor {
       `${IDIOMA_RESPOSTA[this.idiomaDe(agente) ?? 'pt-BR']} Comece pelo resultado, em 2 ou 3 frases curtas; detalhes só se pedirem.`,
       linguagem,
       COMO_ESCREVER,
+      agente.provedor === 'claude-code'
+        ? `Comandos de terminal (git, gh, npm, scripts) você roda com a ferramenta rodar_comando do broto, e servidores ou builds longos com processo_iniciar: eles ${agente.maquinaId ? 'rodam no seu computador, ' : ''}levam o GitHub do time e, quando pedem ok, o pedido aparece na conversa. O terminal próprio está desligado.${agente.maquinaId ? ' Arquivos também pelas ferramentas do broto (ler_arquivo, escrever_arquivo, listar_arquivos), porque estão no seu computador.' : ''}`
+        : '',
       agente.maquinaId
         ? 'Você tem um computador próprio, com tela de 1280×800, navegador e terminal. Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar, cofre_digitar, rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.'
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
@@ -1747,19 +1755,22 @@ export class Motor {
 
       // provedores com programa próprio (Claude Code) recebem as ferramentas do broto pela ponte
       // MCP: as mesmas regras de autonomia, aprovação e registro de efeitos
+      // comandos sempre vão pelo broto (ADR 0085): eles levam o GitHub do time, rodam na máquina e
+      // passam pelos pedidos de ok; o terminal do Claude Code em -p só responderia "requires approval".
+      // Com máquina, os arquivos também, porque estão nela e não na pasta do servidor
+      const naMaquina = Boolean(agente.maquinaId && this.o.maquinas)
+      const nativasDoCli = (f: Ferramenta) => !naMaquina && f.grupo === 'arquivos'
       if (cerebro.provedor === 'claude-code' && this.o.enderecoPonte) {
         tokenPonte = randomBytes(24).toString('base64url')
         this.pontes.set(tokenPonte, {
           execucaoId: e.id,
-          // arquivos e comandos o Claude Code já faz na pasta do agente, com as ferramentas dele
+          // a lista da ponte segue inteira por enquanto (#551); a busca não faz sentido lá
           ferramentas: kit
-            // a lista da ponte segue inteira por enquanto (#551); a busca não faz sentido lá
-            .filter((f) => f.grupo !== 'arquivos' && f.grupo !== 'comandos' && f.nome !== BUSCAR_FERRAMENTAS)
+            .filter((f) => !nativasDoCli(f) && f.nome !== BUSCAR_FERRAMENTAS)
             .map(({ nome, descricao, parametros }) => ({ nome, descricao, parametros })),
           chama: async (nome, argumentos) => {
             const f = acha(nome)
-            if (!f || f.grupo === 'arquivos' || f.grupo === 'comandos')
-              return { texto: `Você não tem a ferramenta ${nome}.`, erro: true }
+            if (!f || nativasDoCli(f)) return { texto: `Você não tem a ferramenta ${nome}.`, erro: true }
             const c: Chamada = { id: `ponte-${randomBytes(6).toString('hex')}`, nome, argumentos }
             const v = decide(
               acaoDe(f, argumentos),
@@ -1822,7 +1833,11 @@ export class Motor {
       }
       const ponte =
         tokenPonte && this.o.enderecoPonte
-          ? { url: `${this.o.enderecoPonte()}/api/mcp/ponte`, token: tokenPonte }
+          ? {
+              url: `${this.o.enderecoPonte()}/api/mcp/ponte`,
+              token: tokenPonte,
+              semNativas: naMaquina ? [...TERMINAL_DO_CLI, ...ARQUIVOS_DO_CLI] : TERMINAL_DO_CLI,
+            }
           : undefined
 
       // modo automático: bloqueios do verificador nesta execução

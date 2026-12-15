@@ -85,3 +85,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0082](0082-computador-linux-de-trabalho.md) | O computador do agente é um Linux de trabalho: Node, pnpm, Python e compiladores na imagem e na VPS, npm -g na pasta do agente, e o prompt diz o que a máquina tem (aceito) |
 | [0083](0083-arquivos-na-maquina-e-pasta-compartilhada.md) | As ferramentas de arquivo trabalham na máquina do agente (anexos e entregas vão e voltam), e uma pasta compartilhada por computador ou por time (aceito) |
 | [0084](0084-trabalho-em-segundo-plano.md) | Trabalho em segundo plano do próprio agente: não segura as mensagens novas, vai até 40 voltas e o relatório chega na conversa; até 3 por agente (aceito) |
+| [0085](0085-comandos-do-claude-code-pelo-broto.md) | Os comandos do Claude Code passam pelo broto: o terminal dele fica desligado, rodar_comando vai pela ponte (GitHub do time, máquina, pedidos de ok), e com máquina os arquivos também (aceito) |

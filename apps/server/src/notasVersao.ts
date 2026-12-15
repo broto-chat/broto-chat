@@ -33,6 +33,9 @@ const NOTAS: Record<string, string[]> = {
     'O computador do agente vem com Node, pnpm, Python e compiladores, e uma pasta compartilhada.',
     'Mensagens de voz, enquetes e avisos no celular.',
   ],
+  '0.2.6': [
+    'Agentes com Claude Code voltam a rodar comandos: o pedido de ok aparece na conversa e o GitHub do time vale.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
