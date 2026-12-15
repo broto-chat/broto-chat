@@ -15,6 +15,7 @@ import { CartaoProposta } from './Gestao'
 import { Icone } from './Icone'
 import { PreviaDeLink } from './PreviaLink'
 import {
+  CartaoEscolhas,
   CartaoFala,
   CartaoMemoria,
   CartaoMudanca,
@@ -240,6 +241,7 @@ export function Bolha({
     else if (p.tipo === 'mudanca') dentro.push(<CartaoMudanca key={i} parte={p} />)
     else if (p.tipo === 'proposta') dentro.push(<CartaoProposta key={i} id={p.propostaId} />)
     else if (p.tipo === 'erro') dentro.push(<ErroConta key={i} texto={p.texto} codigo={p.codigo} compacto />)
+    else if (p.tipo === 'escolhas') fora.push(<CartaoEscolhas key={i} mensagemId={m.id} parte={p} />)
     else if (p.tipo === 'aprovacao') {
       // o pedido pendente fica em cima do campo de mensagem; aqui o cartão da decisão
       const ap = aprovacoes.find((a) => a.id === p.aprovacaoId)

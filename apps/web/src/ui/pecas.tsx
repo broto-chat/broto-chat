@@ -107,6 +107,86 @@ export function FormSegredo({ aprovacao, compacto }: { aprovacao: Aprovacao; com
 }
 
 /** Uma pergunta do agente: as opções para tocar e, se ele deixar, uma resposta escrita. */
+/**
+ * Opções no fim de uma resposta (ADR 0064): um toque responde, a escolha vai como mensagem da
+ * pessoa, e o cartão mostra para todos o que foi escolhido e por quem. Teclas 1 a 6 escolhem.
+ */
+export function CartaoEscolhas({
+  mensagemId,
+  parte,
+}: {
+  mensagemId: string
+  parte: Extract<Parte, { tipo: 'escolhas' }>
+}) {
+  const ws = useEstado((e) => e.ws) as string
+  const membros = useEstado((e) => e.painel?.membros ?? [])
+  const eu = useEstado((e) => e.conta?.pessoa?.id)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  const r = parte.resposta
+  const escolhe = async (i: number) => {
+    if (r || ocupado) return
+    setOcupado(true)
+    setErro('')
+    try {
+      await api.escolhe(ws, mensagemId, i)
+    } catch (e) {
+      setErro((e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const quem = r
+    ? r.pessoaId === eu
+      ? 'você'
+      : (membros.find((p) => p.id === r.pessoaId)?.nome ?? 'alguém')
+    : ''
+  return (
+    <fieldset
+      className={`cartao-escolhas ${r ? 'respondido' : ''}`}
+      onKeyDown={(e) => {
+        const n = Number(e.key)
+        if (!r && n >= 1 && n <= parte.opcoes.length && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          e.preventDefault()
+          escolhe(n - 1)
+        }
+      }}
+    >
+      <legend className="escolhas-pergunta">{parte.pergunta}</legend>
+      <div className="escolhas-opcoes">
+        {parte.opcoes.map((o, i) => {
+          const marcada = r?.opcao === i
+          return (
+            <button
+              key={o}
+              type="button"
+              className={`escolha ${marcada ? 'marcada' : ''}`}
+              disabled={Boolean(r) || ocupado}
+              aria-pressed={r ? marcada : undefined}
+              onClick={() => escolhe(i)}
+            >
+              <span className="escolha-numero" aria-hidden="true">
+                {marcada ? <Icone nome="ok" tamanho={12} /> : i + 1}
+              </span>
+              <span>{o}</span>
+            </button>
+          )
+        })}
+      </div>
+      {r ? (
+        <p className="escolhas-rodape">
+          Respondido por {quem} · {hora(r.em)}
+        </p>
+      ) : (
+        <p className="escolhas-rodape">
+          {ocupado ? 'Enviando…' : `Toque numa opção ou tecle 1–${parte.opcoes.length}`}
+        </p>
+      )}
+      {erro && <p className="erro-texto">{erro}</p>}
+    </fieldset>
+  )
+}
+
 export function FormPergunta({ aprovacao }: { aprovacao: Aprovacao }) {
   const ws = useEstado((e) => e.ws) as string
   const args = aprovacao.argumentos as { opcoes?: unknown; outra?: unknown }

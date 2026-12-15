@@ -421,6 +421,11 @@ export const api = {
     ),
   previa: (ws: string, url: string) =>
     pede<{ previa: PreviaLink | null }>('GET', w(ws, `/previa?url=${encodeURIComponent(url)}`)),
+  /** responde um cartão de opções (ADR 0064) */
+  escolhe: (ws: string, mensagemId: string, opcao: number) =>
+    pede<{ mensagem: Mensagem; resposta: Mensagem }>('POST', w(ws, `/mensagens/${mensagemId}/escolha`), {
+      opcao,
+    }),
   mensagens: (ws: string, id: string, thread?: string) =>
     pede<Mensagem[]>('GET', w(ws, `/conversas/${id}/mensagens${thread ? `?thread=${thread}` : ''}`)),
   envia: (ws: string, id: string, texto: string, threadId: string | null = null) =>

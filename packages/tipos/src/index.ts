@@ -393,6 +393,13 @@ export type Parte =
   | { tipo: 'delegacao'; delegacaoId: Id }
   /** o agente falou fora desta conversa: num canal ou com uma pessoa */
   | { tipo: 'fala'; conversaId: Id; mensagemId: Id; onde: string }
+  /** opções no fim de uma resposta: um toque responde, e a escolha vira mensagem da pessoa (ADR 0064) */
+  | {
+      tipo: 'escolhas'
+      pergunta: string
+      opcoes: string[]
+      resposta?: { pessoaId: Id; opcao: number; em: number }
+    }
 
 export interface Passo {
   texto: string

@@ -3175,6 +3175,50 @@ export function criaApp(d: Dependencias) {
   })
 
   /**
+   * Responder um cartão de opções (ADR 0064): a escolha fica no cartão, uma vez só, e vai ao
+   * agente como mensagem da pessoa, pela mesma rota de quem escreve (mesmas permissões).
+   */
+  w.post('/mensagens/:id/escolha', async (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    const m = db.mensagem(c.req.param('id'))
+    if (!m) throw new ErroPedido(404, 'Mensagem não encontrada.')
+    const conv = conversaVisivel(c, m.conversaId)
+    const i = m.partes.findIndex((x) => x.tipo === 'escolhas')
+    const cartao = m.partes[i]
+    if (m.autorTipo !== 'agente' || !cartao || cartao.tipo !== 'escolhas')
+      throw new ErroPedido(404, 'Esta mensagem não tem opções.')
+    const b = await corpo(c, z.object({ opcao: z.number().int().min(0) }))
+    const opcao = cartao.opcoes[b.opcao]
+    if (opcao === undefined) throw new ErroPedido(400, 'Opção inválida.')
+    if (cartao.resposta) throw new ErroPedido(409, 'Alguém já respondeu.')
+    const antes = m.partes
+    const partes = antes.map((x, j) =>
+      j === i ? { ...cartao, resposta: { pessoaId: p.id, opcao: b.opcao, em: Date.now() } } : x,
+    )
+    db.atualizaMensagem(m.id, { partes })
+    const agente = m.autorId ? db.agente(m.autorId) : null
+    const chama = conv.tipo === 'canal' && agente ? `@${agente.nome} ` : ''
+    const texto = `> ${cartao.pergunta.replace(/\n+/g, ' ')}\n${chama}${opcao}`
+    const h = new Headers(c.req.raw.headers)
+    h.set('content-type', 'application/json')
+    h.delete('content-length')
+    const r = await app.request(`/api/w/${ws.id}/conversas/${conv.id}/mensagens`, {
+      method: 'POST',
+      headers: h,
+      body: JSON.stringify({ texto, threadId: m.threadId }),
+    })
+    if (!r.ok) {
+      // a mensagem não saiu: o cartão volta a ficar aberto
+      db.atualizaMensagem(m.id, { partes: antes })
+      return new Response(r.body, { status: r.status, headers: r.headers })
+    }
+    const nova = db.mensagem(m.id) as typeof m
+    avisa(ws.id, { tipo: 'mensagem-alterada', conversaId: m.conversaId, mensagem: nova })
+    return c.json({ mensagem: nova, resposta: await r.json() })
+  })
+
+  /**
    * Refazer: o agente responde de novo ao último pedido desta conversa (ou thread), com o texto
    * atual dele (editado ou não).
    */

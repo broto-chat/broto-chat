@@ -808,6 +808,40 @@ FERRAMENTAS.push(
       return `A pessoa respondeu: ${ap.resposta}`
     },
   },
+  {
+    nome: 'oferecer_escolhas',
+    grupo: 'conversas',
+    nivel: 'ler',
+    categoria: 'agentes',
+    descricao:
+      'Quando sua resposta termina pedindo que a pessoa escolha entre opções claras, ponha as opções num cartão ' +
+      'em vez de uma lista numerada: ela responde com um toque e a escolha chega como mensagem dela. Não espera a ' +
+      'resposta: depois, termine com uma linha curta, sem repetir as opções. Uma por resposta. Não use para pergunta ' +
+      'aberta, segredo ou aprovação; para uma decisão de que você precisa no meio do trabalho, use perguntar.',
+    parametros: obj(
+      {
+        pergunta: str('a pergunta, curta'),
+        opcoes: { type: 'array', items: { type: 'string' }, description: 'de 2 a 6 opções curtas' },
+      },
+      ['pergunta', 'opcoes'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => texto(a.pergunta).slice(0, 200),
+    async executa(ctx, a) {
+      const pergunta = texto(a.pergunta).trim().slice(0, 300)
+      const opcoes = (Array.isArray(a.opcoes) ? a.opcoes : [])
+        .map((o) => texto(o).replace(/\s+/g, ' ').trim().slice(0, 120))
+        .filter(Boolean)
+      if (!pergunta) throw new Error('falta a pergunta')
+      if (opcoes.length < 2 || opcoes.length > 6) throw new Error('mande de 2 a 6 opções')
+      if (new Set(opcoes.map((o) => o.toLowerCase())).size !== opcoes.length)
+        throw new Error('há opções repetidas')
+      if (ctx.partes.some((p) => p.tipo === 'escolhas'))
+        throw new Error('já há um cartão de opções nesta resposta')
+      ctx.partes.push({ tipo: 'escolhas', pergunta, opcoes })
+      return 'O cartão com as opções vai junto da sua resposta. Termine com uma linha curta, sem repetir as opções.'
+    },
+  },
 )
 
 /** Endereço de página da wiki: como o nome de habilidade, mas pode ser mais longo. */

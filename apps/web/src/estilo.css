@@ -5542,3 +5542,81 @@ kbd {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* cartão de opções no fim de uma resposta (ADR 0064) */
+.cartao-escolhas {
+  margin: 6px 0 0;
+  padding: 10px 12px 8px;
+  max-width: 520px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--superficie);
+  min-inline-size: 0;
+}
+.escolhas-pergunta {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--texto);
+}
+.escolhas-opcoes {
+  clear: both;
+  display: grid;
+  gap: 4px;
+}
+.escolha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.escolha:hover:not(:disabled) {
+  border-color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 7%, transparent);
+}
+.escolha:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+.escolha:disabled {
+  cursor: default;
+}
+.escolha-numero {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--elevada);
+  color: var(--texto-suave);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cartao-escolhas.respondido .escolha:not(.marcada) {
+  opacity: 0.55;
+}
+.escolha.marcada {
+  border-color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 10%, transparent);
+}
+.escolha.marcada .escolha-numero {
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+.escolhas-rodape {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--texto-suave);
+}

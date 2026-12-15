@@ -68,3 +68,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0065](0065-o-agente-diz-o-que-vai-fazer.md) | O agente diz numa linha o que vai fazer antes de trabalho demorado (`avisar_agora`), uma vez por tarefa, sem @ nem segredo (aceito) |
 | [0067](0067-busca-nas-mensagens.md) | Busca nas mensagens do workspace no ⌘K: índice FTS5, só o que a pessoa vê, filtros `de:` e `em:` (aceito) |
 | [0063](0063-previa-de-links-nas-mensagens.md) | Prévia de links nas mensagens: o servidor lê o `<head>` com a proteção de rede dos agentes; cartão só de texto, sem imagem (aceito) |
+| [0064](0064-cartao-de-opcoes.md) | Cartão de opções no fim da resposta: um toque responde, uma vez só, e a escolha vira mensagem da pessoa (aceito) |
