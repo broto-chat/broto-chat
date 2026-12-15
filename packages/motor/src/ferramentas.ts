@@ -55,6 +55,7 @@ import {
   validaMapa,
 } from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
+import { confereConsulta, consultaSoLeitura, formataLinhas } from './bancoLeitura'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
 import { htmlParaTexto } from './conteudoDeFora'
@@ -3178,6 +3179,37 @@ FERRAMENTAS.push(
     },
   },
 )
+
+FERRAMENTAS.push({
+  nome: 'banco_consultar',
+  grupo: 'cofre',
+  nivel: 'escrever',
+  descricao:
+    'Consulta um banco Postgres cujo endereço (postgres://usuario:senha@host:5432/banco) está no cofre, sem ver o endereço. ' +
+    'Só leitura: uma instrução por vez (SELECT, WITH, TABLE, VALUES, EXPLAIN ou SHOW), numa transação READ ONLY com 15 s de limite e até 200 linhas. ' +
+    "Para saber as tabelas: SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema'). " +
+    'Filtre e agregue no SQL em vez de trazer tudo. Sem o banco no cofre, peça com cofre_pedir.',
+  parametros: obj(
+    {
+      nome: str('nome do item no cofre com o endereço do banco'),
+      sql: str('a consulta, uma instrução só'),
+    },
+    ['nome', 'sql'],
+  ),
+  risco: () => 'baixo',
+  titulo: (a) => `Consultar ${texto(a.nome)}: ${texto(a.sql).replace(/\s+/g, ' ').slice(0, 120)}`,
+  deFora: (a) => `banco ${texto(a.nome)}`,
+  async executa(ctx, a) {
+    const conferida = confereConsulta(texto(a.sql))
+    if (!conferida.ok) throw new Error(conferida.motivo)
+    const it = itemDoCofre(ctx, texto(a.nome))
+    if (it.tipo !== 'chave')
+      throw new Error(`"${it.nome}" é um login de site; o endereço do banco vai no cofre como chave`)
+    const endereco = await valorDoCofre(ctx, it.id)
+    const r = await consultaSoLeitura(endereco, texto(a.sql), ctx.sinal ? { sinal: ctx.sinal } : {})
+    return formataLinhas(r.linhas, r.cortadas)
+  },
+})
 
 FERRAMENTAS.push({
   nome: 'cofre_pedir',

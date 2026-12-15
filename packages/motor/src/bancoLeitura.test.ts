@@ -1,0 +1,139 @@
+/**
+ * Consulta só de leitura: as conferências do SQL, sem banco, e uma rodada contra um Postgres de
+ * verdade quando os binários existem na máquina (initdb numa pasta temporária, só por socket local).
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  confereConsulta,
+  consultaSoLeitura,
+  enderecoDoBanco,
+  formataLinhas,
+  MAX_LINHAS,
+  soOCodigo,
+} from './bancoLeitura'
+
+const motivo = (sql: string) => {
+  const c = confereConsulta(sql)
+  return c.ok ? 'ok' : c.motivo
+}
+
+describe('conferência do SQL', () => {
+  test('aceita leitura, com ou sem ; no fim, comentário e texto com ;', () => {
+    expect(motivo('SELECT 1;')).toBe('ok')
+    expect(motivo("select * from t where nome = 'a;b' -- fim; aqui\n")).toBe('ok')
+    expect(motivo('/* nota; */ WITH x AS (SELECT 1) SELECT * FROM x')).toBe('ok')
+    expect(motivo('EXPLAIN SELECT * FROM t')).toBe('ok')
+    expect(motivo('(SELECT 1) UNION (SELECT 2)')).toBe('ok')
+    expect(motivo('select $$a;b$$, $tag$x;y$tag$')).toBe('ok')
+  })
+
+  test('recusa escrita, duas instruções e funções com efeito', () => {
+    expect(motivo('DELETE FROM t')).toContain('só consultas de leitura')
+    expect(motivo('SELECT 1; DROP TABLE t')).toContain('uma instrução por vez')
+    expect(motivo('SELECT 1; -- x\nUPDATE t SET a = 1')).toContain('uma instrução por vez')
+    expect(motivo('SELECT pg_terminate_backend(123)')).toContain('pg_terminate_backend')
+    expect(motivo("SELECT set_config('transaction_read_only', 'off', true)")).toContain('set_config')
+    expect(motivo('SELECT * INTO nova FROM t')).toContain('INTO')
+    expect(motivo('SET transaction_read_only = off')).toContain('só consultas de leitura')
+    expect(motivo("SELECT 'sem fim")).toContain('sem fim')
+    expect(motivo('   ')).toContain('vazia')
+  })
+
+  test('soOCodigo esconde o conteúdo de textos e comentários', () => {
+    expect(soOCodigo('select \'drop; table\' /* ; */ from "a;b"')).toBe('select \'\'   from "x"')
+  })
+
+  test('endereço: só postgres', () => {
+    expect(enderecoDoBanco('postgres://u:s@db.interno:5432/app').hostname).toBe('db.interno')
+    expect(() => enderecoDoBanco('mysql://u:s@h/db')).toThrow('só bancos Postgres')
+    expect(() => enderecoDoBanco('não é endereço')).toThrow('não é um endereço')
+  })
+
+  test('formata com tab, NULL, data e corte', () => {
+    const t = formataLinhas(
+      [
+        { id: 1, nome: 'Ana\nSilva', em: new Date('2026-12-15T12:00:00Z'), extra: null },
+        { id: 2, nome: 'Bia', em: new Date('2026-12-16T12:00:00Z'), extra: { a: 1 } },
+      ],
+      true,
+    )
+    expect(t).toContain('id\tnome\tem\textra')
+    expect(t).toContain('1\tAna Silva\t2026-12-15T12:00:00.000Z\tNULL')
+    expect(t).toContain('{"a":1}')
+    expect(t).toContain('2 linhas (cortado')
+    expect(formataLinhas([], false)).toBe('Nenhuma linha.')
+  })
+})
+
+const BIN = '/usr/lib/postgresql/16/bin'
+const temPostgres =
+  existsSync(join(BIN, 'postgres')) && existsSync(join(BIN, 'initdb')) && process.getuid?.() !== 0
+
+describe.skipIf(!temPostgres)('contra um Postgres de verdade', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'broto-pg-'))
+  let proc: ReturnType<typeof Bun.spawn> | null = null
+  const porta = 54_000 + Math.floor(Math.random() * 1000)
+  const url = `postgres://broto@localhost:${porta}/postgres?host=${encodeURIComponent(dir)}`
+
+  beforeAll(async () => {
+    Bun.spawnSync([join(BIN, 'initdb'), '-D', join(dir, 'dados'), '-U', 'broto', '-A', 'trust'], {
+      stdout: 'ignore',
+    })
+    proc = Bun.spawn(
+      [
+        join(BIN, 'postgres'),
+        '-D',
+        join(dir, 'dados'),
+        '-k',
+        dir,
+        '-p',
+        String(porta),
+        '-c',
+        'listen_addresses=',
+      ],
+      { stdout: 'ignore', stderr: 'ignore' },
+    )
+    for (let i = 0; i < 50 && !existsSync(join(dir, `.s.PGSQL.${porta}`)); i++) await Bun.sleep(100)
+    const { SQL } = await import('bun')
+    const sql = new SQL(url)
+    await sql.unsafe('CREATE TABLE pessoas (id int primary key, nome text)')
+    await sql.unsafe('CREATE SEQUENCE contador')
+    await sql.unsafe("INSERT INTO pessoas SELECT g, 'p' || g FROM generate_series(1, 500) g")
+    await sql.close()
+  })
+  afterAll(() => {
+    proc?.kill()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('lê, corta em 200 linhas e recusa escrita mesmo disfarçada', async () => {
+    const r = await consultaSoLeitura(url, 'SELECT id, nome FROM pessoas ORDER BY id')
+    expect(r.linhas.length).toBe(MAX_LINHAS)
+    expect(r.cortadas).toBe(true)
+    expect(r.linhas[0]).toEqual({ id: 1, nome: 'p1' })
+
+    const c = await consultaSoLeitura(url, 'SELECT count(*)::int AS n FROM pessoas')
+    expect(c.linhas).toEqual([{ n: 500 }])
+
+    // escrita dentro de um CTE: o banco recusa (no SELECT de fora, e a transação é só de leitura)
+    await expect(
+      consultaSoLeitura(url, "WITH x AS (UPDATE pessoas SET nome = 'z' RETURNING id) SELECT * FROM x"),
+    ).rejects.toThrow()
+    await expect(consultaSoLeitura(url, "SELECT nextval('contador')")).rejects.toThrow()
+
+    const ainda = await consultaSoLeitura(url, "SELECT count(*)::int AS n FROM pessoas WHERE nome = 'z'")
+    expect(ainda.linhas).toEqual([{ n: 0 }])
+  })
+
+  test('tempo limite e erro sem a senha', async () => {
+    await expect(consultaSoLeitura(url, 'SELECT pg_sleep(3)', { segundos: 1 })).rejects.toThrow(
+      /cancel|timeout/i,
+    )
+    const comSenha = `postgres://broto:segredo-grande@localhost:${porta}/nao_existe?host=${encodeURIComponent(dir)}`
+    const erro = await consultaSoLeitura(comSenha, 'SELECT 1').catch((e: Error) => e.message)
+    expect(erro).not.toContain('segredo-grande')
+  })
+})

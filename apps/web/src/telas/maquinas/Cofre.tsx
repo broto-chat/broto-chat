@@ -201,6 +201,13 @@ export function CofreSecao() {
                   />
                 </label>
               </div>
+              {tipo === 'chave' && /^postgres(ql)?:\/\//i.test(valor.trim()) && (
+                <p className="discreto pequeno">
+                  É um banco Postgres: os agentes que puderem usar esta chave consultam o banco só para
+                  leitura (uma consulta por vez, até 200 linhas), sem ver o endereço. Prefira um usuário do
+                  banco que só lê.
+                </p>
+              )}
               <div className="campo-painel campo-vence">
                 <span>Vence em (opcional)</span>
                 <DataEscolha rotulo="Vence em" vazio="Não vence" valor={vence} muda={setVence} />
