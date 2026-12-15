@@ -192,6 +192,7 @@ export function Bolha({
   edita,
   aoEditar,
   refaz,
+  link,
 }: {
   m: Msg
   aprovacoes: Aprovacao[]
@@ -205,10 +206,13 @@ export function Bolha({
   aoEditar?: (() => void) | undefined
   /** pedir de novo ao agente (na última resposta dele) */
   refaz?: (() => void) | undefined
+  /** endereço que abre a conversa nesta mensagem */
+  link?: string | undefined
 }) {
   const painel = useEstado((e) => e.painel)
   const conta = useEstado((e) => e.conta)
   const [copiado, setCopiado] = useState(false)
+  const [linkCopiado, setLinkCopiado] = useState(false)
   const [editando, setEditando] = useState<string | null>(null)
   if (!painel) return null
   const eu = conta?.pessoa?.id
@@ -338,6 +342,21 @@ export function Bolha({
             }}
           >
             <Icone nome={copiado ? 'ok' : 'copiar'} tamanho={14} />
+          </button>
+        )}
+        {link && (
+          <button
+            type="button"
+            aria-label="Copiar link da mensagem"
+            title={linkCopiado ? 'Link copiado' : 'Copiar link da mensagem'}
+            onClick={() => {
+              navigator.clipboard?.writeText(link).then(() => {
+                setLinkCopiado(true)
+                setTimeout(() => setLinkCopiado(false), 1200)
+              })
+            }}
+          >
+            <Icone nome={linkCopiado ? 'ok' : 'link'} tamanho={14} />
           </button>
         )}
         {abreThread && (

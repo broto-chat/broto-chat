@@ -6,6 +6,7 @@ import {
   podeFalar,
   podeNoCanal,
 } from '@broto/tipos'
+import { linkDaMensagem, mensagemDoLink, semMensagem } from '../ui/linkMensagem'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
 import { vai } from '../rota'
@@ -22,6 +23,9 @@ import { anuncio, decideRolagem, marcou, minha, primeiraNova, resumoChegadas, ro
 import { PainelAgente, PainelCanal } from './PainelAgente'
 import { ResumoDeVolta } from './ResumoDeVolta'
 import { rascunhos } from './rascunhoNoAparelho'
+
+// na demonstração a rota fica em memória: sem endereço para copiar nem ?m para ler
+const memoriaDeRota = import.meta.env.VITE_ROTA === 'memoria'
 
 /** Duas mensagens seguidas do mesmo autor, em menos de dois minutos e sem cartões, se juntam. */
 const junta = (m: Msg, ant: Msg | undefined) =>
@@ -62,6 +66,13 @@ export function Conversa({
   const [busca, setBusca] = useState<string | null>(null)
   const [achado, setAchado] = useState(0)
   const rolagem = useRef<HTMLElement>(null)
+  // mensagem aberta por link: fica marcada por um instante
+  const [ligada, setLigada] = useState<string | null>(null)
+  useEffect(() => {
+    if (!ligada) return
+    const t = setTimeout(() => setLigada(null), 2600)
+    return () => clearTimeout(t)
+  }, [ligada])
   const colado = useRef(true)
   // não perder o lugar (#670): linha "Novas", o que chegou longe do fim, resposta longa aberta no começo
   const [novasDesde, setNovasDesde] = useState<string | null>(null)
@@ -208,6 +219,17 @@ export function Conversa({
     if (!r || !mensagens) return
     if (!abriu.current) {
       abriu.current = true
+      // link de uma mensagem (?m=): abre nela, no meio da tela, e tira o ?m do endereço
+      const pedida = memoriaDeRota ? null : mensagemDoLink(location.search)
+      const alvo = pedida ? document.getElementById(`msg-${pedida}`) : null
+      if (pedida) history.replaceState(null, '', semMensagem(location.pathname, location.search))
+      if (alvo && pedida) {
+        r.scrollTop = alvo.offsetTop - (r.clientHeight - alvo.offsetHeight) / 2
+        colado.current = false
+        setLonge(true)
+        setLigada(pedida)
+        return
+      }
       const linha = document.getElementById('linha-novas')
       if (linha && r.scrollHeight - linha.offsetTop > 2 * r.clientHeight) {
         r.scrollTop = linha.offsetTop - 12
@@ -473,7 +495,7 @@ export function Conversa({
                 <div
                   key={m.id}
                   id={`msg-${m.id}`}
-                  className={`linha-msg ${achados.includes(m.id) ? 'achada' : ''} ${m.id === atual ? 'achada-atual' : ''}`}
+                  className={`linha-msg ${achados.includes(m.id) ? 'achada' : ''} ${m.id === atual ? 'achada-atual' : ''} ${m.id === ligada ? 'msg-ligada' : ''}`}
                 >
                   {sep && <Separador em={m.criadoEm} />}
                   {m.id === novasDesde && (
@@ -497,6 +519,7 @@ export function Conversa({
                     edita={(mid, t) => api.editaMensagem(ws, mid, t)}
                     aoEditar={agente ? () => reage(agente.id, 'inclina-curioso') : undefined}
                     refaz={m.id === ultimaDoAgente?.id ? () => api.refaz(ws, id).catch(() => {}) : undefined}
+                    link={memoriaDeRota ? undefined : linkDaMensagem(location.origin, ws, id, m.id)}
                   />
                 </div>
               )

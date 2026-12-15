@@ -4349,6 +4349,25 @@ button.painel-linha {
 .linha-msg.achada .bolha {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--atencao) 45%, transparent);
 }
+/* mensagem aberta por link: um brilho que some sozinho */
+.linha-msg.msg-ligada .bolha {
+  animation: msg-ligada 2.6s ease-out;
+}
+@keyframes msg-ligada {
+  0%,
+  40% {
+    box-shadow: 0 0 0 3px var(--acento);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .linha-msg.msg-ligada .bolha {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--acento);
+  }
+}
 .linha-msg.achada-atual .bolha {
   box-shadow: 0 0 0 2px var(--atencao);
 }
