@@ -769,12 +769,20 @@ export class Motor {
         return provedorComContas(agente, this.o.contas, (c) => anthropic(c.chave), antiga, aoUsarConta)
       }
       case 'openai': {
-        const base = this.o.chave(ws, 'OPENAI_BASE_URL') ?? this.o.openaiBase ?? 'https://api.openai.com/v1'
+        const doCofre = this.o.chave(ws, 'OPENAI_BASE_URL')
+        const base = doCofre ?? this.o.openaiBase ?? 'https://api.openai.com/v1'
+        // #1018: endereço do cofre/workspace passa por buscaSegura (IP conferido e fixado);
+        // só o do ambiente do servidor (feito por quem administra) ou CONTAS_IA_REDE_PRIVADA liberam rede interna
+        // chave() cai no ambiente quando o cofre está vazio: valor igual ao openaiBase é do admin
+        const doCofreReal = doCofre !== undefined && doCofre !== this.o.openaiBase ? doCofre : undefined
+        const redeAntiga: OpcoesRede | undefined = doCofreReal
+          ? (this.o.redeContasIa?.(doCofreReal) ?? { excecoes: [] })
+          : undefined
         const antiga = () => {
           const k = this.o.chave(ws, 'OPENAI_API_KEY')
           if (!k && base.includes('openai.com'))
             throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
-          return openai(base, k)
+          return openai(base, k, redeAntiga ? { rede: redeAntiga } : {})
         }
         if (!this.o.contas) return antiga()
         return provedorComContas(

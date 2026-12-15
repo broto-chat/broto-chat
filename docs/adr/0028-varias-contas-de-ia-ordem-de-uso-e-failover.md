@@ -80,3 +80,7 @@ Troca o modelo "uma chave por provedor" por contas. Migração: a chave de ambie
 vira a conta "padrão" no primeiro start, sem a pessoa fazer nada. Os PRs das tasks de
 credenciais (#140 e #141) passam por revisão de segurança do @dev6; a tela só começa depois do
 "design aprovado" da Duda.
+
+## Adendo (#1018): endereço base vindo do cofre
+
+O `OPENAI_BASE_URL` guardado no cofre ou no workspace também passa por `buscaSegura`: o IP resolvido é conferido e fixado, e cada redirecionamento é conferido de novo. IP interno, loopback e link-local são recusados. Só quem administra o servidor libera rede interna: `CONTAS_IA_REDE_PRIVADA=true` (faixas privadas, nunca link-local) ou o `OPENAI_BASE_URL` do ambiente do servidor, que não passa pela conferência porque quem o escreve é o próprio admin. Conta de usuário comum nunca libera.
