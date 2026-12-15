@@ -11,6 +11,7 @@ import {
   type Conversa,
   caminhoRecebido,
   custo,
+  custoParaLimite,
   DELEGACAO_ABERTA,
   type Delegacao,
   decide,
@@ -827,7 +828,10 @@ export class Motor {
     return total
   }
 
-  /** Quanto a pessoa gastou neste mês (o que pediu e as rotinas dos agentes de quem cuida). */
+  /**
+   * Quanto a pessoa gastou neste mês (o que pediu e as rotinas dos agentes de quem cuida).
+   * Modelo sem preço conta pelo mais caro da tabela, para o limite não valer zero.
+   */
   gastoDaPessoa(ws: Workspace, pessoaId: Id) {
     let total = 0
     const cache = new Map<Id, Agente | null>()
@@ -835,7 +839,7 @@ export class Motor {
       if (!cache.has(e.agenteId)) cache.set(e.agenteId, this.db.agente(e.agenteId))
       const a = cache.get(e.agenteId)
       if ((e.pessoaId ?? a?.responsavelId) !== pessoaId || !a) continue
-      total += custo(a.provedor, a.modelo, e.tokensEntrada, e.tokensSaida, ws.ajustes.precos) ?? 0
+      total += custoParaLimite(a.provedor, a.modelo, e.tokensEntrada, e.tokensSaida, ws.ajustes.precos)
     }
     return total
   }

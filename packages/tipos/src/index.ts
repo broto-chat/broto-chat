@@ -1678,6 +1678,23 @@ export function custo(
   return p ? (entrada * p[0] + saida * p[1]) / 1_000_000 : null
 }
 
+/**
+ * Custo para conferir limite: sem preço conhecido, estima pelo modelo mais caro da tabela
+ * (melhor barrar cedo do que deixar o limite valer zero).
+ */
+export function custoParaLimite(
+  provedor: Provedor,
+  modelo: string,
+  entrada: number,
+  saida: number,
+  precos?: AjustesWorkspace['precos'],
+): number {
+  const c = custo(provedor, modelo, entrada, saida, precos)
+  if (c !== null) return c
+  const maisCaro = Object.values(PRECOS).reduce((m, p) => (p[0] + p[1] > m[0] + m[1] ? p : m))
+  return (entrada * maisCaro[0] + saida * maisCaro[1]) / 1_000_000
+}
+
 /** Os modelos que o broto.chat sabe quanto custam (para pedir o preço só dos outros). */
 export const temPreco = (provedor: Provedor, modelo: string) =>
   provedor === 'ollama' || provedor === 'demo' || modelo in PRECOS
