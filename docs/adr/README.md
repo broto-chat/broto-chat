@@ -71,3 +71,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0064](0064-cartao-de-opcoes.md) | Cartão de opções no fim da resposta: um toque responde, uma vez só, e a escolha vira mensagem da pessoa (aceito) |
 | [0066](0066-cor-do-workspace.md) | A cor do workspace vira o acento da interface, ajustada por tema para passar 4,5:1 (aceito) |
 | [0068](0068-anexos-nas-mensagens.md) | Anexos nas mensagens: o arquivo sobe cru, vai na mensagem pelo id e chega à pasta do agente em `recebidos/`; `ver_imagem` (aceito) |
+| [0072](0072-assinatura-do-sha256sums.md) | O SHA256SUMS de cada lançamento é assinado com minisign e a chave pública fica no código; verificação pronta, ligação ao atualizador depois da chave do Enrick (proposto) |

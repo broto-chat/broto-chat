@@ -18,6 +18,17 @@ shasum -a 256 --check --ignore-missing SHA256SUMS
 
 Cada arquivo tem que sair `OK`. Qualquer `FAILED` quer dizer: não instale.
 
+## Conferir a assinatura do SHA256SUMS
+
+Quando o lançamento traz `SHA256SUMS.minisig` (ADR 0072), a soma foi assinada com a chave do projeto.
+Com o [minisign](https://jedisct1.github.io/minisign/) e a chave pública do projeto:
+
+```sh
+minisign -Vm SHA256SUMS -P <chave pública>
+```
+
+Sem `SHA256SUMS.minisig`, o lançamento ainda não é assinado (a chave está por gerar): vale só a soma.
+
 ## Conferir a assinatura do app de Mac
 
 Quando o lançamento sai com Developer ID (ADR 0043), o app vem assinado pelo time do broto.chat e
