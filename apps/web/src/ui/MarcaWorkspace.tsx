@@ -12,9 +12,22 @@ export function corDoWorkspace(id: string): string {
   return corAgente[CORES[h % CORES.length] ?? 'ouro'] ?? '#f2c94c'
 }
 
-/** O quadradinho do workspace: as iniciais do nome sobre a cor dele. */
-export function MarcaWorkspace({ id, nome, tamanho = 28 }: { id: string; nome: string; tamanho?: number }) {
-  const cor = corDoWorkspace(id)
+/**
+ * O quadradinho do workspace: as iniciais do nome sobre a cor dele. A cor escolhida em Ajustes
+ * (ADR 0066) vale; sem ela, a cor tirada do id.
+ */
+export function MarcaWorkspace({
+  id,
+  nome,
+  cor: escolhida,
+  tamanho = 28,
+}: {
+  id: string
+  nome: string
+  cor?: string | null | undefined
+  tamanho?: number
+}) {
+  const cor = escolhida && /^#[0-9a-f]{6}$/i.test(escolhida) ? escolhida : corDoWorkspace(id)
   return (
     <span
       className="marca-workspace"

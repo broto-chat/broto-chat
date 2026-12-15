@@ -31,7 +31,12 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
         aria-label={`Workspace ${atual.nome}. Trocar de workspace`}
         onClick={() => setAberto((v) => !v)}
       >
-        <MarcaWorkspace id={atual.id} nome={atual.nome} tamanho={compacto ? 30 : 26} />
+        <MarcaWorkspace
+          id={atual.id}
+          nome={atual.nome}
+          cor={atual.ajustes.cor}
+          tamanho={compacto ? 30 : 26}
+        />
         {!compacto && (
           <>
             <span className="seletor-workspace-nome">{atual.nome}</span>
@@ -61,7 +66,12 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
                   if (w.id !== atual.id) vai(`/w/${w.id}`)
                 }}
               >
-                <MarcaWorkspace id={w.id} nome={w.nome} tamanho={24} />
+                <MarcaWorkspace
+                  id={w.id}
+                  nome={w.nome}
+                  cor={w.id === atual.id ? atual.ajustes.cor : w.ajustes?.cor}
+                  tamanho={24}
+                />
                 <span className="menu-workspace-textos">
                   <span className="menu-workspace-nome">{w.nome}</span>
                   <span className="menu-workspace-cargo">{cargo(w.cargo)}</span>

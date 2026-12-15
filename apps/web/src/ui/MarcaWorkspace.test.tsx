@@ -16,4 +16,13 @@ describe('marca do workspace', () => {
     expect(h).toContain('EN')
     expect(h).toContain('--cor-ws')
   })
+
+  test('a cor escolhida para o workspace vale; inválida, volta à do id', () => {
+    expect(renderToStaticMarkup(<MarcaWorkspace id="x" nome="A" cor="#7c5cff" />)).toContain(
+      '--cor-ws:#7c5cff',
+    )
+    expect(renderToStaticMarkup(<MarcaWorkspace id="x" nome="A" cor="red" />)).toContain(
+      `--cor-ws:${corDoWorkspace('x')}`,
+    )
+  })
 })
