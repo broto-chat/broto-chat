@@ -13,6 +13,7 @@ import {
   type CargoTime,
   type Cartao,
   type CartaoGravado,
+  type ChatTelegram,
   type ComentarioTarefa,
   type Conexao,
   type ContaIa,
@@ -2972,6 +2973,51 @@ export class Banco {
   }
 
   // ---- entregas
+
+  /** Um chat do Telegram ligado a uma pessoa e a um agente (ADR 0071); ligar de novo troca o anterior. */
+  ligaTelegram(
+    d: Omit<ChatTelegram, 'id' | 'criadoEm'> & { tokenCifrado: string; tokenHash: string },
+  ): ChatTelegram {
+    const id = novoId()
+    this.roda('DELETE FROM telegram_chats WHERE workspace_id = ? AND chat_id = ?', d.workspaceId, d.chatId)
+    this.roda(
+      `INSERT INTO telegram_chats (id, workspace_id, pessoa_id, agente_id, conversa_id, chat_id, nome_chat, token_cifrado, token_hash, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.workspaceId,
+      d.pessoaId,
+      d.agenteId,
+      d.conversaId,
+      d.chatId,
+      d.nomeChat,
+      d.tokenCifrado,
+      d.tokenHash,
+      Date.now(),
+    )
+    return this.chatsTelegram(d.workspaceId).find((x) => x.id === id) as ChatTelegram
+  }
+
+  chatsTelegram(workspaceId: Id): (ChatTelegram & { tokenCifrado: string; tokenHash: string })[] {
+    return this.todos(
+      'SELECT * FROM telegram_chats WHERE workspace_id = ? ORDER BY criado_em',
+      workspaceId,
+    ).map((l) => ({
+      id: s(l.id),
+      workspaceId: s(l.workspace_id),
+      pessoaId: s(l.pessoa_id),
+      agenteId: s(l.agente_id),
+      conversaId: s(l.conversa_id),
+      chatId: s(l.chat_id),
+      nomeChat: s(l.nome_chat),
+      tokenCifrado: s(l.token_cifrado),
+      tokenHash: s(l.token_hash),
+      criadoEm: n(l.criado_em),
+    }))
+  }
+
+  desligaTelegram(id: Id) {
+    this.roda('DELETE FROM telegram_chats WHERE id = ?', id)
+  }
 
   criaAnexo(d: Omit<Anexo, 'id' | 'criadoEm' | 'mensagemId'>): Anexo {
     const id = novoId()

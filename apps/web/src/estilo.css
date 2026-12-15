@@ -5742,6 +5742,25 @@ kbd {
   text-decoration: none;
 }
 
+/* Telegram nas integrações (ADR 0071) */
+.secao-telegram {
+  margin-bottom: 20px;
+}
+.secao-telegram .linha {
+  align-items: center;
+  gap: 8px;
+}
+.telegram-token .linha {
+  align-items: flex-end;
+}
+.telegram-token .campo {
+  flex: 1;
+}
+.telegram-ligar {
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+
 /* fundo das conversas (ADR 0070): só atrás das mensagens, sempre discreto */
 .fundo-conversa[data-fundo="pontos"] {
   background-image: radial-gradient(

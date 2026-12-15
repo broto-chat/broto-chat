@@ -604,7 +604,7 @@ export interface Aprovacao {
 }
 
 /** Onde a pessoa decidiu; 'notch' é o painel do Mac (#655). */
-export type LugarDecisao = 'conversa' | 'caixa' | 'celular' | 'notch'
+export type LugarDecisao = 'conversa' | 'caixa' | 'celular' | 'notch' | 'telegram'
 
 export type MetodoDecisao = 'toque' | 'segurar' | 'segurar_teclado' | 'dois_passos'
 
@@ -2023,4 +2023,17 @@ export function tamanhoLegivel(b: number) {
   if (b < 1024) return `${b} B`
   if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`
   return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+}
+
+/** Um chat do Telegram que fala com um agente em nome de uma pessoa (ADR 0071). */
+export interface ChatTelegram {
+  id: Id
+  workspaceId: Id
+  pessoaId: Id
+  agenteId: Id
+  /** a conversa direta da pessoa com o agente, onde tudo fica registrado */
+  conversaId: Id
+  chatId: string
+  nomeChat: string
+  criadoEm: number
 }

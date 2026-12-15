@@ -4,6 +4,7 @@ import type {
   Aprovacao,
   Cargo,
   CargoTime,
+  ChatTelegram,
   Conexao,
   ContaIa,
   Conversa,
@@ -436,6 +437,18 @@ export const api = {
     pede<{ mensagem: Mensagem; resposta: Mensagem }>('POST', w(ws, `/mensagens/${mensagemId}/escolha`), {
       opcao,
     }),
+  // Telegram (ADR 0071)
+  telegram: (ws: string) =>
+    pede<{ bot: { usuario: string } | null; podeConfigurar: boolean; chats: ChatTelegram[] }>(
+      'GET',
+      w(ws, '/telegram'),
+    ),
+  ligaTelegram: (ws: string, token: string) =>
+    pede<{ usuario: string }>('PUT', w(ws, '/telegram'), { token }),
+  tiraTelegram: (ws: string) => pede('DELETE', w(ws, '/telegram')),
+  linkTelegram: (ws: string, agenteId: string) =>
+    pede<{ link: string; expiraEm: number }>('POST', w(ws, '/telegram/link'), { agenteId }),
+  desligaTelegram: (ws: string, id: string) => pede('DELETE', w(ws, `/telegram/chats/${id}`)),
   mensagens: (ws: string, id: string, thread?: string) =>
     pede<Mensagem[]>('GET', w(ws, `/conversas/${id}/mensagens${thread ? `?thread=${thread}` : ''}`)),
   envia: (ws: string, id: string, texto: string, threadId: string | null = null, anexos: string[] = []) =>

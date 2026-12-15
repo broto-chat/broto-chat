@@ -199,6 +199,7 @@ import {
 } from './saude'
 import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
 import { aleatorio, descobre } from './sso'
+import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
 
 type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
@@ -233,6 +234,8 @@ export interface Dependencias {
   enviador?: Enviador
   /** troca o fetch da procura de versão nova e a conferência do atualizador (testes) */
   buscaAtualizacao?: typeof fetch
+  /** fetch para api.telegram.org (os testes trocam) */
+  fetchTelegram?: typeof fetch
   /** prévias de link nas mensagens (testes trocam a rede) */
   previas?: PreviasDeLink
   existeArquivo?: (caminho: string) => boolean
@@ -856,9 +859,29 @@ export function criaApp(d: Dependencias) {
     }
     return true
   }
+  // Telegram (ADR 0071): o que chega no bot entra pelas rotas do app, como a pessoa, com o token dela;
+  // `app` só é usado quando chega algo, depois de montado
+  const telegram = new PonteTelegram({
+    db,
+    cifra,
+    publicUrl: cfg.PUBLIC_URL,
+    ...(d.fetchTelegram ? { fetch: d.fetchTelegram } : {}),
+    chamaApi: (metodo, caminho, token, corpo) =>
+      Promise.resolve(
+        app.request(`http://broto.local${caminho}`, {
+          method: metodo,
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(corpo ? { 'content-type': 'application/json' } : {}),
+          },
+          ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+        }),
+      ),
+  })
   const avisa = (ws: Id, a: Aviso) => {
     central.avisa(ws, a)
     porEmail(ws, a)
+    telegram.aviso(ws, a)
   }
   avisaDoMotor = avisa
 
@@ -2862,6 +2885,83 @@ export function criaApp(d: Dependencias) {
     return c.json(novo)
   })
 
+  // ---- Telegram (ADR 0071)
+
+  w.get('/telegram', (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    return c.json({
+      bot: telegram.estado(ws.id),
+      podeConfigurar: permissoes(c).has('workspace.ajustes'),
+      chats: db
+        .chatsTelegram(ws.id)
+        .filter((x) => x.pessoaId === p.id)
+        .map(({ tokenCifrado: _, tokenHash: __, ...x }) => x),
+    })
+  })
+
+  w.put('/telegram', async (c) => {
+    const ws = c.get('workspace')
+    exige(c, 'workspace.ajustes')
+    const b = await corpo(
+      c,
+      z.object({
+        token: z
+          .string()
+          .trim()
+          .regex(/^\d{5,15}:[\w-]{30,60}$/, 'Token do @BotFather inválido.'),
+      }),
+    )
+    try {
+      const r = await telegram.configura(ws.id, b.token)
+      db.registra({
+        workspaceId: ws.id,
+        tipo: 'telegram.bot',
+        atorTipo: 'pessoa',
+        atorId: c.get('pessoa').id,
+        resumo: `Ligou o bot @${r.usuario} do Telegram`,
+        dados: { usuario: r.usuario },
+      })
+      return c.json(r)
+    } catch {
+      // a mensagem bruta pode trazer a URL com o token: não devolve
+      throw new ErroPedido(400, 'O Telegram recusou o token. Confira se copiou inteiro do @BotFather.')
+    }
+  })
+
+  w.delete('/telegram', (c) => {
+    const ws = c.get('workspace')
+    exige(c, 'workspace.ajustes')
+    telegram.remove(ws.id)
+    db.registra({
+      workspaceId: ws.id,
+      tipo: 'telegram.bot',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: 'Tirou o bot do Telegram',
+      dados: {},
+    })
+    return c.json({ ok: true })
+  })
+
+  w.post('/telegram/link', async (c) => {
+    const ws = c.get('workspace')
+    const b = await corpo(c, z.object({ agenteId: z.string().min(1) }))
+    const a = doWs(db.agente(b.agenteId), ws)
+    exigeFalar(c, a)
+    const r = telegram.codigo(ws.id, c.get('pessoa').id, a.id)
+    if (!r) throw new ErroPedido(409, 'O workspace ainda não tem um bot do Telegram.')
+    return c.json(r)
+  })
+
+  w.delete('/telegram/chats/:id', (c) => {
+    const ws = c.get('workspace')
+    const chat = db.chatsTelegram(ws.id).find((x) => x.id === c.req.param('id'))
+    if (!chat || chat.pessoaId !== c.get('pessoa').id) throw new ErroPedido(404, 'Chat não encontrado.')
+    telegram.desliga(chat)
+    return c.json({ ok: true })
+  })
+
   w.post('/agentes/:id/conversa', (c) => {
     const ws = c.get('workspace')
     const a = doWs(db.agente(c.req.param('id')), ws)
@@ -3825,7 +3925,7 @@ export function criaApp(d: Dependencias) {
         // perguntar: a opção que a pessoa tocou ou o que escreveu
         resposta: z.string().trim().min(1).max(2000).optional(),
         // onde a pessoa decidiu (o cartão mostra "Você aprovou no celular")
-        onde: z.enum(['conversa', 'caixa', 'celular', 'notch']).optional(),
+        onde: z.enum(['conversa', 'caixa', 'celular', 'notch', 'telegram']).optional(),
         // como aprovou: segurar o botão (ms), tecla, dois passos ou toque; ação que não volta pede segurar
         metodo: z.enum(['toque', 'segurar', 'segurar_teclado', 'dois_passos']).optional(),
         segurouMs: z.number().int().min(0).max(600_000).optional(),
@@ -6814,6 +6914,7 @@ export function criaApp(d: Dependencias) {
     githubApp,
     avisa,
     reverificaDominiosSso,
+    telegram,
   }
 }
 

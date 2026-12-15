@@ -866,4 +866,20 @@ export const MIGRACOES: string[] = [
   );
   CREATE INDEX anexos_conversa ON anexos(conversa_id);
   `,
+  // conversas pelo Telegram (ADR 0071): cada chat ligado a uma pessoa e a um agente
+  `
+  CREATE TABLE telegram_chats (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    pessoa_id TEXT NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE,
+    agente_id TEXT NOT NULL REFERENCES agentes(id) ON DELETE CASCADE,
+    conversa_id TEXT NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+    chat_id TEXT NOT NULL,
+    nome_chat TEXT NOT NULL DEFAULT '',
+    token_cifrado TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    criado_em INTEGER NOT NULL,
+    UNIQUE (workspace_id, chat_id)
+  );
+  `,
 ]

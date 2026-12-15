@@ -9,6 +9,7 @@ import { Esqueleto, Falha } from '../../ui/Estados'
 import { Icone } from '../../ui/Icone'
 import { Menu } from '../../ui/Menu'
 import { Modal } from '../../ui/Modal'
+import { TelegramSecao } from './Telegram'
 
 /** Copia e avisa. */
 const copia = (t: string, o_que: string) => {
@@ -52,6 +53,7 @@ export function Integracoes() {
 
   return (
     <>
+      <TelegramSecao />
       <section className="onde-chamam">
         <p className="campo-rotulo">Onde os apps chamam</p>
         <div className="comando-copia">

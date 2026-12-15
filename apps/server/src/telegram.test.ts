@@ -1,0 +1,177 @@
+/** ADR 0071: conversas pelo Telegram. Sem rede: a API do Telegram é trocada por uma falsa. */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+import { decideNoTelegram, pedacos } from './telegram'
+
+setDefaultTimeout(30_000)
+
+describe('pedaços e decisões', () => {
+  test('texto longo vira pedaços que cabem, cortados em linha', () => {
+    const t = `${'a'.repeat(30)}\n${'b'.repeat(30)}\n${'c'.repeat(30)}`
+    expect(pedacos(t, 70)).toEqual([`${'a'.repeat(30)}\n${'b'.repeat(30)}`, 'c'.repeat(30)])
+    expect(pedacos('   ')).toEqual([])
+  })
+  test('só decide no Telegram o que volta e não pede nada digitado', () => {
+    expect(decideNoTelegram({ ferramenta: 'navegador_abrir', irreversivel: false })).toBe(true)
+    expect(decideNoTelegram({ ferramenta: 'enviar_email', irreversivel: true })).toBe(false)
+    expect(decideNoTelegram({ ferramenta: 'cofre_pedir' })).toBe(false)
+    expect(decideNoTelegram({ ferramenta: 'perguntar' })).toBe(false)
+    expect(decideNoTelegram({ ferramenta: 'x', reservada: true })).toBe(false)
+  })
+})
+
+const TOKEN_BOT = '123456789:AAEexemploDeTokenDoBotFather_123456'
+const dir = mkdtempSync(join(tmpdir(), 'broto-telegram-'))
+const banco = new Banco()
+const enviadas: { metodo: string; params: Record<string, unknown> }[] = []
+const falsa = (async (url: string, init?: RequestInit) => {
+  const metodo = String(url).split('/').pop() ?? ''
+  const params = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+  if (metodo === 'getUpdates') {
+    // espera como o long polling, até o servidor parar de ler
+    await new Promise((r) => setTimeout(r, 50))
+    return Response.json({ ok: true, result: [] })
+  }
+  enviadas.push({ metodo, params })
+  if (metodo === 'getMe') return Response.json({ ok: true, result: { username: 'broto_teste_bot' } })
+  return Response.json({ ok: true, result: true })
+}) as unknown as typeof fetch
+
+let criado: ReturnType<typeof criaApp>
+let cookie = ''
+let ws = ''
+const pede = async (metodo: string, caminho: string, corpo?: unknown) => {
+  const r = await criado.app.request(`http://localhost${caminho}`, {
+    method: metodo,
+    headers: { ...(corpo ? { 'content-type': 'application/json' } : {}), cookie },
+    ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+  })
+  // biome-ignore lint/suspicious/noExplicitAny: resposta de teste, conferida com expect
+  return { status: r.status, dados: (await r.json().catch(() => null)) as any }
+}
+const ultima = (metodo: string) => [...enviadas].reverse().find((x) => x.metodo === metodo)
+
+beforeAll(async () => {
+  const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
+  criado = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)), fetchTelegram: falsa })
+  const r = await criado.app.request('http://localhost/api/conta/cadastro', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nome: 'Ana', email: 'ana@tg.test', senha: 'senha-bem-longa-1' }),
+  })
+  cookie = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
+})
+afterAll(() => {
+  criado.telegram.encerra()
+  criado.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('liga o bot, liga um chat por link, conversa nos dois sentidos e desliga', async () => {
+  const tg = criado.telegram
+  expect((await pede('PUT', `/api/w/${ws}/telegram`, { token: 'lixo' })).status).toBe(400)
+  const liga = await pede('PUT', `/api/w/${ws}/telegram`, { token: TOKEN_BOT })
+  expect(liga.dados).toEqual({ usuario: 'broto_teste_bot' })
+  expect(banco.segredo(ws, 'telegram:bot')).not.toContain(TOKEN_BOT)
+
+  const [seiva] = banco.agentes(ws)
+  if (!seiva) throw new Error('sem agente')
+  const link = await pede('POST', `/api/w/${ws}/telegram/link`, { agenteId: seiva.id })
+  const codigo = String(link.dados.link).split('start=')[1] ?? ''
+  expect(link.dados.link).toStartWith('https://t.me/broto_teste_bot?start=')
+
+  // chat que ninguém ligou recebe o caminho para ligar
+  await tg.trata(ws, TOKEN_BOT, { update_id: 1, message: { chat: { id: 99, type: 'private' }, text: 'oi' } })
+  expect(String(ultima('sendMessage')?.params.text)).toContain('ainda não está ligado')
+
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 2,
+    message: { chat: { id: 42, type: 'private', first_name: 'Ana' }, text: `/start ${codigo}` },
+  })
+  expect(String(ultima('sendMessage')?.params.text)).toStartWith('Pronto! Este chat fala com Seiva')
+  // o link vale uma vez só
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 3,
+    message: { chat: { id: 43, type: 'private' }, text: `/start ${codigo}` },
+  })
+  expect(String(ultima('sendMessage')?.params.text)).toContain('venceu ou já foi usado')
+
+  const estado = await pede('GET', `/api/w/${ws}/telegram`)
+  expect(estado.dados.bot).toEqual({ usuario: 'broto_teste_bot' })
+  expect(estado.dados.chats).toHaveLength(1)
+  const chat = estado.dados.chats[0]
+  expect(chat).not.toHaveProperty('tokenCifrado')
+
+  // o que a pessoa escreve vira mensagem dela na conversa direta com o agente
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 4,
+    message: { chat: { id: 42, type: 'private' }, text: 'Resuma meu dia' },
+  })
+  const ana = banco.pessoaPorEmail('ana@tg.test')
+  const dela = banco.mensagens(chat.conversaId).filter((m) => m.autorTipo === 'pessoa')
+  expect(dela.at(-1)?.texto).toBe('Resuma meu dia')
+  expect(dela.at(-1)?.autorId).toBe(ana?.id)
+
+  // a resposta do agente nessa conversa volta ao chat
+  const resposta = banco.criaMensagem({
+    conversaId: chat.conversaId,
+    autorTipo: 'agente',
+    autorId: seiva.id,
+    texto: 'Hoje você tem duas reuniões.',
+  })
+  criado.avisa(ws, { tipo: 'mensagem', conversaId: chat.conversaId, mensagem: resposta })
+  await Bun.sleep(20)
+  expect(ultima('sendMessage')?.params).toMatchObject({ chat_id: '42', text: 'Hoje você tem duas reuniões.' })
+
+  // botão de um pedido que não existe mais não decide nada
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 5,
+    callback_query: {
+      id: 'q1',
+      data: 'ap:naoexiste:a',
+      message: { chat: { id: 42, type: 'private' }, message_id: 7 },
+    },
+  })
+  expect(ultima('answerCallbackQuery')?.params.text).toBe('Este pedido já foi decidido.')
+
+  // chat que não é privado (grupo, canal) é ignorado: nem mensagem nem botão, nem resposta
+  const antes = enviadas.length
+  const msgsAntes = banco.mensagens(chat.conversaId).length
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 50,
+    message: { chat: { id: 42, type: 'group' }, text: 'oi do grupo' },
+  })
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 51,
+    message: { chat: { id: 42, type: 'supergroup' }, text: `/start ${codigo}` },
+  })
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 52,
+    callback_query: {
+      id: 'q2',
+      data: 'ap:naoexiste:a',
+      message: { chat: { id: 42, type: 'group' }, message_id: 8 },
+    },
+  })
+  expect(enviadas.length).toBe(antes)
+  expect(banco.mensagens(chat.conversaId).length).toBe(msgsAntes)
+
+  // desligar revoga o token do chat: escrever de novo pede para ligar
+  expect((await pede('DELETE', `/api/w/${ws}/telegram/chats/${chat.id}`)).status).toBe(200)
+  await tg.trata(ws, TOKEN_BOT, {
+    update_id: 6,
+    message: { chat: { id: 42, type: 'private' }, text: 'oi de novo' },
+  })
+  expect(String(ultima('sendMessage')?.params.text)).toContain('ainda não está ligado')
+
+  expect((await pede('DELETE', `/api/w/${ws}/telegram`)).status).toBe(200)
+  expect(banco.segredo(ws, 'telegram:bot')).toBeNull()
+  expect((await pede('GET', `/api/w/${ws}/telegram`)).dados.bot).toBeNull()
+})
