@@ -10,7 +10,14 @@ import type { EventEmitter } from 'node:events'
 export type AcaoPagina =
   | { acao: 'ler' }
   | { acao: 'clicar'; alvo: string }
-  | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean; campo?: 'senha' | 'usuario' }
+  | {
+      acao: 'preencher'
+      alvo: string
+      texto: string
+      enviar?: boolean
+      campo?: 'senha' | 'usuario'
+      site?: string
+    }
 
 export interface Pagina {
   url: string
@@ -147,7 +154,7 @@ export function lancaNavegador(
 const ACHA = `
 const visivel = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
 const rotulo = (el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText)
-  || el.placeholder || el.innerText || (el.type !== 'password' ? el.value : '') || el.name || el.title || '').trim().replace(/\\s+/g, ' ')
+  || el.placeholder || el.innerText || (['button', 'submit', 'reset'].includes(el.type) ? el.value : '') || el.name || el.title || '').trim().replace(/\\s+/g, ' ')
 const acha = (alvo, seletor) => {
   try { const el = document.querySelector(alvo); if (el) return el } catch {}
   const quer = alvo.trim().toLowerCase()
@@ -184,8 +191,12 @@ export const jsPreencher = (
   texto: string,
   enviar: boolean,
   tipo?: 'senha' | 'usuario',
+  site?: string,
 ) => `(() => {
 ${ACHA}
+  const site = ${JSON.stringify(site ?? '')}
+  if (site && !(location.hostname === site || location.hostname.endsWith('.' + site)))
+    throw new Error('este item do cofre não vale para o site desta página')
   const el = acha(${JSON.stringify(alvo)}, 'input:not([type=hidden]), textarea, select, [contenteditable=true]')
   if (!el) throw new Error('não achei o campo ' + ${JSON.stringify(JSON.stringify(alvo))})
   const ehSenha = el instanceof HTMLInputElement && el.type === 'password'
@@ -214,7 +225,7 @@ export async function naPagina(nav: Navegador, a: AcaoPagina): Promise<{ feito: 
   let feito = ''
   if (a.acao === 'clicar') feito = `Cliquei em "${await nav.avalia<string>(jsClicar(a.alvo))}".`
   if (a.acao === 'preencher') {
-    const campo = await nav.avalia<string>(jsPreencher(a.alvo, a.texto, Boolean(a.enviar), a.campo))
+    const campo = await nav.avalia<string>(jsPreencher(a.alvo, a.texto, Boolean(a.enviar), a.campo, a.site))
     feito = `Preenchi "${campo}"${a.enviar ? ' e enviei' : ''}.`
   }
   if (a.acao !== 'ler') await Bun.sleep(900)

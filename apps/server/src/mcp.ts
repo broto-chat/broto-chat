@@ -134,9 +134,9 @@ export function emFluxo(responde: () => Promise<unknown>, sinal?: AbortSignal, p
       sinal?.addEventListener('abort', () => clearInterval(ping), { once: true })
       responde()
         .then((r) => manda(`event: message\ndata: ${JSON.stringify(r)}\n\n`))
-        .catch((e) =>
+        .catch(() =>
           manda(
-            `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: (e as Error).message } })}\n\n`,
+            `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'erro interno ao responder' } })}\n\n`,
           ),
         )
         .finally(() => {

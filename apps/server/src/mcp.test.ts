@@ -182,4 +182,11 @@ describe('MCP em fluxo', () => {
     const dados = lido.split('\n').find((l) => l.startsWith('data: '))
     expect(JSON.parse(dados?.slice(6) ?? '{}')).toEqual({ jsonrpc: '2.0', id: 7, result: { ok: true } })
   })
+
+  test('se a resposta falha, o erro vai com mensagem fixa, sem o texto da exceção', async () => {
+    const r = emFluxo(() => Promise.reject(new Error('senha-do-banco-123')), undefined, 1000)
+    const texto = await new Response(r.body).text()
+    expect(texto).not.toContain('senha-do-banco-123')
+    expect(texto).toContain('erro interno ao responder')
+  })
 })

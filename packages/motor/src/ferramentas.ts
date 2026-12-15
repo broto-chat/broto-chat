@@ -2597,6 +2597,17 @@ function maquinaLivre(ctx: Contexto) {
 /** Uma foto da tela, para o modelo ver o resultado do que fez. */
 async function foto(ctx: Contexto, texto: string): Promise<Saida> {
   const m = maquinaLivre(ctx)
+  const e = SEGREDOS_USADOS.get(ctx.agente.id)
+  if (e) {
+    // a página pode estar mostrando uma senha do cofre (ex.: "mostrar senha"): confere antes de tirar a foto
+    try {
+      await naPagina(ctx, { acao: 'ler' })
+    } catch {
+      e.vistoNaPagina = false
+    }
+    if (e.vistoNaPagina)
+      return `${texto} Não tirei a foto: a página mostra um valor do cofre. Esconda o valor (feche o "mostrar senha") e peça de novo.`.trim()
+  }
   await Bun.sleep(400)
   const t = await m.central.pede<RespostaTela>(
     m.id,
@@ -2862,11 +2873,78 @@ type AcaoPagina =
 
 async function naPagina(ctx: Contexto, a: AcaoPagina) {
   const m = maquinaLivre(ctx)
-  return m.central.pede<RespostaPagina>(
-    m.id,
-    { tipo: 'pagina', agente: ctx.agente.id, ...conv(ctx), ...a },
-    30_000,
-  )
+  try {
+    const r = await m.central.pede<RespostaPagina>(
+      m.id,
+      { tipo: 'pagina', agente: ctx.agente.id, ...conv(ctx), ...a },
+      30_000,
+    )
+    return escondePagina(ctx.agente.id, r)
+  } catch (e) {
+    throw new Error(escondeSegredos(ctx.agente.id, (e as Error).message))
+  }
+}
+
+// ---- valores do cofre que o agente usou: nunca voltam a ele, nem na página, nem na foto
+
+const SEGREDOS_USADOS = new Map<Id, { valores: Set<string>; vistoNaPagina: boolean }>()
+const MAX_AGENTES_COM_SEGREDOS = 500
+
+/** Guarda, só na memória do servidor, o valor que o agente acabou de usar, para escondê-lo depois. */
+function lembraSegredo(agenteId: Id, valor: string) {
+  if (valor.length < 3) return
+  let e = SEGREDOS_USADOS.get(agenteId)
+  if (!e) {
+    if (SEGREDOS_USADOS.size >= MAX_AGENTES_COM_SEGREDOS) {
+      const primeiro = SEGREDOS_USADOS.keys().next().value
+      if (primeiro) SEGREDOS_USADOS.delete(primeiro)
+    }
+    e = { valores: new Set(), vistoNaPagina: false }
+    SEGREDOS_USADOS.set(agenteId, e)
+  }
+  e.valores.add(valor)
+}
+
+/** Troca por •••• cada valor do cofre que este agente já usou. */
+export function escondeSegredos(agenteId: Id, t: string) {
+  const e = SEGREDOS_USADOS.get(agenteId)
+  if (!e) return t
+  let r = t
+  for (const v of [...e.valores].sort((a, b) => b.length - a.length)) r = r.split(v).join('••••')
+  return r
+}
+
+/** Esconde os valores do cofre em tudo que a página devolve; se a página os mostrava, a foto fica retida. */
+function escondePagina(agenteId: Id, r: RespostaPagina): RespostaPagina {
+  const e = SEGREDOS_USADOS.get(agenteId)
+  if (!e) return r
+  const es = (t: string) => escondeSegredos(agenteId, t)
+  const p = r.pagina
+  const visto = es(JSON.stringify([r.feito, p])) !== JSON.stringify([r.feito, p])
+  e.vistoNaPagina = visto
+  return {
+    ...r,
+    feito: es(r.feito ?? ''),
+    pagina: {
+      ...p,
+      url: es(p.url),
+      titulo: es(p.titulo),
+      texto: es(p.texto),
+      links: p.links.map((l) => ({ texto: es(l.texto), href: es(l.href) })),
+      campos: p.campos.map((c) => ({ ...c, nome: es(c.nome), rotulo: es(c.rotulo) })),
+    },
+  }
+}
+
+/** O endereço (sem esquema, caminho nem porta) a que um item do cofre está preso. */
+export function hostDoSite(site: string) {
+  return site
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/:\d+$/, '')
+    .replace(/^\*\./, '')
 }
 
 /** A página em texto para o modelo: o essencial primeiro, o texto cortado no limite. */
@@ -2983,7 +3061,19 @@ async function valorDoCofre(ctx: Contexto, id: Id) {
       dados: { itemId: id },
     })
   ctx.db.marcaUsoCofre(id)
+  lembraSegredo(ctx.agente.id, v)
   return v
+}
+
+/** O login só vale na página do site dele: confere o endereço aberto antes de pôr qualquer valor. */
+async function confereSiteDoItem(ctx: Contexto, nome: string, site: string) {
+  let url = ''
+  try {
+    url = (await naPagina(ctx, { acao: 'ler' })).pagina.url
+  } catch {
+    throw new Error(`não consegui conferir o site da página aberta; "${nome}" só vale em ${site}`)
+  }
+  if (!siteLiberado([site], url)) throw new Error(`"${nome}" só vale em ${site}; a página aberta é outra`)
 }
 
 FERRAMENTAS.push(
@@ -3034,6 +3124,12 @@ FERRAMENTAS.push(
       `Pôr ${a.campo === 'usuario' ? 'o usuário' : 'a senha'} de "${texto(a.nome)}"${texto(a.campo_da_pagina) ? ` em "${texto(a.campo_da_pagina).slice(0, 30)}"` : ''}${a.enviar ? ' e enviar' : ''}`,
     async executa(ctx, a) {
       const it = itemDoCofre(ctx, texto(a.nome))
+      const site = it.tipo === 'login' ? hostDoSite(it.site ?? '') : ''
+      if (it.tipo === 'login') {
+        if (!site)
+          throw new Error(`"${it.nome}" não tem site no cofre; peça a uma pessoa para pôr o site do login`)
+        await confereSiteDoItem(ctx, it.nome, site)
+      }
       const valor = a.campo === 'usuario' && it.tipo === 'login' ? it.usuario : await valorDoCofre(ctx, it.id)
       const qual = a.campo === 'usuario' ? 'o usuário' : 'a senha'
       const alvo = texto(a.campo_da_pagina).trim()
@@ -3045,6 +3141,7 @@ FERRAMENTAS.push(
           texto: valor,
           enviar: Boolean(a.enviar),
           campo: tipo,
+          ...(site ? { site } : {}),
         })
         // o valor nunca volta ao agente, nem no texto da página
         const esconde = (t: string) => (valor.length >= 3 ? t.split(valor).join('••••') : t)

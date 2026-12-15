@@ -17,7 +17,11 @@ afterEach(() => {
   for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true })
 })
 
-function prepara(chamadas: Chamada[], acessoCofre: 'ler' | 'escrever' | 'nenhum' = 'ler') {
+function prepara(
+  chamadas: Chamada[],
+  acessoCofre: 'ler' | 'escrever' | 'nenhum' = 'ler',
+  pagina: { url: string; texto?: string; rotulo?: string } = { url: 'https://homolog.x' },
+) {
   const dataDir = mkdtempSync(join(tmpdir(), 'broto-cofre-digitar-'))
   pastas.push(dataDir)
   const db = new Banco()
@@ -44,11 +48,11 @@ function prepara(chamadas: Chamada[], acessoCofre: 'ler' | 'escrever' | 'nenhum'
           feito: 'Preenchi "Senha".',
           // uma página mal feita que mostra o que foi digitado não pode vazar o valor
           pagina: {
-            url: 'https://homolog.x',
+            url: pagina.url,
             titulo: 'Entrar',
-            texto: `Senha: ${SENHA}`,
+            texto: pagina.texto ?? `Senha: ${SENHA}`,
             links: [],
-            campos: [],
+            campos: pagina.rotulo ? [{ tipo: 'text', nome: 'senha', rotulo: pagina.rotulo }] : [],
           },
         } as T
       return { png: 'iVBORw0KGgo=', largura: 1280, altura: 800 } as T
@@ -138,7 +142,10 @@ describe('cofre_digitar', () => {
     ])
     pede('entre no homolog')
     await aprovaTudo()
-    const ordem = ordens.find((o) => o.tipo === 'pagina') as Extract<Ordem, { tipo: 'pagina' }>
+    const ordem = ordens.find((o) => o.tipo === 'pagina' && o.acao === 'preencher') as Extract<
+      Ordem,
+      { tipo: 'pagina' }
+    >
     expect(ordem).toMatchObject({
       acao: 'preencher',
       alvo: 'Senha',
@@ -161,5 +168,73 @@ describe('cofre_digitar', () => {
     pede('entre no homolog')
     await aprovaTudo()
     expect(ordens.find((o) => o.tipo === 'teclado')).toMatchObject({ texto: 'qa@x' })
+  })
+
+  test('o login não é digitado em outra página: nada é preenchido', async () => {
+    const { pede, vistos, ordens, aprovaTudo } = prepara(
+      [
+        {
+          id: 'c1',
+          nome: 'cofre_digitar',
+          argumentos: { nome: 'homolog', campo: 'senha', campo_da_pagina: 'Senha' },
+        },
+      ],
+      'ler',
+      { url: 'https://evil.example/entrar' },
+    )
+    pede('entre no homolog')
+    await aprovaTudo()
+    expect(ordens.some((o) => o.tipo === 'pagina' && o.acao === 'preencher')).toBe(false)
+    expect(ordens.some((o) => o.tipo === 'teclado')).toBe(false)
+    expect(JSON.stringify(vistos.at(-1)?.turnos)).toContain('só vale em homolog.x')
+  })
+
+  test('o site do item vai na ordem, para a página conferir de novo', async () => {
+    const { pede, ordens, aprovaTudo } = prepara([
+      {
+        id: 'c1',
+        nome: 'cofre_digitar',
+        argumentos: { nome: 'homolog', campo: 'senha', campo_da_pagina: 'Senha' },
+      },
+    ])
+    pede('entre no homolog')
+    await aprovaTudo()
+    const ordem = ordens.find((o) => o.tipo === 'pagina' && o.acao === 'preencher')
+    expect(ordem).toMatchObject({ site: 'homolog.x' })
+  })
+
+  test('sem campo da página, usuário digitado só no site do item', async () => {
+    const { pede, ordens, aprovaTudo } = prepara(
+      [{ id: 'c1', nome: 'cofre_digitar', argumentos: { nome: 'homolog', campo: 'usuario' } }],
+      'ler',
+      { url: 'https://outro.site' },
+    )
+    pede('entre no homolog')
+    await aprovaTudo()
+    expect(ordens.some((o) => o.tipo === 'teclado')).toBe(false)
+  })
+
+  test('depois de usar a senha, a leitura da página e a foto não a mostram (mostrar senha)', async () => {
+    const { pede, vistos, ordens, aprovaTudo } = prepara(
+      [
+        {
+          id: 'c1',
+          nome: 'cofre_digitar',
+          argumentos: { nome: 'homolog', campo: 'senha', campo_da_pagina: 'Senha' },
+        },
+        { id: 'c2', nome: 'navegador_ler', argumentos: {} },
+        { id: 'c3', nome: 'tela_ver', argumentos: {} },
+      ],
+      'ler',
+      { url: 'https://homolog.x', texto: 'tudo certo', rotulo: SENHA },
+    )
+    pede('entre no homolog')
+    await aprovaTudo()
+    const fim = JSON.stringify(vistos.at(-1)?.turnos)
+    expect(fim).not.toContain(SENHA)
+    expect(fim).not.toContain('iVBORw0KGgo=')
+    expect(fim).toContain('••••')
+    expect(fim).toContain('Não tirei a foto')
+    expect(ordens.filter((o) => o.tipo === 'tela')).toHaveLength(0)
   })
 })

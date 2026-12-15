@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { jsPreencher } from './pagina'
 
 /** Roda o script da página num DOM mínimo: um só campo, do tipo dado. */
-function roda(js: string, tipo: string) {
+function roda(js: string, tipo: string, hostname = 'x.com') {
   class Campo {
     _v = ''
     get value() {
@@ -33,8 +33,9 @@ function roda(js: string, tipo: string) {
   const document = { querySelector: () => campo, querySelectorAll: () => [campo] }
   const corpo = `const HTMLInputElement = Campo; const HTMLTextAreaElement = Outro; const HTMLSelectElement = Outro
     return ${js}`
-  const r = new Function('document', 'Campo', 'Outro', 'Event', 'KeyboardEvent', corpo)(
+  const r = new Function('document', 'location', 'Campo', 'Outro', 'Event', 'KeyboardEvent', corpo)(
     document,
+    { hostname },
     Campo,
     Outro,
     Event,
@@ -61,5 +62,13 @@ describe('jsPreencher com tipo (cofre_digitar)', () => {
 
   test('sem tipo (navegador_preencher) nada muda', () => {
     expect(roda(jsPreencher('q', 'x', false), 'text').campo.value).toBe('x')
+  })
+
+  test('o item do cofre só vale no site dele', () => {
+    const js = jsPreencher('q', 'segredo', false, 'senha', 'banco.com')
+    expect(() => roda(js, 'password', 'evil.com')).toThrow('não vale para o site')
+    expect(() => roda(js, 'password', 'banco.com.evil.com')).toThrow('não vale para o site')
+    expect(roda(js, 'password', 'banco.com').campo.value).toBe('segredo')
+    expect(roda(js, 'password', 'www.banco.com').campo.value).toBe('segredo')
   })
 })
