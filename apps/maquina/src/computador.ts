@@ -436,11 +436,28 @@ export class Computador {
       const perfil = join(this.pasta(agente), '.navegador')
       const args = [`--user-data-dir=${perfil}`, '--no-first-run', '--no-default-browser-check', url]
       const aberto = this.navegadores.get(agente)
-      if (aberto?.aberto) await aberto.abre(url)
-      else {
-        this.navegadores.set(agente, lancaNavegador(bin, args))
-        await Bun.sleep(1500)
+      if (aberto?.aberto) {
+        try {
+          await aberto.abre(url)
+          return { ok: true }
+        } catch {
+          // travado: fecha e abre outro com o mesmo perfil
+          aberto.kill()
+          await Bun.sleep(500)
+        }
       }
+      this.navegadores.set(agente, lancaNavegador(bin, args))
+      await Bun.sleep(1500)
+      return { ok: true }
+    })
+  }
+
+  /** Fecha o navegador do agente; o perfil (e os logins) fica para o próximo. */
+  fechaNavegador(agente: string) {
+    return this.vez(agente, 'fechou o navegador', async () => {
+      this.navegadores.get(agente)?.kill()
+      this.navegadores.delete(agente)
+      await Bun.sleep(500)
       return { ok: true }
     })
   }

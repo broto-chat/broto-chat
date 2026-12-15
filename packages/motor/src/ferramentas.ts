@@ -1159,6 +1159,7 @@ export const DA_MAQUINA = new Set([
   'navegador_preencher',
   'pedir_ajuda_na_tela',
   'navegador_baixados',
+  'navegador_reiniciar',
   'entregar_baixado',
 ])
 
@@ -1562,6 +1563,22 @@ FERRAMENTAS.push({
     return it.tipo === 'login'
       ? `Guardado no cofre: login "${it.nome}" (usuário ${it.usuario || 'sem usuário'}). Para entrar, clique no campo e use cofre_digitar.`
       : `Guardada no cofre: ${it.nome}. Use em rodar_comando com segredos: ["${it.nome}"], ou cofre_digitar.`
+  },
+})
+
+FERRAMENTAS.push({
+  nome: 'navegador_reiniciar',
+  grupo: 'computador',
+  nivel: 'escrever',
+  descricao:
+    'Fecha o seu navegador quando ele travar, não responder ou ficar cheio de abas, para abrir de novo com navegador_abrir. Os logins ficam: o perfil é o mesmo.',
+  parametros: obj({}),
+  risco: () => 'baixo',
+  titulo: () => 'Reiniciar o navegador',
+  async executa(ctx) {
+    const m = maquinaLivre(ctx)
+    await m.central.pede(m.id, { tipo: 'navegador-fecha', agente: ctx.agente.id }, 20_000)
+    return 'Navegador fechado. Abra de novo com navegador_abrir; os logins continuam.'
   },
 })
 

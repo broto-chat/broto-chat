@@ -30,6 +30,8 @@ export type Ordem =
     }
   | { tipo: 'teclado'; agente: Id; conversa?: Id; texto?: string; teclas?: string }
   | { tipo: 'navegador'; agente: Id; conversa?: Id; url: string }
+  /** fecha o navegador do agente (travado, ou para começar de novo); o próximo abrir liga outro */
+  | { tipo: 'navegador-fecha'; agente: Id }
   | ({ tipo: 'pagina'; agente: Id; conversa?: Id } & (
       | { acao: 'ler' }
       | { acao: 'clicar'; alvo: string }

@@ -70,7 +70,7 @@ function prepara(chamadas: Chamada[], nomeNaMaquina = 'Relatório 07-12.xlsx') {
     instrucoes: '',
     provedor: 'demo',
     modelo: 'demo',
-    acessos: { conversas: 'escrever', computador: 'ler' },
+    acessos: { conversas: 'escrever', computador: 'escrever' },
     responsavelId: p.id,
   })
   const conversa = motor.direta(w.id, p.id, teo)
@@ -128,5 +128,12 @@ describe('downloads do navegador', () => {
     const [e] = db.entregas(teo.workspaceId, 10)
     expect(e?.caminho).toBe('baixados/_.._fora.xlsx')
     expect(existsSync(join(dataDir, 'fora.xlsx'))).toBe(false)
+  })
+
+  test('navegador_reiniciar fecha o navegador do agente na máquina', async () => {
+    const { motor, teo, pede, ordens } = prepara([{ id: 'c1', nome: 'navegador_reiniciar', argumentos: {} }])
+    pede('o navegador travou, reinicie')
+    await motor.ocioso()
+    expect(ordens).toContainEqual({ tipo: 'navegador-fecha', agente: teo.id })
   })
 })

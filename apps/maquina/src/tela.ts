@@ -184,12 +184,30 @@ export class Telas {
       url,
     ]
     if (d.navegador?.aberto) {
-      // já aberto: abre o endereço numa aba nova da mesma janela
-      await d.navegador.abre(url)
-    } else {
-      preparaDownloads(perfil, this.pasta(agente))
-      d.navegador = lancaNavegador(r.navegador, args, this.env(d, agente))
-      await Bun.sleep(1500)
+      // já aberto: abre o endereço numa aba nova da mesma janela. Travado (não respondeu), fecha e
+      // abre outro com o mesmo perfil: os logins ficam
+      try {
+        await d.navegador.abre(url)
+        return { ok: true }
+      } catch {
+        d.navegador.kill()
+        d.navegador = null
+        await Bun.sleep(500)
+      }
+    }
+    preparaDownloads(perfil, this.pasta(agente))
+    d.navegador = lancaNavegador(r.navegador, args, this.env(d, agente))
+    await Bun.sleep(1500)
+    return { ok: true }
+  }
+
+  /** Fecha o navegador do agente; o perfil (e os logins) fica para o próximo. */
+  async fechaNavegador(agente: string) {
+    const d = this.telas.get(agente)
+    if (d?.navegador) {
+      d.navegador.kill()
+      d.navegador = null
+      await Bun.sleep(500)
     }
     return { ok: true }
   }
