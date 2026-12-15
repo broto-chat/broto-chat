@@ -254,7 +254,7 @@ const SEGREDOS = [
   'OPENAI_API_KEY',
   'OPENAI_BASE_URL',
   'OLLAMA_URL',
-  // busca na web dos agentes (ADR 0072): sem nenhum dos dois, vai pelo DuckDuckGo
+  // busca na web dos agentes (ADR 0074): sem nenhum dos dois, vai pelo DuckDuckGo
   'BRAVE_API_KEY',
   'SEARXNG_URL',
 ] as const

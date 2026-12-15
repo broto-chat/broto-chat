@@ -75,4 +75,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0070](0070-fundo-das-conversas.md) | Fundo das conversas: escolha de cada pessoa neste navegador, para todas ou por conversa, na cor da conversa (aceito) |
 | [0071](0071-conversas-pelo-telegram.md) | Conversas pelo Telegram: um bot por workspace lido por long polling, cada pessoa liga o chat por link, tudo pelas rotas do app com um token pessoal revogável (aceito) |
 | [0072](0072-assinatura-do-sha256sums.md) | O SHA256SUMS de cada lançamento é assinado com minisign e a chave pública fica no código; verificação pronta, ligação ao atualizador depois da chave do Enrick (proposto) |
-| [0072](0072-busca-na-web-e-imagens-da-web.md) | Busca na web (Brave, SearXNG ou DuckDuckGo sem chave) e imagens da web na resposta, copiadas e entregues (aceito) |
+| [0074](0074-busca-na-web-e-imagens-da-web.md) | Busca na web (Brave, SearXNG ou DuckDuckGo sem chave) e imagens da web na resposta, copiadas e entregues (aceito) |

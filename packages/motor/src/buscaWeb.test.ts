@@ -1,4 +1,4 @@
-/** ADR 0072: busca na web e imagens da web. Sem rede: o fetch e o DNS são trocados. */
+/** ADR 0074: busca na web e imagens da web. Sem rede: o fetch e o DNS são trocados. */
 import { describe, expect, test } from 'bun:test'
 import { baixaImagem, buscaNaWeb, formatoDaImagem, lePaginaDuckDuckGo } from './buscaWeb'
 

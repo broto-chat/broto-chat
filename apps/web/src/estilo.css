@@ -5924,7 +5924,7 @@ kbd {
   border-radius: var(--raio-controle);
 }
 
-/* imagem entregue pelo agente (ADR 0072): aparece na resposta, com a origem embaixo */
+/* imagem entregue pelo agente (ADR 0074): aparece na resposta, com a origem embaixo */
 .imagem-entregue {
   display: inline-grid;
   gap: 4px;
@@ -5952,7 +5952,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* imagem entregue pelo agente (ADR 0072): aparece na resposta, com a origem embaixo */
+/* imagem entregue pelo agente (ADR 0074): aparece na resposta, com a origem embaixo */
 .imagem-entregue {
   display: inline-grid;
   gap: 4px;

@@ -1,4 +1,4 @@
-# 0072. Busca na web e imagens da web na resposta
+# 0074. Busca na web e imagens da web na resposta
 
 - Status: aceito
 - Data: 2026-12-15

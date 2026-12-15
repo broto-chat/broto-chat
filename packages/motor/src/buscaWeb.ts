@@ -1,5 +1,5 @@
 /**
- * Busca na web e imagens da web (ADR 0072). A busca usa o primeiro motor disponível: Brave (com
+ * Busca na web e imagens da web (ADR 0074). A busca usa o primeiro motor disponível: Brave (com
  * a chave do time), SearXNG (o do time) e, sem nenhum dos dois, o DuckDuckGo em HTML, que não
  * pede chave. Tudo passa pela mesma proteção de rede dos agentes.
  */
