@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import type { Banco } from '@broto/db'
 import {
@@ -33,6 +33,7 @@ import {
   type RespostaTela,
   type Risco,
   redige,
+  resumoDeArquivo,
   type Setor,
   secoesDe,
   tipoDe,
@@ -471,6 +472,18 @@ export async function portaoAntesDoPr(
   return null
 }
 
+async function comecoDoArquivo(alvo: string, formato: string, tamanho: number) {
+  const f = await open(alvo, 'r').catch(() => null)
+  if (!f) return ''
+  try {
+    const b = Buffer.alloc(Math.min(4096, tamanho))
+    const { bytesRead } = await f.read(b, 0, b.length, 0)
+    return resumoDeArquivo(formato, b.subarray(0, bytesRead), tamanho)
+  } finally {
+    await f.close()
+  }
+}
+
 /**
  * Cria a entrega de um arquivo da pasta do agente (trazido da máquina, se for o caso) e põe o
  * cartão na conversa.
@@ -494,9 +507,8 @@ async function entregaDoArquivo(ctx: Contexto, caminho: string, titulo: string) 
     caminho,
     tamanho: info.size,
   })
-  const inicio = TIPOS_DE_IMAGEM[`.${formato}`]
-    ? ''
-    : (await readFile(alvo, 'utf8').catch(() => '')).replace(/\s+/g, ' ').slice(0, 140)
+  // só o começo do arquivo: um vídeo ou um zip nunca vira texto no cartão
+  const inicio = TIPOS_DE_IMAGEM[`.${formato}`] ? '' : await comecoDoArquivo(alvo, formato, info.size)
   ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: inicio })
   ctx.avisa({ tipo: 'entrega', entrega: e })
   return e
@@ -3290,7 +3302,13 @@ FERRAMENTAS.push(
         caminho,
         tamanho: bytes.length,
       })
-      ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: '' })
+      ctx.partes.push({
+        tipo: 'entrega',
+        entregaId: e.id,
+        titulo: e.titulo,
+        formato,
+        resumo: resumoDeArquivo(formato, bytes, bytes.length),
+      })
       ctx.avisa({ tipo: 'entrega', entrega: e })
       return `Entrega criada: ${e.titulo} (${tamanhoLegivel(bytes.length)}). A pessoa já pode abrir na conversa.`
     },

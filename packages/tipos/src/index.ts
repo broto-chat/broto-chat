@@ -2099,6 +2099,109 @@ export function tamanhoLegivel(b: number) {
   return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
 }
 
+/** Formatos que nunca são texto, mesmo quando os primeiros bytes parecem. */
+export const FORMATOS_BINARIOS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
+  'ico',
+  'heic',
+  'avif',
+  'tif',
+  'tiff',
+  'webm',
+  'mp4',
+  'mov',
+  'm4v',
+  'mkv',
+  'avi',
+  'mp3',
+  'wav',
+  'ogg',
+  'oga',
+  'm4a',
+  'flac',
+  'opus',
+  'zip',
+  'gz',
+  'tgz',
+  'tar',
+  'bz2',
+  'xz',
+  '7z',
+  'rar',
+  'zst',
+  'pdf',
+  'xlsx',
+  'xls',
+  'docx',
+  'doc',
+  'pptx',
+  'ppt',
+  'odt',
+  'ods',
+  'odp',
+  'epub',
+  'bin',
+  'exe',
+  'dmg',
+  'pkg',
+  'deb',
+  'rpm',
+  'apk',
+  'ipa',
+  'so',
+  'dylib',
+  'dll',
+  'wasm',
+  'class',
+  'jar',
+  'sqlite',
+  'db',
+  'woff',
+  'woff2',
+  'ttf',
+  'otf',
+  'psd',
+  'sketch',
+  'fig',
+])
+
+/** Os primeiros bytes de um arquivo parecem texto: sem byte nulo, UTF-8 válido, pouco controle. */
+export function pareceTexto(bytes: Uint8Array) {
+  const amostra = bytes.subarray(0, 4096)
+  if (amostra.includes(0)) return false
+  let controle = 0
+  for (const b of amostra) if (b < 32 && b !== 9 && b !== 10 && b !== 13 && b !== 12) controle++
+  if (controle > amostra.length * 0.05) return false
+  try {
+    // um caractere cortado no fim da amostra não conta como erro
+    new TextDecoder('utf-8', { fatal: true }).decode(amostra.subarray(0, Math.max(0, amostra.length - 3)))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Um resumo de texto que veio de um arquivo binário (bytes trocados por �, controle no meio). */
+export function resumoEstragado(t: string) {
+  for (const ch of t) {
+    const c = ch.codePointAt(0) ?? 0
+    // substituto de byte inválido, controle C0 (menos tab e quebras) e controle C1
+    if (c === 0xfffd || (c < 32 && c !== 9 && c !== 10 && c !== 13) || (c >= 0x7f && c <= 0x9f)) return true
+  }
+  return false
+}
+
+/** A primeira linha de um arquivo para o cartão: o começo do texto, ou o tamanho se for binário. */
+export function resumoDeArquivo(formato: string, bytes: Uint8Array, tamanho: number) {
+  if (FORMATOS_BINARIOS.has(formato.toLowerCase()) || !pareceTexto(bytes)) return tamanhoLegivel(tamanho)
+  return new TextDecoder().decode(bytes.subarray(0, 2048)).replace(/\s+/g, ' ').trim().slice(0, 140)
+}
+
 /** A contagem de uma enquete: votos por opção, quem votou em cada uma e quantas pessoas votaram. */
 export function contaEnquete(e: { opcoes: string[]; votos: Record<Id, number[]> }) {
   const porOpcao = e.opcoes.map(() => [] as Id[])

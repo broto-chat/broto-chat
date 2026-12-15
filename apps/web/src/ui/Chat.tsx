@@ -5,6 +5,7 @@ import {
   type Mensagem as Msg,
   type Parte,
   type Passo,
+  resumoEstragado,
   tamanhoLegivel,
 } from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
@@ -125,13 +126,28 @@ export function CartaoArquivo({ parte }: { parte: Extract<Parte, { tipo: 'entreg
   const ws = useEstado((e) => e.ws) as string
   const url = api.urlEntrega(ws, parte.entregaId)
   // imagem entregue (da web ou feita pelo agente) aparece; o resto é o cartão do arquivo
+  // resumo antigo tirado de um arquivo binário (vídeo, zip) não aparece como texto quebrado
+  const resumo = resumoEstragado(parte.resumo) ? '' : parte.resumo
+  if (['webm', 'mp4', 'm4v', 'mov'].includes(parte.formato))
+    return (
+      <figure className="imagem-entregue video-entregue">
+        <video src={url} controls preload="metadata">
+          <track kind="captions" />
+        </video>
+        <figcaption>
+          <a href={url} download title="Baixar">
+            {resumo ? `${parte.titulo} · ${resumo}` : parte.titulo}
+          </a>
+        </figcaption>
+      </figure>
+    )
   if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(parte.formato))
     return (
       <figure className="imagem-entregue">
         <a href={url} target="_blank" rel="noreferrer" title={parte.titulo}>
           <img src={url} alt={parte.titulo} loading="lazy" />
         </a>
-        <figcaption>{parte.resumo ? `${parte.titulo} · ${parte.resumo}` : parte.titulo}</figcaption>
+        <figcaption>{resumo ? `${parte.titulo} · ${resumo}` : parte.titulo}</figcaption>
       </figure>
     )
   return (
@@ -143,7 +159,7 @@ export function CartaoArquivo({ parte }: { parte: Extract<Parte, { tipo: 'entreg
         <span className="arquivo-nome">{parte.titulo}</span>
         <span className="arquivo-sub">
           {parte.formato.toUpperCase()}
-          {parte.resumo ? ` · ${parte.resumo}` : ''}
+          {resumo ? ` · ${resumo}` : ''}
         </span>
       </span>
       <a className="botao-icone" href={url} download aria-label={`Baixar ${parte.titulo}`} title="Baixar">
