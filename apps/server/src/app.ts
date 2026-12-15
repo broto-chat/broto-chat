@@ -266,8 +266,10 @@ function exigeJson(c: { req: { header: (n: string) => string | undefined } }) {
 /** Nome de arquivo seguro para guardar e mostrar: sem pasta, sem controle, até 120 caracteres. */
 export function nomeDeAnexo(bruto: string) {
   const base = bruto.split(/[\\/]/).pop() ?? ''
-  const limpo = base
-    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+  // caracteres de controle (abaixo de espaço, e o DEL) e os que o Windows não aceita saem
+  const limpo = [...base]
+    .filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127 && !'<>:"|?*'.includes(ch))
+    .join('')
     .replace(/^\.+/, '')
     .trim()
   if (!limpo) return ''
