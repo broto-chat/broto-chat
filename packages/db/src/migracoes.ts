@@ -923,4 +923,20 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE tarefas ADD COLUMN provas TEXT NOT NULL DEFAULT '[]';
   `,
+  // o que uma importação de time trouxe: diz à próxima o que ela criou e se mudou
+  `
+  CREATE TABLE importados (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    pessoa_id TEXT NOT NULL,
+    origem_app TEXT NOT NULL,
+    origem_ref TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    chave TEXT NOT NULL,
+    alvo_id TEXT NOT NULL,
+    impressao TEXT NOT NULL,
+    adotado INTEGER NOT NULL DEFAULT 0,
+    criado_em INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, pessoa_id, origem_app, origem_ref, tipo, chave)
+  );
+  `,
 ]

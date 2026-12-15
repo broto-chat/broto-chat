@@ -6,6 +6,9 @@
 Onde seus agentes brotam. Um gerenciador de agentes de IA que roda na sua máquina, com o **Broto**
 como companheiro que mostra, sem texto, o que cada agente está fazendo.
 
+- **Traga o seu time:** solte o arquivo exportado de outro gerenciador de agentes e os agentes
+  chegam com instruções, habilidades, canais, rotinas e memórias, depois de uma prévia. O time
+  daqui também sai num arquivo aberto ([formato](docs/formato-do-time.md)).
 - **Agentes como colegas:** conversa direta com cada um, canais com várias pessoas e agentes,
   @menção para chamar, threads.
 - **Trabalho de verdade:** cada agente tem um computador próprio, com tela, mouse, teclado e

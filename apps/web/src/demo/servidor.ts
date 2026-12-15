@@ -33,6 +33,7 @@ import {
   type ItemCofre,
   type ItemGestao,
   inicioDoMes,
+  lePacote,
   limiteDe,
   type Maquina,
   type Memoria,
@@ -3926,6 +3927,51 @@ function trata(p: Pedido): [number, unknown] {
     case 'preferencias':
       if (m === 'PUT') preferencias = b as unknown as Preferencias
       return [200, preferencias]
+    case 'time': {
+      // trazer e levar o time: na demonstração, a prévia lê o arquivo de verdade e mostra tudo como novo
+      if (r3 === 'importados') return [200, { pacotes: [] }]
+      if (r3 === 'previa' || r3 === 'importar') {
+        const lido = lePacote((b as { arquivo?: unknown }).arquivo)
+        if (!lido.ok) throw new ErroPedido(400, lido.erro)
+        const pk = lido.pacote
+        const itens = [
+          ...pk.habilidades.map((h) => ({
+            tipo: 'habilidade',
+            chave: h.chave,
+            rotulo: `/${h.markdown.match(/name:\s*([\w-]+)/)?.[1] ?? h.chave}`,
+            acao: 'criar',
+          })),
+          ...pk.agentes.map((x) => ({ tipo: 'agente', chave: x.chave, rotulo: x.nome, acao: 'criar' })),
+          ...pk.canais.map((c) => ({ tipo: 'canal', chave: c.chave, rotulo: `#${c.nome}`, acao: 'criar' })),
+          ...pk.rotinas.map((r) => ({
+            tipo: 'rotina',
+            chave: r.chave,
+            rotulo: r.nome,
+            acao: 'criar',
+            desligada: true,
+          })),
+          ...pk.memorias.map((x) => ({
+            tipo: 'memoria',
+            chave: x.chave,
+            rotulo: (x.titulo ?? x.texto).slice(0, 80),
+            acao: 'criar',
+          })),
+        ]
+        if (r3 === 'importar') throw new ErroPedido(409, 'Na demonstração isto só vale na versão instalada.')
+        return [
+          200,
+          {
+            de: lido.de,
+            origem: pk.origem,
+            pacote: pk,
+            itens,
+            deFora: pk.deFora,
+            cerebro: { provedor: 'demo', modelo: 'demo' },
+          },
+        ]
+      }
+      break
+    }
     case 'exportar':
       return [
         200,

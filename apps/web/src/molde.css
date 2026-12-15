@@ -6505,3 +6505,116 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 .notas-versao-lista li + li {
   margin-top: 0.4rem;
 }
+
+/* Trazer e levar o time */
+.time-passos {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.time-soltar {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 28px 16px;
+  border: 1.5px dashed var(--linha-campo);
+  border-radius: var(--raio-cartao);
+  color: var(--texto-suave);
+  cursor: pointer;
+  text-align: center;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.time-soltar:hover,
+.time-soltar.arrastando {
+  border-color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 6%, transparent);
+}
+.time-soltar:focus-within {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.time-arquivo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.time-previa {
+  display: grid;
+  gap: 16px;
+}
+.time-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.time-grupo h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.time-grupo-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.time-item {
+  gap: 10px;
+}
+.time-item.apagado .item-nome {
+  color: var(--texto-fraco);
+}
+.time-marca {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--linha-campo);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sobre-principal);
+  cursor: pointer;
+}
+.time-marca.marcada {
+  background: var(--principal);
+  border-color: var(--principal);
+}
+.time-marca:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.time-marca:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.time-acoes {
+  display: flex;
+  gap: 8px;
+}
+.time-feito {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--raio-cartao);
+  background: color-mix(in srgb, var(--pronto) 10%, transparent);
+  color: var(--texto);
+}
+.time-feito > .item-textos {
+  flex: 1;
+}
+.time-secao > h3 {
+  margin-top: 28px;
+}
+.time-secao > h3:first-of-type {
+  margin-top: 4px;
+}

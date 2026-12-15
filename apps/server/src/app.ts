@@ -90,6 +90,8 @@ import {
   type Integracao,
   inicioDoMes,
   instrucaoDosPassos,
+  LIMITES_PACOTE,
+  lePacote,
   limiteDe,
   type Mensagem,
   type Mudanca,
@@ -171,7 +173,9 @@ import {
   VALIDADE_TICKET_MS,
 } from './entradaLocal'
 import { Central } from './eventos'
+import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
+import { aplica, cerebroDosImportados, contagem, planeja } from './importaTime'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
 import { type Entrada, LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
@@ -2548,6 +2552,89 @@ export function criaApp(d: Dependencias) {
   })
 
   // ---- exportar tudo (backup) e apagar o workspace
+
+  // ---- trazer e levar o time: o arquivo é lido aqui de novo, nunca só no navegador
+
+  const esquemaTime = z.object({
+    arquivo: z.unknown(),
+    escolha: z.array(z.string().max(500)).max(20_000).optional(),
+    cerebro: z
+      .object({
+        provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
+        modelo: z.string().trim().min(1).max(120),
+      })
+      .optional(),
+  })
+  const leTime = (arquivo: unknown) => {
+    const r = lePacote(arquivo)
+    if (!r.ok) throw new ErroPedido(400, r.erro)
+    const p = r.pacote
+    if (
+      p.agentes.length > LIMITES_PACOTE.agentes ||
+      p.habilidades.length > LIMITES_PACOTE.habilidades ||
+      p.canais.length > LIMITES_PACOTE.canais ||
+      p.rotinas.length > LIMITES_PACOTE.rotinas ||
+      p.memorias.length > LIMITES_PACOTE.memorias
+    )
+      throw new ErroPedido(400, 'O arquivo passa dos limites de uma importação (200 agentes, 1.000 rotinas).')
+    return r
+  }
+  const depsImporta = {
+    db,
+    direta: (wsId: string, pessoaId: string, a: Agente) => motor.direta(wsId, pessoaId, a),
+    avisa: avisa as never,
+  }
+
+  w.post('/time/previa', async (c) => {
+    exige(c, 'agentes.criar')
+    const ws = c.get('workspace')
+    const b = await corpo(c, esquemaTime)
+    const r = leTime(b.arquivo)
+    const itens = planeja(depsImporta, ws, c.get('pessoa').id, { pacote: r.pacote, escolha: b.escolha })
+    return c.json({
+      de: r.de,
+      origem: r.pacote.origem,
+      pacote: r.pacote,
+      itens,
+      deFora: r.pacote.deFora,
+      cerebro: cerebroDosImportados(db, ws),
+    })
+  })
+
+  w.post('/time/importar', async (c) => {
+    exige(c, 'agentes.criar')
+    const ws = c.get('workspace')
+    const b = await corpo(c, esquemaTime)
+    const r = leTime(b.arquivo)
+    const itens = aplica(depsImporta, ws, c.get('pessoa').id, {
+      pacote: r.pacote,
+      escolha: b.escolha,
+      cerebro: b.cerebro,
+    })
+    return c.json({ itens, contagem: contagem(itens) })
+  })
+
+  w.get('/time/importados', (c) => {
+    exige(c, 'agentes.criar')
+    return c.json({ pacotes: db.pacotesImportados(c.get('workspace').id) })
+  })
+
+  w.get('/time/exportar', (c) => {
+    exige(c, 'workspace.ajustes')
+    const ws = c.get('workspace')
+    const dia = new Date().toISOString().slice(0, 10)
+    db.registra({
+      workspaceId: ws.id,
+      tipo: 'time.exportado',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: 'Exportou o time',
+      dados: {},
+    })
+    return c.json(exportaTime(db, ws), 200, {
+      'content-disposition': `attachment; filename="time-${dia}.broto.json"`,
+    })
+  })
 
   w.get('/exportar', (c) => {
     exige(c, 'workspace.ajustes')

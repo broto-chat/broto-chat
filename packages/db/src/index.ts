@@ -3379,6 +3379,60 @@ export class Banco {
     return this.memoria(id) as Memoria
   }
 
+  // ---- o que importações de time trouxeram
+
+  /** O que esta pessoa já trouxe deste pacote: tipo:chave -> alvo, impressão e se só adotou. */
+  importados(workspaceId: Id, pessoaId: Id, app: string, ref: string) {
+    const m = new Map<string, { alvoId: Id; impressao: string; adotado: boolean }>()
+    for (const l of this.todos(
+      'SELECT tipo, chave, alvo_id, impressao, adotado FROM importados WHERE workspace_id = ? AND pessoa_id = ? AND origem_app = ? AND origem_ref = ?',
+      workspaceId,
+      pessoaId,
+      app,
+      ref,
+    ) as { tipo: string; chave: string; alvo_id: string; impressao: string; adotado: number }[])
+      m.set(`${l.tipo}:${l.chave}`, { alvoId: l.alvo_id, impressao: l.impressao, adotado: l.adotado === 1 })
+    return m
+  }
+
+  marcaImportado(d: {
+    workspaceId: Id
+    pessoaId: Id
+    app: string
+    ref: string
+    tipo: string
+    chave: string
+    alvoId: Id
+    impressao: string
+    adotado?: boolean
+  }) {
+    this.roda(
+      `INSERT INTO importados (workspace_id, pessoa_id, origem_app, origem_ref, tipo, chave, alvo_id, impressao, adotado, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (workspace_id, pessoa_id, origem_app, origem_ref, tipo, chave)
+       DO UPDATE SET alvo_id = excluded.alvo_id, impressao = excluded.impressao, adotado = excluded.adotado`,
+      d.workspaceId,
+      d.pessoaId,
+      d.app,
+      d.ref,
+      d.tipo,
+      d.chave,
+      d.alvoId,
+      d.impressao,
+      d.adotado ? 1 : 0,
+      Date.now(),
+    )
+  }
+
+  /** Os pacotes que este workspace já importou, com quantos itens de cada tipo. */
+  pacotesImportados(workspaceId: Id) {
+    return this.todos(
+      `SELECT origem_app AS app, origem_ref AS ref, tipo, COUNT(*) AS n, MAX(criado_em) AS em
+       FROM importados WHERE workspace_id = ? AND adotado = 0 GROUP BY origem_app, origem_ref, tipo`,
+      workspaceId,
+    ) as { app: string; ref: string; tipo: string; n: number; em: number }[]
+  }
+
   memoria(id: Id): Memoria | null {
     const l = this.um('SELECT * FROM memorias WHERE id = ?', id)
     return l ? paraMemoria(l) : null

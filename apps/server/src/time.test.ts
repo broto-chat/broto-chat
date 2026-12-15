@@ -1,0 +1,266 @@
+/**
+ * Trazer e levar o time (ADR 0099): prévia sem gravar, importar, importar de novo sem duplicar,
+ * nada do que já existia é mudado, e o time exportado volta igual em outro workspace.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import type { ItemDoPlano, PacoteDeTime } from '@broto/tipos'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-time-'))
+const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
+let app: ReturnType<typeof criaApp>
+const banco = new Banco()
+
+beforeAll(async () => {
+  app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('x'.repeat(32)) })
+})
+afterAll(() => {
+  app.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function sessao() {
+  let cookie = ''
+  return async <T>(
+    metodo: string,
+    caminho: string,
+    corpo?: unknown,
+  ): Promise<{ status: number; dados: T }> => {
+    const r = await app.app.request(caminho, {
+      method: metodo,
+      headers: { 'content-type': 'application/json', cookie },
+      ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+    })
+    const sc = r.headers.get('set-cookie')
+    if (sc) cookie = sc.split(';')[0] ?? ''
+    return { status: r.status, dados: (await r.json().catch(() => null)) as T }
+  }
+}
+
+async function cadastra(email: string) {
+  const pede = sessao()
+  const r = await pede<{ workspaces: { id: string }[] }>('POST', '/api/conta/cadastro', {
+    nome: 'Ana',
+    email,
+    senha: '12345678',
+  })
+  return { pede, ws: r.dados.workspaces[0]?.id as string }
+}
+
+/** Um pacote como o que outro gerenciador exporta, com nomes inventados. */
+const bundle = {
+  format: 'exemplo.bundle',
+  version: 1,
+  source: { app: 'exemplo', ref: 'org-1', name: 'Time de teste' },
+  agents: [
+    {
+      key: 'a1',
+      name: 'Paula',
+      handle: 'paula',
+      role: 'PM',
+      instructions: 'Coordene. PRs vão para @qa. Chave: token=abc12345678 fim.',
+      model: 'auto',
+      appearance: { color: 'teal' },
+      skills: ['s1'],
+    },
+    {
+      key: 'a2',
+      name: 'Quirino',
+      handle: 'qa',
+      role: 'QA',
+      instructions: 'Teste tudo.',
+      model: 'auto',
+      appearance: {},
+      skills: [],
+    },
+  ],
+  skills: [
+    {
+      key: 's1',
+      markdown: '---\nname: fluxo-de-pr\ndescription: Como abrir PR\n---\n# Fluxo de PR\nAbra pequeno.',
+    },
+  ],
+  channels: [
+    {
+      key: 'c1',
+      name: 'tarefas',
+      topic: 'Backlog',
+      agents: [
+        { key: 'a1', autoReply: true },
+        { key: 'a2', autoReply: false },
+      ],
+    },
+    { key: 'c2', name: 'general', topic: '', agents: [{ key: 'a2', autoReply: true }] },
+  ],
+  routines: [
+    {
+      key: 'r1',
+      name: 'Bom dia',
+      agent: 'a1',
+      prompt: 'Resuma e chame @qa',
+      channel: 'c1',
+      trigger: { cron: '0 9 * * 1-5', timezone: null },
+    },
+    {
+      key: 'r2',
+      name: 'Sem canal',
+      agent: 'a2',
+      prompt: 'Veja PRs',
+      channel: null,
+      trigger: { rule: { freq: 'hourly', interval: 2 } },
+      paused: true,
+    },
+  ],
+  notes: [
+    {
+      key: 'n1',
+      agent: null,
+      kind: 'fact',
+      title: 'Concorrentes',
+      content: 'Lista de referências do produto.',
+    },
+    {
+      key: 'n2',
+      agent: 'a2',
+      kind: 'decision',
+      title: 'Testes',
+      content: 'Sempre rodar o e2e antes do merge.',
+    },
+  ],
+  todo: [],
+  leftOut: [],
+}
+
+type Previa = { itens: ItemDoPlano[]; deFora: unknown[]; de: string }
+const porChave = (itens: ItemDoPlano[]) => Object.fromEntries(itens.map((i) => [`${i.tipo}:${i.chave}`, i]))
+
+describe('trazer um time de outro gerenciador', () => {
+  test('a prévia diz o que cada item vira e não grava nada', async () => {
+    const { pede, ws } = await cadastra('previa@ex.com')
+    const antes = banco.agentes(ws).length
+    const r = await pede<Previa>('POST', `/api/w/${ws}/time/previa`, { arquivo: bundle })
+    expect(r.status).toBe(200)
+    expect(r.dados.de).toBe('bundle')
+    const i = porChave(r.dados.itens)
+    expect(i['habilidade:s1']).toMatchObject({ acao: 'criar', rotulo: '/fluxo-de-pr' })
+    expect(i['agente:a1']).toMatchObject({ acao: 'criar', segredoOculto: true })
+    expect(i['canal:c1']).toMatchObject({ acao: 'criar' })
+    // #general de lá é o #geral daqui, que já existe: os agentes só entram nele
+    expect(i['canal:c2']).toMatchObject({ acao: 'atualizar', adotado: true })
+    expect(i['rotina:r1']).toMatchObject({ acao: 'criar', desligada: true })
+    expect(banco.agentes(ws).length).toBe(antes)
+  })
+
+  test('importar cria tudo ligado entre si, com menções pelo nome e rotinas desligadas', async () => {
+    const { pede, ws } = await cadastra('importa@ex.com')
+    const r = await pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${ws}/time/importar`, { arquivo: bundle })
+    expect(r.status).toBe(200)
+    expect(r.dados.itens.filter((i) => i.acao === 'pular')).toEqual([])
+    const paula = banco.agentePorNome(ws, 'Paula')
+    const quirino = banco.agentePorNome(ws, 'Quirino')
+    expect(paula?.instrucoes).toBe('Coordene. PRs vão para @Quirino. Chave: token=[oculto] fim.')
+    expect(paula?.cor).toBe('turquoise')
+    const h = banco.habilidadePorNome(ws, 'fluxo-de-pr')
+    expect(h?.agenteId).toBe(paula?.id)
+    const tarefas = banco.canais(ws).find((c) => c.nome === 'tarefas')
+    expect(tarefas?.respostas).toEqual({ [paula?.id as string]: 'sempre' })
+    expect(
+      banco
+        .participantes(tarefas?.id as string)
+        .filter((p) => p.tipo === 'agente')
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([paula?.id as string, quirino?.id as string].sort())
+    const rotinas = banco.rotinas(ws)
+    expect(rotinas.map((x) => [x.nome, x.quando, x.ativa, x.conversaId === tarefas?.id])).toEqual([
+      ['Bom dia', '0 9 * * 1-5', false, true],
+      ['Sem canal', '0 */2 * * *', false, false],
+    ])
+    expect(rotinas[0]?.instrucao).toBe('Resuma e chame @Quirino')
+    expect(banco.memorias(quirino?.id as string).map((m) => m.texto)).toEqual([
+      'Testes: Sempre rodar o e2e antes do merge.',
+    ])
+    expect(banco.paginaPorSlug(ws, 'concorrentes')?.titulo).toBe('Concorrentes')
+  })
+
+  test('importar de novo não duplica: igual fica igual, o que mudou na origem é atualizado', async () => {
+    const { pede, ws } = await cadastra('denovo@ex.com')
+    await pede('POST', `/api/w/${ws}/time/importar`, { arquivo: bundle })
+    const n = banco.agentes(ws).length
+    const de2 = await pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${ws}/time/importar`, {
+      arquivo: bundle,
+    })
+    expect(new Set(de2.dados.itens.map((i) => i.acao))).toEqual(new Set(['igual']))
+    expect(banco.agentes(ws).length).toBe(n)
+    // a pessoa ligou uma rotina; a origem mudou as instruções da Paula
+    const r1 = banco.rotinas(ws).find((x) => x.nome === 'Bom dia')
+    banco.atualizaRotina(r1?.id as string, { ativa: true })
+    const mudou = structuredClone(bundle)
+    ;(mudou.agents[0] as { instructions: string }).instructions = 'Coordene o time todo.'
+    const de3 = await pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${ws}/time/importar`, { arquivo: mudou })
+    expect(porChave(de3.dados.itens)['agente:a1']?.acao).toBe('atualizar')
+    expect(banco.agentePorNome(ws, 'Paula')?.instrucoes).toBe('Coordene o time todo.')
+    expect(banco.rotina(r1?.id as string)?.ativa).toBe(true)
+  })
+
+  test('um agente com o mesmo nome que já existe aqui não é tocado: o importado ganha outro nome', async () => {
+    const { pede, ws } = await cadastra('nome@ex.com')
+    await pede('POST', `/api/w/${ws}/agentes`, { nome: 'Paula', instrucoes: 'A minha Paula.' })
+    const r = await pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${ws}/time/importar`, { arquivo: bundle })
+    expect(porChave(r.dados.itens)['agente:a1']).toMatchObject({ acao: 'criar', renomeado: 'Paula 2' })
+    expect(banco.agentePorNome(ws, 'Paula')?.instrucoes).toBe('A minha Paula.')
+    expect(banco.agentePorNome(ws, 'Paula 2')).not.toBeNull()
+  })
+
+  test('escolher só alguns: rotina do agente que ficou de fora não vem', async () => {
+    const { pede, ws } = await cadastra('escolha@ex.com')
+    const r = await pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${ws}/time/importar`, {
+      arquivo: bundle,
+      escolha: ['agente:a1', 'rotina:r1', 'rotina:r2', 'canal:c1'],
+    })
+    const i = porChave(r.dados.itens)
+    expect(i['rotina:r2']).toMatchObject({ acao: 'pular', motivo: 'agente_fora' })
+    expect(i['rotina:r1']?.acao).toBe('criar')
+    expect(banco.agentePorNome(ws, 'Quirino')).toBeNull()
+  })
+
+  test('arquivo que não é time volta 400', async () => {
+    const { pede, ws } = await cadastra('ruim@ex.com')
+    expect((await pede('POST', `/api/w/${ws}/time/previa`, { arquivo: { qualquer: 1 } })).status).toBe(400)
+  })
+})
+
+describe('levar o time', () => {
+  test('o time exportado volta igual noutro workspace e não leva segredo nem conversa', async () => {
+    const um = await cadastra('ida@ex.com')
+    await um.pede('POST', `/api/w/${um.ws}/time/importar`, { arquivo: bundle })
+    const ex = await um.pede<PacoteDeTime>('GET', `/api/w/${um.ws}/time/exportar`)
+    expect(ex.status).toBe(200)
+    expect(ex.dados.formato).toBe('broto.time')
+    expect(ex.dados.agentes.map((a) => a.nome).sort()).toEqual(
+      ['Paula', 'Quirino', 'Seiva'].filter((n) => ex.dados.agentes.some((a) => a.nome === n)).sort(),
+    )
+    expect(JSON.stringify(ex.dados)).not.toMatch(/mensagens|cofre|senha/)
+    const outro = await cadastra('volta@ex.com')
+    const r = await outro.pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${outro.ws}/time/importar`, {
+      arquivo: ex.dados,
+    })
+    expect(r.status).toBe(200)
+    expect(banco.agentePorNome(outro.ws, 'Paula')?.instrucoes).toBe(
+      'Coordene. PRs vão para @Quirino. Chave: token=[oculto] fim.',
+    )
+    expect(
+      banco
+        .rotinas(outro.ws)
+        .map((x) => x.quando)
+        .sort(),
+    ).toEqual(['0 */2 * * *', '0 9 * * 1-5'])
+    expect(banco.habilidadePorNome(outro.ws, 'fluxo-de-pr')).not.toBeNull()
+  })
+})

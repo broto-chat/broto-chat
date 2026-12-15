@@ -252,6 +252,9 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
               }}
             />
           </label>
+          <button type="button" className="link-botao pequeno" onClick={() => vai(`/w/${ws}/ajustes/time`)}>
+            Trazer um time de outro app
+          </button>
         </p>
         <div className="sugestoes-trilha">
           {MODELOS.filter((m) => m.id !== 'zero').map((m) => (

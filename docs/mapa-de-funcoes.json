@@ -188,6 +188,12 @@
       "oQue": "Chaves que os agentes usam sem ver o valor."
     },
     {
+      "id": "ajustes-time",
+      "nome": "Trazer e levar o time",
+      "rota": "/ajustes/time",
+      "oQue": "Traz agentes, habilidades, canais, rotinas e memórias de outro app, com prévia, e exporta o time num arquivo aberto."
+    },
+    {
       "id": "ajustes-pessoas",
       "nome": "Pessoas",
       "rota": "/ajustes/pessoas",

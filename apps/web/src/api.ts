@@ -22,11 +22,14 @@ import type {
   Integracao,
   ItemCaixa,
   ItemCofre,
+  ItemDeFora,
+  ItemDoPlano,
   Maquina,
   Memoria,
   Mensagem,
   Mudanca,
   OrdemRegistrada,
+  PacoteDeTime,
   PaginaWiki,
   PainelOperacao,
   Participante,
@@ -35,6 +38,7 @@ import type {
   PROVEDORES,
   Preferencias,
   Proposta,
+  Provedor,
   RegrasCerebro,
   RespostaSaude,
   Rotina,
@@ -213,6 +217,14 @@ export interface Painel {
   grupos: typeof GRUPOS_FERRAMENTAS
 }
 export type RotinaD = Rotina & { descricao: string }
+export interface PreviaTime {
+  de: 'broto' | 'bundle'
+  origem: { app: string; ref: string; nome: string }
+  pacote: PacoteDeTime
+  itens: ItemDoPlano[]
+  deFora: ItemDeFora[]
+  cerebro: { provedor: Provedor; modelo: string }
+}
 export interface Inicio {
   aprovacoes: Aprovacao[]
   ativas: Execucao[]
@@ -387,6 +399,25 @@ export const api = {
   salvaPreferencias: (ws: string, p: Preferencias) => pede<Preferencias>('PUT', w(ws, '/preferencias'), p),
   /** O Broto da pessoa (#789, ADR 0048): vale em todos os workspaces, app e notch */
   urlExportar: (ws: string) => `/api${w(ws, '/exportar')}`,
+  previaTime: (ws: string, arquivo: unknown, escolha?: string[]) =>
+    pede<PreviaTime>('POST', w(ws, '/time/previa'), { arquivo, ...(escolha ? { escolha } : {}) }),
+  importaTime: (
+    ws: string,
+    arquivo: unknown,
+    escolha: string[],
+    cerebro?: { provedor: Provedor; modelo: string },
+  ) =>
+    pede<{ itens: ItemDoPlano[]; contagem: Record<string, number> }>('POST', w(ws, '/time/importar'), {
+      arquivo,
+      escolha,
+      ...(cerebro ? { cerebro } : {}),
+    }),
+  timesImportados: (ws: string) =>
+    pede<{ pacotes: { app: string; ref: string; tipo: string; n: number; em: number }[] }>(
+      'GET',
+      w(ws, '/time/importados'),
+    ),
+  urlExportarTime: (ws: string) => `/api${w(ws, '/time/exportar')}`,
   apagaWorkspace: (ws: string, confirma: string) => pede('DELETE', w(ws), { confirma }),
 
   painel: (ws: string) => pede<Painel>('GET', w(ws)),

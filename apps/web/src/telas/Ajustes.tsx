@@ -32,6 +32,7 @@ import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
 import { SsoSecao } from './SsoSecao'
 import { ServidorSecao, useAtualizacaoServidor } from './servidor/Atualizacao'
+import { TimeSecao } from './TimeSecao'
 import { TopoAjustes } from './TopoAjustes'
 
 const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
@@ -52,6 +53,7 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
       ['apps', 'Apps', 'tomada'],
       ['maquinas', 'Máquinas', 'computador'],
       ['cofre', 'Cofre', 'cadeado'],
+      ['time', 'Trazer e levar o time', 'download'],
     ],
   },
   {
@@ -85,6 +87,7 @@ const PRECISA: Record<string, Permissao> = {
   uso: 'custos.ver',
   auditoria: 'auditoria.ver',
   contas: 'chaves.ia',
+  time: 'agentes.criar',
 }
 
 export function Ajustes({
@@ -142,6 +145,7 @@ export function Ajustes({
         {secao === 'github' && <AppsSecao sub="github" />}
         {secao === 'maquinas' && <MaquinasSecao />}
         {secao === 'cofre' && <CofreSecao />}
+        {secao === 'time' && <TimeSecao />}
         {secao === 'uso' && <IaSecao sub="uso" />}
         {secao === 'pessoas' && <PessoasSecao />}
         {secao === 'cargos' && <CargosSecao />}

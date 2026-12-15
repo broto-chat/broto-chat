@@ -2141,3 +2141,4 @@ export interface Vigia {
   criadoEm: number
   disparouEm: number | null
 }
+export * from './time'
