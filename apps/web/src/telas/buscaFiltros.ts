@@ -23,10 +23,13 @@ export function porNome<T extends { nome: string }>(lista: T[], parte: string): 
   return lista.find((x) => sem(x.nome) === p) ?? lista.find((x) => sem(x.nome).startsWith(p))
 }
 
+const INICIO = String.fromCharCode(2)
+const FIM = String.fromCharCode(3)
+
 /** O trecho do servidor em pedaços: os achados vêm entre \u0002 e \u0003. */
 export function pedacosDoTrecho(trecho: string): { texto: string; achado: boolean }[] {
   const r: { texto: string; achado: boolean }[] = []
-  for (const [i, parte] of trecho.split(/[\u0002\u0003]/).entries())
+  for (const [i, parte] of trecho.split(new RegExp(`[${INICIO}${FIM}]`)).entries())
     if (parte) r.push({ texto: parte, achado: i % 2 === 1 })
   return r
 }

@@ -91,7 +91,6 @@ import {
 import type { OpcoesRede } from './destinoSeguro'
 import { ErroDeConta, logaBruto } from './erroDeConta'
 import { aplicaReducoes } from './escopo'
-import { ErroHabilidade, type HabilidadeDaExecucao, habilidadeDaExecucao } from './habilidadeDaExecucao'
 import {
   acaoDe,
   type Contexto,
@@ -105,6 +104,7 @@ import {
 } from './ferramentas'
 import { FREIOS_PADRAO, Freios, type PoliticaFreios } from './freios'
 import type { GanchosGestao } from './gestao'
+import { ErroHabilidade, type HabilidadeDaExecucao, habilidadeDaExecucao } from './habilidadeDaExecucao'
 import {
   aliviaImagens,
   type Chamada,

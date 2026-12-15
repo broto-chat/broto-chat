@@ -60,7 +60,9 @@ test('salvar execução como habilidade: entra como proposta, sem argumentos nem
       {
         papel: 'assistente',
         texto: '',
-        chamadas: [{ id: 'c1', nome: 'ler_nota', argumentos: { slug: 'senha-sk-ant-api03-SEGREDO123456789' } }],
+        chamadas: [
+          { id: 'c1', nome: 'ler_nota', argumentos: { slug: 'senha-sk-ant-api03-SEGREDO123456789' } },
+        ],
       },
       { papel: 'ferramenta', resultados: [{ chamadaId: 'c1', nome: 'ler_nota', conteudo: 'ok' }] },
     ],

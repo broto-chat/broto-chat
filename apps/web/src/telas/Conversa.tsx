@@ -6,7 +6,6 @@ import {
   podeFalar,
   podeNoCanal,
 } from '@broto/tipos'
-import { linkDaMensagem, mensagemDoLink, semMensagem } from '../ui/linkMensagem'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
 import { vai } from '../rota'
@@ -14,6 +13,7 @@ import { muda, ouveAvisos, pega, useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
 import { AguardandoRespostas, Bolha, PrecisaDeVoce, precisaSeparador, Separador } from '../ui/Chat'
 import { Icone } from '../ui/Icone'
+import { linkDaMensagem, mensagemDoLink, semMensagem } from '../ui/linkMensagem'
 import { nomeDoAutor } from '../ui/pecas'
 import { sugestoesPara } from '../ui/sugestoes'
 import { CampoRascunho } from './CampoRascunho'

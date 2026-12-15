@@ -3354,7 +3354,13 @@ export class Banco {
   }
 
   /** Habilidade que nasce de uma execução pronta: entra como proposta, na versão 1 (ADR 0031). */
-  propoeHabilidade(d: { workspaceId: Id; nome: string; titulo: string; descricao: string; instrucao: string }) {
+  propoeHabilidade(d: {
+    workspaceId: Id
+    nome: string
+    titulo: string
+    descricao: string
+    instrucao: string
+  }) {
     let id = ''
     this.sql.transaction(() => {
       const h = this.criaHabilidade(d)
