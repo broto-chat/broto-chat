@@ -42,3 +42,11 @@ loop.
 - Processos sobrevivem ao fim da execução, então ocupam a máquina até alguém parar; o limite de 6
   e o rastro `comando.processo` deixam isso visível.
 - Ainda não há tela de processos na web; eles aparecem no rastro e pela ferramenta.
+
+## Adendo (2026-12-15): a saída com chaves do cofre
+
+Um processo iniciado com chaves do cofre podia imprimir uma delas, e o aviso da vigia levaria a
+última parte da saída sem máscara para a conversa. Agora o processo guarda os nomes das chaves
+que recebeu (e se levou o GitHub do time), a vigia também, e toda leitura da saída (o aviso e
+`processo_ver`) passa pela máscara. Depois de um reinício, os valores são buscados de novo pelo
+nome; sem conseguir, a saída fica retida e o aviso diz isso, em vez de mostrar uma chave.

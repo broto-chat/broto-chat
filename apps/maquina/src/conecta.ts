@@ -154,6 +154,8 @@ export function conectaMaquina(op: OpcoesMaquina) {
           pasta,
           comando: o.comando,
           ...(o.nome ? { nome: o.nome } : {}),
+          ...(o.segredos ? { segredos: o.segredos } : {}),
+          ...(o.github ? { github: true } : {}),
           env: ambienteDoAgente({ pasta, computador, display, extra: o.env }),
         })
       }

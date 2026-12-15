@@ -30,6 +30,9 @@ export interface Processo {
   codigo: number | null
   /** portas que o processo disse que abriu (localhost:3000, porta 5173…) */
   portas: number[]
+  /** os nomes das chaves do cofre que ele recebeu e se levou o GitHub do time: a saída é lida mascarada */
+  segredos?: string[]
+  github?: boolean
 }
 
 export interface VistaProcesso extends Processo {
@@ -131,6 +134,8 @@ export class GerenteDeProcessos {
     nome?: string
     cwd?: string
     env?: Record<string, string>
+    segredos?: string[]
+    github?: boolean
   }): Processo {
     const rodando = this.lista(d.agente, d.pasta).filter((p) => p.estado === 'rodando')
     if (rodando.length >= MAX_PROCESSOS)
@@ -167,6 +172,8 @@ export class GerenteDeProcessos {
       fim: null,
       codigo: null,
       portas: [],
+      ...(d.segredos?.length ? { segredos: d.segredos.slice(0, 20) } : {}),
+      ...(d.github ? { github: true } : {}),
     }
     this.filhos.set(id, filho)
     this.gravaEstado(d.pasta, [...this.leEstado(d.pasta), p])

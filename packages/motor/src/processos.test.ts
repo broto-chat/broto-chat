@@ -17,7 +17,7 @@ afterEach(async () => {
   for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true })
 })
 
-function cena() {
+function cena(cofre?: () => Promise<string | null>) {
   const dir = mkdtempSync(join(tmpdir(), 'broto-processos-'))
   pastas.push(dir)
   const db = new Banco(join(dir, 'broto.db'))
@@ -29,6 +29,7 @@ function cena() {
     ollamaUrl: 'http://localhost:11434',
     claudeBin: 'claude',
     juntaMs: 0,
+    ...(cofre ? { cofre } : {}),
   })
   motores.push(motor)
   const p = db.criaPessoa('a@b.c', 'Ana', 'x')
@@ -167,5 +168,66 @@ describe('processos em segundo plano', () => {
     await expect(ferramenta('processo_iniciar').executa(ctx, { comando: 'true' })).rejects.toThrow(
       'não estão',
     )
+  })
+
+  test('a saída com uma chave do cofre chega mascarada ao agente', async () => {
+    const segredo = 'tok-super-secreto-123'
+    const c = cena(async () => segredo)
+    c.db.criaItemCofre(
+      {
+        workspaceId: c.w.id,
+        tipo: 'chave',
+        nome: 'API_TOKEN',
+        site: '',
+        usuario: '',
+        descricao: '',
+        agentes: null,
+        criadoPor: c.p.id,
+      },
+      'cifrado',
+    )
+    // biome-ignore lint/suspicious/noExplicitAny: idem
+    const ctx = { ...ctxDe(c), cofre: async () => segredo } as any
+    await ferramenta('processo_iniciar').executa(ctx, {
+      comando: 'echo "token=$API_TOKEN"',
+      segredos: ['API_TOKEN'],
+    })
+    const [v] = c.db.vigiasDoAgente(c.agente.id, true)
+    const id = String(v?.alvo.processo)
+    expect(v?.alvo.segredos).toEqual(['API_TOKEN'])
+    await espera(() => c.motor.processos.ve(c.agente.id, c.pasta, id).estado !== 'rodando')
+    expect(String(await ferramenta('processo_ver').executa(ctx, { id }))).not.toContain(segredo)
+    c.db.atualizaVigia(v?.id as string, { proximaEm: 0 })
+    await c.motor.verificaVigias()
+    expect(c.recebidos[0]?.texto).toContain('token=••••')
+    expect(c.recebidos[0]?.texto).not.toContain(segredo)
+  })
+
+  test('sem conseguir buscar a chave de novo (reinício), a saída fica retida', async () => {
+    const c = cena(async () => null)
+    const p = c.motor.processos.inicia({
+      agente: c.agente.id,
+      pasta: c.pasta,
+      comando: 'echo vazou-isto',
+      nome: 'teste',
+      segredos: ['API_TOKEN'],
+    })
+    const v = c.db.criaVigia({
+      workspaceId: c.w.id,
+      agenteId: c.agente.id,
+      conversaId: c.conversa.id,
+      threadId: null,
+      pessoaId: c.p.id,
+      tipo: 'processo',
+      alvo: { processo: p.id, nome: p.nome, segredos: ['API_TOKEN'] },
+      motivo: 'x',
+      proximaEm: 0,
+      expiraEm: Date.now() + 60_000,
+    })
+    await espera(() => c.motor.processos.ve(c.agente.id, c.pasta, p.id).estado !== 'rodando')
+    await c.motor.verificaVigias()
+    expect(c.db.vigia(v.id)?.estado).toBe('disparou')
+    expect(c.recebidos[0]?.texto).not.toContain('vazou-isto')
+    expect(c.recebidos[0]?.texto).toContain('retida')
   })
 })

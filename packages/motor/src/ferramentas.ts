@@ -210,6 +210,49 @@ const MAX_VIGIAS = 20
 /** Quem esconder na saída de cada processo (os valores do cofre que ele recebeu); só nesta vida do servidor. */
 const ocultosDoProcesso = new Map<string, (t: string) => string>()
 
+/** No lugar da saída de um processo com segredos quando não dá mais para mascarar. */
+export const SAIDA_RETIDA =
+  '(a saída fica retida: o processo recebeu chaves do cofre e não consegui buscá-las para escondê-las)'
+
+/**
+ * Como mascarar a saída de um processo: os valores das chaves do cofre que ele recebeu e o token
+ * do GitHub do time. Depois de um reinício, busca os valores de novo pelos nomes. Sem conseguir,
+ * devolve null: quem chama retém a saída em vez de mostrar uma chave.
+ */
+export async function mascaraDoProcesso(
+  o: {
+    db: Banco
+    workspaceId: Id
+    cofre?: (itemId: Id) => Promise<string | null>
+    credencialGit?: () => Promise<string | null>
+  },
+  p: { id: string; segredos?: unknown; github?: unknown },
+): Promise<((t: string) => string) | null> {
+  const guardada = ocultosDoProcesso.get(p.id)
+  if (guardada) return guardada
+  const nomes = Array.isArray(p.segredos) ? p.segredos.map(String) : []
+  if (!nomes.length && p.github !== true) return (t) => t
+  const ocultos: string[] = []
+  try {
+    for (const n of nomes) {
+      const it = o.db.itemCofrePorNome(o.workspaceId, n)
+      const v = it && o.cofre ? await o.cofre(it.id) : null
+      if (!v) return null
+      ocultos.push(v)
+    }
+    if (p.github === true) {
+      const token = o.credencialGit ? await o.credencialGit() : null
+      if (!token) return null
+      ocultos.push(token)
+    }
+  } catch {
+    return null
+  }
+  const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
+  ocultosDoProcesso.set(p.id, esconde)
+  return esconde
+}
+
 /** "rodando há 3 min", "terminou com código 0 em 42 s", "parado". */
 export function descreveProcesso(
   p: Pick<Processo, 'estado' | 'inicio' | 'fim' | 'codigo'>,
@@ -519,6 +562,11 @@ export const FERRAMENTAS: Ferramenta[] = [
       if (!comando) throw new Error('falta o comando')
       const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, a)
       const nome = texto(a.nome).trim().slice(0, 80) || undefined
+      // o que a saída pode conter de secreto, para mascarar depois de um reinício também
+      const marcas = {
+        ...(Array.isArray(a.segredos) && a.segredos.length ? { segredos: a.segredos.map(String) } : {}),
+        ...(segredosUsados.includes('GitHub do time') ? { github: true } : {}),
+      }
       let p: Processo
       if (ctx.maquina) {
         const m = ctx.maquina
@@ -530,6 +578,7 @@ export const FERRAMENTAS: Ferramenta[] = [
           comando,
           env,
           ...(nome ? { nome } : {}),
+          ...marcas,
         })
       } else {
         if (!ctx.processos) throw new Error('processos em segundo plano não estão disponíveis aqui')
@@ -539,6 +588,7 @@ export const FERRAMENTAS: Ferramenta[] = [
           pasta: ctx.pasta,
           comando,
           ...(nome ? { nome } : {}),
+          ...marcas,
           env: { ...ambienteSeguro(process.env), ...env },
         })
       }
@@ -566,7 +616,12 @@ export const FERRAMENTAS: Ferramenta[] = [
           threadId: ctx.execucao.threadId,
           pessoaId: ctx.execucao.pessoaId,
           tipo: 'processo',
-          alvo: { processo: p.id, nome: p.nome, ...(ctx.maquina ? { maquina: ctx.maquina.id } : {}) },
+          alvo: {
+            processo: p.id,
+            nome: p.nome,
+            ...marcas,
+            ...(ctx.maquina ? { maquina: ctx.maquina.id } : {}),
+          },
           motivo: `o processo ${p.nome} terminar`,
           proximaEm: Date.now() + 10_000,
           // um servidor de desenvolvimento pode ficar dias no ar: a vigia dura até 7
@@ -609,9 +664,18 @@ export const FERRAMENTAS: Ferramenta[] = [
         if (!ctx.processos) throw new Error('esse processo não existe')
         return ctx.processos.ve(ctx.agente.id, ctx.pasta, id, linhas)
       })
-      const esconde = ocultosDoProcesso.get(id) ?? ((t: string) => t)
+      const esconde = await mascaraDoProcesso(
+        {
+          db: ctx.db,
+          workspaceId: ctx.agente.workspaceId,
+          ...(ctx.cofre ? { cofre: ctx.cofre } : {}),
+          ...(ctx.credencialGit ? { credencialGit: ctx.credencialGit } : {}),
+        },
+        v,
+      )
+      const saida = esconde ? esconde(v.saida).slice(-LIMITE) : SAIDA_RETIDA
       return `${v.nome} · ${descreveProcesso(v)}${v.portas.length ? ` · portas ${v.portas.join(', ')}` : ''}\n${
-        esconde(v.saida).slice(-LIMITE) || '(sem saída ainda)'
+        saida || '(sem saída ainda)'
       }`
     },
   },

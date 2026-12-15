@@ -53,7 +53,14 @@ export type Ordem =
   | { tipo: 'uso-tela'; agente: Id }
   /** processos em segundo plano do agente (ADR 0080): servidor de desenvolvimento, build longo */
   | ({ tipo: 'processo'; agente: Id } & (
-      | { acao: 'iniciar'; comando: string; nome?: string; env?: Record<string, string> }
+      | {
+          acao: 'iniciar'
+          comando: string
+          nome?: string
+          env?: Record<string, string>
+          segredos?: string[]
+          github?: boolean
+        }
       | { acao: 'ver'; id: string; linhas?: number }
       | { acao: 'parar'; id: string }
       | { acao: 'listar' }

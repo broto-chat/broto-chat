@@ -108,9 +108,11 @@ import {
   descreveProcesso,
   disponiveis,
   type Ferramenta,
+  mascaraDoProcesso,
   type PedidoDelegacao,
   pastaDoAgente,
   redeDoAgente,
+  SAIDA_RETIDA,
   type Saida,
 } from './ferramentas'
 import { FREIOS_PADRAO, Freios, type PoliticaFreios } from './freios'
@@ -2635,7 +2637,19 @@ export class Motor {
       return
     }
     if (p.estado === 'rodando') return void proxima()
-    const fim = p.saida.trim().split('\n').slice(-30).join('\n')
+    // a saída pode trazer uma chave do cofre que o processo recebeu: vai mascarada ou não vai
+    const agente = this.db.agente(v.agenteId)
+    const apps = this.o.apps
+    const esconde = await mascaraDoProcesso(
+      {
+        db: this.db,
+        workspaceId: v.workspaceId,
+        ...(this.o.cofre ? { cofre: this.o.cofre } : {}),
+        ...(agente && apps ? { credencialGit: () => apps.credencialGit(agente) } : {}),
+      },
+      { id, segredos: v.alvo.segredos ?? p.segredos, github: v.alvo.github ?? p.github },
+    )
+    const fim = esconde ? esconde(p.saida.trim().split('\n').slice(-30).join('\n')) : SAIDA_RETIDA
     this.disparaVigia(
       v,
       `O processo em segundo plano "${p.nome}" (${p.id}) ${descreveProcesso(p)}.${
