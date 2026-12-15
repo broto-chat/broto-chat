@@ -49,6 +49,12 @@ const NOTAS: Record<string, string[]> = {
     'Quem diz que volta depois tem o retorno marcado, e status repetido não sai de novo.',
     'Aprovar o resto deste trabalho: um ok libera os próximos pedidos que podem ser desfeitos.',
   ],
+  '0.2.10': [
+    'O computador de cada agente tem área de trabalho: barra, doca com navegador, arquivos e terminal.',
+    'A miniatura da tela não pisca mais e nunca liga a tela só para se mostrar.',
+    'O agente digita o login do cofre que recebeu direto no campo da página, sem ver a senha.',
+    'Pedido de ajuda na tela espera até 30 minutos, e o ok que chega depois acorda o agente.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
