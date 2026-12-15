@@ -29,6 +29,7 @@ Outras opções:
 | `--sem-tela` | não instala a tela e o navegador dos agentes (só terminal e arquivos) |
 | `--inseguro` | abre `http://IP:porta` para a internet, sem HTTPS. Só para teste: senha e sessão passam abertas |
 | `--atualizar` | só troca o programa pela versão nova, mantendo os dados (ver Atualizar) |
+| `--sem-atualizar` | não instala o atualizador (sem botão nem madrugada); atualiza só com `--atualizar` à mão |
 
 ### O que o instalador faz
 

@@ -115,7 +115,10 @@ test('sem SHA256SUMS, sem a linha do arquivo ou com soma diferente: não instala
   expect(script).not.toMatch(/\[ -z "\$ESPERADO" \] \|\|/)
 })
 
-const atualiza = ['espera_saude', 'volta_anterior'].map(funcao).join('\n')
+// DADOS e ANTES vêm do instalador; no teste ficam dentro da pasta temporária
+const atualiza =
+  'DADOS="$TMP/dados"\nANTES="$DADOS/broto.db.antes-da-atualizacao"\nmkdir -p "$DADOS"\n' +
+  ['espera_saude', 'volta_anterior', 'copia_antes', 'sem_atualizador'].map(funcao).join('\n')
 
 test('--atualizar: versão nova que não liga volta para a anterior, que fica no ar', () => {
   // a saúde só responde depois que a anterior volta (marca criada pelo systemctl falso)
@@ -134,6 +137,51 @@ test('--atualizar: versão nova que não liga volta para a anterior, que fica no
   expect(log).toContain('systemctl restart broto-chat')
   expect(Bun.file(join(r.dir, 'opt', 'velha')).size).toBe(0)
   expect(Bun.file(join(r.dir, 'opt.quebrada', 'nova')).size).toBe(0)
+})
+
+test('--atualizar: a volta devolve também o banco de antes da troca', () => {
+  const r = rodar(
+    'mkdir -p "$PASTA" "$PASTA.anterior"\ntouch "$PASTA.anterior/velha"\nprintf novo >"$DADOS/broto.db"\nprintf wal >"$DADOS/broto.db-wal"\nprintf antigo >"$ANTES"\nsleep() { :; }\nespera_saude 47821 3 || volta_anterior 47821',
+    { curl: '[ -f "$D/opt/velha" ]', systemctl: 'true', chown: 'true' },
+    atualiza,
+  )
+  expect(r.saida).toContain('a anterior voltou e está no ar')
+  expect(readFileSync(join(r.dir, 'dados', 'broto.db'), 'utf8')).toBe('antigo')
+  expect(readFileSync(join(r.dir, 'dados', 'broto.db.quebrado'), 'utf8')).toBe('novo')
+  expect(Bun.file(join(r.dir, 'dados', 'broto.db-wal')).size).toBe(0)
+})
+
+test('--atualizar: sem a cópia do banco, nada é trocado', () => {
+  const r = rodar(
+    'mkdir -p "$PASTA" "$PASTA.anterior"\ntouch "$PASTA/nova" "$PASTA.anterior/velha" "$PASTA.anterior/broto-servidor" "$DADOS/broto.db"\nchmod +x "$PASTA.anterior/broto-servidor"\ncopia_antes',
+    { su: 'exit 1' },
+    atualiza,
+  )
+  expect(r.codigo).toBe(1)
+  expect(r.saida).toContain('Nada foi trocado')
+  expect(Bun.file(join(r.dir, 'opt', 'velha')).size).toBe(0)
+})
+
+test('--atualizar: com a cópia feita, a troca segue', () => {
+  const r = rodar(
+    'mkdir -p "$PASTA.anterior"\ntouch "$PASTA.anterior/broto-servidor" "$DADOS/broto.db"\nchmod +x "$PASTA.anterior/broto-servidor"\ncopia_antes',
+    { su: 'touch "$D/dados/broto.db.antes-da-atualizacao.parcial"' },
+    atualiza,
+  )
+  expect(r.codigo).toBe(0)
+  expect(r.saida).toContain('cópia do banco guardada')
+  expect(Bun.file(join(r.dir, 'dados', 'broto.db.antes-da-atualizacao')).size).toBe(0)
+})
+
+test('--sem-atualizar desliga o atualizador e o instalador respeita a opção', () => {
+  const r = rodar('sem_atualizador', { systemctl: 'echo "systemctl $*" >> "$D/log"' }, atualiza)
+  expect(r.codigo).toBe(0)
+  expect(readFileSync(join(r.dir, 'log'), 'utf8')).toContain('disable --now broto-chat-atualiza.path')
+  expect(script).toMatch(/--sem-atualizar\) SEM_ATUALIZADOR=1/)
+  expect(script).toMatch(
+    /if \[ "\$SEM_ATUALIZADOR" = 1 \]; then sem_atualizador; else instala_atualizador; fi/,
+  )
+  expect(script).toMatch(/copia_antes\n[^\n]*SEM_ATUALIZADOR/)
 })
 
 test('--atualizar: versão nova que liga fica, sem voltar', () => {
@@ -462,8 +510,12 @@ function rodaAtualizador(instalador: string, curlBaixa = true) {
 
 test('o atualizador está no instalador, sobe no --atualizar e na instalação completa', () => {
   expect(atualizador).toContain('PEDIDO=')
-  expect(script).toMatch(/PORTA_SERVICO="\$PORTA"\n {2}instala_atualizador/)
-  expect(script).toMatch(/enable --now broto-chat >\/dev\/null\ninstala_atualizador/)
+  expect(script).toMatch(
+    /PORTA_SERVICO="\$PORTA"\n {2}copia_antes\n {2}if \[ "\$SEM_ATUALIZADOR" = 1 \]; then sem_atualizador; else instala_atualizador; fi/,
+  )
+  expect(script).toMatch(
+    /enable --now broto-chat >\/dev\/null\nif \[ "\$SEM_ATUALIZADOR" = 1 \]; then sem_atualizador; else instala_atualizador; fi/,
+  )
   expect(script).toContain('BROTO_INSTALACAO=vps')
   expect(script).toContain('PathExists=$DADOS/atualizar.pedido')
 })
@@ -497,7 +549,7 @@ test('sem baixar o instalador: resultado com erro e nada roda', () => {
 })
 
 test('o git entra na instalação e no --atualizar, sem reinstalar se já existe (ADR 0062)', () => {
-  expect(script).toMatch(/instala_atualizador\n {2}garante_git\n {2}\$SUDO systemctl restart broto-chat/)
-  expect(script).toMatch(/\ninstala_atualizador\ngarante_git\n\$SUDO systemctl restart broto-chat/)
+  expect(script).toMatch(/instala_atualizador; fi\n {2}garante_git\n {2}\$SUDO systemctl restart broto-chat/)
+  expect(script).toMatch(/instala_atualizador; fi\ngarante_git\n\$SUDO systemctl restart broto-chat/)
   expect(script).toContain('command -v git >/dev/null 2>&1 && return 0')
 })

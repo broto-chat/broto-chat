@@ -12,6 +12,10 @@
 #   --inseguro         abre http://IP:porta para a internet, sem HTTPS (só para teste; senha e sessão passam abertas)
 #   --atualizar        só troca o programa pela versão nova, mantendo os dados; se a nova
 #                      não ligar, volta sozinho para a anterior
+#                      Antes de trocar, guarda uma cópia do banco; se a nova não ligar em 60 s, o
+#                      programa e o banco voltam para os de antes.
+#   --sem-atualizar    não instala o atualizador (nem o botão, nem a madrugada): a versão só muda
+#                      quando você rodar --atualizar. Em quem já tem o atualizador, ele é desligado.
 #   (a cópia noturna do banco entra na instalação completa, não no --atualizar; ver docs/copia-na-vps.md)
 #
 # Depois de instalado, versão nova aparece na tela com o botão Atualizar e entra sozinha de
@@ -43,6 +47,7 @@ VERSAO=""
 DOMINIO=""
 TAILSCALE=0
 SO_ATUALIZA=0
+SEM_ATUALIZADOR=0
 TELA=1
 INSEGURO=0
 while [ $# -gt 0 ]; do
@@ -52,6 +57,7 @@ while [ $# -gt 0 ]; do
     --porta) valor "$@"; porta_valida "$2"; PORTA="$2"; shift 2 ;;
     --versao) valor "$@"; VERSAO="$2"; shift 2 ;;
     --atualizar) SO_ATUALIZA=1; shift ;;
+    --sem-atualizar) SEM_ATUALIZADOR=1; shift ;;
     --sem-tela) TELA=0; shift ;;
     --inseguro) INSEGURO=1; shift ;;
     *) echo "opção desconhecida: $1" >&2; exit 1 ;;
@@ -73,6 +79,7 @@ esac
 PASTA=/opt/broto-chat
 DADOS=/var/lib/broto-chat
 AMBIENTE=/etc/broto-chat.env
+ANTES="$DADOS/broto.db.antes-da-atualizacao"
 
 # Aviso do segredo-mestre. Nunca imprime o valor. O mesmo texto aparece na Saúde do servidor.
 aviso_segredo() {
@@ -104,6 +111,14 @@ volta_anterior() {
   [ -d "$PASTA.anterior" ] || falha "a versão nova não ligou e não há anterior para voltar. Veja: journalctl -u broto-chat -n 50"
   diz "a versão nova não ligou; voltando para a anterior"
   $SUDO systemctl stop broto-chat || true
+  # o banco volta junto: a versão nova pode ter migrado o esquema e a anterior não o entende
+  if [ -f "$ANTES" ]; then
+    $SUDO rm -f "$DADOS/broto.db-wal" "$DADOS/broto.db-shm"
+    $SUDO mv -f "$DADOS/broto.db" "$DADOS/broto.db.quebrado" || true
+    $SUDO cp "$ANTES" "$DADOS/broto.db"
+    $SUDO chown broto:broto "$DADOS/broto.db"
+    $SUDO chmod 600 "$DADOS/broto.db"
+  fi
   $SUDO rm -rf "$PASTA.quebrada"
   $SUDO mv "$PASTA" "$PASTA.quebrada"
   $SUDO mv "$PASTA.anterior" "$PASTA"
@@ -146,6 +161,29 @@ garante_git() {
   diz "instalando o git para os agentes"
   DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq git ca-certificates >/dev/null ||
     diz "não consegui instalar o git agora (o apt pode estar ocupado); os agentes ficam sem git até: apt-get install git"
+}
+
+# Desliga o atualizador de quem pediu --sem-atualizar (idempotente)
+sem_atualizador() {
+  $SUDO systemctl disable --now broto-chat-atualiza.path >/dev/null 2>&1 || true
+  $SUDO rm -f /etc/systemd/system/broto-chat-atualiza.path /etc/systemd/system/broto-chat-atualiza.service \
+    /usr/local/sbin/broto-chat-atualiza
+  $SUDO systemctl daemon-reload
+}
+
+# Cópia do banco antes de trocar a versão (#463). Usa o programa de antes: o novo pode migrar o banco.
+# Sem cópia não troca: devolve a pasta anterior e para.
+copia_antes() {
+  [ -f "$DADOS/broto.db" ] && [ -x "$PASTA.anterior/broto-servidor" ] || return 0
+  $SUDO rm -f "$ANTES" "$ANTES.parcial"
+  if ! $SUDO su -s /bin/sh broto -c "umask 077; DATA_DIR='$DADOS' '$PASTA.anterior/broto-servidor' copia '$ANTES.parcial'" ||
+    ! $SUDO mv "$ANTES.parcial" "$ANTES"; then
+    $SUDO rm -f "$ANTES.parcial"
+    $SUDO rm -rf "$PASTA"
+    $SUDO mv "$PASTA.anterior" "$PASTA"
+    falha "não deu para guardar a cópia do banco antes da troca. Nada foi trocado."
+  fi
+  diz "cópia do banco guardada em $ANTES"
 }
 
 instala_atualizador() {
@@ -220,7 +258,8 @@ if [ "$SO_ATUALIZA" = 1 ]; then
   # a porta de verdade é a do serviço instalado, não o padrão
   PORTA_SERVICO="$($SUDO sed -n 's/^PORT=//p' "$AMBIENTE" 2>/dev/null | tail -1 || true)"
   [ -n "$PORTA_SERVICO" ] || PORTA_SERVICO="$PORTA"
-  instala_atualizador
+  copia_antes
+  if [ "$SEM_ATUALIZADOR" = 1 ]; then sem_atualizador; else instala_atualizador; fi
   garante_git
   $SUDO systemctl restart broto-chat
   diz "esperando a versão nova ligar"
@@ -337,7 +376,7 @@ WantedBy=multi-user.target
 EOF
 $SUDO systemctl daemon-reload
 $SUDO systemctl enable --now broto-chat >/dev/null
-instala_atualizador
+if [ "$SEM_ATUALIZADOR" = 1 ]; then sem_atualizador; else instala_atualizador; fi
 garante_git
 $SUDO systemctl restart broto-chat
 

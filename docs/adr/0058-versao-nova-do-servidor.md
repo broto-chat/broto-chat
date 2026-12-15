@@ -54,3 +54,13 @@ trocar o próprio programa, e não deve: dar root ao processo que fala com a int
 - O atualizador busca o `instalar.sh` da `main`, como o comando documentado. Uma mudança no
   instalador vale para as atualizações seguintes sem precisar de release.
 - "Madrugada" é o relógio do servidor; VPS costuma estar em UTC.
+
+## Complemento (#463): cópia antes, volta com o banco e `--sem-atualizar`
+
+- Antes de trocar o programa, o `--atualizar` guarda uma cópia do banco em
+  `/var/lib/broto-chat/broto.db.antes-da-atualizacao`, feita com o programa de antes (o novo pode
+  migrar o banco). Se a cópia falhar, nada é trocado.
+- Se a versão nova não responde no `/api/health` em 60 s, volta o programa e também o banco dessa
+  cópia. O banco da versão nova fica em `broto.db.quebrado`, para análise.
+- `--sem-atualizar` não instala o atualizador e desliga o de quem já tinha: a versão só muda com
+  `--atualizar` rodado à mão. O botão da tela deixa de ter efeito nesse servidor.
