@@ -543,7 +543,6 @@ function MenuConta({
   const painel = useEstado((e) => e.painel)
   const conta = useEstado((e) => e.conta)
   if (!painel || !conta?.pessoa) return null
-  const outros = (conta.workspaces ?? []).filter((w) => w.id !== painel.workspace.id)
   const item = (icone: string, rotulo: string, f: () => void, classe = '') => (
     <button
       type="button"
@@ -571,8 +570,6 @@ function MenuConta({
           <Broto cor="ouro" estado={estado} tamanho={22} />
           {resumo}
         </p>
-        {outros.map((w) => item('grade', w.nome, () => vai(`/w/${w.id}`)))}
-        {item('mais', 'Novo workspace', () => ir('/ajustes/workspace?novo=1'))}
         <hr />
         {item('pessoas', 'Sua conta', () => ir('/ajustes/conta'))}
         {item('ajuda', 'Atalhos e ajuda', atalhos)}

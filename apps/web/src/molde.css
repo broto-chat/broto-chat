@@ -385,6 +385,115 @@ body {
   width: 84px;
   align-items: center;
 }
+/* o workspace em que a pessoa está, no alto da lista, com a troca para os outros */
+.seletor-workspace {
+  position: relative;
+  padding: 10px 12px 2px;
+}
+.seletor-workspace.compacto {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+.seletor-workspace-botao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.seletor-workspace.compacto .seletor-workspace-botao {
+  width: auto;
+  padding: 4px;
+}
+.seletor-workspace-botao:hover,
+.seletor-workspace-botao[aria-expanded="true"] {
+  background: var(--elevada);
+}
+.seletor-workspace-botao:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+.seletor-workspace-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.seletor-workspace-botao > svg {
+  flex: none;
+  color: var(--texto-suave);
+}
+.marca-workspace {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 28%;
+  background: color-mix(in srgb, var(--cor-ws) 26%, var(--superficie));
+  border: 1px solid color-mix(in srgb, var(--cor-ws) 45%, transparent);
+  color: color-mix(in srgb, var(--cor-ws) 65%, var(--texto));
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.menu-workspaces {
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 12px;
+  width: 260px;
+}
+.seletor-workspace.compacto .menu-workspaces {
+  left: 8px;
+}
+.menu-workspaces .menu-titulo {
+  margin: 4px 8px 6px;
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+.menu-workspaces button.atual {
+  background: var(--elevada);
+}
+.menu-workspaces button[role="menuitemradio"] > svg:last-child {
+  margin-left: auto;
+  color: var(--acento);
+}
+.menu-workspace-textos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.menu-workspace-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-workspace-cargo {
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+.menu-workspaces hr {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--linha);
+}
+.novo-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .lista-busca {
   display: flex;
   align-items: center;

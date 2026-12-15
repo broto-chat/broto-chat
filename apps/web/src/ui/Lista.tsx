@@ -7,6 +7,7 @@ import { Broto } from './Broto'
 import { Icone } from './Icone'
 import { Menu } from './Menu'
 import { ItemComPonteiro } from './ponteiro'
+import { SeletorWorkspace } from './Workspaces'
 
 /** Data curta da lista: hora se for hoje, "ontem", dia da semana ou dia e mês. */
 function dataCurta(t: number) {
@@ -328,6 +329,7 @@ export function ListaLateral({
 
   return (
     <aside className={`lista-lateral ${compacta ? 'compacta' : ''}`} aria-label="Conversas">
+      <SeletorWorkspace compacto={compacta} />
       {compacta ? (
         <button type="button" className="topo-botao centro" aria-label="Buscar" onClick={buscar}>
           <Icone nome="busca" tamanho={16} />

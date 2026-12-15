@@ -214,6 +214,9 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.entrada-form .painel-servidor-resumo {
+  margin-top: 2px;
+}
 .entrada-form .painel-servidor {
   margin-top: 4px;
   background: var(--elevada);

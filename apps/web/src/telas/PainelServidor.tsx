@@ -40,6 +40,46 @@ export function PainelServidorVista({
   const texto = online ? 'Online' : fora ? 'Sem resposta' : 'Verificando…'
   const versao = info ? [info.app, info.versao].filter(Boolean).join(' ') : 'broto.chat'
   const publico = info?.publico && hostDe(info.publico) !== endereco ? info.publico : null
+  // uma linha só: online, versão e endereço; o resto em "detalhes". Sem resposta, abre sozinho
+  return (
+    <details className="painel-servidor-resumo" open={fora || undefined}>
+      <summary>
+        <span className={`estado${online ? ' ok' : fora ? ' fora' : ''}`}>{texto}</span>
+        <span className="painel-servidor-linha">
+          {versao}
+          {endereco ? ` · ${endereco}` : ''}
+        </span>
+      </summary>
+      <PainelServidorLista
+        versao={versao}
+        noApp={noApp}
+        online={online}
+        fora={fora}
+        texto={texto}
+        endereco={endereco}
+        publico={publico}
+      />
+    </details>
+  )
+}
+
+function PainelServidorLista({
+  versao,
+  noApp,
+  online,
+  fora,
+  texto,
+  endereco,
+  publico,
+}: {
+  versao: string
+  noApp: boolean
+  online: boolean
+  fora: boolean
+  texto: string
+  endereco: string
+  publico: string | null
+}) {
   return (
     <dl className="painel-servidor" aria-label="Servidor e máquina">
       <dt>Servidor</dt>

@@ -4856,6 +4856,57 @@ kbd {
   white-space: nowrap;
 }
 
+/* o servidor numa linha só, no login; os detalhes abrem embaixo */
+.painel-servidor-resumo {
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+.painel-servidor-resumo summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  list-style: none;
+  cursor: pointer;
+}
+.painel-servidor-resumo summary::-webkit-details-marker {
+  display: none;
+}
+.painel-servidor-resumo summary:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.painel-servidor-resumo .estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto);
+}
+.painel-servidor-resumo .estado::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--atencao);
+}
+.painel-servidor-resumo .estado.ok::before {
+  background: var(--pronto);
+}
+.painel-servidor-resumo .estado.fora::before {
+  background: var(--erro);
+}
+.painel-servidor-linha {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.painel-servidor-resumo .painel-servidor {
+  margin-top: 4px;
+}
+
 /* Configurações > Broto (#789) */
 .previa-broto {
   display: flex;
