@@ -6,19 +6,29 @@ Leia antes de mexer. Vale para qualquer agente (Claude Code, Codex, etc.).
 
 ## Comandos
 
-`bun install` · `bun run dev` · `bun test` · `bun run typecheck` · `bun run lint`. Antes de concluir: os três últimos passando.
+`bun install` · `bun run dev` · `bun test` · `bun run typecheck` · `bun run lint` · `bun run verificar`. Antes de concluir: `bun run verificar --portoes` passando (roda lint, tipos, testes, fronteiras e segredos, mais as regras).
+
+## Como corrigimos (o contrato do projeto, ADR 0087)
+
+O `broto.json` na raiz é o contrato: portões que definem "pronto" e regras que rodam sempre, com catraca (o número de casos antigos só cai; arquivo novo começa do zero). A ordem de investimento é: código e checagens, depois verificação (provas rodando), depois um pouco de texto, e revisão humana por último.
+
+- **Correção vira checagem.** Recebeu a mesma correção duas vezes? Ela vira uma regra no `broto.json` (padrão, arquivos e a mensagem de como corrigir) ou some de vez por uma API melhor. Não vira mais uma linha aqui.
+- **Limpou um caso antigo?** Rode `bun run verificar --descer` e mande o `broto.catraca.json` no mesmo PR.
+- **Regra nova num código que já tem casos:** `bun run verificar --adotar <id>`. A catraca dela aparece no diff.
+- **Nada de markdown, comentário ou nota que ninguém pediu.** O porquê vai no ADR; o código não cita ADR para se justificar.
+- **Não contorne a causa** (setTimeout com 0, desligar o lint ou o typecheck, any). O agente seguinte copia o contorno.
 
 ## Regras
 
 - **Português no produto e nos documentos;** nomes de código podem ser em português ou inglês, mas consistentes dentro do pacote.
 - **Estilo:** 2 espaços, aspas simples, sem ponto e vírgula (Biome).
-- **Variáveis de ambiente só em `packages/config`.** Ninguém lê `process.env` direto.
-- **Cores e fontes só de `packages/tokens`.** Ouro nunca é cor de texto sobre fundo claro.
+- **Variáveis de ambiente só em `packages/config`** (regra `env-so-no-config`).
+- **Cores e fontes só de `packages/tokens`** (regra `cor-so-por-token`). Ouro nunca é cor de texto sobre fundo claro.
 - **Testes sem rede e sem banco externo.**
 - **Uma decisão de arquitetura = um ADR** em `docs/adr/`, numerado, nunca apagado (substituído por outro).
 - **Commits curtos**, no formato `tipo(escopo): o que mudou` (feat, fix, chore, docs, test, refactor, ci).
-- **Componentes próprios em toda tela.** Nada de select, checkbox, rádio, data ou outro controle do navegador com a cara padrão.
-- **Texto como o broto escreve:** curto, direto, sem travessão (—), no máximo uma pergunta por vez. Agente tem nome de gente (Lia, Tutu, Max); o cargo vai em "função". Ver `docs/marca-e-escrita.md`.
+- **Componentes próprios em toda tela** (regra `controle-nativo`).
+- **Texto como o broto escreve:** curto, direto, sem travessão (regra `sem-travessao`), no máximo uma pergunta por vez. Agente tem nome de gente (Lia, Tutu, Max); o cargo vai em "função". Ver `docs/marca-e-escrita.md`.
 - **Código nosso.** Concorrentes são referência de experiência, nunca fonte de código ou arquivo. Commits e PRs não citam concorrentes pelo nome.
 - **Autoria:** tudo que vai ao GitHub (commits e PRs) leva co-author do Claude, e somente dele (`Co-Authored-By: Claude ...`). Nenhum nome de agente como autor ou co-autor. Não reescrever o histórico antigo.
 - **Teste o fluxo, não só os testes:** caminhos em `docs/como-testar.md`. Nunca digite a senha de alguém.

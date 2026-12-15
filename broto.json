@@ -1,0 +1,106 @@
+{
+  "versao": 1,
+  "portoes": [
+    { "nome": "lint", "comando": "bun run lint", "segundos": 300 },
+    { "nome": "typecheck", "comando": "bun run typecheck", "segundos": 600 },
+    { "nome": "testes", "comando": "bun test", "segundos": 900 },
+    { "nome": "fronteiras", "comando": "bun scripts/fronteiras.ts", "segundos": 120 },
+    { "nome": "segredos", "comando": "bun scripts/varrer-segredos.ts", "segundos": 120 }
+  ],
+  "regras": [
+    {
+      "id": "env-so-no-config",
+      "padrao": "process\\.env",
+      "arquivos": [
+        "apps/*.ts",
+        "apps/*.tsx",
+        "packages/*.ts",
+        ":!packages/config/*",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "Variável de ambiente só em packages/config. Acrescente a chave ao esquema de lá e importe o valor de @broto/config."
+    },
+    {
+      "id": "cor-so-por-token",
+      "padrao": "#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?([^0-9a-fA-F]|$)|rgba?\\(",
+      "arquivos": [
+        "apps/web/src/*.ts",
+        "apps/web/src/*.tsx",
+        "apps/web/src/*.css",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "Cor só por token: use var(--...) vindo de packages/tokens. Falta a cor? Ela entra nos tokens, nunca solta na tela."
+    },
+    {
+      "id": "controle-nativo",
+      "padrao": "<select|type=\"(checkbox|radio|date|time|range|color)\"",
+      "arquivos": ["apps/web/src/*.tsx"],
+      "mensagem": "Controle do navegador com a cara padrão. Use os componentes de apps/web/src/ui (Escolha, DataEscolha, HoraEscolha, Numero). Falta peça? Ela entra em ui/, nunca local na tela."
+    },
+    {
+      "id": "sem-travessao",
+      "padrao": "—",
+      "arquivos": [
+        "apps/web/src/*.tsx",
+        "apps/web/src/*.ts",
+        "apps/server/src/*.ts",
+        "packages/motor/src/*.ts",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "Sem travessão no texto do produto (docs/marca-e-escrita.md). Troque por ponto, vírgula ou dois-pontos."
+    },
+    {
+      "id": "timer-zero",
+      "padrao": "setTimeout\\([^;]*,[[:space:]]*0[[:space:]]*\\)",
+      "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts"],
+      "mensagem": "setTimeout com 0 esconde um problema de ordem e se espalha. Resolva a causa: o estado certo no render, um evento ou a fila do componente."
+    },
+    {
+      "id": "console-solto",
+      "padrao": "console\\.log\\(",
+      "arquivos": [
+        "apps/web/src/*.ts",
+        "apps/web/src/*.tsx",
+        "packages/*/src/*.ts",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "console.log no código do produto. Use o log do servidor, com nível, ou tire."
+    },
+    {
+      "id": "checagem-desligada",
+      "padrao": "@ts-ignore|@ts-expect-error|biome-ignore",
+      "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts", ":!*.test.ts", ":!*.test.tsx"],
+      "mensagem": "Desligar o typecheck ou o lint esconde o erro para o próximo agente copiar. Corrija o tipo ou o código."
+    },
+    {
+      "id": "sem-any",
+      "padrao": "as any([^A-Za-z0-9_]|$)|: any([^A-Za-z0-9_]|$)",
+      "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts", ":!*.test.ts", ":!*.test.tsx"],
+      "mensagem": "Sem any: descreva o tipo, ou use unknown e confira antes de usar."
+    },
+    {
+      "id": "markdown-fora-de-docs",
+      "tipo": "arquivo",
+      "padrao": "\\.md$",
+      "arquivos": ["*", ":(exclude)docs/*", ":(exclude,glob)*.md", ":(exclude)*.LICENSE.md"],
+      "mensagem": "Markdown fora de docs/ vira nota que ninguém mantém. O que é regra vira checagem no broto.json; o que é decisão vira ADR em docs/adr."
+    },
+    {
+      "id": "adr-citado-no-codigo",
+      "padrao": "ADR ?0?[0-9]{3,4}",
+      "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts", ":!*.test.ts", ":!*.test.tsx"],
+      "mensagem": "Código não cita ADR para se justificar. O porquê fica no ADR, que aponta para o código; no código, um nome claro ou uma regra no broto.json."
+    },
+    {
+      "id": "todo-sem-dono",
+      "padrao": "(TODO|FIXME|XXX)([^A-Za-z]|$)",
+      "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts"],
+      "mensagem": "TODO no código não tem dono e fica velho. Abra uma issue e tire o comentário, ou resolva agora."
+    }
+  ],
+  "confianca": { "nivel": 1 }
+}

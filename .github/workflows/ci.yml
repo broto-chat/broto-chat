@@ -83,6 +83,18 @@ jobs:
           bun-version: 1.4.5
       - run: bun scripts/fronteiras.ts
 
+  # Contrato do projeto (broto.json): regras com catraca. Correção feita a um agente vira regra aqui.
+  contrato:
+    name: contrato do projeto
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun scripts/verificar.ts
+
   # Licença de cada dependência instalada precisa ser compatível com a AGPL-3.0.
   licencas:
     name: licenças das dependências

@@ -1,0 +1,155 @@
+// Confere o contrato do projeto (broto.json): regras com catraca e, com --portoes, os portões.
+// Uso:
+//   bun scripts/verificar.ts              regras e catraca (o que o CI roda)
+//   bun scripts/verificar.ts --portoes    também os portões, um por um
+//   bun scripts/verificar.ts --descer     grava a catraca mais baixa depois de uma limpeza
+//   bun scripts/verificar.ts --adotar ID  grava na catraca o que a regra nova acha hoje
+//   bun scripts/verificar.ts --json       resultado em JSON, para agentes
+// Sai com 1 se piorou, se a catraca ficou acima do código ou se um portão falhou; 2 se o contrato é inválido.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import {
+  type Achado,
+  ARQUIVO_CONTRATO,
+  achadosDaSaida,
+  argvDaRegra,
+  CATRACA_PADRAO,
+  type Catraca,
+  type ContratoProjeto,
+  catracaInicial,
+  comparaCatraca,
+  contaAchados,
+  desceCatraca,
+  relatorioDasRegras,
+  totalDaCatraca,
+  validaContrato,
+} from '../packages/tipos/src/contrato'
+
+export interface ResultadoPortao {
+  nome: string
+  ok: boolean
+  segundos: number
+  saida: string
+}
+
+export function leContrato(raiz: string): ContratoProjeto {
+  const caminho = join(raiz, ARQUIVO_CONTRATO)
+  const v = validaContrato(JSON.parse(readFileSync(caminho, 'utf8')))
+  if (!v.ok) throw new Error(`broto.json inválido:\n${v.erros.map((e) => `- ${e}`).join('\n')}`)
+  return v.contrato
+}
+
+export function rodaRegras(raiz: string, contrato: ContratoProjeto): Achado[] {
+  const achados: Achado[] = []
+  for (const r of contrato.regras) {
+    const p = Bun.spawnSync(argvDaRegra(r), { cwd: raiz, stdout: 'pipe', stderr: 'pipe' })
+    // git grep sai com 1 quando não acha nada; qualquer outro código é erro de verdade
+    if (p.exitCode !== 0 && p.exitCode !== 1) throw new Error(`regra ${r.id}: ${p.stderr.toString().trim()}`)
+    achados.push(...achadosDaSaida(r, p.stdout.toString()))
+  }
+  return achados
+}
+
+export function leCatraca(raiz: string, contrato: ContratoProjeto): Catraca {
+  const caminho = join(raiz, contrato.catraca ?? CATRACA_PADRAO)
+  return existsSync(caminho) ? (JSON.parse(readFileSync(caminho, 'utf8')) as Catraca) : {}
+}
+
+function gravaCatraca(raiz: string, contrato: ContratoProjeto, c: Catraca) {
+  const caminho = join(raiz, contrato.catraca ?? CATRACA_PADRAO)
+  mkdirSync(dirname(caminho), { recursive: true })
+  writeFileSync(caminho, `${JSON.stringify(c, null, 2)}\n`)
+}
+
+async function rodaPortoes(raiz: string, contrato: ContratoProjeto): Promise<ResultadoPortao[]> {
+  const out: ResultadoPortao[] = []
+  for (const p of contrato.portoes) {
+    const t0 = performance.now()
+    const proc = Bun.spawn(['bash', '-lc', p.comando], { cwd: raiz, stdout: 'pipe', stderr: 'pipe' })
+    const limite = setTimeout(() => proc.kill(), (p.segundos ?? 600) * 1000)
+    const [so, se, codigo] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    clearTimeout(limite)
+    const saida = `${so}${se}`.trim()
+    out.push({
+      nome: p.nome,
+      ok: codigo === 0,
+      segundos: Math.round((performance.now() - t0) / 1000),
+      saida: saida.slice(-4000),
+    })
+  }
+  return out
+}
+
+if (import.meta.main) {
+  const { values: o } = parseArgs({
+    options: {
+      portoes: { type: 'boolean' },
+      descer: { type: 'boolean' },
+      adotar: { type: 'string' },
+      json: { type: 'boolean' },
+      raiz: { type: 'string' },
+    },
+  })
+  const raiz = resolve(o.raiz ?? join(import.meta.dir, '..'))
+  let contrato: ContratoProjeto
+  try {
+    contrato = leContrato(raiz)
+  } catch (e) {
+    console.error((e as Error).message)
+    process.exit(2)
+  }
+  const achados = rodaRegras(raiz, contrato)
+  const atual = contaAchados(contrato.regras, achados)
+  let guardada = leCatraca(raiz, contrato)
+
+  if (o.adotar) {
+    if (!contrato.regras.some((r) => r.id === o.adotar)) {
+      console.error(`Não há regra "${o.adotar}" no broto.json.`)
+      process.exit(2)
+    }
+    guardada = { ...guardada, [o.adotar]: catracaInicial(atual)[o.adotar] ?? {} }
+    gravaCatraca(raiz, contrato, desceCatraca(guardada, atual, contrato.regras))
+    console.log(
+      `Regra ${o.adotar} adotada com ${totalDaCatraca({ x: guardada[o.adotar] ?? {} })} ocorrência(s) na catraca.`,
+    )
+    process.exit(0)
+  }
+
+  const comp = comparaCatraca(guardada, atual)
+  if (o.descer && !comp.piorou.length) {
+    guardada = desceCatraca(guardada, atual, contrato.regras)
+    gravaCatraca(raiz, contrato, guardada)
+  }
+  const final = o.descer ? comparaCatraca(guardada, atual) : comp
+  const portoes = o.portoes ? await rodaPortoes(raiz, contrato) : []
+  const falhou = portoes.filter((p) => !p.ok)
+
+  if (o.json) {
+    console.log(
+      JSON.stringify(
+        { piorou: final.piorou, melhorou: final.melhorou, achados: achados.length, portoes },
+        null,
+        2,
+      ),
+    )
+  } else {
+    const rel = relatorioDasRegras(contrato.regras, final, achados)
+    if (rel) console.error(`${rel}\n`)
+    if (final.melhorou.length)
+      console.error(
+        `A catraca está acima do código em ${final.melhorou.length} arquivo(s). Rode "bun run verificar --descer" e mande o broto.catraca.json junto.`,
+      )
+    for (const p of portoes) console.log(`${p.ok ? 'passou' : 'falhou'}  ${p.nome} (${p.segundos} s)`)
+    for (const p of falhou) console.error(`\n${p.nome}:\n${p.saida}`)
+    if (!rel && !final.melhorou.length && !falhou.length)
+      console.log(
+        `Contrato em dia: ${contrato.regras.length} regras, ${totalDaCatraca(guardada)} ocorrência(s) antigas na catraca.`,
+      )
+  }
+  process.exit(final.piorou.length || final.melhorou.length || falhou.length ? 1 : 0)
+}

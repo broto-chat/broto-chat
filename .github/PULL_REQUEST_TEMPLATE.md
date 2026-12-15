@@ -10,9 +10,10 @@ Fecha #
 
 ## Checklist
 
-- [ ] `bun test`, `bun run typecheck` e `bun run lint` passam
+- [ ] `bun run verificar --portoes` passa (lint, tipos, testes, fronteiras, segredos e regras)
 - [ ] Testes novos ou ajustados para o que mudou (sem rede)
 - [ ] Sem segredos, chaves ou .env no código, nos logs ou na descrição
 - [ ] Dependência nova justificada na issue, com checagem de vulnerabilidade
 - [ ] Decisão de arquitetura nova tem ADR
 - [ ] Tela nova ou alterada: capturas anexadas
+- [ ] Correção que se repete virou regra no `broto.json`, não uma linha no AGENTS.md

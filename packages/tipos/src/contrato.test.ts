@@ -1,0 +1,147 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  achadosDaSaida,
+  aspas,
+  type Catraca,
+  catracaInicial,
+  comandoDaRegra,
+  comparaCatraca,
+  contaAchados,
+  desceCatraca,
+  type RegraContrato,
+  relatorioDasRegras,
+  totalDaCatraca,
+  validaContrato,
+} from './contrato'
+
+const cor: RegraContrato = {
+  id: 'cor-so-por-token',
+  padrao: '#[0-9a-fA-F]{6}',
+  arquivos: ['src/*.tsx', ':!src/tokens/*'],
+  mensagem: 'Use um token de cor.',
+}
+const md: RegraContrato = {
+  id: 'markdown-fora',
+  padrao: '\\.md$',
+  arquivos: ['*'],
+  mensagem: 'Markdown só em docs/.',
+  tipo: 'arquivo',
+}
+
+describe('validaContrato', () => {
+  test('aceita o mínimo', () => {
+    const r = validaContrato({ versao: 1, portoes: [{ nome: 'teste', comando: 'bun test' }], regras: [cor] })
+    expect(r.ok).toBe(true)
+  })
+
+  test('aponta cada problema', () => {
+    const r = validaContrato({
+      versao: 2,
+      portoes: [
+        { nome: 'a', comando: '' },
+        { nome: 'a', comando: 'x' },
+      ],
+      regras: [{ id: 'Sem Hifen', padrao: '(', arquivos: [], mensagem: '' }],
+      confianca: { nivel: 7 },
+    })
+    expect(r.ok).toBe(false)
+    if (r.ok) return
+    expect(r.erros).toContain('versao precisa ser 1')
+    expect(r.erros.some((e) => e.includes('nome repetido'))).toBe(true)
+    expect(r.erros.some((e) => e.includes('padrao inválido'))).toBe(true)
+    expect(r.erros.some((e) => e.includes('arquivos'))).toBe(true)
+    expect(r.erros.some((e) => e.includes('como corrigir'))).toBe(true)
+    expect(r.erros).toContain('confianca.nivel vai de 0 a 3')
+  })
+
+  test('recusa o que não é objeto', () => {
+    expect(validaContrato([]).ok).toBe(false)
+    expect(validaContrato(null).ok).toBe(false)
+  })
+})
+
+describe('comando e saída', () => {
+  test('o comando não deixa o padrão escapar das aspas', () => {
+    expect(aspas("a'b")).toBe(`'a'\\''b'`)
+    expect(comandoDaRegra(cor)).toBe(
+      `'git' 'grep' '--untracked' '-nIE' '-e' '#[0-9a-fA-F]{6}' '--' 'src/*.tsx' ':!src/tokens/*'`,
+    )
+  })
+
+  test('lê arquivo, linha e trecho, inclusive com dois-pontos no trecho', () => {
+    const a = achadosDaSaida(cor, 'src/a.tsx:3:  color: #ffffff\nsrc/b.tsx:10:x: "#000000"\n')
+    expect(a).toEqual([
+      { regra: 'cor-so-por-token', arquivo: 'src/a.tsx', linha: 3, trecho: 'color: #ffffff' },
+      { regra: 'cor-so-por-token', arquivo: 'src/b.tsx', linha: 10, trecho: 'x: "#000000"' },
+    ])
+  })
+
+  test('regra de arquivo confere o caminho', () => {
+    expect(achadosDaSaida(md, 'docs/a.md\nsrc/x.ts\nNOTAS.md\n').map((x) => x.arquivo)).toEqual([
+      'docs/a.md',
+      'NOTAS.md',
+    ])
+  })
+
+  test('saída vazia é zero achados', () => {
+    expect(achadosDaSaida(cor, '')).toEqual([])
+  })
+})
+
+describe('catraca', () => {
+  const achados = achadosDaSaida(cor, 'src/a.tsx:1:#ffffff\nsrc/a.tsx:2:#000000\nsrc/b.tsx:1:#111111')
+
+  test('conta por arquivo e lista a regra sem ocorrência', () => {
+    expect(contaAchados([cor, md], achados)).toEqual({
+      'cor-so-por-token': { 'src/a.tsx': 2, 'src/b.tsx': 1 },
+      'markdown-fora': {},
+    })
+  })
+
+  test('arquivo novo com ocorrência piora; arquivo que perdeu melhora', () => {
+    const guardada: Catraca = { 'cor-so-por-token': { 'src/a.tsx': 3 } }
+    const c = comparaCatraca(guardada, contaAchados([cor], achados))
+    expect(c.piorou).toEqual([{ regra: 'cor-so-por-token', arquivo: 'src/b.tsx', antes: 0, agora: 1 }])
+    expect(c.melhorou).toEqual([{ regra: 'cor-so-por-token', arquivo: 'src/a.tsx', antes: 3, agora: 2 }])
+  })
+
+  test('o relatório diz onde e como corrigir', () => {
+    const c = comparaCatraca({}, contaAchados([cor], achados))
+    const r = relatorioDasRegras([cor], c, achados)
+    expect(r).toContain('Regra cor-so-por-token: Use um token de cor.')
+    expect(r).toContain('src/b.tsx: 1 nova(s)')
+    expect(r).toContain('linha 1: #111111')
+    expect(relatorioDasRegras([cor], { piorou: [], melhorou: [] }, achados)).toBe('')
+  })
+
+  test('descer nunca sobe e solta regra que saiu', () => {
+    const guardada: Catraca = { 'cor-so-por-token': { 'src/a.tsx': 1, 'src/c.tsx': 4 }, velha: { 'x.ts': 2 } }
+    const atual = contaAchados([cor], achados)
+    expect(desceCatraca(guardada, atual, [cor])).toEqual({ 'cor-so-por-token': { 'src/a.tsx': 1 } })
+  })
+
+  test('propriedade: depois de descer, comparar não acusa piora nem melhora em arquivo guardado', () => {
+    let s = 42
+    const aleatorio = (n: number) => {
+      s = (s * 1103515245 + 12345) % 2 ** 31
+      return s % n
+    }
+    for (let rodada = 0; rodada < 200; rodada++) {
+      const guardada: Catraca = { r: {} }
+      const atual: Catraca = { r: {} }
+      for (let i = 0; i < 6; i++) {
+        const arq = `f${aleatorio(8)}`
+        if (aleatorio(2)) (guardada.r as Record<string, number>)[arq] = 1 + aleatorio(5)
+        if (aleatorio(2)) (atual.r as Record<string, number>)[arq] = 1 + aleatorio(5)
+      }
+      const regra = { ...cor, id: 'r' }
+      const nova = desceCatraca(guardada, atual, [regra])
+      expect(totalDaCatraca(nova)).toBeLessThanOrEqual(totalDaCatraca(guardada))
+      for (const [arq, n] of Object.entries(nova.r ?? {})) {
+        expect(n).toBeLessThanOrEqual(guardada.r?.[arq] ?? 0)
+        expect(n).toBeLessThanOrEqual(atual.r?.[arq] ?? 0)
+      }
+      expect(comparaCatraca(catracaInicial(atual), atual)).toEqual({ piorou: [], melhorou: [] })
+    }
+  })
+})
