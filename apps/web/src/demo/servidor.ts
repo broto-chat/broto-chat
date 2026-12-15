@@ -21,6 +21,7 @@ import {
   decide as decideAutonomia,
   deMarkdown,
   deSkillMd,
+  EMOJIS_DE_REACAO,
   type Entrega,
   type Escopo,
   type EstadoTela,
@@ -56,6 +57,7 @@ import {
   pontuaNota,
   QUEM_FALA_PADRAO,
   REGRAS_CEREBRO_PADRAO,
+  type Reacao,
   type Risco,
   type Rotina,
   type Sessao,
@@ -3998,6 +4000,23 @@ function trata(p: Pedido): [number, unknown] {
         mensagens.find((x) => x.id === r3),
         'Mensagem não encontrada.',
       )
+      if (r4 === 'reacao' && m === 'POST') {
+        const emoji = String(b.emoji ?? '') as Reacao['emoji']
+        if (!(EMOJIS_DE_REACAO as readonly string[]).includes(emoji))
+          throw new ErroPedido(400, 'Emoji fora da lista.')
+        const lista = msg.reacoes ? msg.reacoes.map((r) => ({ ...r, quem: [...r.quem] })) : []
+        let r = lista.find((x) => x.emoji === emoji)
+        if (!r) {
+          r = { emoji, quem: [] }
+          lista.push(r)
+        }
+        const i = r.quem.findIndex((q) => q.tipo === 'pessoa' && q.id === eu.id)
+        if (i >= 0) r.quem.splice(i, 1)
+        else r.quem.push({ tipo: 'pessoa', id: eu.id })
+        msg.reacoes = lista.filter((x) => x.quem.length > 0)
+        avisa({ tipo: 'mensagem-alterada', conversaId: msg.conversaId, mensagem: msg })
+        return [200, msg]
+      }
       if (msg.autorTipo !== 'pessoa' || msg.autorId !== eu.id)
         throw new ErroPedido(403, 'Só dá para editar as suas mensagens.')
       const texto = String(b.texto ?? '').trim()

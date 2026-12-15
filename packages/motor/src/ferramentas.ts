@@ -14,6 +14,7 @@ import {
   completaSecoes,
   confereSensivel,
   cortaNoOrcamento,
+  EMOJIS_DE_REACAO,
   type Execucao,
   type Id,
   leEstados,
@@ -2182,6 +2183,47 @@ FERRAMENTAS.push(
       const ap = ctx.chamadaId ? ctx.db.aprovacaoDaChamada(ctx.execucao.id, ctx.chamadaId) : null
       if (!ap?.resposta) throw new Error('a pessoa não respondeu')
       return `A pessoa respondeu: ${ap.resposta}`
+    },
+  },
+  {
+    nome: 'reagir',
+    grupo: 'conversas',
+    nivel: 'ler',
+    categoria: 'agentes',
+    descricao:
+      `Reage com um emoji a uma mensagem da conversa (${EMOJIS_DE_REACAO.join(' ')}). Sem mensagem, reage à ` +
+      'última mensagem de uma pessoa aqui. Use para confirmar que viu ou agradecer sem encher a conversa: se a ' +
+      `reação já basta, responda apenas [[silencio]] e nada mais é postado. Chamar de novo com o mesmo emoji tira a reação.`,
+    parametros: obj(
+      {
+        emoji: { type: 'string', enum: [...EMOJIS_DE_REACAO], description: 'o emoji' },
+        mensagem: str('id da mensagem; padrão: a última mensagem de uma pessoa nesta conversa'),
+      },
+      ['emoji'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Reagir ${texto(a.emoji)}`,
+    async executa(ctx, a) {
+      const conversaId = ctx.execucao.conversaId
+      if (!conversaId) return 'Reação só numa conversa.'
+      const emoji = texto(a.emoji)
+      if (!(EMOJIS_DE_REACAO as readonly string[]).includes(emoji))
+        throw new Error(`emoji fora da lista: use ${EMOJIS_DE_REACAO.join(' ')}`)
+      const id = texto(a.mensagem).trim()
+      const alvo = id
+        ? ctx.db.mensagem(id)
+        : ctx.db
+            .mensagens(conversaId, {
+              ...(ctx.execucao.threadId ? { threadId: ctx.execucao.threadId } : {}),
+              limite: 30,
+            })
+            .filter((m) => m.autorTipo === 'pessoa')
+            .at(-1)
+      if (!alvo || alvo.conversaId !== conversaId) throw new Error('não achei essa mensagem nesta conversa')
+      const pos = ctx.db.alternaReacao(alvo.id, { tipo: 'agente', id: ctx.agente.id }, emoji)
+      const nova = ctx.db.mensagem(alvo.id)
+      if (nova) ctx.avisa({ tipo: 'mensagem-alterada', conversaId, mensagem: nova })
+      return pos ? `Reagiu ${emoji}.` : `Tirou a reação ${emoji}.`
     },
   },
   {

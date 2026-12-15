@@ -73,6 +73,7 @@ import {
   deSkillMd,
   descreveErro,
   destinoDoPedido,
+  EMOJIS_DE_REACAO,
   type Entrega,
   type Evento,
   EXPRESSOES_BROTO,
@@ -3634,6 +3635,20 @@ export function criaApp(d: Dependencias) {
   conferePrazosDeEnquete()
   const relogioEnquetes = setInterval(conferePrazosDeEnquete, 60_000)
   relogioEnquetes.unref?.()
+
+  w.post('/mensagens/:id/reacao', async (c) => {
+    const p = c.get('pessoa')
+    const m = db.mensagem(c.req.param('id'))
+    if (!m) throw new ErroPedido(404, 'Mensagem não encontrada.')
+    const conv = conversaVisivel(c, m.conversaId)
+    if (conv.arquivada) throw new ErroPedido(409, 'Este canal está arquivado. Desarquive para reagir.')
+    exigeNoCanal(c, conv, 'enviar')
+    const b = await corpo(c, z.object({ emoji: z.enum(EMOJIS_DE_REACAO), por: z.boolean().optional() }))
+    db.alternaReacao(m.id, { tipo: 'pessoa', id: p.id }, b.emoji, b.por)
+    const nova = db.mensagem(m.id) as Mensagem
+    avisa(conv.workspaceId, { tipo: 'mensagem-alterada', conversaId: m.conversaId, mensagem: nova })
+    return c.json(nova)
+  })
 
   w.post('/mensagens/:id/voto', async (c) => {
     const p = c.get('pessoa')

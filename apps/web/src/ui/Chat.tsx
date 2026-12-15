@@ -1,6 +1,7 @@
 import {
   type Agente,
   type Aprovacao,
+  EMOJIS_DE_REACAO,
   type Execucao,
   type Mensagem as Msg,
   type Parte,
@@ -258,8 +259,20 @@ export function Bolha({
   const [copiado, setCopiado] = useState(false)
   const [linkCopiado, setLinkCopiado] = useState(false)
   const [editando, setEditando] = useState<string | null>(null)
+  const [paleta, setPaleta] = useState(false)
+  const ws = useEstado((e) => e.ws)
   if (!painel) return null
   const eu = conta?.pessoa?.id
+  const reage = (emoji: string) => {
+    setPaleta(false)
+    if (ws) api.reage(ws, m.id, emoji).catch(() => {})
+  }
+  const nomeDe = (q: { tipo: 'pessoa' | 'agente'; id: string }) =>
+    q.tipo === 'pessoa' && q.id === eu
+      ? 'você'
+      : q.tipo === 'agente'
+        ? (painel.agentes.find((a) => a.id === q.id)?.nome ?? 'um agente')
+        : (painel.membros.find((p) => p.id === q.id)?.nome ?? 'alguém')
   const minha = m.autorTipo === 'pessoa' && m.autorId === eu
   const sistema = m.autorTipo === 'sistema'
   const agente = m.autorTipo === 'agente' ? painel.agentes.find((a) => a.id === m.autorId) : undefined
@@ -367,6 +380,35 @@ export function Bolha({
         {passos.map((p, i) =>
           p.tipo === 'passos' ? <CartaoPassos key={`p${i}`} itens={p.itens} aberto={comoFizAberto} /> : null,
         )}
+        {m.reacoes?.length ? (
+          <div className="msg-reacoes">
+            {m.reacoes.map((r) => {
+              const minhaReacao = r.quem.some((q) => q.tipo === 'pessoa' && q.id === eu)
+              return (
+                <button
+                  key={r.emoji}
+                  type="button"
+                  className="msg-reacao"
+                  aria-pressed={minhaReacao}
+                  title={`${r.quem.map(nomeDe).join(', ')} ${r.quem.length === 1 ? 'reagiu' : 'reagiram'} ${r.emoji}`}
+                  onClick={() => reage(r.emoji)}
+                >
+                  <span aria-hidden="true">{r.emoji}</span> {r.quem.length}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+        {paleta && (
+          <fieldset className="msg-paleta">
+            <legend className="so-leitor">Reagir</legend>
+            {EMOJIS_DE_REACAO.map((e) => (
+              <button key={e} type="button" aria-label={`Reagir ${e}`} onClick={() => reage(e)}>
+                {e}
+              </button>
+            ))}
+          </fieldset>
+        )}
         {abreThread && m.respostas ? (
           <button type="button" className="msg-respostas" onClick={() => abreThread(m.id)}>
             <Icone nome="conversa" tamanho={13} /> {m.respostas}{' '}
@@ -378,6 +420,15 @@ export function Bolha({
         <time className="msg-hora" dateTime={new Date(m.criadoEm).toISOString()}>
           {hora(m.criadoEm)}
         </time>
+        <button
+          type="button"
+          aria-label="Reagir"
+          title="Reagir"
+          aria-expanded={paleta}
+          onClick={() => setPaleta((v) => !v)}
+        >
+          <Icone nome={paleta ? 'x' : 'estrela'} tamanho={14} />
+        </button>
         {m.texto.trim() && (
           <button
             type="button"

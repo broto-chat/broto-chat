@@ -2341,7 +2341,13 @@ export class Motor {
     const comPassos: Parte[] = passos.length ? [{ tipo: 'passos', itens: passos }, ...partes] : partes
     const semPessoa = this.semPessoa(e)
     const limpo = texto.replaceAll(SILENCIO, '').trim()
+    // quem reagiu à mensagem pode ficar calado: a reação já é a resposta
+    const reagiu =
+      e.conversaId && !limpo && !partes.length && texto.includes(SILENCIO)
+        ? this.db.agenteReagiuDesde(agente.id, e.conversaId as Id, e.criadoEm)
+        : false
     const calado =
+      reagiu ||
       ((Boolean(e.rotinaId) || semPessoa) && texto.includes(SILENCIO) && !partes.length) ||
       (semPessoa && !partes.length && this.repete(e, agente, limpo))
     // resposta vazia e sem nada anexado não vira uma bolha em branco na conversa

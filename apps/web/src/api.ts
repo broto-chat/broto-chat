@@ -465,6 +465,9 @@ export const api = {
     ),
   previa: (ws: string, url: string) =>
     pede<{ previa: PreviaLink | null }>('GET', w(ws, `/previa?url=${encodeURIComponent(url)}`)),
+  /** põe ou tira a sua reação a uma mensagem */
+  reage: (ws: string, mensagemId: string, emoji: string) =>
+    pede<Mensagem>('POST', w(ws, `/mensagens/${mensagemId}/reacao`), { emoji }),
   /** vota numa enquete; lista vazia tira o voto (ADR 0078) */
   vota: (ws: string, mensagemId: string, opcoes: number[]) =>
     pede<Mensagem>('POST', w(ws, `/mensagens/${mensagemId}/voto`), { opcoes }),

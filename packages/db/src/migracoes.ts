@@ -939,4 +939,15 @@ export const MIGRACOES: string[] = [
     PRIMARY KEY (workspace_id, pessoa_id, origem_app, origem_ref, tipo, chave)
   );
   `,
+  // reações nas mensagens: um emoji por autor e mensagem, pessoas e agentes
+  `
+  CREATE TABLE reacoes (
+    mensagem_id TEXT NOT NULL REFERENCES mensagens(id) ON DELETE CASCADE,
+    autor_tipo TEXT NOT NULL,
+    autor_id TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    criado_em INTEGER NOT NULL,
+    PRIMARY KEY (mensagem_id, autor_tipo, autor_id, emoji)
+  );
+  `,
 ]

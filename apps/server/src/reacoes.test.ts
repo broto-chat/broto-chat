@@ -1,0 +1,105 @@
+/** Reações nas mensagens: pessoa e agente, sem rede. */
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { FERRAMENTAS } from '@broto/motor'
+import type { Aviso, Mensagem } from '@broto/tipos'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+
+setDefaultTimeout(30_000)
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-reacoes-'))
+const banco = new Banco()
+let app: ReturnType<typeof criaApp>
+let cookie = ''
+let ws = ''
+
+const reage = (id: string, emoji: string) =>
+  app.app.request(`http://localhost/api/w/${ws}/mensagens/${id}/reacao`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ emoji }),
+  })
+
+beforeAll(async () => {
+  app = criaApp({
+    config: config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' }),
+    db: banco,
+    cifra: await criaCifra('s'.repeat(32)),
+  })
+  const r = await app.app.request('http://localhost/api/conta/cadastro', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nome: 'Ana', email: 'ana@reacoes.test', senha: 'senha-bem-longa-1' }),
+  })
+  cookie = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
+})
+afterAll(() => {
+  app.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('a pessoa põe e tira a reação; emoji fora da lista é recusado; a lista volta com as mensagens', async () => {
+  const [seiva] = banco.agentes(ws)
+  const ana = banco.pessoaPorEmail('ana@reacoes.test')
+  if (!seiva || !ana) throw new Error('sem dados')
+  const conv = banco.criaConversaRapida(ws, ana.id, seiva)
+  const m = banco.criaMensagem({
+    conversaId: conv.id,
+    autorTipo: 'agente',
+    autorId: seiva.id,
+    texto: 'Pronto.',
+  })
+
+  const r1 = await reage(m.id, '🎉')
+  expect(r1.status).toBe(200)
+  expect(((await r1.json()) as Mensagem).reacoes).toEqual([
+    { emoji: '🎉', quem: [{ tipo: 'pessoa', id: ana.id }] },
+  ])
+  expect(banco.mensagens(conv.id).find((x) => x.id === m.id)?.reacoes?.[0]?.emoji).toBe('🎉')
+
+  const r2 = await reage(m.id, '🎉')
+  expect(((await r2.json()) as Mensagem).reacoes).toBeUndefined()
+
+  expect((await reage(m.id, '💩')).status).toBe(400)
+  expect((await reage('nao-existe', '👍')).status).toBe(404)
+})
+
+test('o agente reage à última mensagem da pessoa e fica registrado que reagiu', async () => {
+  const f = FERRAMENTAS.find((x) => x.nome === 'reagir')
+  if (!f) throw new Error('sem a ferramenta')
+  const [seiva] = banco.agentes(ws)
+  const ana = banco.pessoaPorEmail('ana@reacoes.test')
+  if (!seiva || !ana) throw new Error('sem dados')
+  const conv = banco.criaConversaRapida(ws, ana.id, seiva)
+  const antes = Date.now() - 1
+  banco.criaMensagem({ conversaId: conv.id, autorTipo: 'pessoa', autorId: ana.id, texto: 'primeira' })
+  const ultima = banco.criaMensagem({
+    conversaId: conv.id,
+    autorTipo: 'pessoa',
+    autorId: ana.id,
+    texto: 'valeu!',
+  })
+  const avisos: Aviso[] = []
+  const ctx = {
+    db: banco,
+    agente: seiva,
+    execucao: { conversaId: conv.id, threadId: null },
+    avisa: (a: Aviso) => void avisos.push(a),
+  } as unknown as Parameters<typeof f.executa>[0]
+
+  expect(await f.executa(ctx, { emoji: '🙏' })).toBe('Reagiu 🙏.')
+  expect(banco.mensagem(ultima.id)?.reacoes).toEqual([
+    { emoji: '🙏', quem: [{ tipo: 'agente', id: seiva.id }] },
+  ])
+  expect(avisos[0]?.tipo).toBe('mensagem-alterada')
+  expect(banco.agenteReagiuDesde(seiva.id, conv.id, antes)).toBe(true)
+
+  await expect(f.executa(ctx, { emoji: '💩' })).rejects.toThrow('fora da lista')
+  await expect(f.executa(ctx, { emoji: '👍', mensagem: 'outra-conversa' })).rejects.toThrow('não achei')
+})

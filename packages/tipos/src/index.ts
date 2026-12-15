@@ -465,6 +465,17 @@ export interface Mensagem {
   execucaoId: Id | null
   criadoEm: number
   respostas?: number
+  /** reações de pessoas e agentes, na ordem em que cada emoji apareceu */
+  reacoes?: Reacao[]
+}
+
+/** Os emojis de reação: poucos, os mesmos para pessoas e agentes. */
+export const EMOJIS_DE_REACAO = ['👍', '❤️', '😂', '🎉', '👀', '✅', '🙏', '🚀'] as const
+export type EmojiDeReacao = (typeof EMOJIS_DE_REACAO)[number]
+
+export interface Reacao {
+  emoji: EmojiDeReacao
+  quem: { tipo: 'pessoa' | 'agente'; id: Id }[]
 }
 
 export type EstadoExecucao = 'na_fila' | 'rodando' | 'esperando' | 'pronta' | 'falhou' | 'parada'

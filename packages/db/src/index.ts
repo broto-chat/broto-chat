@@ -70,6 +70,7 @@ import {
   politicaWorkspaceDe,
   QUEM_FALA_PADRAO,
   type QuemFala,
+  type Reacao,
   type ReducoesConversa,
   type RegistroProgresso,
   type ResultadoAcaoCartao,
@@ -1992,7 +1993,79 @@ export class Banco {
 
   mensagem(id: Id): Mensagem | null {
     const l = this.um('SELECT * FROM mensagens WHERE id = ?', id)
-    return l ? paraMensagem(l) : null
+    return l ? (this.comReacoes([paraMensagem(l)])[0] ?? null) : null
+  }
+
+  /** Junta as reações a uma lista de mensagens, numa consulta só. */
+  private comReacoes(ms: Mensagem[]): Mensagem[] {
+    if (ms.length === 0) return ms
+    const por = new Map<Id, Reacao[]>()
+    for (let i = 0; i < ms.length; i += 500) {
+      const ids = ms.slice(i, i + 500).map((m) => m.id)
+      const linhas = this.todos(
+        `SELECT mensagem_id, autor_tipo, autor_id, emoji FROM reacoes
+         WHERE mensagem_id IN (${ids.map(() => '?').join(',')}) ORDER BY criado_em, rowid`,
+        ...ids,
+      )
+      for (const l of linhas) {
+        const lista = por.get(s(l.mensagem_id)) ?? []
+        const emoji = s(l.emoji) as Reacao['emoji']
+        let r = lista.find((x) => x.emoji === emoji)
+        if (!r) {
+          r = { emoji, quem: [] }
+          lista.push(r)
+        }
+        r.quem.push({ tipo: s(l.autor_tipo) as 'pessoa' | 'agente', id: s(l.autor_id) })
+        por.set(s(l.mensagem_id), lista)
+      }
+    }
+    return ms.map((m) => {
+      const r = por.get(m.id)
+      return r ? { ...m, reacoes: r } : m
+    })
+  }
+
+  /** Se o agente reagiu a alguma mensagem da conversa desde um momento. */
+  agenteReagiuDesde(agenteId: Id, conversaId: Id, desde: number) {
+    return Boolean(
+      this.um(
+        `SELECT 1 AS x FROM reacoes r JOIN mensagens m ON m.id = r.mensagem_id
+         WHERE r.autor_tipo = 'agente' AND r.autor_id = ? AND m.conversa_id = ? AND r.criado_em >= ? LIMIT 1`,
+        agenteId,
+        conversaId,
+        desde,
+      ),
+    )
+  }
+
+  /** Põe ou tira a reação de um autor. Devolve true quando pôs. */
+  alternaReacao(mensagemId: Id, autor: { tipo: 'pessoa' | 'agente'; id: Id }, emoji: string, por?: boolean) {
+    const tem = this.um(
+      'SELECT 1 AS x FROM reacoes WHERE mensagem_id = ? AND autor_tipo = ? AND autor_id = ? AND emoji = ?',
+      mensagemId,
+      autor.tipo,
+      autor.id,
+      emoji,
+    )
+    const quer = por ?? !tem
+    if (quer && !tem)
+      this.roda(
+        'INSERT INTO reacoes (mensagem_id, autor_tipo, autor_id, emoji, criado_em) VALUES (?, ?, ?, ?, ?)',
+        mensagemId,
+        autor.tipo,
+        autor.id,
+        emoji,
+        Date.now(),
+      )
+    else if (!quer && tem)
+      this.roda(
+        'DELETE FROM reacoes WHERE mensagem_id = ? AND autor_tipo = ? AND autor_id = ? AND emoji = ?',
+        mensagemId,
+        autor.tipo,
+        autor.id,
+        emoji,
+      )
+    return quer
   }
 
   atualizaMensagem(id: Id, d: { texto?: string; partes?: Parte[] }) {
@@ -2029,7 +2102,7 @@ export class Banco {
           antes,
           limite,
         ).reverse()
-    return linhas.map(paraMensagem)
+    return this.comReacoes(linhas.map(paraMensagem))
   }
 
   /** Mensagens do workspace com @ desde um momento (a caixa de entrada procura menções nelas). */
