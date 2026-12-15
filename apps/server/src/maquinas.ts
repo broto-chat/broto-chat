@@ -12,6 +12,7 @@ import type {
   RespostaExec,
   RespostaTela,
 } from '@broto/tipos'
+import { ambienteSeguro } from '@broto/tipos'
 import type { Server, ServerWebSocket, Subprocess } from 'bun'
 import { COOKIE } from './auth'
 
@@ -437,23 +438,41 @@ export class CentralMaquinas {
   ligaNoServidor(m: Maquina, token: string) {
     this.filhas.get(m.id)?.kill()
     const { cmd, env } = this.comandoNoServidor(m, token)
-    // herda o ambiente do servidor (PATH, HOME) e soma o token; não é leitura de configuração
-    const filha = Bun.spawn(cmd, { stdout: 'inherit', stderr: 'inherit', env: { ...Bun.env, ...env } })
+    const filha = Bun.spawn(cmd, { stdout: 'inherit', stderr: 'inherit', env })
     this.filhas.set(m.id, filha)
     return filha
   }
 
   /**
    * O comando da máquina "neste servidor". O token vai pelo ambiente (BROTO_TOKEN), nunca nos
-   * argumentos: argumento aparece para qualquer usuário do servidor no `ps` (#550).
+   * argumentos: argumento aparece para qualquer usuário do servidor no `ps` (#550). O ambiente é só
+   * o seguro do servidor (PATH, HOME…) mais o token: BROTO_SECRET, chaves de IA, SMTP e tokens do
+   * servidor nunca chegam à máquina, que roda comandos de agente (#716).
    */
-  comandoNoServidor(m: Maquina, token: string): { cmd: string[]; env: Record<string, string> } {
+  comandoNoServidor(
+    m: Maquina,
+    token: string,
+    origem: Record<string, string | undefined> = Bun.env,
+  ): { cmd: string[]; env: Record<string, string> } {
     const raiz = join(resolve(this.o.dataDir), 'maquinas', m.id)
     const args = ['--servidor', this.o.enderecoInterno(), '--raiz', raiz]
     const cmd = this.o.programaMaquina
       ? [this.o.programaMaquina, ...args]
       : [process.execPath, resolve(import.meta.dir, '../../maquina/src/main.ts'), ...args]
-    return { cmd, env: { BROTO_TOKEN: token } }
+    return { cmd, env: { ...ambienteSeguro(origem), BROTO_TOKEN: token } }
+  }
+
+  /**
+   * O ambiente do comando `docker`: o seguro, mais o que o cliente precisa para achar o daemon
+   * (DOCKER_HOST, DOCKER_CONTEXT…), mais o token. O contêiner só recebe o que vai em `-e` (#716).
+   */
+  ambienteDoDocker(
+    token: string,
+    origem: Record<string, string | undefined> = Bun.env,
+  ): Record<string, string> {
+    const docker: Record<string, string> = {}
+    for (const [k, v] of Object.entries(origem)) if (v !== undefined && k.startsWith('DOCKER_')) docker[k] = v
+    return { ...ambienteSeguro(origem), ...docker, BROTO_TOKEN: token }
   }
 
   /** "Docker neste servidor": um contêiner por máquina, com tela e navegador (imagem broto-maquina). */
@@ -489,7 +508,7 @@ export class CentralMaquinas {
         'unless-stopped',
         'broto-maquina',
       ],
-      { env: { ...Bun.env, BROTO_TOKEN: token } },
+      { env: this.ambienteDoDocker(token) },
     )
     if (p.exitCode !== 0) throw new Error(`o Docker recusou: ${p.stderr.toString().slice(0, 300)}`)
   }

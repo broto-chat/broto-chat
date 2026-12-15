@@ -17,7 +17,40 @@ describe('máquina "neste servidor" (#550)', () => {
     const { cmd, env } = central.comandoNoServidor(m, token)
     expect(cmd.join(' ')).not.toContain(token)
     expect(cmd).not.toContain('--token')
-    expect(env).toEqual({ BROTO_TOKEN: token })
+    expect(env.BROTO_TOKEN).toBe(token)
+  })
+
+  test('o ambiente do servidor não vaza segredo para a máquina (#716)', () => {
+    const origem = {
+      PATH: '/usr/bin',
+      HOME: '/home/broto',
+      LC_ALL: 'pt_BR.UTF-8',
+      BROTO_SECRET: 'x'.repeat(40),
+      APP_TOKEN: 'app',
+      SMTP_URL: 'smtp://u:p@h',
+      OPENAI_API_KEY: 'sk-1',
+      ANTHROPIC_API_KEY: 'sk-2',
+      GITHUB_TOKEN: 'gh',
+    }
+    const { env } = central.comandoNoServidor(m, token, origem)
+    expect(env).toEqual({ PATH: '/usr/bin', HOME: '/home/broto', LC_ALL: 'pt_BR.UTF-8', BROTO_TOKEN: token })
+    expect(JSON.stringify(env)).not.toContain('sk-')
+  })
+
+  test('o cliente docker acha o daemon, mas sem segredo do servidor', () => {
+    const env = central.ambienteDoDocker(token, {
+      PATH: '/usr/bin',
+      DOCKER_HOST: 'unix:///run/docker.sock',
+      DOCKER_CONTEXT: 'colima',
+      BROTO_SECRET: 'x'.repeat(40),
+      OPENAI_API_KEY: 'sk-1',
+    })
+    expect(env).toEqual({
+      PATH: '/usr/bin',
+      DOCKER_HOST: 'unix:///run/docker.sock',
+      DOCKER_CONTEXT: 'colima',
+      BROTO_TOKEN: token,
+    })
   })
 
   test('com o programa compilado também', () => {
