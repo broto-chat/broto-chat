@@ -13,7 +13,7 @@ import {
   verificacoes,
   verificaProjeto,
 } from './contratoProjeto'
-import { ferramenta, portaoAntesDoPr } from './ferramentas'
+import { ferramenta, numeroDoMerge, portaoAntesDoPr } from './ferramentas'
 
 // git de verdade: sob carga da máquina cada teste passa de 5 s
 setDefaultTimeout(30_000)
@@ -263,7 +263,16 @@ describe('correção vira regra', () => {
   })
 })
 
-describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
+interface RemotoFalso {
+  dir: string
+  contrato: object | null
+  titulos: string[]
+  arquivos: { filename: string; previous_filename?: string }[]
+  base?: string
+  headSha?: string
+}
+
+describe('juntar sozinho só com o que o GitHub diz', () => {
   const db = new Banco()
   const p = db.criaPessoa('j@b.c', 'Ana', 'x')
   const w = db.criaWorkspace('Time', p.id)
@@ -278,6 +287,27 @@ describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
   })
   const t = db.criaTarefa({ workspaceId: w.id, titulo: 'Juntar', agenteId: agente.id })
   const e = db.criaExecucao({ workspaceId: w.id, agenteId: agente.id, tarefaId: t.id, pedido: 'x' })
+  const remotos = new Map<string, RemotoFalso>()
+  const json = (v: unknown, status = 200) =>
+    new Response(typeof v === 'string' ? v : JSON.stringify(v), { status })
+  const githubFalso = async (url: string) => {
+    const { pathname } = new URL(url)
+    const m = /^\/repos\/o\/([^/]+)(\/.*)?$/.exec(pathname)
+    const r = m ? remotos.get(m[1] as string) : undefined
+    if (!r) return json({}, 404)
+    const resto = m?.[2] ?? ''
+    if (resto === '') return json({ default_branch: 'main' })
+    if (resto === '/pulls/1')
+      return json({
+        head: { sha: r.headSha ?? sh('git rev-parse HEAD', r.dir).saida.trim() },
+        base: { ref: r.base ?? 'main' },
+      })
+    if (resto === '/pulls/1/files') return json(r.arquivos)
+    if (resto === '/contents/broto.json') return r.contrato ? json(r.contrato) : json({}, 404)
+    if (resto === '/commits') return json(r.titulos.map((x) => ({ parents: [{}], commit: { message: x } })))
+    return json({}, 404)
+  }
+  let token: string | null = 'tok'
   const ctx = {
     db,
     agente,
@@ -287,26 +317,43 @@ describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
     partes: [],
     enfileira: () => {},
     comandos: { segundos: 60, maxSaidaKb: 64 },
+    credencialGit: async () => token,
+    rede: { resolver: async () => ['140.82.112.5'], fetch: githubFalso },
   }
 
-  function projeto(nome: string, nivel: number, commits: number) {
-    const remoto = join(pasta, `${nome}.git`)
-    sh(`git init -q --bare -b main ${remoto}`)
+  /** O que o GitHub tem (contrato do principal) e a pasta do agente (que pode mentir). */
+  function projeto(nome: string, nivel: number | null, commits: number, extra: Partial<RemotoFalso> = {}) {
     const dir = join(pasta, nome)
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'broto.json'), JSON.stringify({ ...contrato('true'), confianca: { nivel } }))
     sh(
-      `git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin ${remoto} && git add -A && git commit -qm inicio`,
+      `git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin https://github.com/o/${nome}.git && git commit -q --allow-empty -m inicio`,
       dir,
     )
-    sh(
-      `i=0; while [ $i -lt ${commits} ]; do echo $i > f$i && git add -A && git commit -qm "feat: $i"; i=$((i+1)); done; git push -q origin main && git remote set-head origin main`,
+    remotos.set(nome, {
       dir,
-    )
+      contrato: nivel === null ? null : { ...contrato('true'), confianca: { nivel } },
+      titulos: Array.from({ length: commits }, (_, i) => `feat: ${i}`),
+      arquivos: [{ filename: 'src/a.ts' }],
+      ...extra,
+    })
     return dir
   }
+  const verifica = (pastaRel: string, vezes = 1) =>
+    (async () => {
+      for (let i = 0; i < vezes; i++)
+        await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+          pasta: pastaRel,
+        })
+    })()
   const junta = (pastaRel: string) =>
     portaoAntesDoPr(ctx, 'rodar_comando', { comando: `cd ${pastaRel} && gh pr merge 1 --squash` })
+  const juntaPeloApp = (repo: string) =>
+    portaoAntesDoPr(ctx, 'github__merge_pull_request', { owner: 'o', repo, pullNumber: 1, head: 'main' })
+  /** local com o contrato em dia no clone (o que o agente vê), para a verificação passar */
+  const contratoNoClone = (dir: string, nivel: number) => {
+    writeFileSync(join(dir, 'broto.json'), JSON.stringify({ ...contrato('true'), confianca: { nivel } }))
+    sh('git add -A && git commit -qm "contrato"', dir)
+  }
 
   test('nível 0 no ramo principal: o agente não junta', async () => {
     projeto('nivel0', 0, 12)
@@ -315,66 +362,129 @@ describe('juntar sozinho só com o nível e a saúde do ramo principal', () => {
 
   test('nível 3 com laço provado: junta; e o contrato que passou vira prova da tarefa', async () => {
     const dir = projeto('nivel3', 3, 12)
-    for (let i = 0; i < 5; i++)
-      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
-        pasta: 'nivel3',
-      })
+    contratoNoClone(dir, 3)
+    await verifica('nivel3', 5)
     expect(await junta('nivel3')).toBeNull()
+    expect(await juntaPeloApp('nivel3')).toBeNull()
     expect(db.tarefa(t.id)?.provas.some((x) => x.titulo === 'O contrato do projeto passou')).toBe(true)
-    expect(db.eventos(w.id, 10, { tipo: 'contrato.verificado', dado: ['repositorio', dir] })).toHaveLength(5)
+    expect(
+      db.eventos(w.id, 10, { tipo: 'contrato.verificado', dado: ['repositorio', 'o/nivel3'] }),
+    ).toHaveLength(5)
+  })
+
+  test('forjar refs/remotes/origin/main ou trocar o origin não muda o nível lido', async () => {
+    const dir = projeto('forja', 0, 12)
+    contratoNoClone(dir, 3)
+    // o agente forja a ref do remoto com um contrato de nível 3
+    sh(
+      'git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main',
+      dir,
+    )
+    await verifica('forja', 5)
+    expect(await junta('forja')).toContain('nível 0')
+    // e troca o origin por um remoto local que ele controla
+    const falso = join(pasta, 'forja-falso.git')
+    sh(
+      `git init -q --bare -b main ${falso} && git remote set-url origin ${falso} && git push -q origin main`,
+      dir,
+    )
+    expect(await junta('forja')).toContain('não é um repositório do GitHub')
   })
 
   test('subir o nível só no ramo do agente não vale', async () => {
     const dir = projeto('sobe', 0, 12)
-    writeFileSync(join(dir, 'broto.json'), JSON.stringify({ ...contrato('true'), confianca: { nivel: 3 } }))
-    sh('git commit -qam "sobe o nível"', dir)
-    for (let i = 0; i < 5; i++)
-      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
-        pasta: 'sobe',
-      })
+    contratoNoClone(dir, 3)
+    await verifica('sobe', 5)
     expect(await junta('sobe')).toContain('nível 0')
   })
 
   test('com muitas reversões no principal, não junta', async () => {
-    const dir = projeto('reverte', 3, 10)
-    for (let i = 0; i < 3; i++)
-      sh(`echo r${i} > r${i} && git add -A && git commit -qm "Revert \\"feat: ${i}\\""`, dir)
-    sh('git push -q origin main', dir)
-    for (let i = 0; i < 5; i++)
-      await (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
-        pasta: 'reverte',
-      })
+    const dir = projeto('reverte', 3, 0, {
+      titulos: [
+        ...Array.from({ length: 10 }, (_, i) => `feat: ${i}`),
+        'Revert "a"',
+        'Revert "b"',
+        'Revert "c"',
+      ],
+    })
+    contratoNoClone(dir, 3)
+    await verifica('reverte', 5)
     expect(await junta('reverte')).toContain('revertidas')
   })
 
-  const juntaPeloApp = (ramo: string) =>
-    portaoAntesDoPr(ctx, 'github__merge_pull_request', { owner: 'o', repo: 'r', pullNumber: 1, head: ramo })
-  const verifica = (pastaRel: string) =>
-    (ferramenta('verificar_projeto') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
-      pasta: pastaRel,
+  for (const arquivo of [
+    'broto.json',
+    'broto.catraca.json',
+    'docs/mapa-de-funcoes.json',
+    'provas/inicio.json',
+    '.github/workflows/ci.yml',
+  ])
+    test(`PR que altera ${arquivo} não tem junção automática`, async () => {
+      const nome = `sens-${arquivo.replace(/\W/g, '')}`
+      const dir = projeto(nome, 3, 12, { arquivos: [{ filename: 'src/a.ts' }, { filename: arquivo }] })
+      contratoNoClone(dir, 3)
+      await verifica(nome, 5)
+      expect(await junta(nome)).toContain('define a confiança')
+      expect(await juntaPeloApp(nome)).toContain('define a confiança')
     })
+
+  test('renomear um arquivo de confiança também conta', async () => {
+    const dir = projeto('renomeia', 3, 12, {
+      arquivos: [{ filename: 'docs/outro.json', previous_filename: 'docs/mapa-de-funcoes.json' }],
+    })
+    contratoNoClone(dir, 3)
+    await verifica('renomeia', 5)
+    expect(await junta('renomeia')).toContain('define a confiança')
+  })
+
+  test('a conferência tem de ser do commit que o GitHub tem no PR', async () => {
+    const dir = projeto('outro-commit', 3, 12, { headSha: 'a'.repeat(40) })
+    contratoNoClone(dir, 3)
+    await verifica('outro-commit', 5)
+    expect(await junta('outro-commit')).toContain('não passou no commit que o GitHub tem')
+  })
+
+  test('PR que não vai para o ramo principal não junta', async () => {
+    const dir = projeto('base-outra', 3, 12, { base: 'release' })
+    contratoNoClone(dir, 3)
+    await verifica('base-outra', 5)
+    expect(await junta('base-outra')).toContain('não para main')
+  })
+
+  test('sem o GitHub ligado ao time, não junta', async () => {
+    const dir = projeto('sem-token', 3, 12)
+    contratoNoClone(dir, 3)
+    await verifica('sem-token', 5)
+    token = null
+    try {
+      expect(await junta('sem-token')).toContain('sem o GitHub ligado')
+    } finally {
+      token = 'tok'
+    }
+  })
 
   test('o app não junta sem verificar_projeto do mesmo commit, em qualquer nível', async () => {
     const dir = projeto('app-sem', 3, 12)
-    sh('git remote set-url origin https://github.com/o/r.git', dir)
-    expect(await juntaPeloApp('main')).toContain('não viu o verificar_projeto')
+    contratoNoClone(dir, 3)
+    expect(await juntaPeloApp('app-sem')).toContain('não viu o verificar_projeto')
     await verifica('app-sem')
     // outro commit depois da conferência: a conferência velha não vale
     sh('echo x > novo && git add -A && git commit -qm "feat: novo"', dir)
-    expect(await juntaPeloApp('main')).toContain('não viu o verificar_projeto')
+    expect(await juntaPeloApp('app-sem')).toContain('não viu o verificar_projeto')
   })
 
   test('o app junta repositório sem broto.json só depois de conferir', async () => {
-    const dir = join(pasta, 'app-sem-contrato')
-    mkdirSync(dir, { recursive: true })
-    sh(
-      'git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin https://github.com/o/r2.git && git commit -q --allow-empty -m inicio',
-      dir,
-    )
-    const ramo = (r: string) =>
-      portaoAntesDoPr(ctx, 'github__merge_pull_request', { owner: 'o', repo: r, head: 'main' })
-    expect(await ramo('r2')).toContain('não viu o verificar_projeto')
-    await verifica('app-sem-contrato')
-    expect(await ramo('r2')).toBeNull()
+    projeto('sem-contrato', null, 0)
+    expect(await juntaPeloApp('sem-contrato')).toContain('não viu o verificar_projeto')
+    await verifica('sem-contrato')
+    expect(await juntaPeloApp('sem-contrato')).toBeNull()
+  })
+})
+
+describe('número do PR no gh pr merge', () => {
+  test('lê o número ou o endereço', () => {
+    expect(numeroDoMerge('gh pr merge 12 --squash')).toBe(12)
+    expect(numeroDoMerge('cd x && gh pr merge https://github.com/o/r/pull/7')).toBe(7)
+    expect(numeroDoMerge('gh pr merge --squash')).toBeNull()
   })
 })

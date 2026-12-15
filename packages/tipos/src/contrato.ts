@@ -413,3 +413,26 @@ export function prontidao(
     motivos.push(`menos de ${PRONTIDAO.minTaxaVerificacao * 100}% das últimas verificações passaram`)
   return { pode: !motivos.length, motivos }
 }
+
+/**
+ * Arquivos que dizem como o laço se confere: contrato, catraca, mapa de funções, provas e o CI.
+ * PR que mexe em um deles nunca é juntado sozinho, em nenhum nível: quem altera o contrato não
+ * pode ser quem o aprova.
+ */
+export function arquivoDeConfianca(
+  caminho: string,
+  contrato?: Pick<ContratoProjeto, 'catraca' | 'mapa'> | null,
+): boolean {
+  const c = caminho.replace(/^\.?\//, '').replace(/\\/g, '/')
+  const fixos = [ARQUIVO_CONTRATO, CATRACA_PADRAO, 'docs/mapa-de-funcoes.json']
+  if (contrato?.catraca) fixos.push(contrato.catraca.replace(/^\.?\//, ''))
+  if (contrato?.mapa) fixos.push(contrato.mapa.replace(/^\.?\//, ''))
+  return (
+    fixos.includes(c) ||
+    c.startsWith('.github/') ||
+    c.startsWith('provas/') ||
+    c.startsWith('docs/provas/') ||
+    c.startsWith('scripts/prova') ||
+    c.startsWith('scripts/verificar')
+  )
+}

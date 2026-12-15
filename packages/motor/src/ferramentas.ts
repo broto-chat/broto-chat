@@ -40,6 +40,7 @@ import {
 } from '@broto/tipos'
 import {
   achadosDaSaida,
+  arquivoDeConfianca,
   aspas,
   CATRACA_PADRAO,
   type Catraca,
@@ -59,8 +60,6 @@ import { htmlParaTexto } from './conteudoDeFora'
 import {
   abrePrPeloApp,
   abrePrPeloGh,
-  contratoDoPrincipal,
-  historicoDoPrincipal,
   juntaPeloApp,
   juntaPeloGh,
   pastaDoComando,
@@ -74,6 +73,7 @@ import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
 import type { GanchosGestao } from './gestao'
 import type { DefinicaoFerramenta } from './historico'
 import type { MaquinasDoMotor, NovoEvento } from './motor'
+import { lerRemoto } from './remotoGithub'
 import {
   type AlvoPagina,
   type CondicaoPagina,
@@ -352,21 +352,62 @@ async function verificaNoAgente(ctx: Contexto, pasta: string, comPortoes: boolea
   return { v, texto: textoDaVerificacao(v, Math.max(tentativa, 1)) }
 }
 
-/** Juntar sozinho: o nível do contrato no ramo principal e a saúde provada do laço decidem. */
-async function podeJuntar(ctx: Contexto, raiz: string, repositorio: string): Promise<string | null> {
-  const rodar = (c: string, segundos?: number) => rodaNoAgente(ctx, c, segundos ? { segundos } : {})
-  const principal = await contratoDoPrincipal(rodar, raiz)
+/**
+ * Juntar sozinho: o nível do contrato no ramo principal e a saúde provada do laço decidem. O
+ * contrato, o histórico e os arquivos do PR vêm do GitHub pelo token do servidor, nunca do git
+ * da pasta do agente, que ele consegue forjar.
+ */
+async function podeJuntar(
+  ctx: Contexto,
+  raiz: string,
+  repositorio: string | null,
+  numero: number | null,
+  ramo: string,
+): Promise<string | null> {
+  const chamar = 'Deixe o PR pronto, com as provas, e chame a pessoa para juntar.'
+  if (!repositorio)
+    return `O PR não foi juntado: o remoto não é um repositório do GitHub que o broto consiga conferir. ${chamar}`
+  const token = await ctx.credencialGit?.().catch(() => null)
+  if (!token)
+    return `O PR não foi juntado: sem o GitHub ligado ao time, o broto não lê o contrato do remoto. ${chamar}`
+  const remoto = await lerRemoto({
+    repositorio,
+    token,
+    numero,
+    ramo,
+    ...(ctx.rede ? { rede: ctx.rede } : {}),
+  })
+  if (!remoto.ok) return `O PR não foi juntado: ${remoto.motivo}. ${chamar}`
+  const principal = remoto.contrato
   if (!principal) return null
   const nivel = principal.confianca?.nivel ?? 0
-  const historico = await historicoDoPrincipal(rodar, raiz)
   const recentes = ctx.db
     .eventos(ctx.agente.workspaceId, 20, { tipo: 'contrato.verificado', dado: ['repositorio', repositorio] })
     .map((e) => (e.dados as { ok?: boolean }).ok === true)
   const tarefa = ctx.execucao.tarefaId ? ctx.db.tarefa(ctx.execucao.tarefaId) : null
   const temProva = !!tarefa?.provas.some((p) => p.titulo !== 'O contrato do projeto passou')
-  const r = prontidao(nivel, principal, { ...historico, verificacoes: recentes }, temProva)
-  if (r.pode) return null
-  return `O PR não foi juntado: ${r.motivos.join('; ')}. Deixe o PR pronto, com as provas, e chame a pessoa para juntar. O nível de confiança (${NOMES_DOS_NIVEIS[nivel]}) só muda no broto.json do ramo principal, por uma pessoa.`
+  const r = prontidao(nivel, principal, { ...remoto.historico, verificacoes: recentes }, temProva)
+  if (!r.pode)
+    return `O PR não foi juntado: ${r.motivos.join('; ')}. ${chamar} O nível de confiança (${NOMES_DOS_NIVEIS[nivel]}) só muda no broto.json do ramo principal, por uma pessoa.`
+  if (remoto.pr.base !== remoto.principal)
+    return `O PR não foi juntado: ele vai para ${remoto.pr.base}, não para ${remoto.principal}. ${chamar}`
+  const sensiveis = [...new Set(remoto.pr.arquivos.filter((a) => arquivoDeConfianca(a, principal)))]
+  if (sensiveis.length)
+    return `O PR não foi juntado: ele altera o que define a confiança do projeto (${sensiveis.slice(0, 5).join(', ')}). Quem altera o contrato não o aprova. ${chamar}`
+  if (!verificacoes.passouNoCommit(ctx.agente.id, raiz, remoto.pr.sha))
+    return `O PR não foi juntado: o verificar_projeto não passou no commit que o GitHub tem no PR (${remoto.pr.sha.slice(0, 7)}). Faça push, rode verificar_projeto na pasta e tente de novo.`
+  return null
+}
+
+/** O número do PR em `gh pr merge 12` ou `gh pr merge https://github.com/o/r/pull/12`. */
+const numeroDoPr = (a: Record<string, unknown>) => {
+  const n = Number(a.pullNumber ?? a.pull_number ?? a.number)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+export function numeroDoMerge(comando: string): number | null {
+  const m = /gh\s+pr\s+merge\s+(?:\S*\/pull\/)?(\d+)\b/.exec(comando)
+  return m ? Number(m[1]) : null
 }
 
 /**
@@ -392,10 +433,21 @@ export async function portaoAntesDoPr(
     const [raiz = '', sha = '', remoto = ''] = onde.saida.split('\n').map((l) => l.trim())
     if (!verificacoes.passouNoCommit(ctx.agente.id, raiz, sha)) {
       const { v, texto: t } = await verificaNoAgente(ctx, pasta, true)
-      if (!v.contrato && !v.errosDoContrato.length) return null
+      // juntar não depende do contrato da pasta: o do remoto é quem decide
+      if (!v.contrato && !v.errosDoContrato.length && !juntaPeloGh(comando)) return null
       if (!v.ok) return `O PR não foi aberto: o contrato do projeto precisa passar antes.\n\n${t}`
     }
-    return juntaPeloGh(comando) ? podeJuntar(ctx, raiz, repositorioDoRemoto(remoto) ?? raiz) : null
+    if (!juntaPeloGh(comando)) return null
+    const ramoAtual = await rodaNoAgente(ctx, `cd ${aspas(raiz)} && git rev-parse --abbrev-ref HEAD`).catch(
+      () => null,
+    )
+    return podeJuntar(
+      ctx,
+      raiz,
+      repositorioDoRemoto(remoto),
+      numeroDoMerge(comando),
+      ramoAtual?.codigo === 0 ? ramoAtual.saida.trim() : '',
+    )
   }
   if (abrePrPeloApp(nome)) {
     const repositorio = `${texto(a.owner)}/${texto(a.repo)}`.toLowerCase()
@@ -410,7 +462,7 @@ export async function portaoAntesDoPr(
       const sha = atual?.codigo === 0 ? atual.saida.trim() : ''
       if (!raiz || !sha || !verificacoes.passouNoCommit(ctx.agente.id, raiz, sha))
         return `O PR não foi juntado: o broto não viu o verificar_projeto passar no commit atual do ramo ${ramo || '(sem ramo)'} de ${repositorio}. Rode verificar_projeto na pasta do repositório, corrija o que falhar e tente de novo.`
-      return podeJuntar(ctx, raiz, repositorio)
+      return podeJuntar(ctx, raiz, repositorio, numeroDoPr(a), ramo)
     }
     if (!verificacoes.temContrato(repositorio)) return null
     if (ramo && verificacoes.passouNoRamo(ctx.agente.id, repositorio, ramo)) return null

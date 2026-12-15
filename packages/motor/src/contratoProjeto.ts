@@ -68,36 +68,6 @@ export const juntaPeloGh = (comando: string) => /(^|[\s;&|(])gh\s+pr\s+merge\b/.
 /** Ferramenta de app do GitHub que junta PR. */
 export const juntaPeloApp = (nome: string) => /(^|__|_)merge_pull_request$/.test(nome)
 
-/**
- * O contrato que vale para juntar é o do ramo principal do remoto, não o da pasta: o agente não
- * sobe o próprio nível de confiança editando o broto.json do ramo dele.
- */
-export async function contratoDoPrincipal(rodar: Rodar, raiz: string): Promise<ContratoProjeto | null> {
-  const r = await rodar(
-    `cd ${aspas(raiz)} && git fetch -q origin 2>/dev/null; for ref in origin/HEAD origin/main origin/master; do git show "$ref:${ARQUIVO_CONTRATO}" 2>/dev/null && break; done`,
-    90,
-  )
-  if (!r.saida.trim()) return null
-  try {
-    const v = validaContrato(JSON.parse(r.saida))
-    return v.ok ? v.contrato : null
-  } catch {
-    return null
-  }
-}
-
-/** Entregas e reversões no ramo principal nos últimos 30 dias, pelo histórico do git. */
-export async function historicoDoPrincipal(
-  rodar: Rodar,
-  raiz: string,
-): Promise<{ entregas: number; reversoes: number }> {
-  const r = await rodar(
-    `cd ${aspas(raiz)} && for ref in origin/HEAD origin/main origin/master; do git log "$ref" --since=30.days --no-merges --format=%s 2>/dev/null && break; done`,
-  )
-  const linhas = r.saida.split('\n').filter((l) => l.trim())
-  return { entregas: linhas.length, reversoes: linhas.filter((l) => /^Revert\b|^reverte?\b/i.test(l)).length }
-}
-
 /** Comando que abre, deixa pronto ou junta um PR pelo gh. */
 export const abrePrPeloGh = (comando: string) => /(^|[\s;&|(])gh\s+pr\s+(create|ready|merge)\b/.test(comando)
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   achadosDaSaida,
+  arquivoDeConfianca,
   aspas,
   type Catraca,
   catracaInicial,
@@ -224,5 +225,21 @@ describe('prontidão para juntar sozinho', () => {
       prontidao(3, contrato, { ...saudavel, verificacoes: [true, false, false, false, true] }, true)
         .motivos[0],
     ).toContain('80%')
+  })
+})
+
+describe('arquivoDeConfianca', () => {
+  test('contrato, catraca, mapa, provas e CI são de confiança', () => {
+    for (const a of [
+      'broto.json',
+      './broto.catraca.json',
+      'docs/mapa-de-funcoes.json',
+      '.github/workflows/ci.yml',
+      'provas/x.json',
+    ])
+      expect(arquivoDeConfianca(a)).toBe(true)
+    expect(arquivoDeConfianca('mapas/outro.json', { mapa: 'mapas/outro.json' })).toBe(true)
+    expect(arquivoDeConfianca('ci/catraca.json', { catraca: 'ci/catraca.json' })).toBe(true)
+    expect(arquivoDeConfianca('src/a.ts')).toBe(false)
   })
 })

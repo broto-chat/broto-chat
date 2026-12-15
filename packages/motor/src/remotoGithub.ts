@@ -1,0 +1,127 @@
+/**
+ * O que o broto lê do GitHub, e não do git da pasta do agente, para decidir se um PR pode ser
+ * juntado sozinho: o contrato do ramo principal, o histórico dele e os arquivos do PR. O agente
+ * mexe no clone (refs, origin, arquivos), mas não no que o GitHub devolve ao token do servidor.
+ */
+import { type ContratoProjeto, validaContrato } from '@broto/tipos/contrato'
+import { buscaSegura, type OpcoesRede } from './destinoSeguro'
+
+const API = 'https://api.github.com'
+const TRINTA_DIAS_MS = 30 * 86_400_000
+const MAX_PAGINAS = 30
+
+export interface PrNoRemoto {
+  numero: number
+  /** commit da ponta do PR */
+  sha: string
+  /** ramo para onde o PR vai */
+  base: string
+  /** todos os caminhos que o PR toca, inclusive os de origem de renomeações */
+  arquivos: string[]
+}
+
+export interface LeituraRemota {
+  principal: string
+  contrato: ContratoProjeto | null
+  historico: { entregas: number; reversoes: number }
+  pr: PrNoRemoto
+}
+
+export type ResultadoRemoto = ({ ok: true } & LeituraRemota) | { ok: false; motivo: string }
+
+export interface PedidoRemoto {
+  repositorio: string
+  token: string
+  /** o número do PR; sem ele, acha o PR aberto do ramo */
+  numero?: number | null
+  ramo?: string
+  rede?: Omit<OpcoesRede, 'confere'>
+}
+
+export async function lerRemoto(p: PedidoRemoto): Promise<ResultadoRemoto> {
+  const repo = p.repositorio
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { ok: false, motivo: `repositório inválido (${repo})` }
+  const cabecalhos = {
+    authorization: `Bearer ${p.token}`,
+    accept: 'application/vnd.github+json',
+    'user-agent': 'broto',
+    'x-github-api-version': '2022-11-28',
+  }
+  const pega = (caminho: string, accept?: string) =>
+    buscaSegura(
+      `${API}${caminho}`,
+      { headers: accept ? { ...cabecalhos, accept } : cabecalhos },
+      p.rede ?? {},
+    )
+  const json = async <T>(caminho: string): Promise<T> => {
+    const r = await pega(caminho)
+    if (!r.ok) throw new Error(`o GitHub respondeu ${r.status} em ${caminho.split('?')[0]}`)
+    return (await r.json()) as T
+  }
+  try {
+    const { default_branch: principal } = await json<{ default_branch: string }>(`/repos/${repo}`)
+    if (!principal) return { ok: false, motivo: 'o GitHub não disse qual é o ramo principal' }
+
+    let numero = p.numero ?? null
+    if (numero === null) {
+      const dono = repo.split('/')[0]
+      const abertos = await json<{ number: number }[]>(
+        `/repos/${repo}/pulls?state=open&per_page=2&head=${encodeURIComponent(`${dono}:${p.ramo ?? ''}`)}`,
+      )
+      if (!p.ramo || abertos.length !== 1)
+        return { ok: false, motivo: 'não achei um PR aberto só para este ramo: diga o número do PR' }
+      numero = (abertos[0] as { number: number }).number
+    }
+    const pr = await json<{ head: { sha: string }; base: { ref: string } }>(`/repos/${repo}/pulls/${numero}`)
+
+    const arquivos: string[] = []
+    for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+      const lote = await json<{ filename: string; previous_filename?: string }[]>(
+        `/repos/${repo}/pulls/${numero}/files?per_page=100&page=${pagina}`,
+      )
+      for (const f of lote) arquivos.push(f.filename, ...(f.previous_filename ? [f.previous_filename] : []))
+      if (lote.length < 100) break
+      if (pagina === MAX_PAGINAS)
+        return { ok: false, motivo: 'o PR tem arquivos demais para conferir (mais de 3000)' }
+    }
+
+    let contrato: ContratoProjeto | null = null
+    const lido = await pega(
+      `/repos/${repo}/contents/broto.json?ref=${encodeURIComponent(principal)}`,
+      'application/vnd.github.raw+json',
+    )
+    if (lido.status === 200) {
+      let bruto: unknown
+      try {
+        bruto = JSON.parse(await lido.text())
+      } catch {
+        return { ok: false, motivo: `o broto.json de ${principal} não é JSON` }
+      }
+      const v = validaContrato(bruto)
+      if (!v.ok) return { ok: false, motivo: `o broto.json de ${principal} é inválido` }
+      contrato = v.contrato
+    } else if (lido.status !== 404) {
+      return { ok: false, motivo: `o GitHub respondeu ${lido.status} ao ler o broto.json` }
+    }
+
+    const desde = new Date(Date.now() - TRINTA_DIAS_MS).toISOString()
+    const commits = await json<{ parents?: unknown[]; commit: { message: string } }[]>(
+      `/repos/${repo}/commits?sha=${encodeURIComponent(principal)}&since=${encodeURIComponent(desde)}&per_page=100`,
+    )
+    const titulos = commits
+      .filter((c) => (c.parents?.length ?? 1) < 2)
+      .map((c) => c.commit.message.split('\n')[0] ?? '')
+    return {
+      ok: true,
+      principal,
+      contrato,
+      historico: {
+        entregas: titulos.length,
+        reversoes: titulos.filter((t) => /^Revert\b|^reverte?\b/i.test(t)).length,
+      },
+      pr: { numero, sha: pr.head.sha, base: pr.base.ref, arquivos },
+    }
+  } catch (e) {
+    return { ok: false, motivo: `não consegui ler o GitHub (${e instanceof Error ? e.message : 'erro'})` }
+  }
+}
