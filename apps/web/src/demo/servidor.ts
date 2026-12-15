@@ -5121,6 +5121,48 @@ function trata(p: Pedido): [number, unknown] {
         }
         return [200, habilidades]
       }
+      if (r3 === 'github' && m === 'POST') {
+        // a demonstração não sai para a rede: um repositório de exemplo fixo
+        const exemplo = [
+          {
+            caminho: 'skills/revisar-pr/SKILL.md',
+            nome: 'revisar-pr',
+            titulo: 'Revisar PR',
+            descricao: 'Lê o diff e aponta riscos antes do merge',
+          },
+          {
+            caminho: 'skills/escrever-adr/SKILL.md',
+            nome: 'escrever-adr',
+            titulo: 'Escrever ADR',
+            descricao: 'Registra uma decisão com contexto e consequências',
+          },
+        ]
+        if (r4 === 'previa')
+          return [
+            200,
+            {
+              fonte: 'github.com/exemplo/skills',
+              cortadas: 0,
+              falhas: [],
+              skills: exemplo.map((x) => ({ ...x, existe: habilidades.some((h) => h.nome === x.nome) })),
+            },
+          ]
+        const querem = new Set((b.caminhos as string[] | undefined) ?? [])
+        const criadas = exemplo
+          .filter((x) => querem.has(x.caminho) && !habilidades.some((h) => h.nome === x.nome))
+          .map((x) => {
+            const h = criaHabilidade({
+              nome: x.nome,
+              titulo: x.titulo,
+              descricao: x.descricao,
+              instrucao: '1. Leia o pedido.\n2. Siga os passos do time.',
+              agenteId: null,
+            })
+            avisa({ tipo: 'habilidade', habilidade: h })
+            return h
+          })
+        return [201, { criadas, puladas: [] }]
+      }
       if (r3 === 'importar' && m === 'POST') {
         let lida: ReturnType<typeof deSkillMd>
         try {

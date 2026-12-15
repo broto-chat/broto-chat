@@ -125,7 +125,7 @@
       "id": "biblioteca-habilidades",
       "nome": "Habilidades",
       "rota": "/biblioteca/habilidades",
-      "oQue": "Habilidades do time, versões e quem usa."
+      "oQue": "Habilidades do time, versões e quem usa; importar SKILL.md de arquivo ou de um link do GitHub."
     },
     {
       "id": "biblioteca-wiki",

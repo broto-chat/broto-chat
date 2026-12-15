@@ -730,6 +730,19 @@ export const api = {
   apagaHabilidade: (ws: string, id: string) => pede('DELETE', w(ws, `/habilidades/${id}`)),
   importaSkill: (ws: string, texto: string) =>
     pede<Habilidade>('POST', w(ws, '/habilidades/importar'), { texto }),
+  previaSkillsGithub: (ws: string, url: string) =>
+    pede<{
+      fonte: string
+      cortadas: number
+      falhas: { caminho: string; motivo: string }[]
+      skills: { caminho: string; nome: string; titulo: string; descricao: string; existe: boolean }[]
+    }>('POST', w(ws, '/habilidades/github/previa'), { url }),
+  importaSkillsGithub: (ws: string, url: string, caminhos: string[]) =>
+    pede<{ criadas: Habilidade[]; puladas: { nome: string; motivo: string }[] }>(
+      'POST',
+      w(ws, '/habilidades/github/importar'),
+      { url, caminhos },
+    ),
   maquinas: (ws: string) => pede<Maquina[]>('GET', w(ws, '/maquinas')),
   nuvens: (ws: string) => pede<Nuvens>('GET', w(ws, '/nuvens')),
   criaMaquina: (

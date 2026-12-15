@@ -1,0 +1,130 @@
+/**
+ * Habilidades vindas de um link do GitHub: um repositório, uma pasta ou um SKILL.md. O servidor
+ * só fala com api.github.com e raw.githubusercontent.com, e o dono e o repositório do link passam
+ * por uma regra estreita antes de virar endereço, então o link não leva o servidor a outro lugar.
+ * Só repositórios públicos.
+ */
+import { deSkillMd, type SkillLida } from '@broto/tipos'
+
+const API = 'https://api.github.com'
+const CRU = 'https://raw.githubusercontent.com'
+/** quantas skills um link traz de uma vez */
+export const MAX_SKILLS_POR_LINK = 50
+const MAX_BYTES = 60_000
+const NOME_GH = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})$/
+
+export interface LinkDoGithub {
+  dono: string
+  repo: string
+  /** branch, tag ou commit; vazio é a branch principal */
+  ref: string
+  /** pasta ou arquivo dentro do repositório, sem barra no começo */
+  caminho: string
+}
+
+/** Lê github.com/dono/repo[/tree|blob/ref/caminho] e raw.githubusercontent.com/dono/repo/ref/caminho. */
+export function leLinkDoGithub(texto: string): LinkDoGithub | null {
+  let u: URL
+  try {
+    u = new URL(/^https?:\/\//i.test(texto.trim()) ? texto.trim() : `https://${texto.trim()}`)
+  } catch {
+    return null
+  }
+  const host = u.hostname.toLowerCase()
+  const partes = u.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  let dono: string | undefined
+  let repo: string | undefined
+  let ref = ''
+  let resto: string[] = []
+  if (host === 'github.com' || host === 'www.github.com') {
+    ;[dono, repo] = partes
+    if (partes[2] === 'tree' || partes[2] === 'blob') {
+      ref = partes[3] ?? ''
+      resto = partes.slice(4)
+    } else if (partes.length > 2) return null
+  } else if (host === 'raw.githubusercontent.com') {
+    ;[dono, repo, ref = ''] = partes
+    resto = partes.slice(3)
+    if (!ref) return null
+  } else return null
+  repo = repo?.replace(/\.git$/, '')
+  if (!dono || !repo || !NOME_GH.test(dono) || !NOME_GH.test(repo)) return null
+  if (ref && !/^[\w./-]{1,200}$/.test(ref)) return null
+  if (resto.some((p) => p.split(/[/\\]/).some((q) => q === '..' || q === '.'))) return null
+  return { dono, repo, ref, caminho: resto.join('/') }
+}
+
+export interface SkillAchada extends SkillLida {
+  /** onde o SKILL.md está no repositório */
+  caminho: string
+}
+
+export interface Achados {
+  fonte: string
+  skills: SkillAchada[]
+  /** SKILL.md que não deu para ler, com o motivo */
+  falhas: { caminho: string; motivo: string }[]
+  /** havia mais skills do que o limite */
+  cortadas: number
+}
+
+type Busca = typeof fetch
+
+const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto') => {
+  const r = await busca(url, {
+    headers: { 'user-agent': 'broto.chat', accept: tipo === 'json' ? 'application/vnd.github+json' : '*/*' },
+    signal: AbortSignal.timeout(15_000),
+    redirect: 'error',
+  })
+  if (r.status === 404) throw new Error('não achei esse repositório ou caminho (só repositórios públicos)')
+  if (r.status === 403 || r.status === 429)
+    throw new Error('o GitHub limitou as consultas agora; tente daqui a pouco')
+  if (!r.ok) throw new Error(`o GitHub respondeu ${r.status}`)
+  if (tipo === 'json') return (await r.json()) as unknown
+  const texto = await r.text()
+  if (texto.length > MAX_BYTES) throw new Error('o SKILL.md passa de 60 KB')
+  return texto
+}
+
+const enc = (s: string) => s.split('/').map(encodeURIComponent).join('/')
+
+/** Acha e lê os SKILL.md do link. Um link para um arquivo traz só aquele arquivo. */
+export async function achaSkills(link: LinkDoGithub, busca: Busca = fetch): Promise<Achados> {
+  const base = `${link.dono}/${link.repo}`
+  let ref = link.ref
+  if (!ref) {
+    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json')) as { default_branch?: unknown }
+    ref = typeof info.default_branch === 'string' ? info.default_branch : 'main'
+  }
+  let caminhos: string[]
+  if (/\.md$/i.test(link.caminho)) caminhos = [link.caminho]
+  else {
+    const arvore = (await pede(
+      busca,
+      `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
+      'json',
+    )) as {
+      tree?: { path?: unknown; type?: unknown }[]
+    }
+    const dentro = link.caminho ? `${link.caminho.replace(/\/$/, '')}/` : ''
+    caminhos = (arvore.tree ?? [])
+      .filter((n) => n.type === 'blob' && typeof n.path === 'string')
+      .map((n) => n.path as string)
+      .filter((p) => (!dentro || p.startsWith(dentro)) && /(^|\/)SKILL\.md$/i.test(p))
+      .sort()
+  }
+  const fonte = `github.com/${base}${link.caminho ? `/${link.caminho}` : ''}`
+  if (caminhos.length === 0) return { fonte, skills: [], falhas: [], cortadas: 0 }
+  const cortadas = Math.max(0, caminhos.length - MAX_SKILLS_POR_LINK)
+  const skills: SkillAchada[] = []
+  const falhas: Achados['falhas'] = []
+  for (const caminho of caminhos.slice(0, MAX_SKILLS_POR_LINK)) {
+    try {
+      const texto = (await pede(busca, `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`, 'texto')) as string
+      skills.push({ ...deSkillMd(texto), caminho })
+    } catch (erro) {
+      falhas.push({ caminho, motivo: (erro as Error).message })
+    }
+  }
+  return { fonte, skills, falhas, cortadas }
+}

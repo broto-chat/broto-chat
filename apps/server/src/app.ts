@@ -210,6 +210,7 @@ import {
   type UltimaCopia,
 } from './saude'
 import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
+import { achaSkills, leLinkDoGithub } from './skillsDoGithub'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
@@ -4857,6 +4858,84 @@ export function criaApp(d: Dependencias) {
     const h = db.criaHabilidade({ workspaceId: ws.id, ...lida, nome, agenteId: b.agenteId })
     avisa(ws.id, { tipo: 'habilidade', habilidade: h })
     return c.json(h, 201)
+  })
+
+  const linkDeSkills = (url: string) => {
+    const link = leLinkDoGithub(url)
+    if (!link)
+      throw new ErroPedido(
+        400,
+        'Cole o link de um repositório, pasta ou SKILL.md do GitHub (github.com/dono/repo).',
+      )
+    return link
+  }
+  const achaNoGithub = async (url: string) => {
+    try {
+      return await achaSkills(linkDeSkills(url), d.buscaGithub ?? fetch)
+    } catch (erro) {
+      if (erro instanceof ErroPedido) throw erro
+      throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
+    }
+  }
+  const esquemaLinkSkills = z.object({ url: z.string().trim().min(1).max(500) })
+
+  w.post('/habilidades/github/previa', async (c) => {
+    const ws = c.get('workspace')
+    const b = await corpo(c, esquemaLinkSkills)
+    const a = await achaNoGithub(b.url)
+    return c.json({
+      fonte: a.fonte,
+      cortadas: a.cortadas,
+      falhas: a.falhas,
+      skills: a.skills.map((s) => {
+        const nome = nomeDeHabilidade(s.nome)
+        return {
+          caminho: s.caminho,
+          nome,
+          titulo: s.titulo,
+          descricao: s.descricao,
+          existe: Boolean(db.habilidadePorNome(ws.id, nome, true)),
+        }
+      }),
+    })
+  })
+
+  w.post('/habilidades/github/importar', async (c) => {
+    const ws = c.get('workspace')
+    const b = await corpo(
+      c,
+      esquemaLinkSkills.extend({
+        caminhos: z.array(z.string().max(500)).min(1).max(50),
+        agenteId: z.string().nullable().default(null),
+      }),
+    )
+    if (b.agenteId) doWs(db.agente(b.agenteId), ws)
+    const a = await achaNoGithub(b.url)
+    const querem = new Set(b.caminhos)
+    const criadas: ReturnType<typeof db.criaHabilidade>[] = []
+    const puladas: { nome: string; motivo: string }[] = []
+    for (const s of a.skills) {
+      if (!querem.has(s.caminho)) continue
+      const nome = nomeDeHabilidade(s.nome)
+      if (db.habilidadePorNome(ws.id, nome, true)) {
+        puladas.push({ nome, motivo: 'já existe' })
+        continue
+      }
+      const { caminho: _caminho, ...lida } = s
+      const h = db.criaHabilidade({ workspaceId: ws.id, ...lida, nome, agenteId: b.agenteId })
+      avisa(ws.id, { tipo: 'habilidade', habilidade: h })
+      criadas.push(h)
+    }
+    if (criadas.length)
+      db.registra({
+        workspaceId: ws.id,
+        tipo: 'habilidade.importada',
+        atorTipo: 'pessoa',
+        atorId: c.get('pessoa').id,
+        resumo: `${criadas.length === 1 ? 'Habilidade importada' : `${criadas.length} habilidades importadas`} de ${a.fonte}`,
+        dados: { fonte: a.fonte, nomes: criadas.map((h) => h.nome) },
+      })
+    return c.json({ criadas, puladas }, criadas.length ? 201 : 200)
   })
 
   w.delete('/habilidades/:id', (c) => {

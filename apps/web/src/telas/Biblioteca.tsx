@@ -219,6 +219,7 @@ function Habilidades() {
   const [aviso, setAviso] = useState('')
   const [apagar, setApagar] = useState<string | null>(null)
   const [catalogo, setCatalogo] = useState(false)
+  const [doGithub, setDoGithub] = useState(false)
   if (!painel) return null
   const habilidades = painel.habilidades
   const principal =
@@ -247,6 +248,15 @@ function Habilidades() {
         >
           {catalogo ? 'Fechar o catálogo' : 'Do catálogo'}
         </Botao>
+        <Botao
+          tipo="fantasma"
+          pequeno
+          icone={doGithub ? 'x' : 'link'}
+          aria-expanded={doGithub}
+          onClick={() => setDoGithub((v) => !v)}
+        >
+          {doGithub ? 'Fechar' : 'Do GitHub'}
+        </Botao>
         <label
           className="botao botao-fantasma botao-p importar-agente importar-skill"
           title="Arquivo SKILL.md, do Claude Code ou de outro agente"
@@ -273,6 +283,14 @@ function Habilidades() {
         </Botao>
       </div>
       {catalogo && <CatalogoHabilidades />}
+      {doGithub && (
+        <HabilidadesDoGithub
+          fecha={(msg) => {
+            setDoGithub(false)
+            setAviso(msg)
+          }}
+        />
+      )}
       {aviso && <p className="papel-texto-pronto margem-baixo">{aviso}</p>}
       {editando && (
         <section className="cartao margem-baixo">
@@ -367,6 +385,143 @@ function Habilidades() {
 }
 
 /** As habilidades prontas do broto.chat que o time ainda não tem, para adicionar com um clique. */
+type PreviaGithub = Awaited<ReturnType<typeof api.previaSkillsGithub>>
+
+/** Traz habilidades de um repositório, pasta ou SKILL.md público do GitHub, escolhendo quais. */
+function HabilidadesDoGithub({ fecha }: { fecha: (mensagem: string) => void }) {
+  const ws = useEstado((e) => e.ws) as string
+  const [url, setUrl] = useState('')
+  const [previa, setPrevia] = useState<PreviaGithub | null>(null)
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
+  const [erro, setErro] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const procura = async (ev: FormEvent) => {
+    ev.preventDefault()
+    setErro('')
+    setPrevia(null)
+    setOcupado(true)
+    try {
+      const p = await api.previaSkillsGithub(ws, url)
+      setPrevia(p)
+      setMarcadas(new Set(p.skills.filter((s) => !s.existe).map((s) => s.caminho)))
+    } catch (x) {
+      setErro((x as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const importa = async () => {
+    setErro('')
+    setOcupado(true)
+    try {
+      const r = await api.importaSkillsGithub(ws, url, [...marcadas])
+      const n = r.criadas.length
+      fecha(
+        n === 0
+          ? 'Nenhuma habilidade nova: as escolhidas já existiam.'
+          : n === 1
+            ? `Habilidade /${r.criadas[0]?.nome} importada.`
+            : `${n} habilidades importadas.`,
+      )
+    } catch (x) {
+      setErro((x as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const alterna = (caminho: string) =>
+    setMarcadas((m) => {
+      const n = new Set(m)
+      if (n.has(caminho)) n.delete(caminho)
+      else n.add(caminho)
+      return n
+    })
+  return (
+    <section className="cartao margem-baixo catalogo-habilidades">
+      <h2>Do GitHub</h2>
+      <form className="linha" onSubmit={procura}>
+        <input
+          className="espaco"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="github.com/dono/repo, uma pasta dele ou um SKILL.md"
+          aria-label="Link do GitHub"
+          required
+        />
+        <Botao tipo="secundario" pequeno icone="busca" type="submit" disabled={ocupado || !url.trim()}>
+          Procurar
+        </Botao>
+      </form>
+      <p className="discreto">
+        Só repositórios públicos. Cada SKILL.md achado vira uma habilidade; scripts e anexos ficam de fora.
+      </p>
+      {erro && <p className="erro-texto">{erro}</p>}
+      {previa && (
+        <>
+          {previa.skills.length === 0 ? (
+            <p className="discreto">Nenhum SKILL.md em {previa.fonte}.</p>
+          ) : (
+            <ul className="loja-lista">
+              {previa.skills.map((s) => {
+                const marcado = marcadas.has(s.caminho)
+                return (
+                  <li key={s.caminho} className="loja-linha">
+                    <span className="habilidade-icone">
+                      <Icone nome="raio" tamanho={16} />
+                    </span>
+                    <span className="loja-linha-textos">
+                      <span>
+                        <strong>{s.titulo}</strong> <code className="discreto">/{s.nome}</code>
+                      </span>
+                      <span className="discreto">
+                        {s.existe ? 'Já existe no time.' : s.descricao || s.caminho}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="botao botao-secundario botao-p"
+                      aria-pressed={marcado}
+                      disabled={s.existe}
+                      onClick={() => alterna(s.caminho)}
+                    >
+                      <Icone nome={marcado ? 'ok' : 'mais'} tamanho={14} />{' '}
+                      {marcado ? 'Escolhida' : 'Escolher'}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {previa.falhas.length > 0 && (
+            <p className="discreto">
+              Não deu para ler: {previa.falhas.map((f) => `${f.caminho} (${f.motivo})`).join('; ')}.
+            </p>
+          )}
+          {previa.cortadas > 0 && (
+            <p className="discreto">
+              Mais {previa.cortadas} ficaram de fora: cole o link de uma pasta para trazer as outras.
+            </p>
+          )}
+          {previa.skills.length > 0 && (
+            <div className="linha">
+              <span className="espaco" />
+              <Botao
+                tipo="principal"
+                pequeno
+                icone="download"
+                disabled={ocupado || marcadas.size === 0}
+                onClick={importa}
+              >
+                {marcadas.size === 1 ? 'Importar 1 habilidade' : `Importar ${marcadas.size} habilidades`}
+              </Botao>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 function CatalogoHabilidades() {
   const ws = useEstado((e) => e.ws) as string
   const habilidades = useEstado((e) => e.painel?.habilidades)
