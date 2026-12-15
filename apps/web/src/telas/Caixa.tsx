@@ -2,11 +2,12 @@ import type { Execucao, ItemCaixa } from '@broto/tipos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
 import { vai } from '../rota'
-import { muda, recarrega, useEstado } from '../store'
+import { muda, recarrega, recarregaCaixa, useEstado } from '../store'
 import { BotaoAprovar, type ComoAprovou } from '../ui/BotaoAprovar'
 import { Broto } from '../ui/Broto'
 import { Botao, duracao, iniciais, quando, Vazio } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
+import { faltaPara } from '../ui/faltaPara'
 import { Icone } from '../ui/Icone'
 import { opcoesAgentes } from '../ui/opcoes'
 import { CartaoAprovacao, FormSegredo } from '../ui/pecas'
@@ -25,6 +26,10 @@ const DA_CAIXA = (i: ItemCaixa) => i.tipo !== 'entrega' && i.tipo !== 'wiki'
 const ICONE: Record<ItemCaixa['tipo'], string> = {
   aprovacao: 'cadeado',
   proposta: 'regras',
+  pergunta: 'conversa',
+  enquete: 'grafico',
+  direta: 'envelope',
+  thread: 'pilha',
   revisao: 'trabalho',
   mencao: 'conversa',
   falha: 'aviso',
@@ -145,13 +150,16 @@ export function Inicio() {
             <Icone nome={ICONE[i.tipo]} tamanho={11} />
           </span>
         </span>
-        <button type="button" className="caixa-textos" onClick={() => escolhe(i)}>
-          <span className="caixa-titulo">
-            {i.titulo}
-            {i.vezes > 1 && <span className="discreto"> ×{i.vezes}</span>}
-          </span>
-          <span className="caixa-texto">{i.texto}</span>
-        </button>
+        <div className="caixa-miolo">
+          <button type="button" className="caixa-textos" onClick={() => escolhe(i)}>
+            <span className="caixa-titulo">
+              {i.titulo}
+              {i.vezes > 1 && <span className="discreto"> ×{i.vezes}</span>}
+            </span>
+            <span className="caixa-texto">{i.texto}</span>
+          </button>
+          {i.acao && <AcaoNaCaixa acao={i.acao} />}
+        </div>
         <span className="discreto pequeno caixa-quando">{quando(i.em)}</span>
         <span className="caixa-lado">
           {i.alvo.tela === 'aprovar' ? (
@@ -160,7 +168,7 @@ export function Inicio() {
             <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
               Conectar contas de IA
             </Botao>
-          ) : i.pendente ? (
+          ) : i.acao ? null : i.pendente ? (
             <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
               Revisar
             </Botao>
@@ -616,5 +624,358 @@ function AvisoDoLimite() {
         Ver uso
       </button>
     </output>
+  )
+}
+
+// ---- Caixa de entrada (ADR 0086): o que espera você no topo, o resto por dia
+
+const FILTROS_CAIXA: [string, string, (i: ItemCaixa) => boolean][] = [
+  ['tudo', 'Tudo', () => true],
+  ['voce', 'Esperando você', (i) => i.pendente],
+  ['mencoes', 'Menções', (i) => i.tipo === 'mencao'],
+  ['diretas', 'Diretas', (i) => i.tipo === 'direta'],
+  ['threads', 'Threads', (i) => i.tipo === 'thread'],
+  ['problemas', 'Problemas', (i) => i.tipo === 'falha' || i.tipo === 'servidor'],
+]
+
+const DIA = 86_400_000
+/** O grupo de um item pela data: hoje, ontem, nesta semana ou antes. */
+export function grupoDoDia(em: number, agora = Date.now()): 'hoje' | 'ontem' | 'semana' | 'antes' {
+  const hoje = new Date(agora)
+  hoje.setHours(0, 0, 0, 0)
+  const ini = hoje.getTime()
+  if (em >= ini) return 'hoje'
+  if (em >= ini - DIA) return 'ontem'
+  if (em >= ini - 6 * DIA) return 'semana'
+  return 'antes'
+}
+const NOME_DO_GRUPO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Nesta semana', antes: 'Antes' } as const
+
+/**
+ * A caixa de entrada inteira: em cima, o que depende de você (aprovar, responder, escolher, votar,
+ * revisar), com a ação ali mesmo; embaixo, menções nos canais, mensagens diretas e respostas nas
+ * suas threads, por dia, com o que você ainda não viu marcado.
+ */
+export function CaixaDeEntrada() {
+  const ws = useEstado((e) => e.ws) as string
+  const caixa = useEstado((e) => e.caixa)
+  const agentes = useEstado((e) => e.painel?.agentes) ?? []
+  const aprovacoes = useEstado((e) => e.painel?.aprovacoes) ?? []
+  const [filtro, setFiltro] = useState('tudo')
+  const [sel, setSel] = useState<string | null>(null)
+  const largo = typeof matchMedia === 'function' && matchMedia('(min-width: 64rem)').matches
+  const vistaAoAbrir = useRef<number | null>(null)
+  if (caixa && vistaAoAbrir.current === null) vistaAoAbrir.current = caixa.vistaEm
+
+  const carregada = caixa !== null
+  useEffect(() => {
+    if (!carregada) return
+    const t = setTimeout(() => {
+      api
+        .caixaVista(ws)
+        .then((c) => muda(() => ({ caixa: c })))
+        .catch(() => {})
+    }, 1500)
+    return () => clearTimeout(t)
+  }, [ws, carregada])
+
+  const itens = useMemo(() => {
+    const f = FILTROS_CAIXA.find(([k]) => k === filtro)?.[2] ?? (() => true)
+    return agrupaFalhas((caixa?.itens ?? []).filter(DA_CAIXA).filter(f))
+  }, [caixa, filtro])
+
+  if (!caixa) return <div className="pagina carregando" />
+
+  const vista = vistaAoAbrir.current ?? 0
+  const pede = itens.filter((i) => i.pendente)
+  const resto = itens.filter((i) => !i.pendente)
+  const naoVistosAgora = resto.filter((i) => i.em > vista).length
+  const grupos = (['hoje', 'ontem', 'semana', 'antes'] as const)
+    .map((g) => ({ g, itens: resto.filter((i) => grupoDoDia(i.em) === g) }))
+    .filter((x) => x.itens.length)
+  const ordem = [...pede, ...grupos.flatMap((x) => x.itens)]
+  const aberto = ordem.find((i) => i.chave === sel) ?? null
+
+  const arquiva = async (chaves: string[]) => {
+    if (!chaves.length) return
+    muda((e) =>
+      e.caixa ? { caixa: { ...e.caixa, itens: e.caixa.itens.filter((i) => !chaves.includes(i.chave)) } } : {},
+    )
+    const c = await api.caixaArquiva(ws, chaves).catch(() => null)
+    if (c) muda(() => ({ caixa: c }))
+  }
+  const abre = (i: ItemCaixa | ItemAgrupado) => {
+    if ('semConta' in i && i.semConta) return vai(`/w/${ws}/ajustes/ia`)
+    const a = i.alvo
+    if (a.tela === 'conversa') vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
+    else if (a.tela === 'aprovar') {
+      const ap = aprovacoes.find((x) => x.id === a.aprovacaoId)
+      vai(`/w/${ws}${ap?.conversaId ? `/c/${ap.conversaId}` : ''}`)
+    } else if (a.tela === 'tarefa') vai(`/w/${ws}/trabalho`)
+    else if (a.tela === 'entrega') vai(`/w/${ws}/biblioteca/arquivos`)
+    else if (a.tela === 'servidor') vai(`/w/${ws}/ajustes/servidor`)
+    else vai(`/w/${ws}/biblioteca/wiki/${a.paginaId}`)
+  }
+  const escolhe = (i: ItemAgrupado) => (largo ? setSel(i.chave) : abre(i))
+
+  const linha = (i: ItemAgrupado) => {
+    const ag = agentes.find((a) => a.id === i.agenteId)
+    const novo = !i.pendente && i.em > vista
+    return (
+      <li
+        key={i.chave}
+        className={`caixa-item caixa-${i.tipo} ${i.pendente ? 'caixa-pede' : ''} ${novo ? 'novo' : ''} ${sel === i.chave ? 'sel' : ''}`}
+      >
+        <span className="caixa-quem">
+          {ag ? (
+            <Broto cor={ag.cor} estado={ag.estado} expressao={ag.expressao} agenteId={ag.id} tamanho={40} />
+          ) : (
+            <span className="avatar-pessoa">{iniciais(i.autor)}</span>
+          )}
+          <span className="caixa-tipo">
+            <Icone nome={ICONE[i.tipo]} tamanho={11} />
+          </span>
+        </span>
+        <div className="caixa-miolo">
+          <button type="button" className="caixa-textos" onClick={() => escolhe(i)}>
+            <span className="caixa-sobre discreto pequeno">
+              {i.autor}
+              {i.onde ? ` · ${i.onde}` : ''} · {quando(i.em)}
+            </span>
+            <span className="caixa-titulo">
+              {i.titulo}
+              {i.vezes > 1 && <span className="discreto"> ×{i.vezes}</span>}
+            </span>
+            {i.texto && i.tipo !== 'enquete' && <span className="caixa-texto">{i.texto}</span>}
+          </button>
+          {i.acao && <AcaoNaCaixa acao={i.acao} />}
+        </div>
+        <span className="caixa-lado">
+          {i.alvo.tela === 'aprovar' ? (
+            <Aprovar id={i.alvo.aprovacaoId} />
+          ) : i.semConta ? (
+            <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
+              Conectar contas de IA
+            </Botao>
+          ) : i.acao ? (
+            <Botao pequeno tipo="fantasma" onClick={() => abre(i)}>
+              Abrir
+            </Botao>
+          ) : i.pendente ? (
+            <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
+              Revisar
+            </Botao>
+          ) : (
+            <button
+              type="button"
+              className="botao-icone caixa-arquivar"
+              aria-label="Arquivar"
+              title="Arquivar"
+              onClick={() => arquiva(i.chaves)}
+            >
+              <Icone nome="ok" tamanho={15} />
+            </button>
+          )}
+        </span>
+      </li>
+    )
+  }
+
+  const subtitulo = [
+    pede.length ? `${pede.length} ${pede.length === 1 ? 'coisa esperando' : 'coisas esperando'} você` : '',
+    naoVistosAgora ? `${naoVistosAgora} não ${naoVistosAgora === 1 ? 'lida' : 'lidas'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  return (
+    <div className={`pagina caixa ${aberto ? 'com-previa' : ''}`}>
+      <TeclasCaixa
+        ordem={ordem}
+        sel={sel}
+        setSel={setSel}
+        abre={abre}
+        arquiva={(i) => !i.pendente && arquiva(i.chaves)}
+      />
+      <header className="pagina-topo">
+        <div>
+          <h1>Caixa de entrada</h1>
+          <p className="discreto">{subtitulo || 'Tudo em dia'}</p>
+        </div>
+        {resto.length > 0 && (
+          <Botao pequeno tipo="fantasma" icone="ok" onClick={() => arquiva(resto.flatMap((i) => i.chaves))}>
+            Arquivar o que não espera você
+          </Botao>
+        )}
+      </header>
+      <div className="filtros margem-baixo">
+        {FILTROS_CAIXA.map(([k, t, f]) => {
+          const n = caixa.itens.filter(DA_CAIXA).filter(f).length
+          return (
+            <button
+              key={k}
+              type="button"
+              className={`pilula ${filtro === k ? 'sel' : ''}`}
+              aria-pressed={filtro === k}
+              onClick={() => setFiltro(k)}
+            >
+              {t}
+              {n > 0 && <span className="discreto"> {n}</span>}
+            </button>
+          )
+        })}
+      </div>
+      {itens.length === 0 ? (
+        <Vazio
+          titulo="Tudo em dia"
+          texto={
+            filtro === 'tudo'
+              ? 'Quando um agente precisar do seu ok, perguntar algo, mencionar você ou responder sua thread, aparece aqui.'
+              : 'Nada aqui com esse filtro.'
+          }
+          estado="parado"
+        />
+      ) : (
+        <div className="caixa-corpo">
+          <div className="caixa-colunas">
+            {pede.length > 0 && (
+              <section aria-label="Esperando você">
+                <p className="secao-titulo papel-texto-atencao">ESPERANDO VOCÊ · {pede.length}</p>
+                <ul className="caixa-lista">{pede.map(linha)}</ul>
+              </section>
+            )}
+            {grupos.map(({ g, itens: doGrupo }) => {
+              const n = doGrupo.filter((i) => i.em > vista).length
+              return (
+                <section key={g} aria-label={NOME_DO_GRUPO[g]}>
+                  <p className="secao-titulo">
+                    {NOME_DO_GRUPO[g].toUpperCase()}
+                    {n ? ` · ${n} ${n === 1 ? 'NÃO LIDA' : 'NÃO LIDAS'}` : ''}
+                  </p>
+                  <ul className="caixa-lista">{doGrupo.map(linha)}</ul>
+                </section>
+              )
+            })}
+          </div>
+          {aberto && (
+            <PreviaCaixa
+              item={aberto}
+              fecha={() => setSel(null)}
+              abre={() => abre(aberto)}
+              arquiva={() => {
+                const i = ordem.indexOf(aberto)
+                setSel(ordem[i + 1]?.chave ?? ordem[i - 1]?.chave ?? null)
+                arquiva(aberto.chaves)
+              }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Responder uma pergunta ou votar numa enquete ali mesmo, sem abrir a conversa. */
+function AcaoNaCaixa({ acao }: { acao: NonNullable<ItemCaixa['acao']> }) {
+  const ws = useEstado((e) => e.ws) as string
+  const [marcadas, setMarcadas] = useState<number[]>([])
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  const faz = async (f: () => Promise<unknown>) => {
+    setOcupado(true)
+    setErro('')
+    try {
+      await f()
+      recarregaCaixa()
+    } catch (e) {
+      setErro((e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const responde = (i: number) =>
+    acao.tipo === 'escolhas'
+      ? faz(() => api.escolhe(ws, acao.mensagemId, i))
+      : acao.multipla
+        ? setMarcadas((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i]))
+        : faz(() => api.vota(ws, acao.mensagemId, [i]))
+  return (
+    <div className="caixa-acao">
+      <div className="caixa-opcoes">
+        {acao.opcoes.map((o, i) => (
+          <button
+            key={o}
+            type="button"
+            className={`pilula caixa-opcao ${marcadas.includes(i) ? 'sel' : ''}`}
+            aria-pressed={acao.tipo === 'enquete' && acao.multipla ? marcadas.includes(i) : undefined}
+            disabled={ocupado}
+            onClick={() => responde(i)}
+          >
+            {acao.tipo === 'escolhas' && <span className="escolha-numero">{i + 1}</span>}
+            {o}
+          </button>
+        ))}
+        {acao.tipo === 'enquete' && acao.multipla && (
+          <Botao
+            pequeno
+            tipo="principal"
+            disabled={ocupado || !marcadas.length}
+            onClick={() => faz(() => api.vota(ws, acao.mensagemId, marcadas))}
+          >
+            Votar
+          </Botao>
+        )}
+      </div>
+      {acao.tipo === 'enquete' && (
+        <span className="discreto pequeno">fecha em {faltaPara(acao.fechaEm)}</span>
+      )}
+      {erro && (
+        <span className="erro-texto pequeno" role="alert">
+          {erro}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Na conversa direta com um agente: as perguntas e enquetes dele que esperam você em outro lugar
+ * (um canal, uma thread), com a resposta ali mesmo (ADR 0086).
+ */
+export function PerguntasDeOutroLugar({ agenteId, conversaId }: { agenteId: string; conversaId: string }) {
+  const ws = useEstado((e) => e.ws) as string
+  const itens = useEstado((e) => e.caixa?.itens ?? []).filter(
+    (i) =>
+      i.pendente &&
+      i.acao &&
+      i.agenteId === agenteId &&
+      !(i.alvo.tela === 'conversa' && i.alvo.conversaId === conversaId),
+  )
+  if (!itens.length) return null
+  return (
+    <section className="pilha-cartao precisa" aria-label="Perguntas em outro lugar">
+      {itens.map((i) => (
+        <div key={i.chave} className="caixa-fora">
+          <p className="pequeno">
+            <strong>{i.autor}</strong> espera você{i.onde ? ` em ${i.onde}` : ''}:{' '}
+            <span className="discreto">{i.titulo}</span>
+          </p>
+          {i.acao && <AcaoNaCaixa acao={i.acao} />}
+          {i.alvo.tela === 'conversa' && (
+            <button
+              type="button"
+              className="link-botao pequeno"
+              onClick={() => {
+                const a = i.alvo
+                if (a.tela === 'conversa')
+                  vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
+              }}
+            >
+              Abrir onde foi perguntado
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
   )
 }

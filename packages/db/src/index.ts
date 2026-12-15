@@ -2036,6 +2036,42 @@ export class Banco {
 
   // ---- caixa de entrada
 
+  /**
+   * Respostas de agente com opções que ninguém escolheu e que nenhuma pessoa respondeu depois, na
+   * mesma conversa e thread (ADR 0086).
+   */
+  mensagensComEscolhaAberta(workspaceId: Id, desde: number, limite = 100): Mensagem[] {
+    return this.todos(
+      `SELECT m.* FROM mensagens m JOIN conversas c ON c.id = m.conversa_id
+       WHERE c.workspace_id = ? AND m.criado_em >= ? AND m.autor_tipo = 'agente'
+         AND m.partes LIKE '%"tipo":"escolhas"%' AND m.partes NOT LIKE '%"resposta":%'
+         AND NOT EXISTS (SELECT 1 FROM mensagens x WHERE x.conversa_id = m.conversa_id
+           AND coalesce(x.thread_id, '') = coalesce(m.thread_id, '') AND x.autor_tipo = 'pessoa'
+           AND x.criado_em > m.criado_em)
+       ORDER BY m.criado_em DESC LIMIT ?`,
+      workspaceId,
+      desde,
+      limite,
+    ).map(paraMensagem)
+  }
+
+  /** Respostas nas threads em que a pessoa escreveu (ou que ela abriu), desde um momento. */
+  respostasNasThreadsDa(workspaceId: Id, pessoaId: Id, desde: number, limite = 300): Mensagem[] {
+    return this.todos(
+      `SELECT m.* FROM mensagens m JOIN conversas c ON c.id = m.conversa_id
+       WHERE c.workspace_id = ? AND m.thread_id IS NOT NULL AND m.criado_em >= ?
+         AND NOT (m.autor_tipo = 'pessoa' AND m.autor_id = ?)
+         AND EXISTS (SELECT 1 FROM mensagens x WHERE x.autor_tipo = 'pessoa' AND x.autor_id = ?
+           AND (x.id = m.thread_id OR x.thread_id = m.thread_id))
+       ORDER BY m.criado_em DESC LIMIT ?`,
+      workspaceId,
+      desde,
+      pessoaId,
+      pessoaId,
+      limite,
+    ).map(paraMensagem)
+  }
+
   estadoCaixa(workspaceId: Id, pessoaId: Id): { vistaEm: number; arquivadas: string[] } {
     const l = this.um('SELECT * FROM caixas WHERE workspace_id = ? AND pessoa_id = ?', workspaceId, pessoaId)
     return l ? { vistaEm: n(l.vista_em), arquivadas: json(l.arquivadas, []) } : { vistaEm: 0, arquivadas: [] }

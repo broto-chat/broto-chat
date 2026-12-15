@@ -17,7 +17,19 @@ import type {
  */
 export interface ItemCaixa {
   chave: string
-  tipo: 'aprovacao' | 'proposta' | 'mencao' | 'falha' | 'entrega' | 'revisao' | 'wiki' | 'servidor'
+  tipo:
+    | 'aprovacao'
+    | 'proposta'
+    | 'pergunta'
+    | 'enquete'
+    | 'mencao'
+    | 'direta'
+    | 'thread'
+    | 'falha'
+    | 'entrega'
+    | 'revisao'
+    | 'wiki'
+    | 'servidor'
   titulo: string
   texto: string
   em: number
@@ -32,8 +44,14 @@ export interface ItemCaixa {
     | { tela: 'entrega'; entregaId: Id }
     | { tela: 'wiki'; paginaId: Id }
     | { tela: 'servidor' }
-  /** pede uma ação sua (aprovar, revisar) e não some ao ler */
+  /** pede uma ação sua (aprovar, revisar, responder, votar) e não some ao ler */
   pendente: boolean
+  /** o que dá para fazer ali mesmo na caixa, sem abrir a conversa (ADR 0086) */
+  acao?:
+    | { tipo: 'escolhas'; mensagemId: Id; opcoes: string[] }
+    | { tipo: 'enquete'; mensagemId: Id; opcoes: string[]; multipla: boolean; fechaEm: number }
+  /** onde aconteceu: "#tarefas", "conversa com a Sol" */
+  onde?: string
 }
 
 export interface DadosCaixa {
@@ -47,6 +65,12 @@ export interface DadosCaixa {
   entregas: Entrega[]
   tarefas: Tarefa[]
   paginas: PaginaWiki[]
+  /** respostas de agente com opções que ninguém escolheu ainda (ADR 0064) */
+  perguntas?: Mensagem[]
+  /** enquetes abertas nas conversas desta pessoa (ADR 0078) */
+  enquetes?: Mensagem[]
+  /** respostas de outros nas threads em que esta pessoa escreveu */
+  threads?: Mensagem[]
   /** propostas do braço direito que esta pessoa decide */
   propostas?: Proposta[]
   /** problemas de saúde do servidor, só para quem cuida dos ajustes */
@@ -86,6 +110,19 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       : (d.pessoas.find((p) => p.id === id)?.nome ?? 'Alguém')
   const itens: ItemCaixa[] = []
 
+  const nomesDaPessoa = [d.pessoa.nome, d.pessoa.nome.split(' ')[0] ?? '']
+    .filter(Boolean)
+    .map((n) => n.toLowerCase().replace(/\s+/g, ''))
+  const mencionaA = (texto: string) =>
+    [...texto.matchAll(/@([\p{L}\d_-]+)/gu)].some((x) => nomesDaPessoa.includes((x[1] ?? '').toLowerCase()))
+  const ondeDe = (id: Id) => {
+    const c = d.conversas.find((x) => x.id === id)
+    if (!c) return undefined
+    if (c.tipo === 'canal') return `#${c.nome}`
+    const a = agente(c.agenteId)
+    return a ? `conversa com ${a.nome}` : c.nome || undefined
+  }
+
   for (const p of d.propostas ?? []) {
     if (p.estado !== 'aberta' || !p.conversaId) continue
     itens.push({
@@ -113,6 +150,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       autor: agente(ap.agenteId)?.nome ?? 'Agente',
       alvo: { tela: 'aprovar', aprovacaoId: ap.id },
       pendente: true,
+      ...(ap.conversaId && ondeDe(ap.conversaId) ? { onde: ondeDe(ap.conversaId) } : {}),
     })
   }
 
@@ -128,6 +166,94 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       autor: agente(t.agenteId)?.nome ?? 'Alguém',
       alvo: { tela: 'tarefa', tarefaId: t.id },
       pendente: true,
+    })
+  }
+
+  // perguntas com opções: esperam a pessoa até alguém escolher ou responder (ADR 0086)
+  for (const m of d.perguntas ?? []) {
+    const p = m.partes.find((x) => x.tipo === 'escolhas')
+    if (p?.tipo !== 'escolhas' || p.resposta) continue
+    const nome = nomeDe(m.autorTipo, m.autorId)
+    const onde = ondeDe(m.conversaId)
+    itens.push({
+      chave: `pg:${m.id}`,
+      tipo: 'pergunta',
+      titulo: corta(p.pergunta || `${nome} fez uma pergunta`, 200),
+      texto: corta(m.texto),
+      em: m.criadoEm,
+      agenteId: m.autorTipo === 'agente' ? m.autorId : null,
+      autor: nome,
+      alvo: { tela: 'conversa', conversaId: m.conversaId, threadId: m.threadId },
+      pendente: true,
+      acao: { tipo: 'escolhas', mensagemId: m.id, opcoes: p.opcoes },
+      ...(onde ? { onde } : {}),
+    })
+  }
+
+  // enquetes abertas em que a pessoa ainda não votou
+  for (const m of d.enquetes ?? []) {
+    const p = m.partes.find((x) => x.tipo === 'enquete')
+    if (p?.tipo !== 'enquete' || p.fechada || p.votos[d.pessoa.id]?.length) continue
+    const nome = nomeDe(m.autorTipo, m.autorId)
+    const onde = ondeDe(m.conversaId)
+    itens.push({
+      chave: `eq:${m.id}`,
+      tipo: 'enquete',
+      titulo: corta(p.pergunta, 200),
+      texto: `Enquete de ${nome}${onde ? ` em ${onde}` : ''}`,
+      em: m.criadoEm,
+      agenteId: m.autorTipo === 'agente' ? m.autorId : null,
+      autor: nome,
+      alvo: { tela: 'conversa', conversaId: m.conversaId, threadId: m.threadId },
+      pendente: true,
+      acao: { tipo: 'enquete', mensagemId: m.id, opcoes: p.opcoes, multipla: p.multipla, fechaEm: p.fechaEm },
+      ...(onde ? { onde } : {}),
+    })
+  }
+
+  // mensagens diretas ainda não lidas: uma linha por conversa, com a última mensagem
+  for (const c of d.conversas) {
+    if (c.tipo !== 'direta' || !c.naoLidas || !c.ultimaEm || c.ultimaEm < d.desde || !c.previa) continue
+    if (c.previa.autorTipo === 'pessoa' && c.previa.autorId === d.pessoa.id) continue
+    const nome = nomeDe(c.previa.autorTipo, c.previa.autorId)
+    itens.push({
+      chave: `dm:${c.id}:${c.ultimaEm}`,
+      tipo: 'direta',
+      titulo: `${nome} mandou ${c.naoLidas === 1 ? 'uma mensagem' : `${c.naoLidas} mensagens`}`,
+      texto: corta(c.previa.texto),
+      em: c.ultimaEm,
+      agenteId: c.previa.autorTipo === 'agente' ? c.previa.autorId : null,
+      autor: nome,
+      alvo: { tela: 'conversa', conversaId: c.id },
+      pendente: false,
+      onde: 'Mensagem direta',
+    })
+  }
+
+  // respostas nas threads em que a pessoa escreveu: uma linha por thread, com a mais nova
+  const porThread = new Map<Id, Mensagem[]>()
+  for (const m of d.threads ?? []) {
+    if (!m.threadId || m.criadoEm < d.desde || (m.autorTipo === 'pessoa' && m.autorId === d.pessoa.id))
+      continue
+    // quem marcou a pessoa já aparece como menção
+    if (mencionaA(m.texto)) continue
+    porThread.set(m.threadId, [...(porThread.get(m.threadId) ?? []), m])
+  }
+  for (const [threadId, ms] of porThread) {
+    const ultima = ms.reduce((a, b) => (b.criadoEm > a.criadoEm ? b : a))
+    const nome = nomeDe(ultima.autorTipo, ultima.autorId)
+    const onde = ondeDe(ultima.conversaId)
+    itens.push({
+      chave: `th:${threadId}:${ultima.id}`,
+      tipo: 'thread',
+      titulo: `${nome} respondeu numa thread${onde ? ` em ${onde}` : ''}${ms.length > 1 ? ` (${ms.length} respostas)` : ''}`,
+      texto: corta(ultima.texto),
+      em: ultima.criadoEm,
+      agenteId: ultima.autorTipo === 'agente' ? ultima.autorId : null,
+      autor: nome,
+      alvo: { tela: 'conversa', conversaId: ultima.conversaId, threadId },
+      pendente: false,
+      ...(onde ? { onde } : {}),
     })
   }
 
@@ -151,6 +277,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       autor: nomeDe(m.autorTipo, m.autorId),
       alvo: { tela: 'conversa', conversaId: m.conversaId, threadId: m.threadId },
       pendente: false,
+      ...(ondeDe(m.conversaId) ? { onde: ondeDe(m.conversaId) } : {}),
     })
   }
 

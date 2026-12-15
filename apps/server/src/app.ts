@@ -2643,6 +2643,9 @@ export function criaApp(d: Dependencias) {
       pessoas: db.membros(ws.id),
       aprovacoes: pedidosDe(ws, p.id),
       mensagens: db.mensagensComMencao(ws.id, desde).filter((m) => minhas.has(m.conversaId)),
+      perguntas: db.mensagensComEscolhaAberta(ws.id, desde).filter((m) => minhas.has(m.conversaId)),
+      enquetes: db.mensagensComEnqueteAberta().filter((m) => minhas.has(m.conversaId)),
+      threads: db.respostasNasThreadsDa(ws.id, p.id, desde).filter((m) => minhas.has(m.conversaId)),
       // falhas de conversa alheia não entram (#662); sem conversa (rotina, tarefa), só de agente do escopo (#677)
       execucoes: doEscopo(
         c,
@@ -2714,7 +2717,8 @@ export function criaApp(d: Dependencias) {
     // primeira vez neste dispositivo: não há "fora" para resumir
     if (!v || v.ultimaVisita === 0 || agora - v.ultimaVisita < 30 * 60_000) return vazio
     const desde = Math.max(v.ultimaVisita, v.dispensadoEm)
-    const itens = caixaDe(c).itens.filter((i) => i.em > desde)
+    // conversa (diretas e threads) a pessoa lê na conversa; o resumo fica no que aconteceu com o trabalho
+    const itens = caixaDe(c).itens.filter((i) => i.em > desde && i.tipo !== 'direta' && i.tipo !== 'thread')
     const corta = (i: (typeof itens)[number]) => ({
       chave: i.chave,
       tipo: i.tipo,

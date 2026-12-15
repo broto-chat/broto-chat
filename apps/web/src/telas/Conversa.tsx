@@ -17,6 +17,7 @@ import { Icone } from '../ui/Icone'
 import { linkDaMensagem, mensagemDoLink, semMensagem } from '../ui/linkMensagem'
 import { nomeDoAutor } from '../ui/pecas'
 import { sugestoesPara } from '../ui/sugestoes'
+import { PerguntasDeOutroLugar } from './Caixa'
 import { CampoRascunho } from './CampoRascunho'
 import { CartaoComPonteiro } from './CartaoComPonteiro'
 import { meuContexto } from './equipe/comum'
@@ -212,7 +213,16 @@ export function Conversa({
   const ativas = Object.values(execucoes).filter(
     (e) => e.conversaId === id && !e.threadId && ['na_fila', 'rodando', 'esperando'].includes(e.estado),
   )
-  const pendentes = aprovacoes.filter((a) => a.estado === 'pendente' && a.conversaId === id)
+  // na conversa direta com um agente, os pedidos dele de qualquer lugar (um canal, uma thread, uma
+  // rotina sem conversa) aparecem aqui também: quem abre o agente que está esperando acha o que liberar
+  const pendentes = [
+    ...aprovacoes.filter((a) => a.estado === 'pendente' && a.conversaId === id),
+    ...(conversa?.tipo === 'direta' && conversa.agenteId
+      ? (painel?.aprovacoes ?? []).filter(
+          (a) => a.estado === 'pendente' && a.agenteId === conversa.agenteId && a.conversaId !== id,
+        )
+      : []),
+  ].filter((a, i, l) => l.findIndex((x) => x.id === a.id) === i)
 
   // ao abrir: na linha "Novas" se ela está a mais de uma tela do fim; senão no fim.
   // depois: desce sozinho só para quem está no fim; resposta de agente mais alta que a tela para no começo
@@ -570,6 +580,9 @@ export function Conversa({
         <div className="conversa-rodape">
           <ResumoDeVolta />
           <PrecisaDeVoce aprovacoes={pendentes} />
+          {conversa.tipo === 'direta' && conversa.agenteId && (
+            <PerguntasDeOutroLugar agenteId={conversa.agenteId} conversaId={id} />
+          )}
           <AguardandoRespostas
             ativas={pendentes.length ? ativas.filter((e) => e.estado !== 'esperando') : ativas}
           />

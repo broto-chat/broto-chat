@@ -8,7 +8,7 @@ import { Ajustes } from './telas/Ajustes'
 import { Atalhos } from './telas/Atalhos'
 import { Biblioteca } from './telas/Biblioteca'
 import { Busca } from './telas/Busca'
-import { entregasNovas, Inicio, naoVistos, pedeVoce } from './telas/Caixa'
+import { CaixaDeEntrada, entregasNovas, Inicio, naoVistos, pedeVoce } from './telas/Caixa'
 import { Conversa } from './telas/Conversa'
 import { Equipe } from './telas/Equipe'
 import { NovoAgente } from './telas/NovoAgente'
@@ -173,6 +173,7 @@ export function Casca({ caminho }: { caminho: string }) {
     }
     p = casa('/trabalho', rota) ?? casa('/trabalho/:aba', rota)
     if (p) return <Trabalho aba={p.aba === 'rotinas' ? 'rotinas' : 'tarefas'} />
+    if (rota === '/caixa') return <CaixaDeEntrada />
     if (rota === '/uso') return <Ajustes secao="uso" />
     p =
       casa('/ajustes', rota) ??
@@ -197,7 +198,9 @@ export function Casca({ caminho }: { caminho: string }) {
               ? 'trabalho'
               : rota.startsWith('/ajustes') || rota === '/uso'
                 ? 'ajustes'
-                : 'inicio'
+                : rota === '/caixa'
+                  ? 'caixa'
+                  : 'inicio'
   // a lista de conversas fica sempre ao lado, como num app de mensagens; só as Configurações têm
   // navegação própria no lugar dela
   const comLista = pagina !== 'ajustes' && pagina !== 'equipe'
@@ -372,9 +375,16 @@ export function Casca({ caminho }: { caminho: string }) {
           rotulo="Início"
           titulo="Início e caixa de entrada"
           ativo={pagina === 'inicio' && !listaCelular}
+          onClick={() => ir('')}
+        />
+        <ItemTrilho
+          icone="caixa"
+          rotulo="Caixa"
+          titulo="Caixa de entrada: o que espera você, menções, diretas e threads"
+          ativo={pagina === 'caixa' && !listaCelular}
           contador={pede}
           vivo={caixaNova}
-          onClick={() => ir('')}
+          onClick={() => ir('/caixa')}
         />
         <ItemTrilho
           icone="tarefas"

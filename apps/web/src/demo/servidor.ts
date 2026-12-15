@@ -2598,6 +2598,16 @@ function semeia() {
     '@Enrick terminei o teste no iPhone: o composer ainda some atrás do teclado quando a conversa tem thread aberta. Deixei os passos na tarefa #4.',
     50 * MIN,
   )
+  // uma pergunta com opções que espera você (ADR 0086)
+  m(produto.id, max, 'Preparei duas versões do anúncio do beta. Qual vai para o blog?', 25 * MIN, {
+    partes: [
+      {
+        tipo: 'escolhas',
+        pergunta: 'Qual versão do anúncio vai para o blog?',
+        opcoes: ['A, mais curta', 'B, com o vídeo', 'Nenhuma ainda'],
+      },
+    ],
+  })
 
   // execuções passadas (para o uso e o histórico)
   const historico = (
@@ -4127,6 +4137,30 @@ function trata(p: Pedido): [number, unknown] {
         pessoas,
         aprovacoes,
         mensagens: mensagens.filter((x) => x.criadoEm >= desde && x.texto.includes('@')),
+        // a mesma regra do servidor (ADR 0086), sem SQL: perguntas, enquetes e threads
+        perguntas: mensagens.filter(
+          (x) =>
+            x.autorTipo === 'agente' &&
+            x.partes.some((p) => p.tipo === 'escolhas' && !p.resposta) &&
+            !mensagens.some(
+              (y) =>
+                y.conversaId === x.conversaId &&
+                (y.threadId ?? null) === (x.threadId ?? null) &&
+                y.autorTipo === 'pessoa' &&
+                y.criadoEm > x.criadoEm,
+            ),
+        ),
+        enquetes: mensagens.filter((x) => x.partes.some((p) => p.tipo === 'enquete' && !p.fechada)),
+        threads: mensagens.filter(
+          (x) =>
+            x.threadId &&
+            mensagens.some(
+              (y) =>
+                y.autorTipo === 'pessoa' &&
+                y.autorId === eu.id &&
+                (y.id === x.threadId || y.threadId === x.threadId),
+            ),
+        ),
         execucoes,
         entregas,
         tarefas,

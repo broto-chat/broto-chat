@@ -199,3 +199,49 @@ describe('permissão do arquivo do banco (#137)', () => {
     }
   })
 })
+
+describe('caixa de entrada (ADR 0086)', () => {
+  test('pergunta com opções sai quando alguém escolhe ou uma pessoa responde depois', async () => {
+    const { b, p, w } = prepara()
+    const c = b.criaConversa(w.id, 'canal', 'tarefas', [{ tipo: 'pessoa', id: p.id }])
+    const opcoes = { tipo: 'escolhas' as const, pergunta: 'Qual?', opcoes: ['A', 'B'] }
+    const q1 = b.criaMensagem({
+      conversaId: c.id,
+      autorTipo: 'agente',
+      autorId: 'a1',
+      texto: 'q1',
+      partes: [opcoes],
+    })
+    await Bun.sleep(2)
+    const t = b.criaMensagem({ conversaId: c.id, autorTipo: 'pessoa', autorId: p.id, texto: 'raiz' })
+    await Bun.sleep(2)
+    const q2 = b.criaMensagem({
+      conversaId: c.id,
+      threadId: t.id,
+      autorTipo: 'agente',
+      autorId: 'a1',
+      texto: 'q2',
+      partes: [opcoes],
+    })
+    // a pessoa escreveu no topo depois da q1: ela sai; a q2 está numa thread sem resposta
+    expect(b.mensagensComEscolhaAberta(w.id, 0).map((m) => m.id)).toEqual([q2.id])
+    expect(q1.id).toBeTruthy()
+  })
+
+  test('respostas nas threads em que a pessoa escreveu, sem as dela', async () => {
+    const { b, p, w } = prepara()
+    const c = b.criaConversa(w.id, 'canal', 'geral', [{ tipo: 'pessoa', id: p.id }])
+    const raiz = b.criaMensagem({ conversaId: c.id, autorTipo: 'agente', autorId: 'a1', texto: 'raiz' })
+    const outra = b.criaMensagem({ conversaId: c.id, autorTipo: 'agente', autorId: 'a1', texto: 'outra' })
+    b.criaMensagem({ conversaId: c.id, threadId: raiz.id, autorTipo: 'pessoa', autorId: p.id, texto: 'eu' })
+    const r = b.criaMensagem({
+      conversaId: c.id,
+      threadId: raiz.id,
+      autorTipo: 'agente',
+      autorId: 'a1',
+      texto: 'r',
+    })
+    b.criaMensagem({ conversaId: c.id, threadId: outra.id, autorTipo: 'agente', autorId: 'a1', texto: 'x' })
+    expect(b.respostasNasThreadsDa(w.id, p.id, 0).map((m) => m.id)).toEqual([r.id])
+  })
+})
