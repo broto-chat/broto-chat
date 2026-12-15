@@ -2858,7 +2858,7 @@ FERRAMENTAS.push(
 type AcaoPagina =
   | { acao: 'ler' }
   | { acao: 'clicar'; alvo: string }
-  | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean }
+  | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean; campo?: 'senha' | 'usuario' }
 
 async function naPagina(ctx: Contexto, a: AcaoPagina) {
   const m = maquinaLivre(ctx)
@@ -3038,13 +3038,19 @@ FERRAMENTAS.push(
       const qual = a.campo === 'usuario' ? 'o usuário' : 'a senha'
       const alvo = texto(a.campo_da_pagina).trim()
       if (alvo) {
-        const r = await naPagina(ctx, { acao: 'preencher', alvo, texto: valor, enviar: Boolean(a.enviar) })
+        const tipo = a.campo === 'usuario' ? 'usuario' : 'senha'
+        const r = await naPagina(ctx, {
+          acao: 'preencher',
+          alvo,
+          texto: valor,
+          enviar: Boolean(a.enviar),
+          campo: tipo,
+        })
         // o valor nunca volta ao agente, nem no texto da página
         const esconde = (t: string) => (valor.length >= 3 ? t.split(valor).join('••••') : t)
-        return comFoto(
-          ctx,
-          `Pus ${qual} de "${it.nome}" no campo "${alvo}"${a.enviar ? ' e enviei' : ''}.\n\n${esconde(descrevePagina(r.pagina, 2000))}`,
-        )
+        const resposta = `Pus ${qual} de "${it.nome}" no campo "${alvo}"${a.enviar ? ' e enviei' : ''}.\n\n${esconde(descrevePagina(r.pagina, 2000))}`
+        // com senha, só texto: uma foto poderia mostrar o valor se a página o exibir
+        return tipo === 'senha' ? resposta : comFoto(ctx, resposta)
       }
       const m = maquinaLivre(ctx)
       await m.central.pede(m.id, { tipo: 'teclado', agente: ctx.agente.id, ...conv(ctx), texto: valor })

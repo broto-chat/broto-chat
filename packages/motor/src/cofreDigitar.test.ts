@@ -139,7 +139,16 @@ describe('cofre_digitar', () => {
     pede('entre no homolog')
     await aprovaTudo()
     const ordem = ordens.find((o) => o.tipo === 'pagina') as Extract<Ordem, { tipo: 'pagina' }>
-    expect(ordem).toMatchObject({ acao: 'preencher', alvo: 'Senha', texto: SENHA, enviar: true })
+    expect(ordem).toMatchObject({
+      acao: 'preencher',
+      alvo: 'Senha',
+      texto: SENHA,
+      enviar: true,
+      campo: 'senha',
+    })
+    // com senha a resposta é só texto: a foto da tela poderia mostrar o valor
+    expect(ordens.some((o) => o.tipo === 'tela')).toBe(false)
+    expect(JSON.stringify(vistos.at(-1)?.turnos)).not.toContain('iVBORw0KGgo=')
     const depois = JSON.stringify(vistos.at(-1)?.turnos)
     expect(depois).toContain('Pus a senha de \\"homolog\\" no campo \\"Senha\\" e enviei')
     expect(depois).not.toContain(SENHA)

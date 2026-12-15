@@ -37,7 +37,7 @@ export type Ordem =
   | ({ tipo: 'pagina'; agente: Id; conversa?: Id } & (
       | { acao: 'ler' }
       | { acao: 'clicar'; alvo: string }
-      | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean }
+      | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean; campo?: 'senha' | 'usuario' }
     ))
   | { tipo: 'desliga-tela'; agente: Id }
   /** pontos de volta da pasta do agente: listar, ver o que muda ao voltar, voltar e apagar todos */

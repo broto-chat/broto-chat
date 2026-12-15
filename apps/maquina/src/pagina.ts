@@ -10,7 +10,7 @@ import type { EventEmitter } from 'node:events'
 export type AcaoPagina =
   | { acao: 'ler' }
   | { acao: 'clicar'; alvo: string }
-  | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean }
+  | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean; campo?: 'senha' | 'usuario' }
 
 export interface Pagina {
   url: string
@@ -179,10 +179,18 @@ ${ACHA}
   return rotulo(el).slice(0, 80) || el.tagName.toLowerCase()
 })()`
 
-export const jsPreencher = (alvo: string, texto: string, enviar: boolean) => `(() => {
+export const jsPreencher = (
+  alvo: string,
+  texto: string,
+  enviar: boolean,
+  tipo?: 'senha' | 'usuario',
+) => `(() => {
 ${ACHA}
   const el = acha(${JSON.stringify(alvo)}, 'input:not([type=hidden]), textarea, select, [contenteditable=true]')
   if (!el) throw new Error('não achei o campo ' + ${JSON.stringify(JSON.stringify(alvo))})
+  const ehSenha = el instanceof HTMLInputElement && el.type === 'password'
+  if (${JSON.stringify(tipo ?? '')} === 'senha' && !ehSenha) throw new Error('a senha só vai em campo de senha')
+  if (${JSON.stringify(tipo ?? '')} === 'usuario' && ehSenha) throw new Error('o usuário não vai em campo de senha')
   el.scrollIntoView({ block: 'center' })
   el.focus()
   if (el.isContentEditable) el.innerText = ${JSON.stringify(texto)}
@@ -206,7 +214,7 @@ export async function naPagina(nav: Navegador, a: AcaoPagina): Promise<{ feito: 
   let feito = ''
   if (a.acao === 'clicar') feito = `Cliquei em "${await nav.avalia<string>(jsClicar(a.alvo))}".`
   if (a.acao === 'preencher') {
-    const campo = await nav.avalia<string>(jsPreencher(a.alvo, a.texto, Boolean(a.enviar)))
+    const campo = await nav.avalia<string>(jsPreencher(a.alvo, a.texto, Boolean(a.enviar), a.campo))
     feito = `Preenchi "${campo}"${a.enviar ? ' e enviei' : ''}.`
   }
   if (a.acao !== 'ler') await Bun.sleep(900)
