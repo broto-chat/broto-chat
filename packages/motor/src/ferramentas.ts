@@ -2931,7 +2931,12 @@ function escondePagina(agenteId: Id, r: RespostaPagina): RespostaPagina {
       titulo: es(p.titulo),
       texto: es(p.texto),
       links: p.links.map((l) => ({ texto: es(l.texto), href: es(l.href) })),
-      campos: p.campos.map((c) => ({ ...c, nome: es(c.nome), rotulo: es(c.rotulo) })),
+      campos: p.campos.map((c) => ({
+        ...c,
+        nome: es(c.nome),
+        rotulo: es(c.rotulo),
+        ...(c.valor === undefined ? {} : { valor: es(c.valor) }),
+      })),
     },
   }
 }
@@ -3108,13 +3113,15 @@ FERRAMENTAS.push(
     nivel: 'ler',
     descricao:
       'Põe o usuário ou a senha de um login do cofre (ou o valor de uma chave) num campo, sem você ver o valor. ' +
-      'Com campo_da_pagina (o rótulo, o placeholder ou um seletor CSS, como "Senha" ou "#password"), preenche direto no navegador; sem ele, digita onde o cursor está, então clique no campo antes. ' +
+      'Com campo_da_pagina (o rótulo, o placeholder ou um seletor CSS, como "Senha" ou "#password"), preenche direto no navegador, e só na página do site do login. Senha e chave exigem campo_da_pagina; só o usuário pode ser digitado onde o cursor está. ' +
       'Use sempre isto para senha: navegador_preencher e tela_digitar nunca recebem senha.',
     parametros: obj(
       {
         nome: str('nome do item no cofre'),
         campo: { type: 'string', enum: ['usuario', 'senha'], description: 'o que pôr (chaves: senha)' },
-        campo_da_pagina: str('opcional: rótulo, placeholder ou seletor do campo no navegador'),
+        campo_da_pagina: str(
+          'rótulo, placeholder ou seletor do campo no navegador (obrigatório para senha e chave)',
+        ),
         enviar: { type: 'boolean', description: 'com campo_da_pagina, enviar o formulário depois' },
       },
       ['nome', 'campo'],
@@ -3130,9 +3137,13 @@ FERRAMENTAS.push(
           throw new Error(`"${it.nome}" não tem site no cofre; peça a uma pessoa para pôr o site do login`)
         await confereSiteDoItem(ctx, it.nome, site)
       }
+      const alvo = texto(a.campo_da_pagina).trim()
+      if (!alvo && (a.campo !== 'usuario' || it.tipo !== 'login'))
+        throw new Error(
+          'senha e chave só entram com campo_da_pagina (o rótulo ou o seletor do campo de senha); não há digitação às cegas',
+        )
       const valor = a.campo === 'usuario' && it.tipo === 'login' ? it.usuario : await valorDoCofre(ctx, it.id)
       const qual = a.campo === 'usuario' ? 'o usuário' : 'a senha'
-      const alvo = texto(a.campo_da_pagina).trim()
       if (alvo) {
         const tipo = a.campo === 'usuario' ? 'usuario' : 'senha'
         const r = await naPagina(ctx, {

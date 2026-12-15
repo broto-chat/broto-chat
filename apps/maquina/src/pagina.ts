@@ -24,7 +24,7 @@ export interface Pagina {
   titulo: string
   texto: string
   links: { texto: string; href: string }[]
-  campos: { tipo: string; nome: string; rotulo: string }[]
+  campos: { tipo: string; nome: string; rotulo: string; valor?: string }[]
 }
 
 /**
@@ -173,7 +173,7 @@ ${ACHA}
       .map((a) => ({ texto: rotulo(a).slice(0, 80), href: a.href })),
     campos: [...document.querySelectorAll('input:not([type=hidden]), textarea, select, button, [role=button]')]
       .filter(visivel).slice(0, 60)
-      .map((el) => ({ tipo: el.type || el.tagName.toLowerCase(), nome: el.name || el.id || '', rotulo: rotulo(el).slice(0, 80) })),
+      .map((el) => ({ tipo: el.type || el.tagName.toLowerCase(), nome: el.name || el.id || '', rotulo: rotulo(el).slice(0, 80), valor: ['text', 'search', 'email', 'tel', 'url', 'number'].includes(el.type) ? String(el.value || '').slice(0, 200) : '' })),
   }
 })()`
 
@@ -200,6 +200,8 @@ ${ACHA}
   const el = acha(${JSON.stringify(alvo)}, 'input:not([type=hidden]), textarea, select, [contenteditable=true]')
   if (!el) throw new Error('não achei o campo ' + ${JSON.stringify(JSON.stringify(alvo))})
   const ehSenha = el instanceof HTMLInputElement && el.type === 'password'
+  if (${JSON.stringify(tipo ?? '')} && (!(el instanceof HTMLInputElement) || el.isContentEditable))
+    throw new Error('o cofre só preenche campo de texto ou de senha')
   if (${JSON.stringify(tipo ?? '')} === 'senha' && !ehSenha) throw new Error('a senha só vai em campo de senha')
   if (${JSON.stringify(tipo ?? '')} === 'usuario' && ehSenha) throw new Error('o usuário não vai em campo de senha')
   el.scrollIntoView({ block: 'center' })

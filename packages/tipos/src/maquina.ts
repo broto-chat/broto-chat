@@ -128,7 +128,7 @@ export interface RespostaPagina {
     titulo: string
     texto: string
     links: { texto: string; href: string }[]
-    campos: { tipo: string; nome: string; rotulo: string }[]
+    campos: { tipo: string; nome: string; rotulo: string; valor?: string }[]
   }
 }
 

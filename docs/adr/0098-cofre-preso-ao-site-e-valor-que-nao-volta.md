@@ -31,7 +31,17 @@ A revisão do ADR 0096 achou três furos:
 4. **Erros com mensagem fixa.** Os erros da ponte do MCP em fluxo deixam de repetir o texto da
    exceção.
 
+5. **Senha e chave só em campo da página.** Sem `campo_da_pagina` o texto cairia onde estiver o foco,
+   até em outro aplicativo, fora da amarra de site e da máscara. Só o usuário de um login segue
+   pelo teclado (e a foto depois dele é permitida). A máquina só preenche `input` de texto ou de
+   senha: `select`, `textarea` e `contenteditable` são recusados, e senha só em `type=password`.
+6. **A retenção da foto olha o valor dos campos.** A leitura da página traz o valor dos campos de
+   texto, para pegar o "mostrar senha" (o campo vira texto e a foto mostraria a senha).
+
 ## Consequências
+
+- A máscara vive na memória do servidor: some quando ele reinicia, e guarda no máximo 500 agentes
+  com segredos (o mais antigo sai primeiro). Depois disso, um valor usado antes não é mais mascarado.
 
 - Limite conhecido: a máscara só cobre valores de 3 ou mais caracteres e o valor exato. Uma página
   que o mostra transformado (separado, parcial) escapa.

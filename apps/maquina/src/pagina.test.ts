@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import { jsPreencher } from './pagina'
 
 /** Roda o script da página num DOM mínimo: um só campo, do tipo dado. */
-function roda(js: string, tipo: string, hostname = 'x.com') {
+function roda(
+  js: string,
+  tipo: string,
+  hostname = 'x.com',
+  como: { select?: boolean; editavel?: boolean } = {},
+) {
   class Campo {
     _v = ''
     get value() {
@@ -15,7 +20,7 @@ function roda(js: string, tipo: string, hostname = 'x.com') {
     name = 'q'
     placeholder = ''
     form = null
-    isContentEditable = false
+    isContentEditable = como.editavel ?? false
     labels = null
     innerText = ''
     getAttribute() {
@@ -31,7 +36,7 @@ function roda(js: string, tipo: string, hostname = 'x.com') {
   class Outro {}
   const campo = new Campo()
   const document = { querySelector: () => campo, querySelectorAll: () => [campo] }
-  const corpo = `const HTMLInputElement = Campo; const HTMLTextAreaElement = Outro; const HTMLSelectElement = Outro
+  const corpo = `const HTMLInputElement = ${como.select ? 'Outro' : 'Campo'}; const HTMLTextAreaElement = Outro; const HTMLSelectElement = Outro
     return ${js}`
   const r = new Function('document', 'location', 'Campo', 'Outro', 'Event', 'KeyboardEvent', corpo)(
     document,
@@ -70,5 +75,20 @@ describe('jsPreencher com tipo (cofre_digitar)', () => {
     expect(() => roda(js, 'password', 'banco.com.evil.com')).toThrow('não vale para o site')
     expect(roda(js, 'password', 'banco.com').campo.value).toBe('segredo')
     expect(roda(js, 'password', 'www.banco.com').campo.value).toBe('segredo')
+  })
+
+  test('select, textarea e contenteditable não recebem valor do cofre', () => {
+    const js = jsPreencher('q', 'segredo', false, 'senha')
+    expect(() => roda(js, 'password', 'x.com', { select: true })).toThrow(
+      'só preenche campo de texto ou de senha',
+    )
+    expect(() => roda(js, 'password', 'x.com', { editavel: true })).toThrow(
+      'só preenche campo de texto ou de senha',
+    )
+    const u = jsPreencher('q', 'ana', false, 'usuario')
+    expect(() => roda(u, 'text', 'x.com', { select: true })).toThrow('só preenche campo de texto ou de senha')
+    expect(() => roda(u, 'text', 'x.com', { editavel: true })).toThrow(
+      'só preenche campo de texto ou de senha',
+    )
   })
 })
