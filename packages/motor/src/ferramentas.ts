@@ -912,8 +912,9 @@ export const FERRAMENTAS: Ferramenta[] = [
     risco: () => 'alto',
     titulo: (a) => `Remover a cópia ${texto(a.pasta).slice(0, 60)}`,
     async executa(ctx, a) {
-      const pasta = texto(a.pasta).trim()
-      if (!pasta.startsWith('trabalhos/')) throw new Error('só removo cópias em trabalhos/')
+      const pasta = texto(a.pasta).trim().replace(/\/+$/, '')
+      if (!/^trabalhos\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(pasta) || pasta.includes('..'))
+        throw new Error('só removo cópias em trabalhos/, uma pasta por vez e sem ..')
       const p = aspas(pasta)
       if (a.forcar !== true) {
         const pendente = await rodaNoAgente(

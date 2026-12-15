@@ -66,5 +66,18 @@ describe('uma cópia por trabalho', () => {
   test('recusa ramo esquisito e pasta fora de trabalhos/', async () => {
     await expect(usa('preparar_copia', 'c', { repositorio: 'base', ramo: '--force' })).rejects.toThrow('ramo')
     await expect(usa('remover_copia', 'c', { pasta: 'base' })).rejects.toThrow('trabalhos/')
+    for (const ruim of [
+      'trabalhos/../base',
+      'trabalhos/a/../../base',
+      'trabalhos/..',
+      'trabalhos/',
+      'trabalhos//x',
+      'trabalhos/a/b',
+      'trabalhos/a b',
+      'trabalhos/x;ls',
+      '/trabalhos/x',
+    ])
+      await expect(usa('remover_copia', 'c', { pasta: ruim })).rejects.toThrow('trabalhos/')
+    expect(existsSync(join(pasta, 'base'))).toBe(true)
   })
 })
