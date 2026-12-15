@@ -6,6 +6,7 @@ import {
   podeFalar,
   podeNoCanal,
 } from '@broto/tipos'
+import { pedidoDeRegra } from '@broto/tipos/contrato'
 import { corAgente } from '@broto/tokens'
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
@@ -540,6 +541,11 @@ export function Conversa({
                     edita={(mid, t) => api.editaMensagem(ws, mid, t)}
                     aoEditar={agente ? () => reage(agente.id, 'inclina-curioso') : undefined}
                     refaz={m.id === ultimaDoAgente?.id ? () => api.refaz(ws, id).catch(() => {}) : undefined}
+                    viraRegra={
+                      conversa.tipo === 'direta' && agente?.acessos.comandos === 'escrever'
+                        ? (t) => api.envia(ws, id, pedidoDeRegra(t)).catch(() => {})
+                        : undefined
+                    }
                     link={memoriaDeRota ? undefined : linkDaMensagem(location.origin, ws, id, m.id)}
                   />
                 </div>

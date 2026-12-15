@@ -6,8 +6,10 @@ import {
   catracaInicial,
   comandoDaRegra,
   comparaCatraca,
+  comRegra,
   contaAchados,
   desceCatraca,
+  pedidoDeRegra,
   type RegraContrato,
   relatorioDasRegras,
   totalDaCatraca,
@@ -143,5 +145,19 @@ describe('catraca', () => {
       }
       expect(comparaCatraca(catracaInicial(atual), atual)).toEqual({ piorou: [], melhorou: [] })
     }
+  })
+})
+
+describe('correção vira regra', () => {
+  test('o pedido cita a correção e diz o que fazer', () => {
+    const t = pedidoDeRegra('não use setTimeout com 0\npor favor')
+    expect(t).toContain('adicionar_regra')
+    expect(t).toContain('> não use setTimeout com 0\n> por favor')
+  })
+
+  test('comRegra cria o contrato ou troca a regra de mesmo id', () => {
+    expect(comRegra(null, cor)).toEqual({ versao: 1, portoes: [], regras: [cor] })
+    const outra = { ...cor, mensagem: 'nova' }
+    expect(comRegra({ versao: 1, portoes: [], regras: [cor, md] }, outra).regras).toEqual([md, outra])
   })
 })

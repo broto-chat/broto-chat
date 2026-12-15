@@ -201,3 +201,61 @@ describe('o PR só sai com o contrato passando', () => {
     expect(r).toContain('Contrato em dia')
   })
 })
+
+describe('correção vira regra', () => {
+  const db = new Banco()
+  const p = db.criaPessoa('r@b.c', 'Ana', 'x')
+  const w = db.criaWorkspace('Time', p.id)
+  const agente = db.criaAgente(w.id, {
+    nome: 'Lia',
+    funcao: 'Dev',
+    cor: 'turquoise',
+    instrucoes: '',
+    provedor: 'demo',
+    modelo: 'demo',
+    responsavelId: p.id,
+  })
+  const ctx = {
+    db,
+    agente,
+    execucao: { id: 'x-regra' } as never,
+    pasta,
+    avisa: () => {},
+    partes: [],
+    enfileira: () => {},
+    comandos: { segundos: 30, maxSaidaKb: 64 },
+  }
+  const adiciona = (a: Record<string, unknown>) =>
+    (ferramenta('adicionar_regra') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, a)
+
+  test('sem contrato, o projeto ganha um; os casos de hoje entram na catraca e o novo barra', async () => {
+    const dir = repo('regra', null, {
+      'src/a.ts': 'antigo(f)\nantigo(g)\n',
+      'src/b.ts': 'ok\n',
+    })
+    const r = String(
+      await adiciona({
+        pasta: 'regra',
+        id: 'sem-antigo',
+        padrao: 'antigo\\(',
+        arquivos: ['src/*.ts'],
+        mensagem: 'Use o novo.',
+      }),
+    )
+    expect(r).toContain('o projeto ganhou um broto.json')
+    expect(r).toContain('2 caso(s) em 1 arquivo(s)')
+    expect((await verificaProjeto(rodar, dir, false)).ok).toBe(true)
+    writeFileSync(join(dir, 'src/b.ts'), 'antigo(h)\n')
+    const v = await verificaProjeto(rodar, dir, false)
+    expect(v.ok).toBe(false)
+    expect(v.relatorioRegras).toContain('Use o novo.')
+  })
+
+  test('regra inválida não grava nada', async () => {
+    repo('regra-ruim', contrato('true'), { 'src/a.ts': 'x\n' })
+    await expect(
+      adiciona({ pasta: 'regra-ruim', id: 'Sem Hifen', padrao: 'x', arquivos: ['src/*'], mensagem: 'm' }),
+    ).rejects.toThrow('id')
+    expect(sh('git status --porcelain', join(pasta, 'regra-ruim')).saida.trim()).toBe('')
+  })
+})

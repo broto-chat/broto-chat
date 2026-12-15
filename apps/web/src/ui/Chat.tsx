@@ -217,6 +217,7 @@ export function Bolha({
   edita,
   aoEditar,
   refaz,
+  viraRegra,
   link,
 }: {
   m: Msg
@@ -231,6 +232,8 @@ export function Bolha({
   aoEditar?: (() => void) | undefined
   /** pedir de novo ao agente (na última resposta dele) */
   refaz?: (() => void) | undefined
+  /** pedir ao agente que transforme esta correção numa regra do contrato do projeto */
+  viraRegra?: ((texto: string) => void) | undefined
   /** endereço que abre a conversa nesta mensagem */
   link?: string | undefined
 }) {
@@ -410,6 +413,16 @@ export function Bolha({
             }}
           >
             <Icone nome="lapis" tamanho={14} />
+          </button>
+        )}
+        {minha && viraRegra && m.texto.trim() && (
+          <button
+            type="button"
+            aria-label="Virar regra do projeto"
+            title="Virar regra do projeto: o agente transforma esta correção numa checagem que roda sempre"
+            onClick={() => viraRegra(m.texto)}
+          >
+            <Icone nome="escudo" tamanho={14} />
           </button>
         )}
         {refaz && (

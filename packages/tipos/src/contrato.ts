@@ -305,3 +305,18 @@ export function relatorioDasRegras(regras: RegraContrato[], comp: Comparacao, ac
   }
   return partes.join('\n')
 }
+
+/** O pedido que a pessoa manda ao agente quando quer que uma correção vire regra. */
+export const pedidoDeRegra = (correcao: string) =>
+  'Transforme esta minha correção numa regra do contrato do projeto, para eu não precisar repetir: ' +
+  'use adicionar_regra (padrão, arquivos e a mensagem de como corrigir), corrija os casos que der e mande no PR. ' +
+  `Se não der para conferir com um padrão, me diga e proponha uma mudança no código que torne o erro impossível.\n\n> ${correcao
+    .trim()
+    .split('\n')
+    .join('\n> ')}`
+
+/** O contrato com uma regra nova; a regra com o mesmo id é trocada. */
+export function comRegra(contrato: ContratoProjeto | null, r: RegraContrato): ContratoProjeto {
+  const base: ContratoProjeto = contrato ?? { versao: 1, portoes: [], regras: [] }
+  return { ...base, regras: [...base.regras.filter((x) => x.id !== r.id), r] }
+}

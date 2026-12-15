@@ -35,7 +35,17 @@ import {
   tipoDe,
   type Workspace,
 } from '@broto/tipos'
-import { aspas } from '@broto/tipos/contrato'
+import {
+  achadosDaSaida,
+  aspas,
+  CATRACA_PADRAO,
+  type Catraca,
+  comandoDaRegra,
+  comRegra,
+  contaAchados,
+  type RegraContrato,
+  validaContrato,
+} from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
@@ -661,6 +671,96 @@ export const FERRAMENTAS: Ferramenta[] = [
     async executa(ctx, a) {
       const { texto: t } = await verificaNoAgente(ctx, texto(a.pasta) || '.', a.portoes !== false)
       return t
+    },
+  },
+  {
+    nome: 'adicionar_regra',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Transforma uma correção numa regra do contrato do projeto (broto.json): um padrão proibido, conferido com git grep -E, com a mensagem de como corrigir. ' +
+      'Os casos que já existem entram na catraca e só podem cair; arquivo novo começa do zero. Sem broto.json, cria um. ' +
+      'Use quando a pessoa corrigir algo que dá para conferir sempre (uma API proibida, um padrão que se espalha, um arquivo fora do lugar). ' +
+      'Só para o que vale sempre: uma correção de um caso só não vira regra. Depois rode verificar_projeto e mande o broto.json e a catraca no PR.',
+    parametros: obj(
+      {
+        pasta: str('a pasta do repositório dentro da sua; padrão: a sua pasta'),
+        id: str('nome curto em minúsculas com hífen, como "sem-timer-zero"'),
+        padrao: str('expressão regular estendida do git grep -E (evite \\b)'),
+        arquivos: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'pathspecs do git, como "src/*.ts" e ":!*.test.ts"',
+        },
+        mensagem: str('como corrigir, para quem quebrar a regra'),
+        tipo: {
+          type: 'string',
+          enum: ['conteudo', 'arquivo'],
+          description: 'arquivo: o padrão confere o caminho',
+        },
+      },
+      ['id', 'padrao', 'arquivos', 'mensagem'],
+    ),
+    risco: () => 'alto',
+    titulo: (a) => `Adicionar a regra ${texto(a.id).slice(0, 40)} ao contrato`,
+    async executa(ctx, a) {
+      const pasta = texto(a.pasta) || '.'
+      const regra: RegraContrato = {
+        id: texto(a.id).trim(),
+        padrao: texto(a.padrao),
+        arquivos: Array.isArray(a.arquivos) ? a.arquivos.map(String) : [],
+        mensagem: texto(a.mensagem).trim(),
+        ...(a.tipo === 'arquivo' ? { tipo: 'arquivo' as const } : {}),
+      }
+      const raizR = await rodaNoAgente(ctx, `cd ${aspas(pasta)} && git rev-parse --show-toplevel`)
+      if (raizR.codigo !== 0) throw new Error(`${pasta} não é um repositório git`)
+      const naRaiz = `cd ${aspas(raizR.saida.trim())} && `
+      const lido = await rodaNoAgente(ctx, `${naRaiz}cat broto.json 2>/dev/null`)
+      let atual: unknown = null
+      if (lido.codigo === 0 && lido.saida.trim()) {
+        try {
+          atual = JSON.parse(lido.saida)
+        } catch {
+          throw new Error('o broto.json do repositório não é JSON válido; corrija antes')
+        }
+      }
+      const antes = atual ? validaContrato(atual) : null
+      if (antes && !antes.ok) throw new Error(`o broto.json já está inválido: ${antes.erros.join('; ')}`)
+      const v = validaContrato(comRegra(antes?.ok ? antes.contrato : null, regra))
+      if (!v.ok) throw new Error(v.erros.join('; '))
+      const contrato = v.contrato
+      const busca = await rodaNoAgente(ctx, `${naRaiz}${comandoDaRegra(regra)} || true`, { segundos: 120 })
+      const achados = achadosDaSaida(regra, busca.saida)
+      const porArquivo = contaAchados([regra], achados)[regra.id] ?? {}
+      const caminhoCatraca = contrato.catraca ?? CATRACA_PADRAO
+      const lidaCatraca = await rodaNoAgente(ctx, `${naRaiz}cat ${aspas(caminhoCatraca)} 2>/dev/null`)
+      let catraca: Catraca = {}
+      try {
+        if (lidaCatraca.codigo === 0 && lidaCatraca.saida.trim())
+          catraca = JSON.parse(lidaCatraca.saida) as Catraca
+      } catch {
+        catraca = {}
+      }
+      catraca[regra.id] = Object.fromEntries(
+        Object.entries(porArquivo).sort(([x], [y]) => x.localeCompare(y)),
+      )
+      const grava = (caminho: string, conteudo: string) =>
+        rodaNoAgente(
+          ctx,
+          `${naRaiz}mkdir -p "$(dirname ${aspas(caminho)})" && printf %s ${aspas(Buffer.from(conteudo).toString('base64'))} | base64 -d > ${aspas(caminho)}`,
+        )
+      const g1 = await grava('broto.json', `${JSON.stringify(contrato, null, 2)}\n`)
+      const g2 = await grava(caminhoCatraca, `${JSON.stringify(catraca, null, 2)}\n`)
+      if (g1.codigo !== 0 || g2.codigo !== 0)
+        throw new Error(`não consegui gravar o contrato: ${g1.saida || g2.saida}`)
+      const total = achados.length
+      return (
+        `Regra ${regra.id} no contrato${antes ? '' : ' (o projeto ganhou um broto.json)'}. ` +
+        (total
+          ? `Já havia ${total} caso(s) em ${Object.keys(porArquivo).length} arquivo(s); eles entraram na catraca e só podem cair. Corrija os que der e desça a catraca.`
+          : 'Nenhum caso hoje: a partir de agora, qualquer caso novo barra o PR.') +
+        ' Rode verificar_projeto e mande broto.json e a catraca no PR.'
+      )
     },
   },
   {
@@ -1828,7 +1928,8 @@ FERRAMENTAS.push(
     grupo: 'memoria',
     nivel: 'escrever',
     descricao:
-      'Guarda algo para lembrar nas próximas conversas: uma preferência, um fato sobre o trabalho ou um jeito de fazer. Use quando a pessoa pedir para lembrar, ou quando ela corrigir você de um jeito que vale para sempre. Uma frase curta.',
+      'Guarda algo para lembrar nas próximas conversas: uma preferência, um fato sobre o trabalho ou um jeito de fazer. Use quando a pessoa pedir para lembrar, ou quando ela corrigir você de um jeito que vale para sempre. Uma frase curta. ' +
+      'Correção de código que dá para conferir sempre (num repositório com contrato do projeto) vai para adicionar_regra, não para a memória.',
     parametros: obj({ texto: str('o que lembrar, numa frase') }, ['texto']),
     risco: () => 'baixo',
     titulo: () => 'Guardar na memória',
