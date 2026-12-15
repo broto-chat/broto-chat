@@ -79,6 +79,9 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        # sem o registro do build como artefato: ele não é zip e quebrava o download do publica-mac
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -247,8 +250,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # só os dois artefatos que vão para a release, pelo nome: qualquer outro do run fica de fora
       - uses: actions/download-artifact@v8
         with:
+          pattern: '{mac,servidor-e-pc}'
           path: arquivos
           merge-multiple: true
       - run: |
