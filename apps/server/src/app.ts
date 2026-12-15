@@ -727,6 +727,7 @@ export function criaApp(d: Dependencias) {
       apps,
       db,
       dataDir: cfg.DATA_DIR,
+      urlPublica: cfg.PUBLIC_URL,
       avisa: (ws, a) => avisaDoMotor(ws, a),
       chave: (ws, n) =>
         (n === 'OLLAMA_URL' && enderecoLocalDaConta(ws)) ||
@@ -919,7 +920,14 @@ export function criaApp(d: Dependencias) {
   const porVerPareamento = new Limitador(cfg.LIMITE_TENTATIVAS * 3, janelaMs)
   const totp = new BloqueioTotp(5)
   const ipDe = (c: Context) => ipDoPedido(c, cfg.TRUST_PROXY)
-  for (const caminho of ['/scim/*', '/api/gatilho/*', '/api/mcp/*', '/api/convite/*', '/api/v1/*'])
+  for (const caminho of [
+    '/scim/*',
+    '/api/gatilho/*',
+    '/api/gancho/*',
+    '/api/mcp/*',
+    '/api/convite/*',
+    '/api/v1/*',
+  ])
     app.use(caminho, limitaPorIp(porTokenIp, ipDe))
   app.use('/api/conta/cadastro', async (c, next) =>
     c.req.method === 'POST' ? limitaPorIp(porCadastro, ipDe, true)(c, next) : next(),
@@ -1766,6 +1774,34 @@ export function criaApp(d: Dependencias) {
     })
     return c.json({ ok: true, eventoId: d.evento.id }, 202)
   })
+
+  // ---- link de retorno de uma vigia (ADR 0081): público, protegido pelo segredo do endereço
+  const chamaGancho = async (c: Context) => {
+    const v = db.vigiaDoToken(hashDoToken(c.req.param('token') ?? ''))
+    if (v?.tipo !== 'gancho' || v.estado !== 'ativa' || v.expiraEm <= Date.now())
+      throw new ErroPedido(404, 'Link não encontrado ou vencido.')
+    const corpo =
+      c.req.method === 'GET' ? new URL(c.req.url).search.slice(1) : await c.req.text().catch(() => '')
+    const entrega =
+      c.req.header('idempotency-key') ??
+      c.req.header('x-github-delivery') ??
+      c.req.header('x-event-id') ??
+      c.req.header('webhook-id') ??
+      null
+    if (!motor.chamaGancho(v, corpo.slice(0, 16_000), entrega ? entrega.slice(0, 200) : null))
+      throw new ErroPedido(404, 'Link não encontrado ou vencido.')
+    db.registra({
+      workspaceId: v.workspaceId,
+      tipo: 'vigia.gancho',
+      atorTipo: 'sistema',
+      atorId: null,
+      resumo: 'Chamaram um link de retorno',
+      dados: { vigiaId: v.id, agenteId: v.agenteId },
+    })
+    return c.json({ ok: true }, 202)
+  }
+  app.post('/api/gancho/:token', chamaGancho)
+  app.get('/api/gancho/:token', chamaGancho)
 
   // ---- volta da entrada por OAuth de uma conexão (pública: quem volta é o navegador)
 

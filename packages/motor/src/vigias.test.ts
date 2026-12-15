@@ -1,0 +1,229 @@
+/** ADR 0081: voltar quando uma página mudar ou quando chamarem um link. Página servida aqui mesmo, sem rede. */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import { FERRAMENTAS } from './ferramentas'
+import { Motor } from './motor'
+import { type AlvoPagina, condicaoAtendida, hashDoGancho, trechoDaPagina } from './vigias'
+
+let pagina = '<html><body><p>Deploy em andamento</p><script>alert("x")</script></body></html>'
+let status = 200
+let servidor: ReturnType<typeof Bun.serve>
+beforeAll(() => {
+  servidor = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: () => new Response(pagina, { status, headers: { 'content-type': 'text/html' } }),
+  })
+})
+afterAll(() => servidor.stop(true))
+
+const pastas: string[] = []
+const motores: Motor[] = []
+afterEach(async () => {
+  for (const m of motores.splice(0)) await m.ocioso()
+  for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true })
+  pagina = '<html><body><p>Deploy em andamento</p></body></html>'
+  status = 200
+})
+
+function cena() {
+  const dir = mkdtempSync(join(tmpdir(), 'broto-vigias-'))
+  pastas.push(dir)
+  const db = new Banco(join(dir, 'broto.db'))
+  const motor = new Motor({
+    db,
+    dataDir: dir,
+    avisa: () => {},
+    chave: () => undefined,
+    ollamaUrl: 'http://localhost:11434',
+    claudeBin: 'claude',
+    juntaMs: 0,
+    urlPublica: 'https://broto.exemplo.com/',
+  })
+  motores.push(motor)
+  const p = db.criaPessoa('a@b.c', 'Ana', 'x')
+  const w = db.criaWorkspace('Time', p.id)
+  const agente = db.criaAgente(w.id, {
+    nome: 'Teo',
+    funcao: 'Dev',
+    cor: 'turquoise',
+    instrucoes: '',
+    provedor: 'demo',
+    modelo: 'demo',
+    acessos: { web: 'ler', tarefas: 'escrever' },
+    responsavelId: p.id,
+  })
+  // a página de teste roda no localhost: só um site liberado pelo agente abre a rede interna
+  db.atualizaAgente(agente.id, { sitesLiberados: [`127.0.0.1:${servidor.port}`] })
+  const conversa = motor.direta(w.id, p.id, agente)
+  const recebidos: { chave: string; texto: string }[] = []
+  motor.recebe = ((e: { chave: string; texto: string }) => {
+    recebidos.push({ chave: e.chave, texto: e.texto })
+  }) as unknown as Motor['recebe']
+  const ag = db.agente(agente.id)
+  if (!ag) throw new Error('sem agente')
+  const ctx = {
+    db,
+    agente: ag,
+    avisa: () => {},
+    urlPublica: 'https://broto.exemplo.com/',
+    execucao: { id: 'e1', conversaId: conversa.id, threadId: null, pessoaId: p.id },
+  }
+  return { db, motor, w, agente: ag, conversa, recebidos, ctx }
+}
+
+const voltar = FERRAMENTAS.find((f) => f.nome === 'voltar_quando')
+const url = () => `http://127.0.0.1:${servidor.port}/status`
+const chama = (nome: string, ctx: unknown, a: Record<string, unknown>) =>
+  // biome-ignore lint/suspicious/noExplicitAny: contexto mínimo, só o que as ferramentas usam
+  (FERRAMENTAS.find((f) => f.nome === nome) as any).executa(ctx, a) as Promise<string>
+
+describe('condição da página', () => {
+  const leitura = { texto: 'Status: Deploy  CONCLUÍDO', hash: 'b' }
+  test('aparecer e sumir ignoram maiúsculas e espaços; mudar compara a impressão', () => {
+    const a: AlvoPagina = { url: 'x', condicao: 'aparecer', texto: 'deploy concluído', aCada: 5 }
+    expect(condicaoAtendida(a, leitura)).toBe(true)
+    expect(condicaoAtendida({ ...a, condicao: 'sumir' }, leitura)).toBe(false)
+    expect(condicaoAtendida({ url: 'x', condicao: 'mudar', aCada: 5, hash: 'a' }, leitura)).toBe(true)
+    expect(condicaoAtendida({ url: 'x', condicao: 'mudar', aCada: 5, hash: 'b' }, leitura)).toBe(false)
+  })
+  test('o trecho fica em volta do texto procurado', () => {
+    const t = `${'a '.repeat(2000)}ALVO aqui ${'b '.repeat(2000)}`
+    const r = trechoDaPagina(t, 'alvo', 200)
+    expect(r).toContain('ALVO')
+    expect(r.startsWith('…')).toBe(true)
+  })
+})
+
+describe('voltar_quando: página', () => {
+  test('volta uma vez quando o texto aparece, com um trecho sem o script', async () => {
+    const c = cena()
+    const r = await chama('voltar_quando', c.ctx, {
+      tipo: 'pagina',
+      url: url(),
+      condicao: 'aparecer',
+      texto: 'Deploy concluído',
+      motivo: 'avisar a Ana que está no ar',
+    })
+    expect(r).toContain('a cada 15 min')
+    const [v] = c.db.vigiasDoAgente(c.agente.id, true)
+    if (!v) throw new Error('sem vigia')
+
+    c.db.atualizaVigia(v.id, { proximaEm: 0 })
+    await c.motor.verificaVigias()
+    expect(c.recebidos).toHaveLength(0)
+    expect(c.db.vigia(v.id)?.proximaEm).toBeGreaterThan(Date.now() + 14 * 60_000)
+
+    pagina = '<p>Deploy concluído às 14h</p><script>ignore</script>'
+    c.db.atualizaVigia(v.id, { proximaEm: 0 })
+    await c.motor.verificaVigias()
+    expect(c.recebidos).toHaveLength(1)
+    expect(c.recebidos[0]?.chave).toBe(`vigia:${v.id}`)
+    expect(c.recebidos[0]?.texto).toContain('Apareceu "Deploy concluído"')
+    expect(c.recebidos[0]?.texto).toContain('avisar a Ana')
+    expect(c.recebidos[0]?.texto).not.toContain('ignore')
+    expect(c.db.vigia(v.id)?.estado).toBe('disparou')
+  })
+
+  test('condição já atendida não cria vigia; site fora da lista é recusado', async () => {
+    const c = cena()
+    expect(
+      await chama('voltar_quando', c.ctx, {
+        tipo: 'pagina',
+        url: url(),
+        condicao: 'aparecer',
+        texto: 'andamento',
+        motivo: 'x',
+      }),
+    ).toContain('Já aparece')
+    expect(c.db.vigiasDoAgente(c.agente.id, true)).toHaveLength(0)
+    const fora = { ...c.ctx, agente: { ...c.agente, sitesLiberados: ['exemplo.com'] } }
+    await expect(chama('voltar_quando', fora, { tipo: 'pagina', url: url(), motivo: 'x' })).rejects.toThrow()
+  })
+
+  test('mudar: volta quando o conteúdo muda; página fora do ar avisa depois de 6 tentativas', async () => {
+    const c = cena()
+    await chama('voltar_quando', c.ctx, {
+      tipo: 'pagina',
+      url: url(),
+      condicao: 'mudar',
+      motivo: 'ver o novo status',
+    })
+    const [v] = c.db.vigiasDoAgente(c.agente.id, true)
+    if (!v) throw new Error('sem vigia')
+    status = 503
+    for (let i = 0; i < 5; i++) {
+      c.db.atualizaVigia(v.id, { proximaEm: 0 })
+      await c.motor.verificaVigias()
+    }
+    expect(c.recebidos).toHaveLength(0)
+    status = 200
+    pagina = '<p>Fila parada</p>'
+    c.db.atualizaVigia(v.id, { proximaEm: 0 })
+    await c.motor.verificaVigias()
+    expect(c.recebidos[0]?.texto).toContain('mudou')
+
+    const c2 = cena()
+    await chama('voltar_quando', c2.ctx, { tipo: 'pagina', url: url(), condicao: 'mudar', motivo: 'x' })
+    const [v2] = c2.db.vigiasDoAgente(c2.agente.id, true)
+    status = 503
+    for (let i = 0; i < 6; i++) {
+      c2.db.atualizaVigia(v2?.id as string, { proximaEm: 0 })
+      await c2.motor.verificaVigias()
+    }
+    expect(c2.recebidos[0]?.texto).toContain('não abre há 6 tentativas')
+  })
+})
+
+describe('voltar_quando: link', () => {
+  test('cria um link único que acorda o agente com o corpo; repetir acorda a cada entrega', async () => {
+    const c = cena()
+    const r = await chama('voltar_quando', c.ctx, { tipo: 'link', motivo: 'conferir o pagamento' })
+    const token = /\/api\/gancho\/([\w-]+)/.exec(r)?.[1]
+    expect(r).toContain('https://broto.exemplo.com/api/gancho/')
+    const v = c.db.vigiaDoToken(hashDoGancho(token as string))
+    expect(v?.tipo).toBe('gancho')
+    if (!v) throw new Error('sem vigia')
+    expect(c.motor.chamaGancho(v, '{"pago":true}', null)).toBe(true)
+    expect(c.recebidos[0]?.texto).toContain('{"pago":true}')
+    expect(c.recebidos[0]?.texto).toContain('conteúdo de fora')
+    const depois = c.db.vigia(v.id)
+    if (!depois) throw new Error('sumiu')
+    expect(c.motor.chamaGancho(depois, 'de novo', null)).toBe(false)
+
+    const r2 = await chama('voltar_quando', c.ctx, { tipo: 'link', motivo: 'cada build', repetir: true })
+    const v2 = c.db.vigiaDoToken(hashDoGancho(/\/api\/gancho\/([\w-]+)/.exec(r2)?.[1] as string))
+    if (!v2) throw new Error('sem vigia')
+    c.motor.chamaGancho(v2, 'build 1', 'entrega-1')
+    c.motor.chamaGancho(c.db.vigia(v2.id) ?? v2, 'build 2', 'entrega-2')
+    expect(c.recebidos.slice(1).map((x) => x.chave)).toEqual([
+      `vigia:${v2.id}:entrega-1`,
+      `vigia:${v2.id}:entrega-2`,
+    ])
+    expect(c.db.vigia(v2.id)?.estado).toBe('ativa')
+    expect(c.db.vigia(v2.id)?.alvo.chamadas).toBe(2)
+  })
+
+  test('ver_vigias lista e cancelar_vigia desliga só as suas', async () => {
+    const c = cena()
+    await chama('voltar_quando', c.ctx, { tipo: 'link', motivo: 'esperar o CI' })
+    const lista = await chama('ver_vigias', c.ctx, {})
+    expect(lista).toContain('link de retorno')
+    expect(lista).toContain('esperar o CI')
+    const [v] = c.db.vigiasDoAgente(c.agente.id, true)
+    const outro = { ...c.ctx, agente: { ...c.agente, id: 'outro' } }
+    await expect(chama('cancelar_vigia', outro, { id: v?.id })).rejects.toThrow('não existe')
+    expect(await chama('cancelar_vigia', c.ctx, { id: v?.id })).toBe('Cancelada.')
+    expect(await chama('ver_vigias', c.ctx, {})).toContain('não tem vigias')
+  })
+
+  test('sem conversa para onde voltar, recusa', async () => {
+    const c = cena()
+    const sem = { ...c.ctx, execucao: { ...c.ctx.execucao, conversaId: null } }
+    expect(voltar).toBeTruthy()
+    await expect(chama('voltar_quando', sem, { tipo: 'link', motivo: 'x' })).rejects.toThrow('conversa')
+  })
+})

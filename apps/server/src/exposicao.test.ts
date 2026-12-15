@@ -163,11 +163,12 @@ describe('limite de tentativas (#36)', () => {
     expect(r.status).toBe(429)
   })
 
-  test('tokens inventados em SCIM, gatilho e convite esgotam o limite por IP', async () => {
-    const caminhos = ['/scim/v2/x/Users', '/api/gatilho/x', '/api/convite/x']
+  test('tokens inventados em SCIM, gatilho, link de retorno e convite esgotam o limite por IP', async () => {
+    const caminhos = ['/scim/v2/x/Users', '/api/gatilho/x', '/api/gancho/x', '/api/convite/x']
     let ultimo = 0
     for (let i = 0; i < 40; i++)
-      ultimo = (await pede(i % 2 ? 'GET' : 'POST', caminhos[i % 3] as string, {}, undefined)).status
+      ultimo = (await pede(i % 2 ? 'GET' : 'POST', caminhos[i % caminhos.length] as string, {}, undefined))
+        .status
     expect(ultimo).toBe(429)
   })
 })

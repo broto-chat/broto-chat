@@ -41,6 +41,15 @@ import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
 import type { GanchosGestao } from './gestao'
 import type { DefinicaoFerramenta } from './historico'
 import type { MaquinasDoMotor, NovoEvento } from './motor'
+import {
+  type AlvoPagina,
+  type CondicaoPagina,
+  condicaoAtendida,
+  descreveCondicao,
+  lePagina,
+  MIN_MINUTOS_PAGINA,
+  novoGancho,
+} from './vigias'
 
 export interface Contexto {
   db: Banco
@@ -60,6 +69,8 @@ export interface Contexto {
   credencialGit?: () => Promise<string | null>
   /** uma chave ou endereço do workspace (BRAVE_API_KEY, SEARXNG_URL…), cifrado no banco ou do ambiente */
   chave?: (nome: string) => string | undefined
+  /** endereço público deste servidor, para os links de retorno (ADR 0081) */
+  urlPublica?: string
   /** processos em segundo plano na pasta do servidor, para o agente sem máquina (ADR 0080) */
   processos?: GerenteDeProcessos
   /** a chamada de ferramenta em curso (para ligar uma delegação à resposta que ela espera) */
@@ -178,6 +189,9 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
   return { env, segredosUsados, esconde }
 }
+
+/** Vigias de página e link ativas por agente. */
+const MAX_VIGIAS = 20
 
 /** Quem esconder na saída de cada processo (os valores do cofre que ele recebeu); só nesta vida do servidor. */
 const ocultosDoProcesso = new Map<string, (t: string) => string>()
@@ -899,6 +913,150 @@ export const FERRAMENTAS: Ferramenta[] = [
       ctx.avisa({ tipo: 'rotina', rotina: r })
       const hora = new Date(quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       return `Volto às ${hora}.`
+    },
+  },
+  {
+    nome: 'voltar_quando',
+    grupo: 'tarefas',
+    nivel: 'escrever',
+    descricao:
+      'Marca para você voltar a esta conversa quando algo acontecer, sem ficar conferindo em loop. ' +
+      '"pagina": confere uma página de tempos em tempos e volta quando um texto aparecer, sumir ou quando ela ' +
+      'mudar (um deploy no ar, um status, um preço). "link": cria um endereço único que, quando alguém ou um ' +
+      'sistema chamar (webhook de CI, de pagamento, de formulário), te acorda aqui com o que chegou. Para voltar ' +
+      'num horário, use agendar_retorno; para o fim de um processo seu, processo_iniciar já avisa.',
+    parametros: obj(
+      {
+        tipo: { type: 'string', enum: ['pagina', 'link'], description: 'o que vigiar' },
+        motivo: str('o que fazer quando acontecer'),
+        url: str('pagina: o endereço https'),
+        condicao: {
+          type: 'string',
+          enum: ['aparecer', 'sumir', 'mudar'],
+          description: 'pagina: voltar quando o texto aparecer, sumir, ou quando a página mudar',
+        },
+        texto: str('pagina: o texto procurado (para aparecer ou sumir)'),
+        a_cada_minutos: {
+          type: 'number',
+          description: 'pagina: de quanto em quanto tempo conferir; mínimo 5, padrão 15',
+        },
+        repetir: {
+          type: 'boolean',
+          description: 'link: acordar a cada chamada até o prazo, não só na primeira',
+        },
+        prazo_horas: { type: 'number', description: 'até quando vigiar; padrão 72, máximo 720 (30 dias)' },
+      },
+      ['tipo', 'motivo'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) =>
+      texto(a.tipo) === 'link'
+        ? 'Criar um link de retorno'
+        : `Voltar ${descreveCondicao({ condicao: (texto(a.condicao) || 'mudar') as CondicaoPagina, texto: texto(a.texto) })} em ${texto(
+            a.url,
+          )
+            .replace(/^https?:\/\//, '')
+            .slice(0, 50)}`,
+    async executa(ctx, a) {
+      const motivo = texto(a.motivo).trim().slice(0, 500)
+      if (!motivo) throw new Error('diga o que fazer quando acontecer')
+      if (!ctx.execucao.conversaId) throw new Error('este trabalho não está numa conversa para onde voltar')
+      const ativas = ctx.db.vigiasDoAgente(ctx.agente.id, true).filter((v) => v.tipo !== 'processo')
+      if (ativas.length >= MAX_VIGIAS)
+        throw new Error(`você já tem ${MAX_VIGIAS} vigias ativas; cancele alguma com cancelar_vigia`)
+      const horas = Math.max(1, Math.min(720, Number(a.prazo_horas) || 72))
+      const base = {
+        workspaceId: ctx.agente.workspaceId,
+        agenteId: ctx.agente.id,
+        conversaId: ctx.execucao.conversaId,
+        threadId: ctx.execucao.threadId,
+        pessoaId: ctx.execucao.pessoaId,
+        motivo,
+        expiraEm: Date.now() + horas * 3_600_000,
+      }
+      const prazo = new Date(base.expiraEm).toLocaleString('pt-BR', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+      })
+      if (texto(a.tipo) === 'link') {
+        if (!ctx.urlPublica) throw new Error('este servidor não tem endereço público para receber chamadas')
+        const g = novoGancho()
+        ctx.db.criaVigia({
+          ...base,
+          tipo: 'gancho',
+          alvo: { repetir: a.repetir === true, chamadas: 0 },
+          proximaEm: base.expiraEm,
+          tokenHash: g.hash,
+        })
+        return (
+          `Link de retorno (vale até ${prazo}${a.repetir === true ? ', acorda a cada chamada' : ', acorda na primeira chamada'}):\n` +
+          `${ctx.urlPublica.replace(/\/$/, '')}/api/gancho/${g.token}\n` +
+          'Aceita GET ou POST; o corpo (até 16 KB) chega para você. Passe o link para quem vai chamar; ele não aparece de novo.'
+        )
+      }
+      const url = texto(a.url).trim()
+      if (!/^https?:\/\//.test(url)) throw new Error('use um endereço http ou https')
+      const condicao = (texto(a.condicao) || (texto(a.texto) ? 'aparecer' : 'mudar')) as CondicaoPagina
+      if (!['aparecer', 'sumir', 'mudar'].includes(condicao))
+        throw new Error('condição: aparecer, sumir ou mudar')
+      const procura = texto(a.texto).trim().slice(0, 300)
+      if (condicao !== 'mudar' && !procura) throw new Error('diga o texto que deve aparecer ou sumir')
+      const aCada = Math.max(MIN_MINUTOS_PAGINA, Math.min(1440, Number(a.a_cada_minutos) || 15))
+      const alvo: AlvoPagina = { url, condicao, aCada, ...(procura ? { texto: procura } : {}) }
+      // a primeira leitura confere o endereço e a lista de sites agora, não daqui a 15 minutos
+      const leitura = await lePagina(url, rede(ctx), ctx.sinal)
+      if (condicao === 'mudar') alvo.hash = leitura.hash
+      else if (condicaoAtendida(alvo, leitura))
+        return `Já ${condicao === 'aparecer' ? 'aparece' : 'não aparece'} "${procura}" na página agora; não criei a vigia.`
+      const v = ctx.db.criaVigia({
+        ...base,
+        tipo: 'pagina',
+        alvo: { ...alvo },
+        proximaEm: Date.now() + aCada * 60_000,
+      })
+      return `Vigia ${v.id}: confiro a página a cada ${aCada} min e volto aqui ${descreveCondicao(alvo)}. Vale até ${prazo}.`
+    },
+  },
+  {
+    nome: 'ver_vigias',
+    grupo: 'tarefas',
+    nivel: 'ler',
+    descricao: 'Lista as suas vigias ativas (páginas, links de retorno e processos), com o id e o prazo.',
+    parametros: obj({}),
+    risco: () => 'baixo',
+    titulo: () => 'Ver vigias',
+    async executa(ctx) {
+      const lista = ctx.db.vigiasDoAgente(ctx.agente.id, true)
+      if (!lista.length) return 'Você não tem vigias ativas.'
+      return lista
+        .map((v) => {
+          const o =
+            v.tipo === 'pagina'
+              ? `página ${String(v.alvo.url)} ${descreveCondicao(v.alvo as unknown as AlvoPagina)}`
+              : v.tipo === 'gancho'
+                ? `link de retorno (${Number(v.alvo.chamadas) || 0} chamadas)`
+                : `processo ${String(v.alvo.nome ?? v.alvo.processo)}`
+          const ate = new Date(v.expiraEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+          return `${v.id} · ${o} · até ${ate} · ${v.motivo.slice(0, 120)}`
+        })
+        .join('\n')
+    },
+  },
+  {
+    nome: 'cancelar_vigia',
+    grupo: 'tarefas',
+    nivel: 'escrever',
+    descricao:
+      'Cancela uma vigia sua pelo id (de ver_vigias). Um link de retorno cancelado deixa de funcionar.',
+    parametros: obj({ id: str('o id da vigia') }, ['id']),
+    risco: () => 'baixo',
+    titulo: (a) => `Cancelar a vigia ${texto(a.id)}`,
+    async executa(ctx, a) {
+      const v = ctx.db.vigia(texto(a.id).trim())
+      if (!v || v.agenteId !== ctx.agente.id) throw new Error('essa vigia não existe')
+      if (v.estado !== 'ativa') return `Essa vigia já está ${v.estado}.`
+      ctx.db.atualizaVigia(v.id, { estado: 'cancelada' })
+      return 'Cancelada.'
     },
   },
   {
@@ -1704,7 +1862,7 @@ FERRAMENTAS.push(
       const m = maquinaLivre(ctx)
       const url = texto(a.url)
       if (!/^https?:\/\//.test(url)) throw new Error('o endereço precisa começar com http:// ou https://')
-      confereSite(ctx, url)
+      confereSite(ctx.agente, url)
       // o navegador é da pessoa e enxerga a rede dela: mesma regra do abrir_pagina (#994)
       const o = rede(ctx)
       const d = await conferirDestino(url, o.resolver ?? resolverDoSistema, o.excecoes, o.proibidos)
@@ -1846,7 +2004,12 @@ export function siteLiberado(sites: string[] | null, url: string) {
  * explícita; a lista vazia ou nula nunca libera a rede interna.
  */
 function rede(ctx: Contexto): OpcoesRede {
-  const doAgente = (ctx.agente.sitesLiberados ?? []).map((d) =>
+  return redeDoAgente(ctx.agente, ctx.rede)
+}
+
+/** As regras de rede de um agente fora de uma execução (a vigia de página confere sozinha). */
+export function redeDoAgente(agente: Agente, base?: Omit<OpcoesRede, 'confere'>): OpcoesRede {
+  const doAgente = (agente.sitesLiberados ?? []).map((d) =>
     d
       .trim()
       .toLowerCase()
@@ -1854,16 +2017,16 @@ function rede(ctx: Contexto): OpcoesRede {
       .replace(/\/.*$/, ''),
   )
   return {
-    ...ctx.rede,
-    excecoes: [...(ctx.rede?.excecoes ?? []), ...doAgente.filter(Boolean)],
-    confere: (u) => confereSite(ctx, u),
+    ...base,
+    excecoes: [...(base?.excecoes ?? []), ...doAgente.filter(Boolean)],
+    confere: (u) => confereSite(agente, u),
   }
 }
 
-function confereSite(ctx: Contexto, url: string) {
-  if (!siteLiberado(ctx.agente.sitesLiberados, url))
+function confereSite(agente: Pick<Agente, 'sitesLiberados'>, url: string) {
+  if (!siteLiberado(agente.sitesLiberados, url))
     throw new Error(
-      `este site não está na sua lista de sites liberados (${(ctx.agente.sitesLiberados ?? []).join(', ') || 'nenhum'}); peça a uma pessoa para liberar`,
+      `este site não está na sua lista de sites liberados (${(agente.sitesLiberados ?? []).join(', ') || 'nenhum'}); peça a uma pessoa para liberar`,
     )
 }
 

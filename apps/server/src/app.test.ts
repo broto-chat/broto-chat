@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { config, VERSAO, VERSAO_MINIMA_APP } from '@broto/config'
 import { Banco } from '@broto/db'
+import { novoGancho } from '@broto/motor'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
@@ -243,6 +244,32 @@ describe('api', () => {
     await app.motor.ocioso()
     const ex = await pede('GET', `/api/w/${ws}/execucoes`)
     expect(ex.dados[0].pedido).toContain('pedido #42')
+  })
+
+  test('link de retorno de uma vigia acorda o agente uma vez e depois some', async () => {
+    const seiva = (await pede('GET', `/api/w/${ws}`)).dados.agentes[0]
+    const g = novoGancho()
+    const v = banco.criaVigia({
+      workspaceId: ws,
+      agenteId: seiva.id,
+      conversaId: null,
+      threadId: null,
+      pessoaId: null,
+      tipo: 'gancho',
+      alvo: { repetir: false, chamadas: 0 },
+      motivo: 'conferir o deploy',
+      proximaEm: Date.now() + 3_600_000,
+      expiraEm: Date.now() + 3_600_000,
+      tokenHash: g.hash,
+    })
+    expect((await app.app.request('/api/gancho/inventado', { method: 'POST' })).status).toBe(404)
+    const r = await app.app.request(`/api/gancho/${g.token}`, { method: 'POST', body: 'build 812 verde' })
+    expect(r.status).toBe(202)
+    expect(banco.vigia(v.id)?.estado).toBe('disparou')
+    await app.motor.ocioso()
+    const ex = await pede('GET', `/api/w/${ws}/execucoes`)
+    expect(ex.dados[0].pedido).toContain('build 812 verde')
+    expect((await app.app.request(`/api/gancho/${g.token}?x=1`)).status).toBe(404)
   })
 
   test('biblioteca fixa entregas e uso diário', async () => {

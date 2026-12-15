@@ -70,3 +70,4 @@ export {
   type RuntimeLocal,
   testaCapacidade,
 } from './runtimesLocais'
+export { hashDoGancho, novoGancho } from './vigias'
