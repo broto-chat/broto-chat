@@ -1,7 +1,7 @@
 import type { Maquina } from '@broto/tipos'
 import { type FormEvent, useState } from 'react'
 import { api } from '../api'
-import { useEstado } from '../store'
+import { recarrega, useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
@@ -17,6 +17,7 @@ export function MaquinasSecao() {
   const [nova, setNova] = useState<Maquina['tipo'] | null>(null)
   const [nome, setNome] = useState('')
   const [erro, setErro] = useState('')
+  const [erroPadrao, setErroPadrao] = useState('')
   const [comando, setComando] = useState<{ maquinaId: string; comando: string } | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [aberta, setAberta] = useState<string | null>(null)
@@ -89,13 +90,22 @@ export function MaquinasSecao() {
                   })),
                   { valor: 'nenhuma', rotulo: 'Nenhuma', sub: 'Só a pasta no servidor' },
                 ]}
-                muda={(v) =>
-                  api
-                    .ajusta(ws, { ajustes: { maquinaPadraoId: v === 'nenhuma' ? null : v } })
-                    .catch((x) => setErro((x as Error).message))
-                }
+                muda={async (v) => {
+                  setErroPadrao('')
+                  try {
+                    await api.ajusta(ws, { ajustes: { maquinaPadraoId: v === 'nenhuma' ? null : v } })
+                    await recarrega()
+                  } catch (x) {
+                    setErroPadrao((x as Error).message)
+                  }
+                }}
               />
             </div>
+            {erroPadrao && (
+              <p className="erro-texto" role="alert">
+                {erroPadrao}
+              </p>
+            )}
           </div>
         </section>
       )}
