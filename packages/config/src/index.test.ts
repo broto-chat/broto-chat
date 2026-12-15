@@ -114,3 +114,14 @@ describe('infoDoBuild', () => {
     expect(infoDoBuild({}, { commit: 'abcdef1', data: 'x' })).toBeNull()
   })
 })
+
+describe('trabalhos ao mesmo tempo', () => {
+  test('o configurado vale; sem ele, 2 por GB de 4 a 50', async () => {
+    const { execucoesSimultaneas } = await import('./index')
+    const gb = 1024 ** 3
+    expect(execucoesSimultaneas(12, 64 * gb)).toBe(12)
+    expect(execucoesSimultaneas(undefined, 1 * gb)).toBe(4)
+    expect(execucoesSimultaneas(undefined, 8 * gb)).toBe(16)
+    expect(execucoesSimultaneas(undefined, 64 * gb)).toBe(50)
+  })
+})

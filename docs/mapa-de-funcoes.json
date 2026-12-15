@@ -110,6 +110,12 @@
       "oQue": "Todas as rotinas do time, com a última execução."
     },
     {
+      "id": "trabalho-operacao",
+      "nome": "Operação",
+      "rota": "/trabalho/operacao",
+      "oQue": "O time inteiro de uma vez: capacidade em uso, quem faz o quê, a fila em ordem e os contratos dos projetos."
+    },
+    {
       "id": "biblioteca-arquivos",
       "nome": "Arquivos",
       "rota": "/biblioteca/arquivos",
@@ -187,7 +193,12 @@
       "rota": "/ajustes/pessoas",
       "oQue": "Quem está no time e o papel de cada um."
     },
-    { "id": "ajustes-cargos", "nome": "Cargos", "rota": "/ajustes/cargos", "oQue": "Permissões por cargo." },
+    {
+      "id": "ajustes-cargos",
+      "nome": "Cargos",
+      "rota": "/ajustes/cargos",
+      "oQue": "Permissões por cargo."
+    },
     {
       "id": "ajustes-sso",
       "nome": "Login e SSO",
@@ -212,6 +223,11 @@
       "rota": "/ajustes/workspace",
       "oQue": "Nome, cor e marca do espaço."
     },
-    { "id": "uso", "nome": "Uso", "rota": "/uso", "oQue": "Quanto cada agente gastou." }
+    {
+      "id": "uso",
+      "nome": "Uso",
+      "rota": "/uso",
+      "oQue": "Quanto cada agente gastou."
+    }
   ]
 }

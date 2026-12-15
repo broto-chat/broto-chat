@@ -406,6 +406,11 @@ export class Motor {
     this.o.avisa(ws, a)
   }
 
+  /** Quantos trabalhos rodam ao mesmo tempo neste servidor. */
+  get capacidade() {
+    return this.o.paralelas ?? 4
+  }
+
   /** Põe na fila e acorda o processador. */
   enfileira(e?: Execucao) {
     if (e) this.avisa(e.workspaceId, { tipo: 'execucao', execucao: e })
@@ -1065,7 +1070,7 @@ export class Motor {
         ? 'Trabalho de mais que alguns passos (investigar, montar ou consertar um projeto, revisar muita coisa): use trabalhar_em_segundo_plano, diga numa linha o que vai fazer e termine a sua vez; o relatório chega na conversa quando acabar.'
         : '',
       agente.acessos.comandos === 'escrever'
-        ? 'Em repositório com broto.json (o contrato do projeto): rode verificar_projeto antes de dizer que terminou e antes de abrir PR; o PR só sai com o contrato passando, e você corrige a causa em vez de contornar. Correção que a pessoa fizer e que vale sempre vira regra no broto.json (padrão, arquivos e como corrigir), não nota de memória. Não crie markdown, comentário nem nota que ninguém pediu. Chame cada tela pelo nome do mapa de funções, se o projeto tiver.'
+        ? 'Para mudar código de um repositório, prepare a sua cópia com preparar_copia (um ramo e uma pasta só seus, para vários agentes trabalharem no mesmo repositório sem conflito) e remova com remover_copia depois do PR. Em repositório com broto.json (o contrato do projeto): rode verificar_projeto antes de dizer que terminou e antes de abrir PR; o PR só sai com o contrato passando, e você corrige a causa em vez de contornar. Correção que a pessoa fizer e que vale sempre vira regra no broto.json (padrão, arquivos e como corrigir), não nota de memória. Não crie markdown, comentário nem nota que ninguém pediu. Chame cada tela pelo nome do mapa de funções, se o projeto tiver.'
         : '',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',

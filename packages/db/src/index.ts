@@ -97,6 +97,14 @@ export function novoId(): Id {
   return t + Array.from(r, (b) => (b % 36).toString(36)).join('')
 }
 
+/**
+ * A ordem da fila de trabalhos: pedido numa conversa passa na frente; depois tarefa do quadro;
+ * depois rotina, gatilho e trabalho em segundo plano. Dentro de cada grupo, o mais antigo.
+ */
+export const ORDEM_DA_FILA = `CASE
+  WHEN e.conversa_id IS NOT NULL AND e.tarefa_id IS NULL AND e.rotina_id IS NULL AND e.segundo_plano = 0 THEN 0
+  WHEN e.tarefa_id IS NOT NULL THEN 1
+  ELSE 2 END, e.criado_em`
 const json = <T>(v: unknown, padrao: T): T => {
   if (typeof v !== 'string' || v === '') return padrao
   try {
@@ -2405,6 +2413,7 @@ export class Banco {
    * Pega a próxima execução da fila para este worker, de forma atômica: só um worker ganha, e
    * nunca duas do mesmo agente ao mesmo tempo. O lease vence se o worker morrer.
    */
+  /** Pega o próximo trabalho: pedido numa conversa primeiro, depois tarefa, depois o resto. */
   pegaDaFila(dono: string, leaseMs: number): Execucao | null {
     const agora = Date.now()
     const l = this.um(
@@ -2412,7 +2421,7 @@ export class Banco {
        WHERE id = (
          SELECT e.id FROM execucoes e WHERE e.estado = 'na_fila' AND (e.tentar_em IS NULL OR e.tentar_em <= ?)
            AND NOT EXISTS (SELECT 1 FROM execucoes o WHERE o.agente_id = e.agente_id AND o.estado = 'rodando')
-         ORDER BY e.criado_em LIMIT 1
+         ORDER BY ${ORDEM_DA_FILA} LIMIT 1
        ) AND estado = 'na_fila'
        RETURNING *`,
       dono,

@@ -2036,6 +2036,7 @@ export * from './gravacao'
 export * from './logSeguro'
 export * from './maquina'
 export * from './notch'
+export * from './operacao'
 export * from './skill'
 export * from './visibilidade'
 

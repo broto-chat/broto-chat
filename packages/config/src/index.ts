@@ -143,6 +143,11 @@ export const esquema = z.object({
    * local (localhost, 127.x, rede privada); em endereço público (funnel, VPS) fica fechado.
    */
   CADASTRO_ABERTO: z.enum(['true', 'false']).optional(),
+  /**
+   * quantos trabalhos de agente rodam ao mesmo tempo neste servidor; sem valor, sai da memória da
+   * máquina (2 por GB, de 4 a 50). Para 50 agentes juntos, 50 e uns 25 GB de memória.
+   */
+  EXECUCOES_SIMULTANEAS: z.coerce.number().int().min(1).max(200).optional(),
   /** tempo máximo de um comando do agente, em segundos (padrão 60, no máximo 600) */
   COMANDO_TIMEOUT_S: z.coerce.number().int().min(1).max(600).default(60),
   /** saída máxima de um comando do agente, em KB; passou disso, o comando é encerrado (padrão 256) */
@@ -247,3 +252,9 @@ export function config(env: Record<string, string | undefined> = process.env): C
 }
 
 export { VERSAO_MINIMA_APP, VERSAO_MINIMA_SERVIDOR } from '@broto/tipos/versoes'
+
+/** Trabalhos ao mesmo tempo: o configurado, ou 2 por GB de memória, de 4 a 50. */
+export function execucoesSimultaneas(configurado: number | undefined, memoriaBytes: number): number {
+  if (configurado) return configurado
+  return Math.min(50, Math.max(4, Math.floor((memoriaBytes / 1024 ** 3) * 2)))
+}

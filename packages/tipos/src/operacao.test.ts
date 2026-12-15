@@ -1,0 +1,70 @@
+import { describe, expect, test } from 'bun:test'
+import type { Agente, Execucao } from './index'
+import { montaOperacao, prioridadeDe } from './operacao'
+
+const ag = (id: string, nome: string) =>
+  ({ id, nome, cor: 'ouro', estado: 'parado', atividade: '', arquivado: false }) as Agente
+const ex = (id: string, agenteId: string, estado: Execucao['estado'], extra: Partial<Execucao> = {}) =>
+  ({
+    id,
+    agenteId,
+    estado,
+    titulo: id,
+    criadoEm: 1000,
+    atualizadoEm: 2000,
+    conversaId: null,
+    tarefaId: null,
+    rotinaId: null,
+    ...extra,
+  }) as Execucao
+
+describe('painel de operação', () => {
+  test('prioridade segue a fila do banco', () => {
+    expect(prioridadeDe({ conversaId: 'c', tarefaId: null, rotinaId: null })).toBe('conversa')
+    expect(prioridadeDe({ conversaId: 'c', tarefaId: null, rotinaId: null, segundoPlano: true })).toBe(
+      'outro',
+    )
+    expect(prioridadeDe({ conversaId: 'c', tarefaId: 't', rotinaId: null })).toBe('tarefa')
+    expect(prioridadeDe({ conversaId: null, tarefaId: null, rotinaId: 'r' })).toBe('outro')
+  })
+
+  test('conta, ordena a fila e põe quem trabalha em cima', () => {
+    const p = montaOperacao({
+      capacidade: 16,
+      agentes: [ag('a', 'Ana'), ag('b', 'Bia'), ag('c', 'Caio')],
+      ativas: [
+        ex('r1', 'b', 'rodando'),
+        ex('f-rotina', 'a', 'na_fila', { rotinaId: 'r', criadoEm: 10 }),
+        ex('f-conversa', 'b', 'na_fila', { conversaId: 'c', criadoEm: 20 }),
+        ex('e1', 'c', 'esperando'),
+      ],
+      terminadas: [
+        ex('ok1', 'a', 'pronta', { criadoEm: 0, atualizadoEm: 120_000 }),
+        ex('ok2', 'a', 'pronta', { criadoEm: 0, atualizadoEm: 240_000 }),
+        ex('x', 'a', 'falhou'),
+      ],
+      verificacoes: [
+        { criadoEm: 5, dados: { repositorio: 'time/app', ok: true } },
+        { criadoEm: 9, dados: { repositorio: 'time/app', ok: false, portoesFalhos: ['testes'] } },
+        { criadoEm: 7, dados: { repositorio: 'time/app', ok: false, portoesFalhos: ['testes'], regras: 2 } },
+      ],
+    })
+    expect([p.rodando, p.naFila, p.esperando]).toEqual([1, 2, 1])
+    expect(p.fila.map((f) => f.id)).toEqual(['f-conversa', 'f-rotina'])
+    expect(p.agentes.map((a) => a.nome)).toEqual(['Bia', 'Caio', 'Ana'])
+    expect(p.agentes[0]?.naFila).toBe(1)
+    expect(p.dia).toEqual({ prontas: 2, falhas: 1, paradas: 0, minutosMedio: 3 })
+    expect(p.projetos).toEqual([
+      {
+        repositorio: 'time/app',
+        verificacoes: 3,
+        passaram: 1,
+        ultimaEm: 9,
+        portoesQueFalham: [
+          { nome: 'testes', vezes: 2 },
+          { nome: 'regras', vezes: 1 },
+        ],
+      },
+    ])
+  })
+})

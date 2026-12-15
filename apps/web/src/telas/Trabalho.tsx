@@ -11,10 +11,12 @@ import { Icone } from '../ui/Icone'
 import { opcoesAgentes } from '../ui/opcoes'
 import { PaginaComAbas } from '../ui/Pagina'
 import { Provas } from '../ui/Provas'
+import { Operacao } from './Operacao'
 
 const ABAS: [string, string][] = [
   ['tarefas', 'Tarefas'],
   ['rotinas', 'Rotinas'],
+  ['operacao', 'Operação'],
 ]
 
 export function Trabalho({ aba }: { aba: string }) {
@@ -24,15 +26,16 @@ export function Trabalho({ aba }: { aba: string }) {
       titulo="Trabalho"
       atual={aba}
       ir={(k) => vai(`/w/${ws}/trabalho/${k}`)}
-      largura={aba === 'tarefas' ? 'larga' : 'media'}
+      largura={aba === 'rotinas' ? 'media' : 'larga'}
       abas={ABAS.map(([k, r]) => ({
         chave: k,
         rotulo: r,
-        icone: k === 'tarefas' ? 'trabalho' : 'relogio',
+        icone: k === 'tarefas' ? 'trabalho' : k === 'rotinas' ? 'relogio' : 'grade',
       }))}
     >
       {aba === 'tarefas' && <Tarefas />}
       {aba === 'rotinas' && <Rotinas />}
+      {aba === 'operacao' && <Operacao />}
     </PaginaComAbas>
   )
 }

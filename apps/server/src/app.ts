@@ -1,11 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { resolveTxt } from 'node:dns/promises'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { totalmem } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import {
   type Config,
   cadastroAberto,
   conexoesStdio,
+  execucoesSimultaneas,
   infoDoBuild,
   VERSAO,
   VERSAO_MINIMA_APP,
@@ -92,6 +94,7 @@ import {
   type Mensagem,
   type Mudanca,
   montaCaixa,
+  montaOperacao,
   PERMISSOES,
   type Permissao,
   type Pessoa,
@@ -742,6 +745,7 @@ export function criaApp(d: Dependencias) {
       contas: { contaPara, marcaConta, contaOk },
       ollamaUrl: cfg.OLLAMA_URL,
       claudeBin: cfg.CLAUDE_BIN,
+      paralelas: execucoesSimultaneas(cfg.EXECUCOES_SIMULTANEAS, totalmem()),
       repeticao: {
         repeticoes: cfg.PROVEDOR_REPETICOES,
         recuoMs: cfg.PROVEDOR_RECUO_MS,
@@ -2680,6 +2684,28 @@ export function criaApp(d: Dependencias) {
   })
 
   w.get('/caixa', (c) => c.json(caixaDe(c)))
+
+  // painel de operação: capacidade, quem faz o quê, a fila em ordem e os contratos dos projetos
+  w.get('/operacao', (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    const minhas = new Set(db.conversasDe(ws.id, p.id).map((x) => x.id))
+    const agora = Date.now()
+    // trabalho de conversa de que a pessoa não participa aparece sem o título
+    const vista = (e: Execucao) =>
+      e.conversaId && !minhas.has(e.conversaId) ? { ...e, titulo: 'Conversa de outras pessoas' } : e
+    const painel = montaOperacao({
+      capacidade: motor.capacidade,
+      agentes: db.agentes(ws.id, true),
+      ativas: db.execucoes(ws.id, { estados: ['na_fila', 'rodando', 'esperando'], limite: 500 }).map(vista),
+      terminadas: db
+        .execucoes(ws.id, { estados: ['pronta', 'falhou', 'parada'], limite: 2000 })
+        .filter((e) => e.atualizadoEm >= agora - 86_400_000)
+        .map(vista),
+      verificacoes: db.eventos(ws.id, 1000, { tipo: 'contrato.verificado', desde: agora - 30 * 86_400_000 }),
+    })
+    return c.json(painel)
+  })
 
   w.post('/caixa/vista', (c) => {
     const ws = c.get('workspace')

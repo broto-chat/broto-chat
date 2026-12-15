@@ -245,3 +245,38 @@ describe('caixa de entrada (ADR 0086)', () => {
     expect(b.respostasNasThreadsDa(w.id, p.id, 0).map((m) => m.id)).toEqual([r.id])
   })
 })
+
+describe('fila com prioridade', () => {
+  test('o que a pessoa pediu passa na frente da tarefa, que passa na frente da rotina', () => {
+    const db = new Banco()
+    const p = db.criaPessoa('fila@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const ag = (nome: string) =>
+      db.criaAgente(w.id, {
+        nome,
+        funcao: '',
+        cor: 'ouro',
+        instrucoes: '',
+        provedor: 'demo',
+        modelo: 'demo',
+        responsavelId: p.id,
+      })
+    const t = db.criaTarefa({ workspaceId: w.id, titulo: 'x' })
+    const r = db.criaRotina({
+      workspaceId: w.id,
+      agenteId: ag('R0').id,
+      nome: 'r',
+      quando: '0 9 * * *',
+      instrucao: 'x',
+    })
+    const rotina = db.criaExecucao({ workspaceId: w.id, agenteId: ag('R').id, rotinaId: r.id, pedido: 'r' })
+    const tarefa = db.criaExecucao({ workspaceId: w.id, agenteId: ag('T').id, tarefaId: t.id, pedido: 't' })
+    const agP = ag('P')
+    const c = db.criaConversa(w.id, 'direta', 'P', [
+      { tipo: 'pessoa', id: p.id },
+      { tipo: 'agente', id: agP.id },
+    ])
+    const pessoa = db.criaExecucao({ workspaceId: w.id, agenteId: agP.id, conversaId: c.id, pedido: 'p' })
+    expect([1, 2, 3].map(() => db.pegaDaFila('w', 60_000)?.id)).toEqual([pessoa.id, tarefa.id, rotina.id])
+  })
+})

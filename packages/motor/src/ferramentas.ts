@@ -820,6 +820,95 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
   },
   {
+    nome: 'preparar_copia',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Prepara a sua cópia de trabalho de um repositório: um clone compartilhado em compartilhada/repos (feito uma vez, depois só atualizado) ' +
+      'e uma cópia só sua (git worktree) num ramo novo, em trabalhos/. Cada trabalho tem a sua cópia, e vários agentes mexem no mesmo repositório sem pisar um no outro. ' +
+      'Use sempre que for mudar código. Ao terminar e depois do PR, remova com remover_copia.',
+    parametros: obj(
+      {
+        repositorio: str('endereço do repositório (https ou git@) ou pasta de um clone que já existe'),
+        ramo: str('nome do ramo novo, como feat/arrastar-cartoes'),
+        base: str('de onde o ramo sai; padrão: o ramo principal do remoto'),
+      },
+      ['repositorio', 'ramo'],
+    ),
+    risco: () => 'alto',
+    titulo: (a) =>
+      `Preparar a cópia de ${texto(a.repositorio).slice(0, 60)} no ramo ${texto(a.ramo).slice(0, 40)}`,
+    deFora: () => 'saída de comando',
+    async executa(ctx, a) {
+      const repo = texto(a.repositorio).trim()
+      const ramo = texto(a.ramo).trim()
+      if (!/^[A-Za-z0-9._/-]+$/.test(ramo) || ramo.startsWith('-') || ramo.includes('..'))
+        throw new Error('nome de ramo inválido: letras, números, ponto, hífen e barra')
+      const remoto = /^(https:\/\/|git@)/.test(repo)
+      const nome = (
+        repositorioDoRemoto(repo) ??
+        repo
+          .replace(/\.git$/, '')
+          .split('/')
+          .filter(Boolean)
+          .slice(-2)
+          .join('/')
+      )
+        .replace(/[^A-Za-z0-9._-]+/g, '__')
+        .toLowerCase()
+      if (!nome) throw new Error('não reconheci o repositório')
+      const espelho = remoto ? `compartilhada/repos/${nome}` : repo
+      const destino = `trabalhos/${ctx.execucao.id.slice(0, 8)}-${ramo.replace(/[^A-Za-z0-9._-]+/g, '-')}`
+      const passos = [
+        remoto
+          ? `if [ -d ${aspas(`${espelho}/.git`)} ]; then git -C ${aspas(espelho)} fetch -q --prune origin; else mkdir -p compartilhada/repos && git clone -q ${aspas(repo)} ${aspas(espelho)}; fi`
+          : `git -C ${aspas(espelho)} fetch -q --prune origin`,
+        `base=${texto(a.base).trim() ? aspas(texto(a.base).trim()) : `"$(git -C ${aspas(espelho)} symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)"`}`,
+        `git -C ${aspas(espelho)} worktree prune`,
+        `git -C ${aspas(espelho)} worktree add -q -b ${aspas(ramo)} "$PWD/${destino}" "$base"`,
+        `echo "pronto: ${destino} (ramo ${ramo}, de $base)"`,
+      ]
+      const r = await rodaNoAgente(ctx, passos.join(' && '), { segundos: 300 })
+      if (r.codigo !== 0) throw new Error(r.saida.slice(-1500) || 'não consegui preparar a cópia')
+      return `${r.saida.trim().split('\n').at(-1)}\nTrabalhe em ${destino}. Rode verificar_projeto com pasta "${destino}" antes do PR.`
+    },
+  },
+  {
+    nome: 'remover_copia',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Remove uma cópia de trabalho feita com preparar_copia, depois do PR. Recusa se houver mudança sem commit ou commit sem push, a menos que forcar seja verdadeiro.',
+    parametros: obj(
+      {
+        pasta: str('a pasta da cópia, como trabalhos/ab12cd34-feat-x'),
+        forcar: { type: 'boolean', description: 'remover mesmo com trabalho não salvo' },
+      },
+      ['pasta'],
+    ),
+    risco: () => 'alto',
+    titulo: (a) => `Remover a cópia ${texto(a.pasta).slice(0, 60)}`,
+    async executa(ctx, a) {
+      const pasta = texto(a.pasta).trim()
+      if (!pasta.startsWith('trabalhos/')) throw new Error('só removo cópias em trabalhos/')
+      const p = aspas(pasta)
+      if (a.forcar !== true) {
+        const pendente = await rodaNoAgente(
+          ctx,
+          `git -C ${p} status --porcelain; if git -C ${p} rev-parse -q --verify @{u} >/dev/null; then git -C ${p} log --oneline @{u}..HEAD; else git -C ${p} log --oneline origin/HEAD..HEAD 2>/dev/null; fi`,
+        )
+        if (pendente.saida.trim())
+          return `A cópia tem trabalho não salvo (mudança sem commit ou commit sem push) e ficou onde está:\n${pendente.saida.trim().slice(0, 1500)}\nFaça commit e push, ou use forcar se pode jogar fora.`
+      }
+      const r = await rodaNoAgente(
+        ctx,
+        `comum="$(git -C ${p} rev-parse --path-format=absolute --git-common-dir)" && git -C "$comum/.." worktree remove --force "$PWD/${pasta}" && git -C "$comum/.." worktree prune`,
+      )
+      if (r.codigo !== 0) throw new Error(r.saida.slice(-1000))
+      return `Cópia ${pasta} removida.`
+    },
+  },
+  {
     nome: 'processo_iniciar',
     grupo: 'comandos',
     nivel: 'escrever',

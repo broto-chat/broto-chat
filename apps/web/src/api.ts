@@ -28,6 +28,7 @@ import type {
   Mudanca,
   OrdemRegistrada,
   PaginaWiki,
+  PainelOperacao,
   Participante,
   Permissao,
   Pessoa,
@@ -740,6 +741,7 @@ export const api = {
   historicoCofre: (ws: string, id: string) => pede<Evento[]>('GET', w(ws, `/cofre/${id}/historico`)),
   apagaItemCofre: (ws: string, id: string) => pede('DELETE', w(ws, `/cofre/${id}`)),
   caixa: (ws: string) => pede<Caixa>('GET', w(ws, '/caixa')),
+  operacao: (ws: string) => pede<PainelOperacao>('GET', w(ws, '/operacao')),
   caixaVista: (ws: string) => pede<Caixa>('POST', w(ws, '/caixa/vista')),
   caixaArquiva: (ws: string, chaves: string[]) => pede<Caixa>('POST', w(ws, '/caixa/arquiva'), { chaves }),
   resumo: (ws: string, dispositivo: string) =>

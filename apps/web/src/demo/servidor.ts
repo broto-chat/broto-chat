@@ -40,6 +40,7 @@ import {
   type Mudanca,
   mesmaLembranca,
   montaCaixa,
+  montaOperacao,
   type Ordem,
   type PaginaWiki,
   type Parte,
@@ -524,6 +525,23 @@ const contasIa: ContaIa[] = [
 ]
 const conexoes: Conexao[] = []
 const caixaEstado = { vistaEm: agora() - 5 * HORA, arquivadas: [] as string[] }
+
+/** Contratos conferidos nos projetos de exemplo, para o painel de operação. */
+const verificacoesDeExemplo = [
+  ...Array.from({ length: 18 }, (_, i) => ({
+    criadoEm: agora() - i * 5 * HORA,
+    dados: {
+      repositorio: 'time-broto/site',
+      ok: i % 6 !== 2,
+      portoesFalhos: i % 6 === 2 ? ['testes'] : [],
+      regras: 0,
+    },
+  })),
+  ...Array.from({ length: 7 }, (_, i) => ({
+    criadoEm: agora() - (i + 1) * 9 * HORA,
+    dados: { repositorio: 'time-broto/app', ok: i % 3 !== 0, portoesFalhos: [], regras: i % 3 === 0 ? 1 : 0 },
+  })),
+]
 
 /** Ferramentas de exemplo de cada app (na demonstração não há servidor MCP de verdade). */
 const f = (nome: string, titulo: string, soLeitura: boolean, destrutiva = false): FerramentaApp => ({
@@ -4152,6 +4170,21 @@ function trata(p: Pedido): [number, unknown] {
     // a demonstração não guarda visitas: o resumo só aparece com ?resumo=1, para ver e capturar
     case 'resumo':
       return [200, m === 'GET' ? resumoDeExemplo() : { ok: true }]
+
+    case 'operacao': {
+      const ativos = new Set(['na_fila', 'rodando', 'esperando'])
+      const fim = new Set(['pronta', 'falhou', 'parada'])
+      return [
+        200,
+        montaOperacao({
+          capacidade: 16,
+          agentes,
+          ativas: execucoes.filter((e) => ativos.has(e.estado)),
+          terminadas: execucoes.filter((e) => fim.has(e.estado) && e.atualizadoEm >= agora() - DIA),
+          verificacoes: verificacoesDeExemplo,
+        }),
+      ]
+    }
 
     case 'caixa': {
       if (r3 === 'vista' && m === 'POST') caixaEstado.vistaEm = agora()
