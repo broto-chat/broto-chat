@@ -179,6 +179,7 @@ import {
   enderecoDoPareamento,
   VALIDADE_PAREAMENTO_MS,
 } from './pareamento'
+import { PreviasDeLink } from './previaLink'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
@@ -225,6 +226,8 @@ export interface Dependencias {
   enviador?: Enviador
   /** troca o fetch da procura de versão nova e a conferência do atualizador (testes) */
   buscaAtualizacao?: typeof fetch
+  /** prévias de link nas mensagens (testes trocam a rede) */
+  previas?: PreviasDeLink
   existeArquivo?: (caminho: string) => boolean
   horaAgora?: () => number
 }
@@ -1929,6 +1932,20 @@ export function criaApp(d: Dependencias) {
     if (!podeFalar(c.get('pessoa').id, a, contexto(c)))
       throw new ErroPedido(403, `Você não está entre quem pode falar com ${a.nome}. Peça a quem cuida dele.`)
   }
+  // prévia de um link nas mensagens: o servidor lê o <head> da página, sem rede interna (ADR 0063)
+  const previas =
+    d.previas ??
+    new PreviasDeLink({
+      proibidos: ['localhost', '127.0.0.1', '::1', '0.0.0.0'].map((h) => `${h}:${cfg.PORT}`),
+    })
+  w.get('/previa', async (c) => {
+    const url = c.req.query('url') ?? ''
+    if (url.length > 2000) throw new ErroPedido(400, 'Endereço longo demais.')
+    const previa = await previas.previa(url)
+    c.header('cache-control', 'private, max-age=3600')
+    return c.json({ previa })
+  })
+
   const doWs = <T extends { workspaceId: Id }>(x: T | null, ws: Workspace): T => {
     if (!x || x.workspaceId !== ws.id) throw new ErroPedido(404, 'Não encontrado.')
     return x

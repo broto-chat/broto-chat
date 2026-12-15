@@ -283,6 +283,14 @@ export interface AchadoMensagem {
   trecho: string
 }
 
+/** Prévia de um link nas mensagens (ADR 0063). */
+export interface PreviaLink {
+  url: string
+  site: string
+  titulo: string
+  descricao?: string
+}
+
 export const api = {
   /** pública: o painel da tela de login mostra com que servidor a pessoa está falando */
   infoServidor: () =>
@@ -411,6 +419,8 @@ export const api = {
         `/mensagens/busca?${new URLSearchParams({ q, ...(f.de ? { de: f.de } : {}), ...(f.em ? { em: f.em } : {}) })}`,
       ),
     ),
+  previa: (ws: string, url: string) =>
+    pede<{ previa: PreviaLink | null }>('GET', w(ws, `/previa?url=${encodeURIComponent(url)}`)),
   mensagens: (ws: string, id: string, thread?: string) =>
     pede<Mensagem[]>('GET', w(ws, `/conversas/${id}/mensagens${thread ? `?thread=${thread}` : ''}`)),
   envia: (ws: string, id: string, texto: string, threadId: string | null = null) =>

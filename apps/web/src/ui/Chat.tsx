@@ -13,6 +13,7 @@ import { CartaoDelegacao } from './Delegacao'
 import { ErroConta } from './ErroConta'
 import { CartaoProposta } from './Gestao'
 import { Icone } from './Icone'
+import { PreviaDeLink } from './PreviaLink'
 import {
   CartaoFala,
   CartaoMemoria,
@@ -22,8 +23,11 @@ import {
   FormSegredo,
   nomeDoAutor,
 } from './pecas'
+import { primeiroLink } from './primeiroLink'
 import { criarDigitacao, enviaComGesto } from './reacoesChat'
 import { Texto } from './Texto'
+
+const origemPropria = typeof location === 'undefined' ? '' : location.origin
 
 /** Data do separador: "hoje, 20:47", "ontem, 09:10" ou "qua, 9 de dez, 20:47". */
 function dataSeparador(t: number) {
@@ -242,6 +246,8 @@ export function Bolha({
       if (ap && ap.estado !== 'pendente') fora.push(<CartaoAprovacao key={i} ap={ap} />)
     }
   })
+  const linkDaPrevia = m.autorTipo !== 'sistema' ? primeiroLink(m.texto, origemPropria) : null
+  if (linkDaPrevia) dentro.push(<PreviaDeLink key="previa" url={linkDaPrevia} />)
   const temBolha = Boolean(m.texto.trim()) || dentro.length > 0
 
   if (sistema)
