@@ -5,13 +5,15 @@
  */
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { SaudeServidor } from '@broto/tipos/versoes'
 import { app, safeStorage } from 'electron'
+import { teamIdDe } from './assinaturaApp'
 import { config } from './config'
+import { fonteDoSegredo } from './fonteDoSegredo'
 import { confiaNoProxy, entradaLocalLigada } from './proxy'
 
 export const PORTA_PREFERIDA = 47821
@@ -100,15 +102,37 @@ export function pathDoTerminal(): Promise<string> {
   })
 }
 
-/** O segredo que cifra chaves e senhas do banco fica no cofre do sistema, não num arquivo solto. */
-function segredoMestre(): string | undefined {
-  if (existsSync(join(dados, 'segredo'))) return undefined
+/**
+ * O segredo que cifra chaves e senhas do banco. App assinado pela Apple: cofre do sistema. App
+ * ad-hoc: arquivo 0600 na pasta de dados, porque o Keychain pede liberação a cada rebuild (#878).
+ */
+async function segredoMestre(): Promise<string | undefined> {
   const guardado = join(app.getPath('userData'), 'segredo.keychain')
-  if (!safeStorage.isEncryptionAvailable()) return undefined
-  if (existsSync(guardado)) return safeStorage.decryptString(readFileSync(guardado))
-  const novo = randomBytes(32).toString('base64url')
-  writeFileSync(guardado, safeStorage.encryptString(novo), { mode: 0o600 })
-  return novo
+  const adhoc =
+    process.platform === 'darwin' && (await teamIdDe(join(process.execPath, '..', '..', '..'))) === null
+  const fonte = fonteDoSegredo({
+    temArquivo: existsSync(join(dados, 'segredo')),
+    temKeychain: existsSync(guardado),
+    adhoc,
+    cofreDisponivel: () => safeStorage.isEncryptionAvailable(),
+  })
+  if (fonte === 'keychain-ler') return safeStorage.decryptString(readFileSync(guardado))
+  if (fonte === 'keychain-novo') {
+    const novo = randomBytes(32).toString('base64url')
+    writeFileSync(guardado, safeStorage.encryptString(novo), { mode: 0o600 })
+    return novo
+  }
+  if (fonte === 'migrar') {
+    try {
+      writeFileSync(join(dados, 'segredo'), safeStorage.decryptString(readFileSync(guardado)), {
+        mode: 0o600,
+      })
+      renameSync(guardado, `${guardado}.migrado`)
+    } catch (e) {
+      console.error('não consegui migrar o segredo do Keychain; o servidor cria um novo', e)
+    }
+  }
+  return undefined
 }
 
 export async function ligaServidor(aoCair: (erro: string) => void): Promise<string> {
@@ -116,7 +140,7 @@ export async function ligaServidor(aoCair: (erro: string) => void): Promise<stri
   mkdirSync(dados, { recursive: true })
   mkdirSync(registros, { recursive: true })
   porta = await portaLivre(porta || PORTA_PREFERIDA)
-  const segredo = segredoMestre()
+  const segredo = await segredoMestre()
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: await pathDoTerminal(),

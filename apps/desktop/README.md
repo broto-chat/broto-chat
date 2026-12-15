@@ -34,7 +34,11 @@ Em Ajustes › Este computador (só no app):
 
 Os dados ficam na pasta do app (`~/Library/Application Support/broto.chat` no Mac,
 `%APPDATA%\broto.chat` no Windows, `~/.config/broto.chat` no Linux). O segredo que cifra chaves
-e senhas fica no cofre do sistema (Keychain, DPAPI, libsecret).
+e senhas fica no cofre do sistema (Keychain, DPAPI, libsecret) quando o app tem assinatura da
+Apple. No app ad-hoc de hoje (sem Team ID), o Keychain pediria liberação a cada rebuild e o
+servidor travaria esperando; por isso o segredo fica no arquivo `segredo` (0600) da pasta de
+dados. Na primeira abertura depois da troca, o segredo antigo do Keychain é migrado (um último
+pedido de liberação) e o arquivo `segredo.keychain` vira `segredo.keychain.migrado`.
 
 ## Instalar
 
