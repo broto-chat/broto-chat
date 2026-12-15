@@ -29,6 +29,9 @@ const AJUDA = `broto: o broto.chat no seu computador
   broto conectar             liga este computador como máquina de um broto.chat
       --servidor URL           o endereço do broto.chat (o seu, de uma VPS ou da nuvem)
       --token T                o token que aparece ao adicionar a máquina
+  broto segredo trocar       troca o BROTO_SECRET: cópia antes, recifra cofre e tokens, confere (servidor parado)
+      --dados ~/.broto         onde está o banco
+      --ambiente ARQUIVO       arquivo com BROTO_SECRET= a reescrever (VPS: /etc/broto-chat.env)
   broto servico instalar     liga o broto.chat sozinho quando o computador ligar (Linux, systemd)
   broto servico remover
 `
@@ -42,6 +45,7 @@ const { values: o, positionals } = parseArgs({
     'sem-abrir': { type: 'boolean' },
     servidor: { type: 'string' },
     token: { type: 'string' },
+    ambiente: { type: 'string' },
     ajuda: { type: 'boolean', short: 'h' },
   },
 })
@@ -54,6 +58,24 @@ const linux = platform() === 'linux'
 function abreNoNavegador(url: string) {
   const prog = platform() === 'darwin' ? 'open' : platform() === 'win32' ? 'explorer' : 'xdg-open'
   if (platform() === 'win32' || tem(prog)) spawn([prog, url], { stdout: 'ignore', stderr: 'ignore' })
+}
+
+function segredo() {
+  if (sub !== 'trocar') {
+    console.error('uso: broto segredo trocar [--dados PASTA] [--ambiente ARQUIVO]')
+    process.exit(2)
+  }
+  const dados = resolve(o.dados ?? process.env.DATA_DIR ?? join(homedir(), '.broto'))
+  const r = spawnSync(
+    [
+      'bun',
+      join(RAIZ, 'apps', 'server', 'src', 'main.ts'),
+      'segredo-trocar',
+      ...(o.ambiente ? ['--ambiente', o.ambiente] : []),
+    ],
+    { cwd: RAIZ, env: { ...process.env, DATA_DIR: dados }, stdout: 'inherit', stderr: 'inherit' },
+  )
+  process.exit(r.exitCode ?? 1)
 }
 
 async function iniciar() {
@@ -259,6 +281,7 @@ else if (comando === 'doctor') await doctor()
 else if (comando === 'preparar') preparar()
 else if (comando === 'conectar') conectar()
 else if (comando === 'servico') servico()
+else if (comando === 'segredo') segredo()
 else {
   console.error(`comando desconhecido: ${comando}\n`)
   console.log(AJUDA)

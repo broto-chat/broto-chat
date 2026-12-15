@@ -49,6 +49,8 @@ export const esquema = z.object({
   DATA_DIR: z.string().default('.broto'),
   /** segredo-mestre: as chaves de cifra derivam dele; sem ele, um é gerado em DATA_DIR */
   BROTO_SECRET: z.string().min(32).optional(),
+  /** só para `broto-servidor segredo-trocar` (ADR 0079): o segredo novo; sem ele, um é gerado */
+  BROTO_SECRET_NOVO: z.string().min(32).optional(),
   /** o programa da máquina já compilado (app de computador, VPS): liga as máquinas "neste servidor" */
   MAQUINA_BIN: z.string().optional(),
   /** pasta do front já compilado, servida pelo servidor em produção */

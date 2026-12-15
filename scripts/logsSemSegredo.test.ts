@@ -15,6 +15,13 @@ const PERMITIDOS: RegExp[] = [
   /cópia pronta em \$\{destino\}/,
   /cópia falhou: \$\{e instanceof Error/,
   /broto\.chat em http:\/\/localhost:\$\{servidor\.port\}/,
+  // broto-servidor segredo-trocar (ADR 0079): só porta, caminhos, contagens e mensagens fixas do ErroTroca
+  /O servidor está ligado na porta \$\{porta\}/,
+  /Cópia antes da troca: \$\{r\.copia\}/,
+  /Recifrados: \$\{r\.cofre\} itens/,
+  /Segredo novo guardado em \$\{r\.guardadoEm\}/,
+  /Guarde o segredo antigo até conferir/,
+  /e instanceof ErroTroca \? e\.message/,
   /@uso \$\{JSON\.stringify\(\{ agente, acao, em: Date\.now\(\) \}\)\}/,
 ]
 

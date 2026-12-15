@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
@@ -6,6 +6,7 @@ import { descreveErro } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra, segredoMestre } from './cifra'
 import { RegistroErros } from './observabilidade'
+import { ErroTroca, geraSegredo, trocaSegredo } from './trocaSegredo'
 
 const c = config()
 
@@ -25,6 +26,62 @@ if (process.argv[2] === 'copia') {
     process.exit(1)
   }
   console.log(`cópia pronta em ${destino}`)
+  process.exit(0)
+}
+
+// `broto-servidor segredo-trocar [--ambiente /etc/broto-chat.env]`: troca o BROTO_SECRET (ADR 0079).
+// Com o servidor parado. Faz cópia antes, recifra cofre, segredos e 2FA, confere que tudo abre e
+// guarda o segredo novo. Nunca imprime segredo: só contagens e caminhos.
+if (process.argv[2] === 'segredo-trocar') {
+  const i = process.argv.indexOf('--ambiente')
+  const ambiente = i > -1 ? process.argv[i + 1] : undefined
+  // com --ambiente, a porta do serviço é a do arquivo (o shell de quem roda o comando costuma não ter PORT)
+  const portaAmb =
+    ambiente && existsSync(ambiente)
+      ? /^\s*(?:export\s+)?PORT\s*=\s*["']?(\d+)/m.exec(readFileSync(ambiente, 'utf8'))?.[1]
+      : undefined
+  const porta = portaAmb ?? c.PORT
+  const aberto = await fetch(`http://127.0.0.1:${porta}/api/health`, { signal: AbortSignal.timeout(1500) })
+    .then(() => true)
+    .catch(() => false)
+  if (aberto) {
+    console.error(`O servidor está ligado na porta ${porta}. Pare-o antes de trocar o segredo.`)
+    process.exit(1)
+  }
+  if (c.BROTO_SECRET && !ambiente) {
+    console.error(
+      'O segredo atual vem do ambiente (BROTO_SECRET). Diga qual arquivo reescrever: segredo-trocar --ambiente /etc/broto-chat.env',
+    )
+    process.exit(2)
+  }
+  const arq = join(c.DATA_DIR, 'segredo')
+  const antigo = c.BROTO_SECRET ?? (existsSync(arq) ? readFileSync(arq, 'utf8').trim() : undefined)
+  if (!antigo) {
+    console.error('Não achei o segredo atual (BROTO_SECRET ou DATA_DIR/segredo). Nada a trocar.')
+    process.exit(1)
+  }
+  try {
+    const r = await trocaSegredo({
+      dataDir: c.DATA_DIR,
+      segredoAntigo: antigo,
+      segredoNovo: c.BROTO_SECRET_NOVO ?? geraSegredo(),
+      ...(ambiente ? { ambiente } : {}),
+    })
+    console.log(`Cópia antes da troca: ${r.copia}`)
+    console.log(
+      `Recifrados: ${r.cofre} itens do cofre, ${r.segredos} segredos, ${r.doisFatores} contas com 2FA. Tudo abriu com o segredo novo.`,
+    )
+    console.log(
+      `Segredo novo guardado em ${r.guardadoEm}. Se ele estava no ambiente do serviço, atualize lá e religue o servidor.`,
+    )
+    console.log('Guarde o segredo antigo até conferir o servidor: a cópia só abre com ele.')
+    console.log(
+      'Depois de conferir, apague a cópia pre-troca e as cópias noturnas antigas (ainda abrem com o segredo antigo) e descarte o segredo antigo.',
+    )
+  } catch (e) {
+    console.error(e instanceof ErroTroca ? e.message : 'A troca falhou e nada foi trocado.')
+    process.exit(1)
+  }
   process.exit(0)
 }
 
