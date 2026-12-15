@@ -357,6 +357,8 @@ const NOMES: Record<string, [string, string]> = {
   OPENAI_API_KEY: ['OpenAI', 'Chave da API para modelos GPT ou serviços compatíveis.'],
   OPENAI_BASE_URL: ['Endereço compatível com OpenAI', 'Opcional: OpenRouter, Groq, LM Studio…'],
   OLLAMA_URL: ['Endereço do Ollama', 'Padrão: http://localhost:11434'],
+  BRAVE_API_KEY: ['Busca na web: Brave', 'Opcional. Sem chave, os agentes buscam pelo DuckDuckGo.'],
+  SEARXNG_URL: ['Busca na web: SearXNG', 'Opcional: o endereço do SearXNG do time, com formato JSON ligado.'],
 }
 
 export function Uso({ semTopo = false }: { semTopo?: boolean } = {}) {

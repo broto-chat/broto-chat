@@ -249,7 +249,15 @@ const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
 
-const SEGREDOS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OLLAMA_URL'] as const
+const SEGREDOS = [
+  'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENAI_BASE_URL',
+  'OLLAMA_URL',
+  // busca na web dos agentes (ADR 0072): sem nenhum dos dois, vai pelo DuckDuckGo
+  'BRAVE_API_KEY',
+  'SEARXNG_URL',
+] as const
 
 /** Lê o corpo e valida; em erro devolve 400 com a mensagem do zod. */
 async function corpo<T extends z.ZodType>(
@@ -2993,7 +3001,9 @@ export function criaApp(d: Dependencias) {
     const alvo = dentro(pastaDoAgente(cfg.DATA_DIR, a.id), c.req.query('caminho') ?? '')
     const conteudo = await readFile(alvo).catch(() => null)
     if (!conteudo) throw new ErroPedido(404, 'Arquivo não encontrado.')
-    return new Response(conteudo, { headers: { 'content-type': tipoDe(alvo) } })
+    return new Response(conteudo, {
+      headers: { 'content-type': tipoDe(alvo), 'x-content-type-options': 'nosniff' },
+    })
   })
 
   // ---- conversas e mensagens
@@ -5629,7 +5639,9 @@ export function criaApp(d: Dependencias) {
     const alvo = dentro(pastaDoAgente(cfg.DATA_DIR, e.agenteId), e.caminho)
     const conteudo = await readFile(alvo).catch(() => null)
     if (!conteudo) throw new ErroPedido(404, 'O arquivo não está mais no computador do agente.')
-    return new Response(conteudo, { headers: { 'content-type': tipoDe(alvo) } })
+    return new Response(conteudo, {
+      headers: { 'content-type': tipoDe(alvo), 'x-content-type-options': 'nosniff' },
+    })
   })
 
   // ---- conexões com apps (MCP)
@@ -6929,6 +6941,9 @@ function tipoDe(caminho: string) {
     pdf: 'application/pdf',
     png: 'image/png',
     jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
     svg: 'text/plain; charset=utf-8',
   }
   return tipos[ext] ?? 'text/plain; charset=utf-8'

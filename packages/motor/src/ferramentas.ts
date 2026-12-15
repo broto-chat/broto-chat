@@ -32,6 +32,7 @@ import {
   tipoDe,
   type Workspace,
 } from '@broto/tipos'
+import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
 import { htmlParaTexto } from './conteudoDeFora'
 import { buscaSegura, conferirDestino, type OpcoesRede, resolverDoSistema } from './destinoSeguro'
@@ -56,6 +57,8 @@ export interface Contexto {
   cofre?: (itemId: Id) => Promise<string | null>
   /** o token do GitHub ligado ao time, para o git e o gh dos comandos (ADR 0062) */
   credencialGit?: () => Promise<string | null>
+  /** uma chave ou endereço do workspace (BRAVE_API_KEY, SEARXNG_URL…), cifrado no banco ou do ambiente */
+  chave?: (nome: string) => string | undefined
   /** a chamada de ferramenta em curso (para ligar uma delegação à resposta que ela espera) */
   chamadaId?: string
   /** aborta quando a execução para ou a ferramenta estoura o tempo: quem roda processo ou rede deve obedecer */
@@ -140,6 +143,9 @@ const TIPOS_DE_IMAGEM: Record<string, string> = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
 }
+
+/** Quantas imagens da web cada execução já mostrou: até 10. */
+const mostradas = new Map<string, number>()
 
 export const FERRAMENTAS: Ferramenta[] = [
   {
@@ -396,6 +402,106 @@ export const FERRAMENTAS: Ferramenta[] = [
       const html = (r.headers.get('content-type') ?? '').includes('html')
       const limpo = html ? htmlParaTexto(corpo) : corpo
       return `HTTP ${r.status}\n${limpo.slice(0, LIMITE)}${html ? dicaDePaginaVazia(limpo, Boolean(ctx.maquina)) : ''}`
+    },
+  },
+  {
+    nome: 'buscar_na_web',
+    grupo: 'web',
+    nivel: 'ler',
+    descricao:
+      'Busca na web e devolve os resultados (título, endereço e trecho). Use para fatos atuais, notícias, preços, ' +
+      'documentação e qualquer coisa que pode ter mudado; depois abra as páginas que importam com abrir_pagina ' +
+      'e cite as fontes com os links.',
+    parametros: obj(
+      {
+        consulta: str('o que buscar, em poucas palavras'),
+        quantos: { type: 'number', description: 'de 1 a 10; padrão 8' },
+      },
+      ['consulta'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Buscar “${texto(a.consulta).slice(0, 80)}”`,
+    deFora: (a) => `busca por ${texto(a.consulta).slice(0, 120)}`,
+    async executa(ctx, a) {
+      const consulta = texto(a.consulta).trim().slice(0, 300)
+      if (!consulta) throw new Error('falta o que buscar')
+      const r = await buscaNaWeb(consulta, {
+        braveKey: ctx.chave?.('BRAVE_API_KEY'),
+        searxngUrl: ctx.chave?.('SEARXNG_URL'),
+        rede: rede(ctx),
+        sinal: ctx.sinal,
+        limite: Number(a.quantos) || 8,
+      })
+      if (!r.achados.length) return `Nada encontrado para “${consulta}” (${r.motor}).`
+      return [
+        `Resultados para “${consulta}” (${r.motor}):`,
+        ...r.achados.map((x, i) => `${i + 1}. ${x.titulo}\n   ${x.url}${x.trecho ? `\n   ${x.trecho}` : ''}`),
+      ].join('\n')
+    },
+  },
+  {
+    nome: 'mostrar_imagens',
+    grupo: 'web',
+    nivel: 'ler',
+    descricao:
+      'Mostra na conversa imagens da web de que você está falando (um produto, um lugar, um gráfico), pelo ' +
+      'endereço https de cada imagem, até 6 por vez. Elas são copiadas para a sua pasta e aparecem na resposta; ' +
+      'imagem em Markdown (![](…)) não aparece. Cite o site de onde veio.',
+    parametros: obj(
+      {
+        imagens: {
+          type: 'array',
+          description: 'até 6',
+          items: {
+            type: 'object',
+            properties: { url: { type: 'string' }, titulo: { type: 'string' } },
+            required: ['url'],
+          },
+        },
+      },
+      ['imagens'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Mostrar ${Array.isArray(a.imagens) ? a.imagens.length : 0} imagem(ns)`,
+    async executa(ctx, a) {
+      const pedidas = (Array.isArray(a.imagens) ? a.imagens : []).slice(0, 6) as {
+        url?: unknown
+        titulo?: unknown
+      }[]
+      if (!pedidas.length) throw new Error('mande ao menos uma imagem')
+      const ja = mostradas.get(ctx.execucao.id) ?? 0
+      if (ja >= 10) return 'Você já mostrou 10 imagens nesta tarefa; passe os próximos como links.'
+      const linhas: string[] = []
+      let feitas = 0
+      for (const p of pedidas.slice(0, 10 - ja)) {
+        const url = texto(p.url).trim()
+        try {
+          const { dados, formato } = await baixaImagem(url, rede(ctx), ctx.sinal)
+          const nome = new Bun.CryptoHasher('sha256').update(dados).digest('hex').slice(0, 12)
+          const caminho = `imagens-da-web/${nome}.${formato}`
+          await mkdir(join(ctx.pasta, 'imagens-da-web'), { recursive: true })
+          await writeFile(join(ctx.pasta, caminho), dados)
+          const site = new URL(url).hostname.replace(/^www\./, '')
+          const e = ctx.db.criaEntrega({
+            workspaceId: ctx.agente.workspaceId,
+            agenteId: ctx.agente.id,
+            execucaoId: ctx.execucao.id,
+            titulo: texto(p.titulo).trim().slice(0, 120) || `Imagem de ${site}`,
+            formato,
+            caminho,
+            tamanho: dados.length,
+          })
+          ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: site })
+          ctx.avisa({ tipo: 'entrega', entrega: e })
+          feitas++
+          linhas.push(`ok: ${url}`)
+        } catch (x) {
+          linhas.push(`não mostrei ${url}: ${(x as Error).message} (passe como link)`)
+        }
+      }
+      mostradas.set(ctx.execucao.id, ja + feitas)
+      if (mostradas.size > 2000) mostradas.delete(mostradas.keys().next().value as string)
+      return `${feitas} imagem(ns) na resposta.\n${linhas.join('\n')}`
     },
   },
   {

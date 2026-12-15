@@ -1325,6 +1325,7 @@ export class Motor {
       ...(this.o.cofre ? { cofre: this.o.cofre } : {}),
       ...(this.o.ganchos ? { ganchos: this.o.ganchos } : {}),
       ...(this.o.comandos ? { comandos: this.o.comandos } : {}),
+      chave: (nome: string) => this.o.chave(ws.id, nome),
     }
     ctx.buscaSimilar = this.buscaSimilar(agente, ws.id)
     ctx.delega = (p) => this.delega(e, agente, ctx.chamadaId ?? '', p, partes)

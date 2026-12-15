@@ -122,6 +122,16 @@ export function CartaoPassos({ itens, aberto: inicial }: { itens: Passo[]; abert
 export function CartaoArquivo({ parte }: { parte: Extract<Parte, { tipo: 'entrega' }> }) {
   const ws = useEstado((e) => e.ws) as string
   const url = api.urlEntrega(ws, parte.entregaId)
+  // imagem entregue (da web ou feita pelo agente) aparece; o resto é o cartão do arquivo
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(parte.formato))
+    return (
+      <figure className="imagem-entregue">
+        <a href={url} target="_blank" rel="noreferrer" title={parte.titulo}>
+          <img src={url} alt={parte.titulo} loading="lazy" />
+        </a>
+        <figcaption>{parte.resumo ? `${parte.titulo} · ${parte.resumo}` : parte.titulo}</figcaption>
+      </figure>
+    )
   return (
     <div className="cartao-arquivo">
       <span className="arquivo-icone">
