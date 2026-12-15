@@ -1130,7 +1130,7 @@ export function WorkspaceSecao() {
             {dono && (
               <Linha
                 titulo="Relatório de erros"
-                texto="Os erros recentes deste servidor, sem dados pessoais nem chaves: o motivo de quando um agente não conseguiu terminar."
+                texto="Os erros recentes deste servidor, sem chaves: o motivo de quando um agente não conseguiu terminar."
               >
                 <a
                   className="botao botao-secundario botao-p"
