@@ -6,7 +6,8 @@ import {
   podeFalar,
   podeNoCanal,
 } from '@broto/tipos'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { corAgente } from '@broto/tokens'
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
 import { vai } from '../rota'
 import { muda, ouveAvisos, pega, useEstado } from '../store'
@@ -19,10 +20,12 @@ import { sugestoesPara } from '../ui/sugestoes'
 import { CampoRascunho } from './CampoRascunho'
 import { CartaoComPonteiro } from './CartaoComPonteiro'
 import { meuContexto } from './equipe/comum'
+import { fundoDe } from './fundoConversa'
 import { anuncio, decideRolagem, marcou, minha, primeiraNova, resumoChegadas, rotuloBotao } from './lugar'
 import { PainelAgente, PainelCanal } from './PainelAgente'
 import { ResumoDeVolta } from './ResumoDeVolta'
 import { rascunhos } from './rascunhoNoAparelho'
+import { SeletorFundo, useFundos } from './SeletorFundo'
 
 // na demonstração a rota fica em memória: sem endereço para copiar nem ?m para ler
 const memoriaDeRota = import.meta.env.VITE_ROTA === 'memoria'
@@ -312,6 +315,7 @@ export function Conversa({
     colado.current = false
     document.getElementById(`msg-${atual}`)?.scrollIntoView({ block: 'center' })
   }, [atual])
+  const [fundos] = useFundos(ws)
   if (erro) return <p className="pagina erro-texto">{erro}</p>
   if (!conversa || !mensagens || !painel) return <div className="carregando" aria-busy="true" />
 
@@ -326,6 +330,8 @@ export function Conversa({
   const podeChamar = podeCanal('chamar')
   const podeFalarAqui = !agente || podeFalar(eu, agente, ctx)
   const nomeConversa = canal ? `#${conversa.nome}` : (agente?.nome ?? conversa.nome)
+  // o fundo toma a cor da conversa: a do agente na direta, a do workspace no canal (ADR 0070)
+  const corDoFundo = !canal && agente ? (corAgente[agente.cor] ?? 'var(--acento)') : 'var(--acento)'
   const comoFiz = painel.workspace.ajustes.comoFizAberto
   const semPedido = !mensagens.some((m) => m.autorTipo === 'pessoa')
   const pensando = agente && (agente.estado === 'pensando' || ativas.some((e) => e.estado === 'na_fila'))
@@ -411,7 +417,12 @@ export function Conversa({
             <Icone nome="busca" tamanho={15} />
           </button>
         )}
-        <div className="lugar-area">
+        {busca === null && <SeletorFundo ws={ws} conversaId={id} cor={corDoFundo} />}
+        <div
+          className="lugar-area fundo-conversa"
+          data-fundo={fundoDe(fundos, id)}
+          style={{ '--fundo-cor': corDoFundo } as CSSProperties}
+        >
           <section
             className="linha-tempo"
             ref={rolagem}

@@ -72,4 +72,5 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0066](0066-cor-do-workspace.md) | A cor do workspace vira o acento da interface, ajustada por tema para passar 4,5:1 (aceito) |
 | [0068](0068-anexos-nas-mensagens.md) | Anexos nas mensagens: o arquivo sobe cru, vai na mensagem pelo id e chega à pasta do agente em `recebidos/`; `ver_imagem` (aceito) |
 | [0069](0069-rotina-ao-conectar-um-app.md) | Uma rotina sugerida ao conectar um app: fixa por app, com quem tem acesso, na conversa de quem criou, roda a primeira vez na hora (aceito) |
+| [0070](0070-fundo-das-conversas.md) | Fundo das conversas: escolha de cada pessoa neste navegador, para todas ou por conversa, na cor da conversa (aceito) |
 | [0072](0072-assinatura-do-sha256sums.md) | O SHA256SUMS de cada lançamento é assinado com minisign e a chave pública fica no código; verificação pronta, ligação ao atualizador depois da chave do Enrick (proposto) |
