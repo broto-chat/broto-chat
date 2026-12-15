@@ -7,7 +7,8 @@ import {
   type Provedor,
   temPreco,
 } from '@broto/tipos'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { acentoDoTema, coresDoWorkspace } from '@broto/tokens'
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Provedores, type UsoDia } from '../api'
 import { vai } from '../rota'
 import { recarrega, useEstado } from '../store'
@@ -168,6 +169,57 @@ const NOME_FUSO: Record<string, string> = {
   UTC: 'UTC',
 }
 
+/** As cores sugeridas do workspace, uma bolinha por cor; a primeira é o azul de sempre (ADR 0066). */
+function EscolhaCor({
+  valor,
+  desativado,
+  muda,
+}: {
+  valor: string | null
+  desativado: boolean
+  muda: (cor: string | null) => void
+}) {
+  const atual = valor ?? coresDoWorkspace[0].hex
+  return (
+    <div className="escolha-cor" role="radiogroup" aria-label="Cor do workspace">
+      {coresDoWorkspace.map((c, i) => {
+        const marcada = atual === c.hex
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: amostra de cor nossa; o rádio nativo não mostra a cor
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={marcada}
+            aria-label={i === 0 ? `${c.nome} (padrão)` : c.nome}
+            title={i === 0 ? `${c.nome} (padrão)` : c.nome}
+            disabled={desativado}
+            className={`amostra-cor ${marcada ? 'marcada' : ''}`}
+            style={tinta(c.hex)}
+            onClick={() => !marcada && muda(i === 0 ? null : c.hex)}
+          >
+            {marcada && <Icone nome="ok" tamanho={13} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const tinta = (hex: string) => {
+  const t = acentoDoTema(hex, temaAtual())
+  return { '--cor': t.acento, '--sobre-cor': t.sobreAcento } as CSSProperties
+}
+
+/** O tema que está na tela agora, para a bolinha mostrar a cor como ela vai ficar. */
+function temaAtual(): 'claro' | 'escuro' {
+  const t = document.documentElement.getAttribute('data-tema')
+  if (t === 'claro' || t === 'escuro') return t
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches
+    ? 'claro'
+    : 'escuro'
+}
+
 function Geral() {
   const painel = useEstado((e) => e.painel)
   const [nome, setNome] = useState(painel?.workspace.nome ?? '')
@@ -214,6 +266,13 @@ function Geral() {
                 </Botao>
               )}
             </form>
+          </Linha>
+          <Linha titulo="Cor do workspace" texto="Vale para todo o time: botões, links e seleção.">
+            <EscolhaCor
+              valor={ws.ajustes.cor ?? null}
+              desativado={!pode}
+              muda={(cor) => ajusta({ ajustes: { cor } })}
+            />
           </Linha>
           <Linha titulo="Tema" texto="Escuro é o padrão do app. Fica salvo neste navegador.">
             <Segmentado<Tema>

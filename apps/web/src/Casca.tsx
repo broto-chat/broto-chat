@@ -16,6 +16,7 @@ import { rascunhos } from './telas/rascunhoNoAparelho'
 import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
 import { Novidades } from './telas/servidor/Novidades'
 import { Trabalho } from './telas/Trabalho'
+import { useAcentoDoWorkspace } from './ui/acentoWorkspace'
 import { Broto } from './ui/Broto'
 import { iniciais } from './ui/base'
 import { Icone } from './ui/Icone'
@@ -75,6 +76,7 @@ export function Casca({ caminho }: { caminho: string }) {
   const caixaNova = naoVistos(caixa) > pede
   const bibliotecaNova = entregasNovas(caixa)
   const ws0 = painel?.workspace.id ?? ''
+  useAcentoDoWorkspace(painel?.workspace.ajustes.cor)
   const [compacta, setCompacta] = usePreferencia('lista-compacta', false)
   // o painel do agente fica aberto no computador e fechado no celular, cada um com sua escolha
   const [largo] = useState(() => typeof matchMedia !== 'function' || matchMedia('(min-width: 64rem)').matches)

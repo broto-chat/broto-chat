@@ -175,3 +175,88 @@ export type CorDoBroto = (typeof coresDoBroto)[number]
 
 /** nome da variável CSS de um token: textoSuave → --texto-suave */
 export const variavel = (nome: string) => `--${nome.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
+
+/** Cores que o time pode dar ao workspace (ADR 0066); a primeira é o azul de sempre. */
+export const coresDoWorkspace = [
+  { id: 'azul', nome: 'Azul', hex: '#1f6fe5' },
+  { id: 'violeta', nome: 'Violeta', hex: '#7c5cff' },
+  { id: 'verde', nome: 'Verde', hex: '#1f9d6b' },
+  { id: 'turquesa', nome: 'Turquesa', hex: '#0e9fb0' },
+  { id: 'laranja', nome: 'Laranja', hex: '#e8742a' },
+  { id: 'rosa', nome: 'Rosa', hex: '#e0457b' },
+  { id: 'vermelho', nome: 'Vermelho', hex: '#d64545' },
+  { id: 'grafite', nome: 'Grafite', hex: '#4b5563' },
+] as const
+
+const canal = (c: number) => {
+  const s = c / 255
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+}
+const rgb = (hex: string): [number, number, number] => {
+  const n = Number.parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const luminancia = (hex: string) => {
+  const [r, g, b] = rgb(hex)
+  return 0.2126 * canal(r) + 0.7152 * canal(g) + 0.0722 * canal(b)
+}
+/** Contraste WCAG entre duas cores #rrggbb. */
+export function contraste(a: string, b: string) {
+  const [x, y] = [luminancia(a), luminancia(b)].sort((p, q) => q - p) as [number, number]
+  return (x + 0.05) / (y + 0.05)
+}
+
+function paraHsl(hex: string): [number, number, number] {
+  const [r, g, b] = rgb(hex).map((v) => v / 255) as [number, number, number]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return [0, 0, l]
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h / 6, s, l]
+}
+function deHsl(h: number, s: number, l: number): string {
+  const f = (n: number) => {
+    const k = (n + h * 12) % 12
+    const a = s * Math.min(l, 1 - l)
+    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+  }
+  return `#${[f(0), f(8), f(4)].map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * O acento de um tema a partir da cor do workspace (ADR 0066). Mexe só na luminosidade, o mínimo
+ * para passar 4,5:1 no fundo e na superfície do tema e para o texto por cima (branco ou grafite)
+ * passar 4,5:1. A cor padrão devolve o acento do tema como está.
+ */
+export function acentoDoTema(hex: string | null | undefined, tema: 'claro' | 'escuro') {
+  const base = tema === 'claro' ? claro : escuro
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex) || hex.toLowerCase() === coresDoWorkspace[0].hex)
+    return { acento: base.acento as string, sobreAcento: base.sobreAcento as string }
+  const [h, s, l0] = paraHsl(hex.toLowerCase())
+  const passa = (c: string) => contraste(c, base.fundo) >= 4.5 && contraste(c, base.superficie) >= 4.5
+  const sobre = (c: string) => ['#ffffff', '#141414'].find((t) => contraste(c, t) >= 4.5) ?? null
+  // no claro escurece, no escuro clareia, em passos de 1%
+  const passo = tema === 'claro' ? -0.01 : 0.01
+  let melhor: string | null = null
+  for (let l = l0; l >= 0 && l <= 1; l += passo) {
+    const c = deHsl(h, s, l)
+    if (passa(c) && sobre(c)) {
+      melhor = c
+      break
+    }
+  }
+  // cor que não chega lá clareando/escurecendo (rara): tenta o outro sentido
+  if (!melhor)
+    for (let l = l0; l >= 0 && l <= 1; l -= passo) {
+      const c = deHsl(h, s, l)
+      if (passa(c) && sobre(c)) {
+        melhor = c
+        break
+      }
+    }
+  if (!melhor) return { acento: base.acento as string, sobreAcento: base.sobreAcento as string }
+  return { acento: melhor, sobreAcento: sobre(melhor) as string }
+}

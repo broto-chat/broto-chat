@@ -125,6 +125,8 @@ export interface AjustesWorkspace {
   visibilidade: Escopo
   /** entrar com o login da empresa (OIDC) */
   sso: AjustesSso
+  /** a cor do workspace (#rrggbb): vira o acento da interface (ADR 0066); sem valor, o azul de sempre */
+  cor?: string | null
 }
 
 /** SSO por OIDC (Google Workspace, Microsoft Entra, Okta…). O segredo fica cifrado, fora daqui. */

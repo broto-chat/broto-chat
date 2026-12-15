@@ -1995,6 +1995,11 @@ export function criaApp(d: Dependencias) {
             sso: esquemaSso,
             linguagem: z.enum(['simples', 'tecnica']),
             comoFizAberto: z.boolean(),
+            cor: z
+              .string()
+              .regex(/^#[0-9a-fA-F]{6}$/)
+              .transform((s) => s.toLowerCase())
+              .nullable(),
             principalId: z.string().nullable(),
             maquinaPadraoId: z.string().nullable(),
             cerebroPadrao: z
@@ -2098,6 +2103,9 @@ export function criaApp(d: Dependencias) {
         dados: {},
       })
     if (b.ajustes?.permissoesTodos) avisa(antes.id, { tipo: 'membros' })
+    // a cor nova repinta o app de todo mundo que está com o workspace aberto
+    if (b.ajustes && 'cor' in b.ajustes && b.ajustes.cor !== (antes.ajustes.cor ?? null))
+      avisa(antes.id, { tipo: 'workspace' })
     return c.json(ws)
   })
 

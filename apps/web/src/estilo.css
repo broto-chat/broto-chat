@@ -5620,3 +5620,35 @@ kbd {
   font-size: 12px;
   color: var(--texto-suave);
 }
+
+/* cor do workspace nos ajustes (ADR 0066) */
+.escolha-cor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.amostra-cor {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--cor);
+  color: var(--sobre-cor);
+  cursor: pointer;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--texto) 12%, transparent) inset;
+}
+.amostra-cor.marcada {
+  border-color: var(--fundo);
+  box-shadow: 0 0 0 2px var(--cor);
+}
+.amostra-cor:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: 3px;
+}
+.amostra-cor:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

@@ -1,0 +1,55 @@
+/** ADR 0066: a cor do workspace. Sem rede. */
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+
+setDefaultTimeout(30_000)
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-cor-'))
+let app: ReturnType<typeof criaApp>
+let cookie = ''
+let ws = ''
+
+const pede = async (metodo: string, caminho: string, corpo?: unknown) => {
+  const r = await app.app.request(`http://localhost${caminho}`, {
+    method: metodo,
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+  })
+  const sc = r.headers.get('set-cookie')
+  if (sc) cookie = sc.split(';')[0] ?? ''
+  // biome-ignore lint/suspicious/noExplicitAny: resposta de teste, conferida com expect
+  const dados: any = await r.json().catch(() => null)
+  return { status: r.status, dados }
+}
+
+beforeAll(async () => {
+  const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
+  app = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('s'.repeat(32)) })
+  const r = await pede('POST', '/api/conta/cadastro', {
+    nome: 'Ana',
+    email: 'ana@cor.test',
+    senha: 'senha-bem-longa-1',
+  })
+  ws = r.dados.workspaces[0].id
+})
+afterAll(() => {
+  app.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+test('a cor é guardada em minúsculas, volta ao padrão com null e recusa o que não é #rrggbb', async () => {
+  const r = await pede('PATCH', `/api/w/${ws}`, { ajustes: { cor: '#7C5CFF' } })
+  expect(r.status).toBe(200)
+  expect(r.dados.ajustes.cor).toBe('#7c5cff')
+  expect((await pede('GET', `/api/w/${ws}`)).dados.workspace.ajustes.cor).toBe('#7c5cff')
+  expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { cor: 'red' } })).status).toBe(400)
+  expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { cor: '#7c5cff;x' } })).status).toBe(400)
+  const volta = await pede('PATCH', `/api/w/${ws}`, { ajustes: { cor: null } })
+  expect(volta.dados.ajustes.cor).toBeNull()
+})
