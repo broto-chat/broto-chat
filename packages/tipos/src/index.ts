@@ -488,6 +488,8 @@ export interface Execucao {
   modelo: string | null
   /** a conta de IA usada, quando o motor a registra */
   contaId: Id | null
+  /** trabalho em segundo plano (ADR 0084): não segura as mensagens novas do agente */
+  segundoPlano?: boolean
   criadoEm: number
   atualizadoEm: number
 }

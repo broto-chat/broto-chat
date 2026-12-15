@@ -291,6 +291,10 @@ const lstatOu = (p: string) => {
   }
 }
 
+/** Um trabalho em segundo plano vai mais longe que uma resposta na conversa (ADR 0084). */
+const voltasDe = (e: Pick<Execucao, 'segundoPlano'>, base: number) =>
+  e.segundoPlano ? Math.max(40, base * 3) : base
+
 /** Resposta de rotina que não tem nada a dizer: a execução termina sem postar. */
 export const SILENCIO = '[[silencio]]'
 const MAX_TENTATIVAS = 3
@@ -1045,6 +1049,9 @@ export class Motor {
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
       agente.maquinaId ? oQueAMaquinaTem(this.db.maquina(agente.maquinaId)) : '',
       `Na sua pasta, compartilhada/ é a mesma para todos os agentes ${agente.maquinaId ? 'deste computador' : 'do time'}: procure lá antes de clonar um repositório ou baixar algo grande, e ponha lá o que os outros vão usar (repositórios, dados, ferramentas). Nunca ponha lá senhas, chaves, .env ou logins.`,
+      agente.acessos.tarefas === 'escrever'
+        ? 'Trabalho de mais que alguns passos (investigar, montar ou consertar um projeto, revisar muita coisa): use trabalhar_em_segundo_plano, diga numa linha o que vai fazer e termine a sua vez; o relatório chega na conversa quando acabar.'
+        : '',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
       REGRA_ENVELOPE,
@@ -1434,6 +1441,9 @@ export class Motor {
       ...(this.o.comandos ? { comandos: this.o.comandos } : {}),
       ...(this.o.comandos ? { comandos: this.o.comandos } : {}),
       processos: this.processos,
+      paraTrabalho: (id: Id) => {
+        this.para(id)
+      },
       ...(this.o.urlPublica ? { urlPublica: this.o.urlPublica } : {}),
     }
     ctx.buscaSimilar
@@ -1818,7 +1828,7 @@ export class Motor {
       // modo automático: bloqueios do verificador nesta execução
       let barradasSeguidas = 0
       let barradas = 0
-      for (let volta = 0; volta < (this.o.maxVoltas ?? 12); volta++) {
+      for (let volta = 0; volta < voltasDe(e, this.o.maxVoltas ?? 12); volta++) {
         if (sinal?.aborted) return
         const pedido = () =>
           comLimite('A resposta do provedor', this.o.tempoProvedorMs ?? 30 * 60_000, sinal, (s) =>

@@ -252,6 +252,7 @@ const paraExecucao = (l: Linha): Execucao => ({
   provedor: ou(l.provedor) as Provedor | null,
   modelo: ou(l.modelo),
   contaId: ou(l.conta_id),
+  ...(n(l.segundo_plano) ? { segundoPlano: true } : {}),
   criadoEm: n(l.criado_em),
   atualizadoEm: n(l.atualizado_em),
 })
@@ -2052,7 +2053,12 @@ export class Banco {
 
   criaExecucao(
     d: Pick<Execucao, 'workspaceId' | 'agenteId' | 'pedido'> &
-      Partial<Pick<Execucao, 'conversaId' | 'threadId' | 'tarefaId' | 'rotinaId' | 'titulo' | 'pessoaId'>>,
+      Partial<
+        Pick<
+          Execucao,
+          'conversaId' | 'threadId' | 'tarefaId' | 'rotinaId' | 'titulo' | 'pessoaId' | 'segundoPlano'
+        >
+      >,
   ): Execucao {
     const id = novoId()
     const agora = Date.now()
@@ -2063,8 +2069,8 @@ export class Banco {
       null
     const cerebro = this.um('SELECT provedor, modelo FROM agentes WHERE id = ?', d.agenteId)
     this.roda(
-      `INSERT INTO execucoes (id, workspace_id, agente_id, conversa_id, thread_id, tarefa_id, rotina_id, pedido, titulo, estado, criado_em, atualizado_em, pessoa_id, provedor, modelo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'na_fila', ?, ?, ?, ?, ?)`,
+      `INSERT INTO execucoes (id, workspace_id, agente_id, conversa_id, thread_id, tarefa_id, rotina_id, pedido, titulo, estado, criado_em, atualizado_em, pessoa_id, provedor, modelo, segundo_plano)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'na_fila', ?, ?, ?, ?, ?, ?)`,
       id,
       d.workspaceId,
       d.agenteId,
@@ -2079,6 +2085,7 @@ export class Banco {
       pessoaId,
       ou(cerebro?.provedor),
       ou(cerebro?.modelo),
+      d.segundoPlano ? 1 : 0,
     )
     return this.execucao(id) as Execucao
   }
@@ -2345,11 +2352,20 @@ export class Banco {
   }
 
   /** Agentes com trabalho na fila ou rodando: a caixa deles espera. */
+  /** Os trabalhos em segundo plano de um agente, os mais novos primeiro (ADR 0084). */
+  trabalhosDoAgente(agenteId: Id, limite = 10): Execucao[] {
+    return this.todos(
+      'SELECT * FROM execucoes WHERE agente_id = ? AND segundo_plano = 1 ORDER BY criado_em DESC LIMIT ?',
+      agenteId,
+      limite,
+    ).map(paraExecucao)
+  }
+
   agentesOcupados(): Set<Id> {
     return new Set(
-      this.todos("SELECT DISTINCT agente_id FROM execucoes WHERE estado IN ('na_fila', 'rodando')").map((l) =>
-        String(l.agente_id),
-      ),
+      this.todos(
+        "SELECT DISTINCT agente_id FROM execucoes WHERE estado IN ('na_fila', 'rodando') AND segundo_plano = 0",
+      ).map((l) => String(l.agente_id)),
     )
   }
 

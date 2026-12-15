@@ -70,6 +70,8 @@ export interface Contexto {
   credencialGit?: () => Promise<string | null>
   /** uma chave ou endereço do workspace (BRAVE_API_KEY, SEARXNG_URL…), cifrado no banco ou do ambiente */
   chave?: (nome: string) => string | undefined
+  /** para um trabalho em segundo plano deste agente (ADR 0084) */
+  paraTrabalho?: (execucaoId: Id) => void
   /** endereço público deste servidor, para os links de retorno (ADR 0081) */
   urlPublica?: string
   /** processos em segundo plano na pasta do servidor, para o agente sem máquina (ADR 0080) */
@@ -189,6 +191,17 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   }
   const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
   return { env, segredosUsados, esconde }
+}
+
+/** Trabalhos em segundo plano andando ao mesmo tempo por agente (ADR 0084). */
+const MAX_TRABALHOS = 3
+const ESTADO_DO_TRABALHO: Record<string, string> = {
+  na_fila: 'na fila',
+  rodando: 'trabalhando',
+  esperando: 'esperando um ok ou outro agente',
+  pronta: 'terminou',
+  falhou: 'falhou',
+  parada: 'parado',
 }
 
 /** Vigias de página e link ativas por agente. */
@@ -1108,6 +1121,102 @@ export const FERRAMENTAS: Ferramenta[] = [
       if (v.estado !== 'ativa') return `Essa vigia já está ${v.estado}.`
       ctx.db.atualizaVigia(v.id, { estado: 'cancelada' })
       return 'Cancelada.'
+    },
+  },
+  {
+    nome: 'trabalhar_em_segundo_plano',
+    grupo: 'tarefas',
+    nivel: 'escrever',
+    descricao:
+      'Passa um trabalho longo para você mesmo, em segundo plano: investigar logs, montar ou consertar um projeto, ' +
+      'revisar muita coisa, qualquer coisa de mais que alguns passos. A conversa fica livre (você responde ' +
+      'outras mensagens enquanto isso) e o relatório do trabalho chega aqui quando ele terminar. Depois de ' +
+      'chamar, diga numa linha o que vai fazer e termine a sua vez; não confira o andamento em loop.',
+    parametros: obj(
+      {
+        titulo: str('nome curto do trabalho, como "revisar os erros de ontem"'),
+        pedido: str('o que fazer, com o que importa da conversa e o que deve voltar no relatório'),
+      },
+      ['titulo', 'pedido'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Trabalhar em segundo plano: ${texto(a.titulo).slice(0, 60)}`,
+    async executa(ctx, a) {
+      if (ctx.execucao.segundoPlano)
+        throw new Error('você já está num trabalho em segundo plano: faça aqui mesmo')
+      if (!ctx.execucao.conversaId) throw new Error('este trabalho não está numa conversa para onde voltar')
+      const titulo = texto(a.titulo).trim().replace(/\s+/g, ' ').slice(0, 80)
+      const pedido = texto(a.pedido).trim().slice(0, 8000)
+      if (!titulo || !pedido) throw new Error('diga o título e o que fazer')
+      const ativos = ctx.db
+        .trabalhosDoAgente(ctx.agente.id, 20)
+        .filter((x) => ['na_fila', 'rodando', 'esperando'].includes(x.estado))
+      if (ativos.length >= MAX_TRABALHOS)
+        throw new Error(
+          `você já tem ${ativos.length} trabalhos em segundo plano andando; espere um terminar ou pare um com parar_trabalho`,
+        )
+      const x = ctx.db.criaExecucao({
+        workspaceId: ctx.agente.workspaceId,
+        agenteId: ctx.agente.id,
+        conversaId: ctx.execucao.conversaId,
+        threadId: ctx.execucao.threadId,
+        pessoaId: ctx.execucao.pessoaId,
+        titulo: `Segundo plano: ${titulo}`,
+        segundoPlano: true,
+        pedido:
+          `Trabalho em segundo plano: "${titulo}".\n${pedido}\n\n` +
+          'Você está em segundo plano: a conversa segue sem você e quem pediu está fazendo outras coisas. ' +
+          'Vá até o fim sem pedir confirmação a cada passo. Termine com o relatório, que é a sua resposta na ' +
+          'conversa: o que encontrou, o que fez e o que falta.',
+      })
+      ctx.db.registra({
+        workspaceId: ctx.agente.workspaceId,
+        tipo: 'trabalho.iniciou',
+        atorTipo: 'agente',
+        atorId: ctx.agente.id,
+        resumo: `${ctx.agente.nome} começou em segundo plano: ${titulo}`,
+        dados: { execucaoId: x.id, origem: ctx.execucao.id },
+      })
+      ctx.enfileira(x)
+      return `Trabalho ${x.id} começou em segundo plano. O relatório chega nesta conversa quando terminar; diga em uma linha o que vai fazer e encerre a sua vez.`
+    },
+  },
+  {
+    nome: 'ver_trabalhos',
+    grupo: 'tarefas',
+    nivel: 'ler',
+    descricao: 'Lista os seus trabalhos em segundo plano mais recentes, com o id e o estado.',
+    parametros: obj({}),
+    risco: () => 'baixo',
+    titulo: () => 'Ver trabalhos em segundo plano',
+    async executa(ctx) {
+      const lista = ctx.db.trabalhosDoAgente(ctx.agente.id, 10)
+      if (!lista.length) return 'Você não tem trabalhos em segundo plano.'
+      return lista
+        .map(
+          (x) =>
+            `${x.id} · ${x.titulo.replace(/^Segundo plano: /, '')} · ${ESTADO_DO_TRABALHO[x.estado] ?? x.estado}`,
+        )
+        .join('\n')
+    },
+  },
+  {
+    nome: 'parar_trabalho',
+    grupo: 'tarefas',
+    nivel: 'escrever',
+    descricao: 'Para um trabalho seu em segundo plano pelo id (de ver_trabalhos).',
+    parametros: obj({ id: str('o id do trabalho') }, ['id']),
+    risco: () => 'baixo',
+    titulo: (a) => `Parar o trabalho ${texto(a.id)}`,
+    async executa(ctx, a) {
+      const x = ctx.db.execucao(texto(a.id).trim())
+      if (!x || x.agenteId !== ctx.agente.id || !x.segundoPlano) throw new Error('esse trabalho não existe')
+      if (x.id === ctx.execucao.id)
+        throw new Error('para terminar este trabalho, só responda com o relatório')
+      if (['pronta', 'falhou', 'parada'].includes(x.estado)) return `Esse trabalho já terminou (${x.estado}).`
+      if (!ctx.paraTrabalho) throw new Error('não dá para parar daqui')
+      ctx.paraTrabalho(x.id)
+      return 'Parado.'
     },
   },
   {

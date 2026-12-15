@@ -82,3 +82,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0081](0081-voltar-quando-pagina-ou-link.md) | Voltar quando: vigia de página (texto aparece, some ou a página muda) e link de retorno que acorda o agente com o que chegou (aceito) |
 | [0082](0082-computador-linux-de-trabalho.md) | O computador do agente é um Linux de trabalho: Node, pnpm, Python e compiladores na imagem e na VPS, npm -g na pasta do agente, e o prompt diz o que a máquina tem (aceito) |
 | [0083](0083-arquivos-na-maquina-e-pasta-compartilhada.md) | As ferramentas de arquivo trabalham na máquina do agente (anexos e entregas vão e voltam), e uma pasta compartilhada por computador ou por time (aceito) |
+| [0084](0084-trabalho-em-segundo-plano.md) | Trabalho em segundo plano do próprio agente: não segura as mensagens novas, vai até 40 voltas e o relatório chega na conversa; até 3 por agente (aceito) |

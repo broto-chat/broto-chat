@@ -904,4 +904,8 @@ export const MIGRACOES: string[] = [
   CREATE INDEX vigias_proximas ON vigias(estado, proxima_em);
   CREATE UNIQUE INDEX vigias_token ON vigias(token_hash) WHERE token_hash IS NOT NULL;
   `,
+  // trabalho em segundo plano (ADR 0084): não ocupa o agente para as mensagens que chegam
+  `
+  ALTER TABLE execucoes ADD COLUMN segundo_plano INTEGER NOT NULL DEFAULT 0;
+  `,
 ]
