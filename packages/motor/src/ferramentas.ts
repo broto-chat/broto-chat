@@ -1454,6 +1454,52 @@ FERRAMENTAS.push(
     },
   },
   {
+    nome: 'abrir_enquete',
+    grupo: 'conversas',
+    nivel: 'ler',
+    categoria: 'agentes',
+    descricao:
+      'Abre uma enquete na sua resposta quando um grupo precisa decidir junto (data, opção, prioridade). Cada ' +
+      'pessoa da conversa vota; fecha no prazo (padrão 24 h, até 7 dias) ou quando todos votaram, e o ' +
+      'resultado volta para você como mensagem. Uma por resposta. Para a decisão de uma pessoa só, use ' +
+      'oferecer_escolhas.',
+    parametros: obj(
+      {
+        pergunta: str('a pergunta, curta'),
+        opcoes: { type: 'array', items: { type: 'string' }, description: 'de 2 a 8 opções curtas' },
+        multipla: { type: 'boolean', description: 'cada pessoa pode marcar mais de uma; padrão não' },
+        horas: { type: 'number', description: 'em quantas horas fecha; padrão 24, máximo 168' },
+      },
+      ['pergunta', 'opcoes'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Enquete: ${texto(a.pergunta).slice(0, 160)}`,
+    async executa(ctx, a) {
+      if (!ctx.execucao.conversaId || ctx.execucao.rotinaId)
+        return 'Enquete só numa conversa com pessoas; aqui, só faça o trabalho.'
+      const pergunta = texto(a.pergunta).trim().slice(0, 300)
+      const opcoes = (Array.isArray(a.opcoes) ? a.opcoes : [])
+        .map((o) => texto(o).replace(/\s+/g, ' ').trim().slice(0, 120))
+        .filter(Boolean)
+      if (!pergunta) throw new Error('falta a pergunta')
+      if (opcoes.length < 2 || opcoes.length > 8) throw new Error('mande de 2 a 8 opções')
+      if (new Set(opcoes.map((o) => o.toLowerCase())).size !== opcoes.length)
+        throw new Error('há opções repetidas')
+      if (ctx.partes.some((p) => p.tipo === 'enquete')) throw new Error('já há uma enquete nesta resposta')
+      const horas = Math.min(Math.max(Number(a.horas) || 24, 1), 168)
+      ctx.partes.push({
+        tipo: 'enquete',
+        pergunta,
+        opcoes,
+        multipla: a.multipla === true,
+        votos: {},
+        fechaEm: Date.now() + horas * 3600_000,
+        fechada: false,
+      })
+      return `A enquete vai na sua resposta e fecha em ${horas} h (ou quando todos votarem); o resultado chega como mensagem. Termine com uma linha curta, sem repetir as opções.`
+    },
+  },
+  {
     nome: 'oferecer_escolhas',
     grupo: 'conversas',
     nivel: 'ler',

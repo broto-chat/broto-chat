@@ -1879,6 +1879,13 @@ export class Banco {
     ).map((l) => ({ mensagem: paraMensagem(l), trecho: s(l.trecho).replace(/\s+/g, ' ').trim() }))
   }
 
+  /** Mensagens com enquete ainda aberta (ADR 0078), para fechar no prazo. */
+  mensagensComEnqueteAberta(): Mensagem[] {
+    return this.todos(
+      `SELECT * FROM mensagens WHERE partes LIKE '%"tipo":"enquete"%' AND partes LIKE '%"fechada":false%'`,
+    ).map(paraMensagem)
+  }
+
   // ---- vigias (ADR 0080)
 
   criaVigia(v: Omit<Vigia, 'id' | 'estado' | 'criadoEm' | 'disparouEm'> & { tokenHash?: string }): Vigia {

@@ -24,6 +24,7 @@ import { relogio, useGravador } from './gravador'
 import { Icone } from './Icone'
 import { PreviaDeLink } from './PreviaLink'
 import {
+  CartaoEnquete,
   CartaoEscolhas,
   CartaoFala,
   CartaoMemoria,
@@ -261,6 +262,7 @@ export function Bolha({
     else if (p.tipo === 'proposta') dentro.push(<CartaoProposta key={i} id={p.propostaId} />)
     else if (p.tipo === 'erro') dentro.push(<ErroConta key={i} texto={p.texto} codigo={p.codigo} compacto />)
     else if (p.tipo === 'escolhas') fora.push(<CartaoEscolhas key={i} mensagemId={m.id} parte={p} />)
+    else if (p.tipo === 'enquete') fora.push(<CartaoEnquete key={i} mensagemId={m.id} parte={p} />)
     else if (p.tipo === 'anexo') dentro.push(<AnexoNaMensagem key={i} anexo={p} />)
     else if (p.tipo === 'aprovacao') {
       // o pedido pendente fica em cima do campo de mensagem; aqui o cartão da decisão

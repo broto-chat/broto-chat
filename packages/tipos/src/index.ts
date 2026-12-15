@@ -395,6 +395,20 @@ export type Parte =
   | { tipo: 'delegacao'; delegacaoId: Id }
   /** o agente falou fora desta conversa: num canal ou com uma pessoa */
   | { tipo: 'fala'; conversaId: Id; mensagemId: Id; onde: string }
+  /**
+   * enquete do agente (ADR 0078): cada pessoa da conversa vota; fecha no prazo ou quando todos
+   * votaram, e o resultado volta ao agente
+   */
+  | {
+      tipo: 'enquete'
+      pergunta: string
+      opcoes: string[]
+      multipla: boolean
+      /** os votos de cada pessoa: os números das opções */
+      votos: Record<Id, number[]>
+      fechaEm: number
+      fechada: boolean
+    }
   /** opções no fim de uma resposta: um toque responde, e a escolha vira mensagem da pessoa (ADR 0064) */
   | {
       tipo: 'escolhas'
@@ -2035,6 +2049,14 @@ export function tamanhoLegivel(b: number) {
   if (b < 1024) return `${b} B`
   if (b < 1024 * 1024) return `${Math.round(b / 1024)} KB`
   return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+}
+
+/** A contagem de uma enquete: votos por opção, quem votou em cada uma e quantas pessoas votaram. */
+export function contaEnquete(e: { opcoes: string[]; votos: Record<Id, number[]> }) {
+  const porOpcao = e.opcoes.map(() => [] as Id[])
+  for (const [quem, escolhas] of Object.entries(e.votos))
+    for (const i of escolhas) if (porOpcao[i]) (porOpcao[i] as Id[]).push(quem)
+  return { porOpcao, votantes: Object.keys(e.votos).length }
 }
 
 /** Um chat do Telegram que fala com um agente em nome de uma pessoa (ADR 0071). */

@@ -62,6 +62,7 @@ import {
   type Conversa,
   chaveApp,
   confereSensivel,
+  contaEnquete,
   criaCiclo,
   custo,
   DELEGACAO_ABERTA,
@@ -88,6 +89,7 @@ import {
   inicioDoMes,
   instrucaoDosPassos,
   limiteDe,
+  type Mensagem,
   type Mudanca,
   montaCaixa,
   PERMISSOES,
@@ -3409,6 +3411,75 @@ export function criaApp(d: Dependencias) {
    * Responder um cartão de opções (ADR 0064): a escolha fica no cartão, uma vez só, e vai ao
    * agente como mensagem da pessoa, pela mesma rota de quem escreve (mesmas permissões).
    */
+  // ---- enquetes (ADR 0078): cada pessoa da conversa vota; fecha no prazo ou quando todos votaram
+
+  const fechaEnquete = (m: Mensagem) => {
+    const i = m.partes.findIndex((x) => x.tipo === 'enquete')
+    const e = m.partes[i]
+    if (!e || e.tipo !== 'enquete' || e.fechada) return
+    const partes = m.partes.map((x, j) => (j === i ? { ...e, fechada: true } : x))
+    const nova = db.atualizaMensagem(m.id, { partes }) as Mensagem
+    const conv = db.conversa(m.conversaId)
+    if (!conv) return
+    avisa(conv.workspaceId, { tipo: 'mensagem-alterada', conversaId: m.conversaId, mensagem: nova })
+    const agente = m.autorTipo === 'agente' && m.autorId ? db.agente(m.autorId) : null
+    if (!agente || agente.arquivado) return
+    // o resultado volta ao agente como mensagem: ele segue o trabalho com a decisão do grupo
+    const { porOpcao, votantes } = contaEnquete(e)
+    const nomeDe = (id: Id) => db.pessoa(id)?.nome ?? 'alguém'
+    const linhas = e.opcoes.map(
+      (o, k) =>
+        `- ${o}: ${(porOpcao[k] ?? []).length}${(porOpcao[k] ?? []).length ? ` (${(porOpcao[k] ?? []).map(nomeDe).join(', ')})` : ''}`,
+    )
+    motor.recebe({
+      workspaceId: conv.workspaceId,
+      agenteId: agente.id,
+      tipo: 'mensagem',
+      chave: `enquete:${m.id}`,
+      conversaId: m.conversaId,
+      threadId: m.threadId,
+      texto: `A enquete "${e.pergunta}" fechou com ${votantes} ${votantes === 1 ? 'voto' : 'votos'}:\n${linhas.join('\n')}\nSiga com o que o grupo decidiu.`,
+      titulo: `Resultado: ${e.pergunta}`.slice(0, 80),
+    })
+  }
+  // no prazo: confere a cada minuto, e uma vez na subida
+  const conferePrazosDeEnquete = () => {
+    const agora = Date.now()
+    for (const m of db.mensagensComEnqueteAberta()) {
+      const e = m.partes.find((x) => x.tipo === 'enquete')
+      if (e?.tipo === 'enquete' && !e.fechada && e.fechaEm <= agora) fechaEnquete(m)
+    }
+  }
+  conferePrazosDeEnquete()
+  const relogioEnquetes = setInterval(conferePrazosDeEnquete, 60_000)
+  relogioEnquetes.unref?.()
+
+  w.post('/mensagens/:id/voto', async (c) => {
+    const p = c.get('pessoa')
+    const m = db.mensagem(c.req.param('id'))
+    if (!m) throw new ErroPedido(404, 'Mensagem não encontrada.')
+    const conv = conversaVisivel(c, m.conversaId)
+    const i = m.partes.findIndex((x) => x.tipo === 'enquete')
+    const e = m.partes[i]
+    if (!e || e.tipo !== 'enquete') throw new ErroPedido(404, 'Esta mensagem não tem enquete.')
+    if (e.fechada || e.fechaEm <= Date.now()) throw new ErroPedido(409, 'A enquete já fechou.')
+    if (!db.participantes(conv.id).some((x) => x.tipo === 'pessoa' && x.id === p.id))
+      throw new ErroPedido(403, 'Só quem está na conversa vota.')
+    const b = await corpo(c, z.object({ opcoes: z.array(z.number().int().min(0)).max(8) }))
+    const escolhas = [...new Set(b.opcoes)].filter((k) => k < e.opcoes.length).sort((x, y) => x - y)
+    if (!e.multipla && escolhas.length > 1) throw new ErroPedido(400, 'Esta enquete aceita uma opção só.')
+    // lista vazia tira o voto
+    const votos = { ...e.votos }
+    if (escolhas.length) votos[p.id] = escolhas
+    else delete votos[p.id]
+    const partes = m.partes.map((x, j) => (j === i ? { ...e, votos } : x))
+    const nova = db.atualizaMensagem(m.id, { partes }) as Mensagem
+    avisa(conv.workspaceId, { tipo: 'mensagem-alterada', conversaId: m.conversaId, mensagem: nova })
+    const pessoas = db.participantes(conv.id).filter((x) => x.tipo === 'pessoa').length
+    if (pessoas > 0 && Object.keys(votos).length >= pessoas) fechaEnquete(nova)
+    return c.json(db.mensagem(m.id))
+  })
+
   w.post('/mensagens/:id/escolha', async (c) => {
     const ws = c.get('workspace')
     const p = c.get('pessoa')

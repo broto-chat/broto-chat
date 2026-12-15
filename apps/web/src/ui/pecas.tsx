@@ -1,4 +1,6 @@
 import type { Agente, Aprovacao, Mensagem as Msg, Parte, Passo } from '@broto/tipos'
+import { contaEnquete } from '@broto/tipos'
+import type { CSSProperties } from 'react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
 import { vai } from '../rota'
@@ -9,6 +11,7 @@ import { Broto } from './Broto'
 import { Botao, Etiqueta, hora, horaMensagem, iniciais } from './base'
 import { CartaoDelegacao } from './Delegacao'
 import { ErroConta } from './ErroConta'
+import { faltaPara } from './faltaPara'
 import { CartaoProposta, DesfazerMudanca } from './Gestao'
 import { Icone } from './Icone'
 import { nomeDoModelo } from './Modelo'
@@ -107,6 +110,80 @@ export function FormSegredo({ aprovacao, compacto }: { aprovacao: Aprovacao; com
 }
 
 /** Uma pergunta do agente: as opções para tocar e, se ele deixar, uma resposta escrita. */
+/**
+ * Enquete do agente (ADR 0078): cada pessoa da conversa vota (de novo, para trocar; no mesmo,
+ * para tirar). As barras mostram quantos votaram em cada opção e quem, ao passar o mouse.
+ */
+export function CartaoEnquete({
+  mensagemId,
+  parte,
+}: {
+  mensagemId: string
+  parte: Extract<Parte, { tipo: 'enquete' }>
+}) {
+  const ws = useEstado((e) => e.ws) as string
+  const membros = useEstado((e) => e.painel?.membros ?? [])
+  const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  const aberta = !parte.fechada && parte.fechaEm > Date.now()
+  const { porOpcao, votantes } = contaEnquete(parte)
+  const meus = parte.votos[eu] ?? []
+  const maior = Math.max(1, ...porOpcao.map((x) => x.length))
+  const nome = (id: string) => (id === eu ? 'você' : (membros.find((p) => p.id === id)?.nome ?? 'alguém'))
+  const vota = async (i: number) => {
+    if (!aberta || ocupado) return
+    const marcado = meus.includes(i)
+    const novos = parte.multipla ? (marcado ? meus.filter((x) => x !== i) : [...meus, i]) : marcado ? [] : [i]
+    setOcupado(true)
+    setErro('')
+    try {
+      await api.vota(ws, mensagemId, novos)
+    } catch (e) {
+      setErro((e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  return (
+    <fieldset className={`cartao-enquete ${aberta ? '' : 'fechada'}`}>
+      <legend className="escolhas-pergunta">{parte.pergunta}</legend>
+      <div className="enquete-opcoes">
+        {parte.opcoes.map((o, i) => {
+          const quem = porOpcao[i] ?? []
+          const marcada = meus.includes(i)
+          const venceu = !aberta && quem.length === maior && quem.length > 0
+          return (
+            <button
+              key={o}
+              type="button"
+              className={`enquete-opcao ${marcada ? 'marcada' : ''} ${venceu ? 'venceu' : ''}`}
+              disabled={!aberta || ocupado}
+              aria-pressed={marcada}
+              title={quem.length ? quem.map(nome).join(', ') : 'Ninguém ainda'}
+              onClick={() => vota(i)}
+              style={{ '--parte': `${(quem.length / maior) * 100}%` } as CSSProperties}
+            >
+              <span className="enquete-barra" aria-hidden="true" />
+              <span className="enquete-marca" aria-hidden="true">
+                {marcada && <Icone nome="ok" tamanho={12} />}
+              </span>
+              <span className="enquete-texto">{o}</span>
+              <span className="enquete-conta">{quem.length}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="escolhas-rodape">
+        {votantes} {votantes === 1 ? 'voto' : 'votos'}
+        {parte.multipla ? ' · mais de uma opção' : ''} ·{' '}
+        {aberta ? `fecha em ${faltaPara(parte.fechaEm)}` : 'encerrada; o resultado foi para o agente'}
+      </p>
+      {erro && <p className="erro-texto">{erro}</p>}
+    </fieldset>
+  )
+}
+
 /**
  * Opções no fim de uma resposta (ADR 0064): um toque responde, a escolha vai como mensagem da
  * pessoa, e o cartão mostra para todos o que foi escolhido e por quem. Teclas 1 a 6 escolhem.

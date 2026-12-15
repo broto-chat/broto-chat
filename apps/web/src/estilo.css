@@ -5980,6 +5980,93 @@ kbd {
   white-space: nowrap;
 }
 
+/* enquete do agente (ADR 0078) */
+.cartao-enquete {
+  margin: 6px 0 0;
+  padding: 10px 12px 8px;
+  max-width: 520px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--superficie);
+  min-inline-size: 0;
+}
+.enquete-opcoes {
+  clear: both;
+  display: grid;
+  gap: 4px;
+}
+.enquete-opcao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+}
+.enquete-barra {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--parte);
+  z-index: -1;
+  background: color-mix(in srgb, var(--acento) 12%, transparent);
+  transition: width 0.3s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .enquete-barra {
+    transition: none;
+  }
+}
+.enquete-opcao:hover:not(:disabled) {
+  border-color: var(--acento);
+}
+.enquete-opcao:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+.enquete-opcao:disabled {
+  cursor: default;
+}
+.enquete-marca {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--texto-suave);
+}
+.enquete-opcao.marcada .enquete-marca {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+.enquete-texto {
+  flex: 1;
+  min-width: 0;
+}
+.enquete-conta {
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-suave);
+  font-size: 12.5px;
+}
+.enquete-opcao.venceu {
+  border-color: var(--acento);
+  font-weight: 600;
+}
+.cartao-enquete.fechada .enquete-opcao:not(.venceu) {
+  opacity: 0.75;
+}
+
 /* mensagens de voz (ADR 0077) */
 .gravando {
   flex: 1;

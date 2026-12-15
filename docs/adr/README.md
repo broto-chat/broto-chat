@@ -78,6 +78,7 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0079](0079-troca-do-segredo-mestre.md) | Troca do BROTO_SECRET num comando: cópia antes, recifra cofre, segredos e 2FA, confere e só então guarda o novo; nunca imprime segredo (aceito) |
 | [0074](0074-busca-na-web-e-imagens-da-web.md) | Busca na web (Brave, SearXNG ou DuckDuckGo sem chave) e imagens da web na resposta, copiadas e entregues (aceito) |
 | [0077](0077-mensagens-de-voz.md) | Mensagens de voz: o áudio vai como anexo e o texto da mensagem é a transcrição (formato OpenAI: OpenAI, Groq ou Whisper do time) (aceito) |
+| [0078](0078-enquetes.md) | Enquetes do agente: cada pessoa da conversa vota, fecha no prazo ou quando todos votaram, e o resultado volta ao agente (aceito) |
 | [0080](0080-processos-em-segundo-plano-e-vigias.md) | Processos em segundo plano (na máquina ou na pasta do servidor) e vigias que acordam o agente na conversa quando o processo termina (aceito) |
 | [0081](0081-voltar-quando-pagina-ou-link.md) | Voltar quando: vigia de página (texto aparece, some ou a página muda) e link de retorno que acorda o agente com o que chegou (aceito) |
 | [0082](0082-computador-linux-de-trabalho.md) | O computador do agente é um Linux de trabalho: Node, pnpm, Python e compiladores na imagem e na VPS, npm -g na pasta do agente, e o prompt diz o que a máquina tem (aceito) |
