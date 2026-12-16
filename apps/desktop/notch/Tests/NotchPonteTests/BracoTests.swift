@@ -55,6 +55,18 @@ final class BracoTests: XCTestCase {
     XCTAssertNotNil(a.falar("Obrigado"))
   }
 
+  func testEsquecerTiraAConversaMesmoComBracoDeMesmoNome() {
+    let a = Ajudante()
+    _ = a.recebe(braco)
+    _ = a.falar("oi")
+    _ = a.recebe("{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\",\"texto\":\"Oi!\"}")
+    _ = a.recebe(braco)
+    XCTAssertEqual(a.conversa.count, 2)
+    _ = a.recebe("{\"v\":1,\"tipo\":\"esquecer\"}")
+    XCTAssertEqual(a.conversa, [])
+    XCTAssertNil(a.falando)
+  }
+
   func testFalaRecusadaTiraOTextoDaTela() {
     let a = Ajudante()
     _ = a.recebe(braco)

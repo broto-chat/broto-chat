@@ -227,13 +227,11 @@ public final class Ajudante {
       olhosSeguem = olhos
       nivelReacoes = nivel
     case .braco(let b):
-      // outro braço direito (a pessoa trocou de workspace): a conversa era com o de antes
-      if let antes = braco, antes.nome != b.nome {
-        conversa = []
-        falando = nil
-        ultimaFalha = nil
-      }
       braco = b
+    case .esquecer:
+      conversa = []
+      falando = nil
+      ultimaFalha = nil
     case .fala(let n, let estado, let texto):
       guard n == falando else { return }
       switch estado {
