@@ -102,6 +102,7 @@ import {
   leQuandoGithub,
   limiteDe,
   type Mensagem,
+  type MensagemAgendada,
   type Mudanca,
   marcadosNoTexto,
   montaCaixa,
@@ -231,6 +232,8 @@ import { motorDeVoz, transcreve } from './voz'
 import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
 
 type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
+/** o que as conferências de permissão leem do pedido: dá para montar fora de um pedido (agendadas) */
+type ComQuem = Pick<Context<{ Variables: Vars }>, 'get'>
 
 export interface Dependencias {
   config: Config
@@ -1959,7 +1962,7 @@ export function criaApp(d: Dependencias) {
       cargosTime: db.cargosTime(ws.id),
     }
   }
-  const contexto = (c: Context<{ Variables: Vars }>) => contextoDe(c.get('workspace'), c.get('pessoa').id)
+  const contexto = (c: ComQuem) => contextoDe(c.get('workspace'), c.get('pessoa').id)
 
   /**
    * Para cortar execuções e pedidos de conversas alheias (#662): participa da conversa? decide os
@@ -2159,14 +2162,14 @@ export function criaApp(d: Dependencias) {
     if (!gerenciaAgente(c.get('pessoa').id, a, permissoes(c)))
       throw new ErroPedido(403, `Só quem cuida de ${a.nome} (ou pode editar qualquer agente) muda isso.`)
   }
-  const exigeNoCanal = (c: Context<{ Variables: Vars }>, conv: Conversa, acao: AcaoCanal) => {
+  const exigeNoCanal = (c: ComQuem, conv: Conversa, acao: AcaoCanal) => {
     if (conv.tipo !== 'canal') return
     if (!podeNoCanal(acao, c.get('pessoa').id, contexto(c), conv.permissoes ?? []).pode) {
       const t = { enviar: 'mandar mensagens', chamar: 'chamar agentes', gerenciar: 'mudar este canal' }[acao]
       throw new ErroPedido(403, `Você não pode ${t} em #${conv.nome}.`)
     }
   }
-  const exigeFalar = (c: Context<{ Variables: Vars }>, a: Agente) => {
+  const exigeFalar = (c: ComQuem, a: Agente) => {
     if (!podeFalar(c.get('pessoa').id, a, contexto(c)))
       throw new ErroPedido(403, `Você não está entre quem pode falar com ${a.nome}. Peça a quem cuida dele.`)
   }
@@ -3944,25 +3947,25 @@ export function criaApp(d: Dependencias) {
     return c.json({ transcreve: Boolean(m) })
   })
 
-  w.post('/conversas/:id/mensagens', async (c) => {
+  /**
+   * Uma mensagem de pessoa na conversa: confere permissões, grava, avisa e acorda quem responde.
+   * A rota usa com o pedido; as mensagens agendadas, com a pessoa e o cargo lidos do banco.
+   */
+  const enviaMensagem = async (
+    c: ComQuem,
+    conv: Conversa,
+    b: {
+      texto: string
+      threadId: string | null
+      onde?: 'conversa' | 'notch' | undefined
+      anexos: string[]
+      voz?: { anexo: string; duracaoMs: number } | undefined
+      /** logo depois de gravar, antes do resto: quem chama guarda o id mesmo que o resto falhe */
+      aoGravar?: ((mensagemId: Id) => void) | undefined
+    },
+  ) => {
     const ws = c.get('workspace')
     const p = c.get('pessoa')
-    const conv = conversaVisivel(c, c.req.param('id'))
-    const b = await corpo(
-      c,
-      z.object({
-        texto: z.string().trim().max(20_000).default(''),
-        threadId: z.string().nullable().default(null),
-        // de onde a pessoa escreveu (ADR 0049): hoje só o notch, que vai ao rastro
-        onde: z.enum(['conversa', 'notch']).optional(),
-        // arquivos já enviados por esta pessoa nesta conversa (ADR 0068)
-        anexos: z.array(z.string().min(1).max(40)).max(10).default([]),
-        // mensagem de voz (ADR 0077): o áudio é um dos anexos; o texto vem da transcrição
-        voz: z
-          .object({ anexo: z.string().min(1).max(40), duracaoMs: z.number().int().min(0).max(900_000) })
-          .optional(),
-      }),
-    )
     const anexos = [...new Set(b.anexos)].map((id) => {
       const a = db.anexo(id)
       if (!a || a.conversaId !== conv.id || a.pessoaId !== p.id || a.mensagemId)
@@ -4033,6 +4036,7 @@ export function criaApp(d: Dependencias) {
         anexos.map((a) => a.id),
         m.id,
       )
+    b.aoGravar?.(m.id)
     db.marcaLida(conv.id, p.id)
     avisa(ws.id, { tipo: 'mensagem', conversaId: conv.id, mensagem: m })
     // só o fato e os ids: o texto fica na mensagem, nunca no rastro
@@ -4118,8 +4122,153 @@ export function criaApp(d: Dependencias) {
         titulo: (texto || 'Mensagem de voz').slice(0, 80),
       })
     }
-    return c.json(m, 201)
+    return m
+  }
+
+  w.post('/conversas/:id/mensagens', async (c) => {
+    const conv = conversaVisivel(c, c.req.param('id'))
+    const b = await corpo(
+      c,
+      z.object({
+        texto: z.string().trim().max(20_000).default(''),
+        threadId: z.string().nullable().default(null),
+        // de onde a pessoa escreveu (ADR 0049): hoje só o notch, que vai ao rastro
+        onde: z.enum(['conversa', 'notch']).optional(),
+        // arquivos já enviados por esta pessoa nesta conversa (ADR 0068)
+        anexos: z.array(z.string().min(1).max(40)).max(10).default([]),
+        // mensagem de voz (ADR 0077): o áudio é um dos anexos; o texto vem da transcrição
+        voz: z
+          .object({ anexo: z.string().min(1).max(40), duracaoMs: z.number().int().min(0).max(900_000) })
+          .optional(),
+      }),
+    )
+    return c.json(await enviaMensagem(c, conv, b), 201)
   })
+
+  // ---- mensagens agendadas: a pessoa escreve agora e o servidor envia no horário, como ela
+
+  const MAX_AGENDADAS = 100
+  const comConversa = (a: MensagemAgendada) => {
+    const conv = db.conversa(a.conversaId)
+    const agente = conv?.agenteId ? db.agente(conv.agenteId) : null
+    return {
+      ...a,
+      onde: !conv
+        ? 'conversa apagada'
+        : conv.tipo === 'canal'
+          ? `#${conv.nome}`
+          : agente
+            ? agente.nome
+            : conv.nome,
+    }
+  }
+
+  w.post('/conversas/:id/agendadas', async (c) => {
+    const ws = c.get('workspace')
+    const p = c.get('pessoa')
+    const conv = conversaVisivel(c, c.req.param('id'))
+    const b = await corpo(
+      c,
+      z.object({
+        texto: z.string().trim().min(1).max(20_000),
+        threadId: z.string().nullable().default(null),
+        quando: z.number().int(),
+      }),
+    )
+    const agora = Date.now()
+    if (b.quando < agora + 60_000)
+      throw new ErroPedido(400, 'Escolha um horário daqui a pelo menos 1 minuto.')
+    if (b.quando > agora + 365 * 86_400_000) throw new ErroPedido(400, 'O horário passa de um ano.')
+    if (b.threadId && db.mensagem(b.threadId)?.conversaId !== conv.id)
+      throw new ErroPedido(400, 'Thread de outra conversa.')
+    if (conv.arquivada) throw new ErroPedido(409, 'Este canal está arquivado. Desarquive para escrever.')
+    // as mesmas conferências do envio, agora; na hora de enviar, de novo
+    exigeNoCanal(c, conv, 'enviar')
+    if (db.agendadasDa(ws.id, p.id).filter((x) => x.estado === 'agendada').length >= MAX_AGENDADAS)
+      throw new ErroPedido(409, `Você já tem ${MAX_AGENDADAS} mensagens agendadas. Cancele alguma antes.`)
+    const a = db.criaAgendada({
+      workspaceId: ws.id,
+      conversaId: conv.id,
+      threadId: b.threadId,
+      pessoaId: p.id,
+      texto: b.texto,
+      quando: b.quando,
+    })
+    avisa(ws.id, { tipo: 'agendada', agendada: a })
+    return c.json(comConversa(a), 201)
+  })
+
+  w.get('/agendadas', (c) =>
+    c.json(db.agendadasDa(c.get('workspace').id, c.get('pessoa').id).map(comConversa)),
+  )
+
+  w.delete('/agendadas/:id', (c) => {
+    const ws = c.get('workspace')
+    const a = db.agendada(c.req.param('id'))
+    if (!a || a.workspaceId !== ws.id || a.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Mensagem agendada não encontrada.')
+    if (
+      !db.mudaAgendada(a.id, 'agendada', { estado: 'cancelada' }) &&
+      !db.mudaAgendada(a.id, 'falhou', { estado: 'cancelada' })
+    )
+      throw new ErroPedido(409, 'Essa mensagem já saiu ou já foi cancelada.')
+    const nova = db.agendada(a.id) as MensagemAgendada
+    avisa(ws.id, { tipo: 'agendada', agendada: nova })
+    return c.json(comConversa(nova))
+  })
+
+  /** Põe de volta na fila a que não saiu: sai daqui a 1 minuto. */
+  w.post('/agendadas/:id/tentar-de-novo', (c) => {
+    const ws = c.get('workspace')
+    const a = db.agendada(c.req.param('id'))
+    if (!a || a.workspaceId !== ws.id || a.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Mensagem agendada não encontrada.')
+    if (!db.mudaAgendada(a.id, 'falhou', { estado: 'agendada', motivo: null, quando: Date.now() + 60_000 }))
+      throw new ErroPedido(409, 'Só dá para tentar de novo a que não saiu.')
+    const nova = db.agendada(a.id) as MensagemAgendada
+    avisa(ws.id, { tipo: 'agendada', agendada: nova })
+    return c.json(comConversa(nova))
+  })
+
+  /** Envia as agendadas vencidas, como a pessoa e com as permissões dela de agora. */
+  const enviaAgendadas = async () => {
+    for (const a of db.agendadasVencidas(Date.now())) {
+      // marca antes: com dois servidores, só um envia
+      if (!db.mudaAgendada(a.id, 'agendada', { estado: 'enviada', enviadaEm: Date.now() })) continue
+      const falha = (motivo: string) => {
+        // a mensagem já saiu: continua enviada, mesmo que o resto do envio tenha falhado
+        if (!db.agendada(a.id)?.mensagemId)
+          db.mudaAgendada(a.id, 'enviada', { estado: 'falhou', motivo: motivo.slice(0, 300) })
+        const atual = db.agendada(a.id)
+        if (atual) avisa(a.workspaceId, { tipo: 'agendada', agendada: atual })
+      }
+      const ws = db.workspace(a.workspaceId)
+      const pessoa = db.pessoa(a.pessoaId)
+      const cargo = ws && pessoa ? db.cargo(ws.id, pessoa.id) : null
+      if (!ws || !pessoa || !cargo) {
+        falha('Você não está mais neste workspace.')
+        continue
+      }
+      const quem: ComQuem = {
+        get: ((k: keyof Vars) => ({ workspace: ws, pessoa, cargo })[k]) as ComQuem['get'],
+      }
+      try {
+        const conv = conversaVisivel(quem, a.conversaId)
+        if (conv.arquivada) throw new ErroPedido(409, 'O canal foi arquivado.')
+        await enviaMensagem(quem, conv, {
+          texto: a.texto,
+          threadId: a.threadId,
+          anexos: [],
+          aoGravar: (mensagemId) => db.mudaAgendada(a.id, 'enviada', { mensagemId }),
+        })
+        const atual = db.agendada(a.id)
+        if (atual) avisa(ws.id, { tipo: 'agendada', agendada: atual })
+      } catch (erro) {
+        falha(erro instanceof ErroPedido ? erro.message : 'Não deu para enviar.')
+      }
+    }
+  }
+  setInterval(() => void enviaAgendadas(), 20_000).unref()
 
   // ---- execuções e aprovações
 
@@ -7605,6 +7754,7 @@ export function criaApp(d: Dependencias) {
     confereContasIaAntigas,
     githubApp,
     vigiaGithub,
+    enviaAgendadas,
     entregaGithub,
     avisa,
     reverificaDominiosSso,

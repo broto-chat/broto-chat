@@ -9,7 +9,7 @@ import {
 import { pedidoDeRegra } from '@broto/tipos/contrato'
 import { corAgente } from '@broto/tokens'
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { api, ErroApi } from '../api'
+import { type Agendada, api, ErroApi } from '../api'
 import { vai } from '../rota'
 import { muda, ouveAvisos, pega, useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
@@ -612,32 +612,39 @@ export function Conversa({
               Peça a quem cuida {canal ? 'do canal' : 'dele'}.
             </p>
           ) : (
-            <CampoRascunho
-              chave={{ pessoa: eu, ws, conversa: id, thread: null }}
-              anuncia={avisa}
-              para={nomeConversa}
-              agente={agente}
-              onDigitando={setDigitando}
-              trabalhando={ativas.some((e) => e.estado !== 'esperando')}
-              parar={() => {
-                for (const e of ativas) if (e.estado !== 'esperando') api.para(ws, e.id)
-              }}
-              anexa={(f) => api.anexa(ws, id, f)}
-              envia={async (t, anexos, voz) => {
-                colado.current = true
-                setNovasDesde(null)
-                setChegaram([])
-                setLendoResposta(false)
-                await api.envia(ws, id, t, null, anexos, voz)
-              }}
-              placeholder={
-                canal
-                  ? podeChamar
-                    ? `Mensagem para ${nomeConversa} · @ chama um agente`
-                    : `Mensagem para ${nomeConversa} · aqui você não chama agentes`
-                  : undefined
-              }
-            />
+            <>
+              <AgendadasDaConversa ws={ws} conversaId={id} threadId={null} />
+              <CampoRascunho
+                chave={{ pessoa: eu, ws, conversa: id, thread: null }}
+                anuncia={avisa}
+                agenda={async (t, quando) => {
+                  await api.agendaMensagem(ws, id, t, quando)
+                  avisa('Mensagem agendada.')
+                }}
+                para={nomeConversa}
+                agente={agente}
+                onDigitando={setDigitando}
+                trabalhando={ativas.some((e) => e.estado !== 'esperando')}
+                parar={() => {
+                  for (const e of ativas) if (e.estado !== 'esperando') api.para(ws, e.id)
+                }}
+                anexa={(f) => api.anexa(ws, id, f)}
+                envia={async (t, anexos, voz) => {
+                  colado.current = true
+                  setNovasDesde(null)
+                  setChegaram([])
+                  setLendoResposta(false)
+                  await api.envia(ws, id, t, null, anexos, voz)
+                }}
+                placeholder={
+                  canal
+                    ? podeChamar
+                      ? `Mensagem para ${nomeConversa} · @ chama um agente`
+                      : `Mensagem para ${nomeConversa} · aqui você não chama agentes`
+                    : undefined
+                }
+              />
+            </>
           )}
         </div>
       </section>
@@ -720,6 +727,7 @@ function Thread({
         ))}
       </div>
       <div className="conversa-rodape">
+        <AgendadasDaConversa ws={ws} conversaId={conversaId} threadId={threadId} />
         <CampoRascunho
           chave={{ pessoa: eu, ws, conversa: conversaId, thread: threadId }}
           anuncia={anuncia}
@@ -728,9 +736,104 @@ function Thread({
           envia={async (t) => {
             await api.envia(ws, conversaId, t, threadId)
           }}
+          agenda={async (t, quando) => {
+            await api.agendaMensagem(ws, conversaId, t, quando, threadId)
+            anuncia('Mensagem agendada.')
+          }}
         />
       </div>
     </aside>
+  )
+}
+
+const quandoSai = (t: number) => {
+  const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const hora = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(t))
+  const dias = Math.round((dia(new Date(t)) - dia(new Date())) / 86_400_000)
+  if (dias === 0) return `hoje, ${hora}`
+  if (dias === 1) return `amanhã, ${hora}`
+  return quandoSaiLongo(t)
+}
+
+const quandoSaiLongo = (t: number) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(t))
+
+/** As mensagens que a pessoa agendou para esta conversa (ou thread), com cancelar; e a que falhou, com o motivo. */
+function AgendadasDaConversa({
+  ws,
+  conversaId,
+  threadId,
+}: {
+  ws: string
+  conversaId: string
+  threadId: string | null
+}) {
+  const [lista, setLista] = useState<Agendada[]>([])
+  useEffect(() => {
+    let vivo = true
+    const carrega = () =>
+      api
+        .agendadas(ws)
+        .then((l) => {
+          if (vivo) setLista(l)
+        })
+        .catch(() => {})
+    carrega()
+    const para = ouveAvisos((a) => {
+      if (a.tipo === 'agendada') carrega()
+    })
+    return () => {
+      vivo = false
+      para()
+    }
+  }, [ws])
+  const daqui = lista.filter(
+    (a) =>
+      a.conversaId === conversaId &&
+      a.threadId === threadId &&
+      (a.estado === 'agendada' || (a.estado === 'falhou' && Date.now() - a.quando < 86_400_000)),
+  )
+  if (!daqui.length) return null
+  return (
+    <ul className="agendadas" aria-label="Mensagens agendadas">
+      {daqui.map((a) => (
+        <li key={a.id} className={`agendada ${a.estado}`}>
+          <Icone nome={a.estado === 'falhou' ? 'aviso' : 'relogio'} tamanho={13} />
+          <span className="agendada-quando">
+            {a.estado === 'falhou' ? `Não saiu (${a.motivo ?? 'erro'})` : `Sai ${quandoSai(a.quando)}`}
+          </span>
+          <span className="agendada-texto" title={a.texto}>
+            {a.texto}
+          </span>
+          {a.estado === 'falhou' && (
+            <button
+              type="button"
+              className="botao botao-fantasma botao-p agendada-acao"
+              onClick={() => {
+                api.tentaAgendadaDeNovo(ws, a.id).catch(() => {})
+              }}
+            >
+              Tentar de novo
+            </button>
+          )}
+          <button
+            type="button"
+            className="botao botao-fantasma botao-p agendada-acao"
+            onClick={() => {
+              api.cancelaAgendada(ws, a.id).catch(() => {})
+            }}
+          >
+            Cancelar
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 

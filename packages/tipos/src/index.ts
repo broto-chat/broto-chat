@@ -478,6 +478,23 @@ export interface Reacao {
   quem: { tipo: 'pessoa' | 'agente'; id: Id }[]
 }
 
+/** Mensagem que a pessoa escreveu para sair depois, no horário que escolheu. */
+export interface MensagemAgendada {
+  id: Id
+  workspaceId: Id
+  conversaId: Id
+  threadId: Id | null
+  pessoaId: Id
+  texto: string
+  quando: number
+  /** agendada, enviada, cancelada, ou falhou (com o motivo) */
+  estado: 'agendada' | 'enviada' | 'cancelada' | 'falhou'
+  motivo: string | null
+  mensagemId: Id | null
+  criadoEm: number
+  enviadaEm: number | null
+}
+
 export type EstadoExecucao = 'na_fila' | 'rodando' | 'esperando' | 'pronta' | 'falhou' | 'parada'
 
 export interface Execucao {
@@ -1703,6 +1720,7 @@ export const chaveApp = (conexaoId: Id) => `app:${conexaoId}`
 export type Aviso =
   | { tipo: 'mensagem'; conversaId: Id; mensagem: Mensagem }
   | { tipo: 'mensagem-alterada'; conversaId: Id; mensagem: Mensagem }
+  | { tipo: 'agendada'; agendada: MensagemAgendada }
   | { tipo: 'agente'; agente: Agente }
   | { tipo: 'execucao'; execucao: Execucao }
   | { tipo: 'aprovacao'; aprovacao: Aprovacao }

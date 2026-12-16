@@ -40,6 +40,7 @@ import {
   type Maquina,
   type Memoria,
   type Mensagem,
+  type MensagemAgendada,
   type Mudanca,
   mesmaLembranca,
   montaCaixa,
@@ -478,6 +479,7 @@ const eventos: Evento[] = []
 const discos = new Map<string, Map<string, string>>()
 const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
+const agendadas: MensagemAgendada[] = []
 const segredos = new Set(['ANTHROPIC_API_KEY'])
 const integracoesDemo: import('@broto/tipos').Integracao[] = [
   {
@@ -4524,6 +4526,28 @@ function trata(p: Pedido): [number, unknown] {
       break
     }
 
+    case 'agendadas': {
+      // a demonstração guarda as agendadas na memória e não as envia
+      if (!r3)
+        return [
+          200,
+          agendadas.map((a) => ({ ...a, onde: conversas.find((x) => x.id === a.conversaId)?.nome ?? '' })),
+        ]
+      const a = exige(agendadas.find((x) => x.id === r3))
+      if (m === 'DELETE') {
+        a.estado = 'cancelada'
+        avisa({ tipo: 'agendada', agendada: a })
+        return [200, { ...a, onde: '' }]
+      }
+      if (r4 === 'tentar-de-novo' && m === 'POST') {
+        a.estado = 'agendada'
+        a.motivo = null
+        a.quando = Date.now() + 60_000
+        avisa({ tipo: 'agendada', agendada: a })
+        return [200, { ...a, onde: '' }]
+      }
+      break
+    }
     case 'conversas': {
       if (!r3) {
         if (m === 'POST') {
@@ -4603,6 +4627,29 @@ function trata(p: Pedido): [number, unknown] {
         else adicionaParticipante(conv.id, alvo)
         avisa({ tipo: 'conversa', conversa: conversaParaLista(conv) })
         return [200, participantes.get(conv.id) ?? []]
+      }
+      if (r4 === 'agendadas' && m === 'POST') {
+        const conv = exige(conversas.find((x) => x.id === r3))
+        const quando = Number(b.quando)
+        if (!(quando > Date.now() + 60_000))
+          throw new ErroPedido(400, 'Escolha um horário daqui a pelo menos 1 minuto.')
+        const a: MensagemAgendada = {
+          id: `ag${agendadas.length + 1}`,
+          workspaceId: ws.id,
+          conversaId: conv.id,
+          threadId: (b.threadId as string | null) ?? null,
+          pessoaId: eu.id,
+          texto: String(b.texto ?? ''),
+          quando,
+          estado: 'agendada',
+          motivo: null,
+          mensagemId: null,
+          criadoEm: Date.now(),
+          enviadaEm: null,
+        }
+        agendadas.push(a)
+        avisa({ tipo: 'agendada', agendada: a })
+        return [201, { ...a, onde: conv.nome }]
       }
       if (r4 === 'lida') {
         conv.lidaEm = agora()

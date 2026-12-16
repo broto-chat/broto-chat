@@ -21,6 +21,7 @@ import { hora, iniciais } from './base'
 import { CartaoAprovacao, lembraPendente } from './CartaoAprovacao'
 import { CartaoDelegacao } from './Delegacao'
 import { ErroConta } from './ErroConta'
+import { DataEscolha, diaIso, Escolha } from './Escolha'
 import { CartaoProposta } from './Gestao'
 import { relogio, useGravador } from './gravador'
 import { Icone } from './Icone'
@@ -725,6 +726,74 @@ interface Pendente {
   erro?: string
 }
 
+const HORAS = Array.from(
+  { length: 48 },
+  (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`,
+)
+
+/** Os horários prontos: daqui a 1 hora, amanhã às 9h e a próxima segunda às 9h. */
+export function horariosProntos(agora = new Date()) {
+  const amanha = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1, 9, 0)
+  const segunda = new Date(
+    agora.getFullYear(),
+    agora.getMonth(),
+    agora.getDate() + ((8 - agora.getDay()) % 7 || 7),
+    9,
+    0,
+  )
+  const lista = [
+    { rotulo: 'Daqui a 1 hora', quando: agora.getTime() + 3_600_000 },
+    { rotulo: 'Amanhã às 9:00', quando: amanha.getTime() },
+  ]
+  // segunda que não é amanhã
+  if (segunda.getTime() !== amanha.getTime())
+    lista.push({ rotulo: 'Segunda às 9:00', quando: segunda.getTime() })
+  return lista
+}
+
+function EscolheHorario({ escolhe, fecha }: { escolhe: (quando: number) => void; fecha: () => void }) {
+  const [dia, setDia] = useState(diaIso(new Date(Date.now() + 86_400_000)))
+  const [hora, setHora] = useState('09:00')
+  const [h, m] = hora.split(':').map(Number)
+  const [a, mes, d] = dia.split('-').map(Number)
+  const escolhido = a && mes && d ? new Date(a, mes - 1, d, h ?? 9, m ?? 0).getTime() : 0
+  return (
+    <fieldset className="agenda-envio">
+      <legend className="discreto pequeno">Enviar depois, como você:</legend>
+      {horariosProntos().map((x) => (
+        <button
+          key={x.rotulo}
+          type="button"
+          className="botao botao-secundario botao-p"
+          onClick={() => escolhe(x.quando)}
+        >
+          {x.rotulo}
+        </button>
+      ))}
+      <span className="agenda-outro">
+        <DataEscolha rotulo="Dia" valor={dia} muda={setDia} limpar={false} tamanho="p" />
+        <Escolha
+          rotulo="Hora"
+          valor={hora}
+          opcoes={HORAS.map((x) => ({ valor: x, rotulo: x }))}
+          muda={setHora}
+        />
+        <button
+          type="button"
+          className="botao botao-principal botao-p"
+          disabled={escolhido < Date.now() + 60_000}
+          onClick={() => escolhe(escolhido)}
+        >
+          Agendar
+        </button>
+      </span>
+      <button type="button" className="botao-icone" aria-label="Fechar" onClick={fecha}>
+        <Icone nome="x" tamanho={14} />
+      </button>
+    </fieldset>
+  )
+}
+
 export function CampoMensagem({
   para,
   envia,
@@ -734,9 +803,12 @@ export function CampoMensagem({
   onDigitando,
   trabalhando,
   parar,
+  agenda,
 }: {
   para: string
   envia: (t: string, anexos?: string[], voz?: { anexo: string; duracaoMs: number }) => Promise<void>
+  /** enviar depois: o servidor manda no horário, como a pessoa; sem isto, o campo não agenda */
+  agenda?: ((t: string, quando: number) => Promise<void>) | undefined
   /** sobe um arquivo para a conversa (ADR 0068); sem isto, o campo não anexa */
   anexa?: ((f: File) => Promise<{ id: string }>) | undefined
   agente?: Agente | null | undefined
@@ -751,6 +823,7 @@ export function CampoMensagem({
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const [mais, setMais] = useState(false)
+  const [agendando, setAgendando] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const seletor = useRef<HTMLInputElement>(null)
   // arquivos escolhidos: sobem na hora e vão na mensagem pelo id (ADR 0068)
@@ -1107,17 +1180,50 @@ export function CampoMensagem({
             <span className="quadrado" />
           </button>
         ) : (
-          <button
-            type="button"
-            className="campo-enviar"
-            aria-label="Enviar"
-            disabled={(!texto.trim() && !prontos.length) || enviando || subindo}
-            onClick={manda}
-          >
-            <Icone nome="enviar" tamanho={16} />
-          </button>
+          <>
+            {agenda && texto.trim() && !pendentes.length && (
+              <button
+                type="button"
+                className="campo-enviar campo-agendar"
+                aria-label="Enviar depois"
+                title="Enviar depois"
+                aria-expanded={agendando}
+                disabled={enviando}
+                onClick={() => setAgendando((v) => !v)}
+              >
+                <Icone nome="relogio" tamanho={16} />
+              </button>
+            )}
+            <button
+              type="button"
+              className="campo-enviar"
+              aria-label="Enviar"
+              disabled={(!texto.trim() && !prontos.length) || enviando || subindo}
+              onClick={manda}
+            >
+              <Icone nome="enviar" tamanho={16} />
+            </button>
+          </>
         )}
       </div>
+      {agenda && agendando && texto.trim() && (
+        <EscolheHorario
+          fecha={() => setAgendando(false)}
+          escolhe={async (quando) => {
+            setErro('')
+            setEnviando(true)
+            try {
+              await agenda(texto.trim(), quando)
+              setTexto('')
+              setAgendando(false)
+            } catch (e) {
+              setErro((e as Error).message)
+            } finally {
+              setEnviando(false)
+            }
+          }}
+        />
+      )}
       {erro && <p className="erro-texto pequeno campo-erro">{erro}</p>}
     </div>
   )

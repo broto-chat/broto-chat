@@ -138,6 +138,18 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
     }
   }, [])
 
+  // agendou: o texto saiu do campo, então o rascunho também sai
+  const agenda = resto.agenda
+  const agendou = agenda
+    ? async (t: string, quando: number) => {
+        const c = atual.current
+        await agenda(t, quando)
+        rascunhos.apaga(c)
+        esquece()
+        ultimo.current = ''
+      }
+    : undefined
+
   const mandou = async (t: string, anexos?: string[], voz?: { anexo: string; duracaoMs: number }) => {
     const c = atual.current
     setFalhou(false)
@@ -183,7 +195,7 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
 
   return (
     <div ref={caixa} style={{ display: 'contents' }}>
-      <CampoMensagem key={k} {...resto} envia={mandou} />
+      <CampoMensagem key={k} {...resto} envia={mandou} {...(agendou ? { agenda: agendou } : {})} />
       {temLinha && (
         <p id={idLinha} className={`rascunho-linha ${falhou ? 'falhou' : ''}`}>
           {falhou ? (

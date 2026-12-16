@@ -6217,3 +6217,67 @@ kbd {
   gap: 8px;
   padding: 10px 12px;
 }
+
+/* enviar depois: o relógio ao lado de Enviar, os horários prontos e a lista do que vai sair */
+.campo-enviar.campo-agendar {
+  background: transparent;
+  color: var(--texto-suave);
+}
+.agenda-envio legend {
+  float: left;
+  padding: 0;
+}
+.agenda-envio {
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--superficie);
+}
+.agenda-outro {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.agendadas {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.agendada {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--acento) 8%, transparent);
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+.agendada.falhou {
+  background: color-mix(in srgb, var(--erro) 10%, transparent);
+}
+.agendada-acao {
+  flex: none;
+  min-height: 32px;
+  min-width: 32px;
+}
+.agendada-quando {
+  flex: none;
+  color: var(--texto);
+}
+.agendada-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

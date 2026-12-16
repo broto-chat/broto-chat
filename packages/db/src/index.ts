@@ -50,6 +50,7 @@ import {
   type MembroEquipe,
   type Memoria,
   type Mensagem,
+  type MensagemAgendada,
   type MetodoDecisao,
   type ModoResposta,
   type Mudanca,
@@ -238,6 +239,21 @@ const paraMensagem = (l: Linha): Mensagem => ({
   execucaoId: ou(l.execucao_id),
   criadoEm: n(l.criado_em),
   ...(l.respostas !== undefined ? { respostas: n(l.respostas) } : {}),
+})
+
+const paraAgendada = (l: Linha): MensagemAgendada => ({
+  id: s(l.id),
+  workspaceId: s(l.workspace_id),
+  conversaId: s(l.conversa_id),
+  threadId: ou(l.thread_id),
+  pessoaId: s(l.pessoa_id),
+  texto: s(l.texto),
+  quando: n(l.quando),
+  estado: s(l.estado) as MensagemAgendada['estado'],
+  motivo: ou(l.motivo),
+  mensagemId: ou(l.mensagem_id),
+  criadoEm: n(l.criado_em),
+  enviadaEm: l.enviada_em === null || l.enviada_em === undefined ? null : n(l.enviada_em),
 })
 
 const paraExecucao = (l: Linha): Execucao => ({
@@ -2008,6 +2024,86 @@ export class Banco {
     if (d.disparouEm !== undefined) campos.push('disparou_em = ?') && args.push(d.disparouEm)
     if (campos.length) this.roda(`UPDATE vigias SET ${campos.join(', ')} WHERE id = ?`, ...args, id)
     return this.vigia(id)
+  }
+
+  // ---- mensagens agendadas
+
+  criaAgendada(
+    d: Pick<MensagemAgendada, 'workspaceId' | 'conversaId' | 'threadId' | 'pessoaId' | 'texto' | 'quando'>,
+  ) {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO mensagens_agendadas (id, workspace_id, conversa_id, thread_id, pessoa_id, texto, quando, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.workspaceId,
+      d.conversaId,
+      d.threadId,
+      d.pessoaId,
+      d.texto,
+      d.quando,
+      Date.now(),
+    )
+    return this.agendada(id) as MensagemAgendada
+  }
+
+  agendada(id: Id): MensagemAgendada | null {
+    const l = this.um('SELECT * FROM mensagens_agendadas WHERE id = ?', id)
+    return l ? paraAgendada(l) : null
+  }
+
+  /** As da pessoa no workspace: as que ainda vão sair e as dos últimos 7 dias. */
+  agendadasDa(workspaceId: Id, pessoaId: Id, desde = Date.now() - 7 * 86_400_000): MensagemAgendada[] {
+    return this.todos(
+      `SELECT * FROM mensagens_agendadas WHERE workspace_id = ? AND pessoa_id = ?
+       AND (estado = 'agendada' OR coalesce(enviada_em, criado_em) >= ?) ORDER BY quando LIMIT 200`,
+      workspaceId,
+      pessoaId,
+      desde,
+    ).map(paraAgendada)
+  }
+
+  agendadasVencidas(agora: number, limite = 50): MensagemAgendada[] {
+    return this.todos(
+      "SELECT * FROM mensagens_agendadas WHERE estado = 'agendada' AND quando <= ? ORDER BY quando LIMIT ?",
+      agora,
+      limite,
+    ).map(paraAgendada)
+  }
+
+  /** Troca de estado só se ainda estiver como `de`: com dois servidores, só um envia. */
+  mudaAgendada(
+    id: Id,
+    de: MensagemAgendada['estado'],
+    para: Partial<
+      Pick<MensagemAgendada, 'estado' | 'motivo' | 'mensagemId' | 'enviadaEm' | 'texto' | 'quando'>
+    >,
+  ) {
+    const campos: string[] = []
+    const args: unknown[] = []
+    const mapa = {
+      estado: 'estado',
+      motivo: 'motivo',
+      mensagemId: 'mensagem_id',
+      enviadaEm: 'enviada_em',
+      texto: 'texto',
+      quando: 'quando',
+    } as const
+    for (const [k, col] of Object.entries(mapa)) {
+      const v = para[k as keyof typeof para]
+      if (v !== undefined) {
+        campos.push(`${col} = ?`)
+        args.push(v)
+      }
+    }
+    if (!campos.length) return false
+    const r = this.roda(
+      `UPDATE mensagens_agendadas SET ${campos.join(', ')} WHERE id = ? AND estado = ?`,
+      ...args,
+      id,
+      de,
+    )
+    return r.changes > 0
   }
 
   mensagem(id: Id): Mensagem | null {

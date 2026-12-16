@@ -105,6 +105,9 @@ export function avisoVisivel(
     // escopo da conversa mudou: só quem participa dela e vê o agente
     case 'escopo':
       return ou(participa(a.conversaId) === true && v.ve(a.agenteId))
+    // a mensagem agendada é só de quem a escreveu
+    case 'agendada':
+      return ou(a.agendada.pessoaId === v.pessoaId)
     case 'conversa': {
       const p = participa(a.conversa.id)
       if (p === true) return a

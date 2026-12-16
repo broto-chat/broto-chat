@@ -955,4 +955,23 @@ export const MIGRACOES: string[] = [
   ALTER TABLE rotinas ADD COLUMN token_hash TEXT;
   CREATE UNIQUE INDEX rotinas_token_hash ON rotinas(token_hash) WHERE token_hash IS NOT NULL;
   `,
+  // mensagens agendadas: a pessoa escreve agora e o servidor envia no horário, como ela
+  `
+  CREATE TABLE mensagens_agendadas (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    conversa_id TEXT NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+    thread_id TEXT,
+    pessoa_id TEXT NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE,
+    texto TEXT NOT NULL,
+    quando INTEGER NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'agendada',
+    motivo TEXT,
+    mensagem_id TEXT,
+    criado_em INTEGER NOT NULL,
+    enviada_em INTEGER
+  );
+  CREATE INDEX mensagens_agendadas_quando ON mensagens_agendadas (estado, quando);
+  CREATE INDEX mensagens_agendadas_pessoa ON mensagens_agendadas (pessoa_id, workspace_id);
+  `,
 ]

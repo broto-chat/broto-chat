@@ -27,6 +27,7 @@ import type {
   Maquina,
   Memoria,
   Mensagem,
+  MensagemAgendada,
   Mudanca,
   OrdemRegistrada,
   PacoteDeTime,
@@ -217,6 +218,8 @@ export interface Painel {
   grupos: typeof GRUPOS_FERRAMENTAS
 }
 /** a rotina como a lista mostra; `aviso`: por que a rotina do GitHub não está lendo os eventos */
+/** a mensagem agendada como a tela vê: com onde ela vai sair */
+export type Agendada = MensagemAgendada & { onde: string }
 export type RotinaD = Rotina & { descricao: string; aviso?: string }
 export interface PreviaTime {
   de: 'broto' | 'bundle'
@@ -490,6 +493,18 @@ export const api = {
   /** põe ou tira a sua reação a uma mensagem */
   reage: (ws: string, mensagemId: string, emoji: string) =>
     pede<Mensagem>('POST', w(ws, `/mensagens/${mensagemId}/reacao`), { emoji }),
+  /** enviar depois: o servidor manda no horário, como a pessoa */
+  agendaMensagem: (
+    ws: string,
+    conversaId: string,
+    texto: string,
+    quando: number,
+    threadId: string | null = null,
+  ) => pede<Agendada>('POST', w(ws, `/conversas/${conversaId}/agendadas`), { texto, quando, threadId }),
+  agendadas: (ws: string) => pede<Agendada[]>('GET', w(ws, '/agendadas')),
+  cancelaAgendada: (ws: string, id: string) => pede<Agendada>('DELETE', w(ws, `/agendadas/${id}`)),
+  tentaAgendadaDeNovo: (ws: string, id: string) =>
+    pede<Agendada>('POST', w(ws, `/agendadas/${id}/tentar-de-novo`)),
   /** vota numa enquete; lista vazia tira o voto (ADR 0078) */
   vota: (ws: string, mensagemId: string, opcoes: number[]) =>
     pede<Mensagem>('POST', w(ws, `/mensagens/${mensagemId}/voto`), { opcoes }),
