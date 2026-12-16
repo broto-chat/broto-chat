@@ -4,6 +4,7 @@ import { api, erroDaDecisao } from '../api'
 import { vai } from '../rota'
 import { muda, recarrega, recarregaCaixa, useEstado } from '../store'
 import { BotaoAprovar, type ComoAprovou } from '../ui/BotaoAprovar'
+import { BotaoDitar } from '../ui/BotaoDitar'
 import { Broto } from '../ui/Broto'
 import { Botao, duracao, iniciais, quando, Vazio } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
@@ -343,6 +344,7 @@ function PreviaCaixa({
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const aprovacoes = useEstado((e) => e.painel?.aprovacoes) ?? []
   const [resposta, setResposta] = useState('')
+  const campoResposta = useRef<HTMLTextAreaElement>(null)
   const [enviado, setEnviado] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: limpa a resposta ao trocar de item
   useEffect(() => {
@@ -413,6 +415,7 @@ function PreviaCaixa({
           }}
         >
           <textarea
+            ref={campoResposta}
             value={resposta}
             onChange={(e) => setResposta(e.target.value)}
             placeholder={a.threadId ? 'Responder na thread' : 'Responder na conversa'}
@@ -427,6 +430,7 @@ function PreviaCaixa({
           <div className="linha">
             {enviado && <span className="papel-texto-pronto pequeno">Enviado.</span>}
             <span className="espaco" />
+            <BotaoDitar ws={ws} campo={campoResposta} texto={resposta} muda={setResposta} />
             <Botao pequeno tipo="principal" icone="enviar" type="submit" disabled={!resposta.trim()}>
               Responder
             </Botao>
@@ -494,6 +498,7 @@ function PedidoRapido() {
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)
   const [pedido, setPedido] = useState('')
+  const campoPedido = useRef<HTMLInputElement>(null)
   const [para, setPara] = useState<string | null>(null)
   if (!painel) return null
   const agentes = painel.agentes.filter((a) => !a.pausado)
@@ -529,11 +534,13 @@ function PedidoRapido() {
           />
         </span>
         <input
+          ref={campoPedido}
           value={pedido}
           onChange={(e) => setPedido(e.target.value)}
           placeholder={`Peça algo para ${alvo.nome}`}
           aria-label="Pedido"
         />
+        <BotaoDitar ws={ws} campo={campoPedido} texto={pedido} muda={setPedido} />
         <button type="submit" className="enviar" aria-label="Enviar" disabled={!pedido.trim()}>
           <Icone nome="enviar" tamanho={17} />
         </button>

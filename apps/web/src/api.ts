@@ -29,6 +29,8 @@ import type {
   Memoria,
   Mensagem,
   MensagemAgendada,
+  ModeloVozLocal,
+  MotorVoz,
   Mudanca,
   OrdemRegistrada,
   PacoteDeTime,
@@ -48,6 +50,7 @@ import type {
   SaudeServidor,
   Sessao,
   Setor,
+  SituacaoVoz,
   Tarefa,
   Workspace,
 } from '@broto/tipos'
@@ -538,7 +541,7 @@ export const api = {
     texto: string,
     threadId: string | null = null,
     anexos: string[] = [],
-    voz?: { anexo: string; duracaoMs: number },
+    voz?: { anexo: string; duracaoMs: number; transcricao?: string },
   ) =>
     pede<Mensagem>('POST', w(ws, `/conversas/${id}/mensagens`), {
       texto,
@@ -563,6 +566,24 @@ export const api = {
     return d as { id: string }
   },
   urlAnexo: (ws: string, id: string) => `/api${w(ws, `/anexos/${id}`)}`,
+  /** se a fala vira texto neste espaço, com que motor, e os modelos locais */
+  voz: (ws: string) => pede<SituacaoVoz>('GET', w(ws, '/voz')),
+  escolheVoz: (ws: string, corpo: { motor: MotorVoz | null; chave?: string | null }) =>
+    pede<SituacaoVoz>('PUT', w(ws, '/voz'), corpo),
+  baixaVoz: (ws: string, id: ModeloVozLocal) => pede<SituacaoVoz>('POST', w(ws, `/voz/local/${id}`)),
+  apagaVoz: (ws: string, id: ModeloVozLocal) => pede<SituacaoVoz>('DELETE', w(ws, `/voz/local/${id}`)),
+  /** ditado: o WAV vira texto; nada fica gravado */
+  dita: async (ws: string, wav: Uint8Array<ArrayBuffer>) => {
+    const r = await fetch(`/api${w(ws, '/voz/transcreve')}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'audio/wav' },
+      body: new Blob([wav], { type: 'audio/wav' }),
+    })
+    const d = (await r.json().catch(() => ({}))) as { texto?: string; erro?: string }
+    if (!r.ok) throw new ErroApi(r.status, d.erro ?? 'Não deu para transcrever. Tente de novo.')
+    return d.texto ?? ''
+  },
   lida: (ws: string, id: string) => pede('POST', w(ws, `/conversas/${id}/lida`)),
   mudaConversa: (
     ws: string,

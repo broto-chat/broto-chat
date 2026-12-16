@@ -40,7 +40,8 @@ export function useGravador() {
     [],
   )
 
-  const comeca = async () => {
+  /** começa a gravar; passou do limite, a gravação para sozinha e `para` devolve o que gravou */
+  const comeca = async (limiteMs = LIMITE_VOZ_MS) => {
     if (rec.current) return
     if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia)
       throw new Error('Este navegador não grava áudio.')
@@ -57,7 +58,7 @@ export function useGravador() {
     relogioRef.current = setInterval(() => {
       const d = Date.now() - (rec.current?.inicio ?? Date.now())
       setDecorrido(d)
-      if (d >= LIMITE_VOZ_MS) rec.current?.mr.stop()
+      if (d >= limiteMs && rec.current?.mr.state === 'recording') rec.current.mr.stop()
     }, 200)
   }
 

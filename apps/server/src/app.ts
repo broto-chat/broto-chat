@@ -107,6 +107,7 @@ import {
   limiteDe,
   type Mensagem,
   type MensagemAgendada,
+  MODELOS_VOZ_LOCAIS,
   type Mudanca,
   marcadosNoTexto,
   montaCaixa,
@@ -135,6 +136,7 @@ import {
   type Rotina,
   redige,
   type Setor,
+  type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
   setoresVisiveis,
@@ -237,7 +239,8 @@ import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
-import { motorDeVoz, transcreve } from './voz'
+import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
+import { lePcm, VozLocal } from './vozLocal'
 import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
 
 type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
@@ -276,6 +279,8 @@ export interface Dependencias {
   buscaAtualizacao?: typeof fetch
   /** fetch do motor de transcrição das mensagens de voz (os testes trocam) */
   buscaVoz?: typeof fetch
+  /** os modelos de voz que rodam neste servidor (os testes trocam) */
+  vozLocal?: VozLocal
   /** fetch para api.telegram.org (os testes trocam) */
   fetchTelegram?: typeof fetch
   /** prévias de link nas mensagens (testes trocam a rede) */
@@ -4046,11 +4051,156 @@ export function criaApp(d: Dependencias) {
     })
   })
 
-  // se as mensagens de voz deste workspace viram texto (ADR 0077): a tela avisa quando não
-  w.get('/voz', (c) => {
+  // ---- voz: ditado no campo e mensagens de voz viram texto
+
+  const vozLocal = d.vozLocal ?? new VozLocal({ dataDir: cfg.DATA_DIR, log })
+  const motorDoWs = (ws: Workspace): MotorEscolhido | null =>
+    escolheMotorDeVoz({
+      motor: ws.ajustes.voz,
+      chave: (n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined,
+      contas: db.contasIa(ws.id),
+      chaveDaConta: (id) => chaves.get(`${ws.id}:conta-ia:${id}`) || '',
+    })
+  /** O que foi dito, ou null sem motor, com o modelo local ainda por baixar ou sem nada entendido. */
+  const transcreveNoWs = async (ws: Workspace, audio: Uint8Array, mime: string): Promise<string | null> => {
+    const m = motorDoWs(ws)
+    if (!m) return null
+    if (m.tipo === 'local') {
+      // o modelo local só lê WAV PCM; o ditado da tela já manda assim
+      const pcm = lePcm(audio)
+      if (!pcm || !vozLocal.pronto(m.modelo)) return null
+      return vozLocal.transcreve(m.modelo, pcm)
+    }
+    const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
+    return transcreve(m, audio, mime, { nomes, ...(d.buscaVoz ? { busca: d.buscaVoz } : {}) })
+  }
+  const situacaoVoz = (ws: Workspace): SituacaoVoz => {
+    const m = motorDoWs(ws)
+    const transcreve = m ? m.tipo === 'api' || vozLocal.pronto(m.modelo) : false
+    return {
+      transcreve,
+      motor: ws.ajustes.voz ?? null,
+      usando: m && transcreve ? m.descricao : null,
+      localDisponivel: vozLocal.disponivel,
+      locais: vozLocal.modelos.map((id) => ({ id, situacao: vozLocal.situacao(id) })),
+      chaveGuardada: Boolean(chaves.get(`${ws.id}:VOZ_API_KEY`)),
+    }
+  }
+
+  // se a fala vira texto neste workspace, com que motor, e como andam os modelos locais
+  w.get('/voz', (c) => c.json(situacaoVoz(c.get('workspace'))))
+
+  const esquemaMotorVoz = z.discriminatedUnion('tipo', [
+    z.object({ tipo: z.literal('local'), modelo: z.enum(['parakeet-tdt-v3', 'whisper-small']) }),
+    z.object({
+      tipo: z.literal('conta'),
+      contaId: z.string().min(1).max(80),
+      modelo: z.string().trim().min(1).max(120),
+    }),
+    z.object({
+      tipo: z.literal('chave'),
+      provedor: z.enum(['openai', 'groq', 'outro']),
+      url: z
+        .url({ protocol: /^https?$/ })
+        .max(500)
+        .optional(),
+      modelo: z.string().trim().min(1).max(120),
+    }),
+  ])
+
+  /** Escolhe o motor de voz; quem pode é quem cuida das chaves de IA, como em VOZ_URL. */
+  w.put('/voz', async (c) => {
+    exige(c, 'chaves.ia')
+    const antes = c.get('workspace')
+    const b = await corpo(
+      c,
+      z.object({
+        motor: esquemaMotorVoz.nullable(),
+        // só no modo chave: o texto troca a chave guardada; null apaga; sem o campo, fica a que há
+        chave: z.string().trim().min(1).max(2000).nullable().optional(),
+      }),
+    )
+    const motor = b.motor
+    if (motor?.tipo === 'conta') {
+      const conta = doWs(db.contaIa(motor.contaId), antes)
+      if (conta.removidaEm || conta.provedor !== 'openai')
+        throw new ErroPedido(400, 'Essa conta não transcreve. Use uma conta da OpenAI ou do Groq.')
+    }
+    if (motor?.tipo === 'chave' && motor.provedor === 'outro' && !motor.url)
+      throw new ErroPedido(400, 'Falta o endereço do serviço.')
+    if (motor?.tipo === 'local' && !vozLocal.disponivel)
+      throw new ErroPedido(409, 'Este servidor não roda modelos de voz locais.')
+    if (b.chave) db.guardaSegredo(antes.id, 'VOZ_API_KEY', await cifra.cifra(b.chave))
+    else if (b.chave === null) db.apagaSegredo(antes.id, 'VOZ_API_KEY')
+    if (b.chave !== undefined) await carregaChaves(antes.id)
+    const ws = db.atualizaWorkspace(antes.id, { ajustes: { voz: motor } }) ?? antes
+    db.registra({
+      workspaceId: antes.id,
+      tipo: 'voz.motor',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: motor
+        ? `Escolheu o motor de voz: ${motorDoWs(ws)?.descricao ?? motor.tipo}`
+        : 'Voltou a voz ao automático',
+      dados: {
+        tipo: motor?.tipo ?? 'automatico',
+        chave: b.chave === undefined ? 'mantida' : b.chave ? 'trocada' : 'apagada',
+      },
+    })
+    avisa(antes.id, { tipo: 'workspace' })
+    return c.json(situacaoVoz(ws))
+  })
+
+  w.post('/voz/local/:modelo', (c) => {
+    exige(c, 'chaves.ia')
+    const id = MODELOS_VOZ_LOCAIS.find((x) => x.id === c.req.param('modelo'))?.id
+    if (!id) throw new ErroPedido(404, 'Modelo de voz desconhecido.')
+    try {
+      vozLocal.baixa(id)
+    } catch (e) {
+      throw new ErroPedido(409, (e as Error).message)
+    }
+    return c.json(situacaoVoz(c.get('workspace')), 202)
+  })
+
+  w.delete('/voz/local/:modelo', async (c) => {
+    exige(c, 'chaves.ia')
     const ws = c.get('workspace')
-    const m = motorDeVoz((n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined)
-    return c.json({ transcreve: Boolean(m) })
+    const id = MODELOS_VOZ_LOCAIS.find((x) => x.id === c.req.param('modelo'))?.id
+    if (!id) throw new ErroPedido(404, 'Modelo de voz desconhecido.')
+    // o modelo é do servidor inteiro: não apaga o que outro workspace está usando
+    const emUso = db
+      .todosWorkspaces()
+      .filter((x) => x.id !== ws.id && x.ajustes.voz?.tipo === 'local' && x.ajustes.voz.modelo === id)
+    if (emUso.length) throw new ErroPedido(409, 'Outro espaço deste servidor usa este modelo.')
+    await vozLocal.apaga(id).catch((e) => {
+      throw new ErroPedido(409, (e as Error).message)
+    })
+    return c.json(situacaoVoz(ws))
+  })
+
+  /** Ditado: o áudio em WAV vira texto, que volta para o campo. Nada é gravado. */
+  w.post('/voz/transcreve', async (c) => {
+    const ws = c.get('workspace')
+    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    // corpo cru de áudio: um formulário de outro site não consegue mandar este tipo sem pré-voo
+    if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
+    const m = motorDoWs(ws)
+    if (!m)
+      throw new ErroPedido(
+        409,
+        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
+      )
+    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
+      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
+    const audio = new Uint8Array(await c.req.arrayBuffer())
+    if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
+    try {
+      return c.json({ texto: (await transcreveNoWs(ws, audio, tipo)) ?? '' })
+    } catch (e) {
+      log.warn('ditado falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
+    }
   })
 
   /**
@@ -4065,7 +4215,7 @@ export function criaApp(d: Dependencias) {
       threadId: string | null
       onde?: 'conversa' | 'notch' | undefined
       anexos: string[]
-      voz?: { anexo: string; duracaoMs: number } | undefined
+      voz?: { anexo: string; duracaoMs: number; transcricao?: string | undefined } | undefined
       /** logo depois de gravar, antes do resto: quem chama guarda o id mesmo que o resto falhe */
       aoGravar?: ((mensagemId: Id) => void) | undefined
     },
@@ -4089,16 +4239,12 @@ export function criaApp(d: Dependencias) {
       const audio = anexos.find((a) => a.id === b.voz?.anexo)
       if (!audio || !audio.mime.startsWith('audio/'))
         throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
-      const motorVoz = motorDeVoz((n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined)
-      let dito: string | null = null
-      if (motorVoz) {
+      // a tela já transcreveu pelo ditado (o modelo local só lê WAV); senão, o servidor tenta
+      let dito: string | null = b.voz.transcricao?.trim() || null
+      if (!dito) {
         const dados = await readFile(caminhoDoAnexo(cfg.DATA_DIR, ws.id, audio.id)).catch(() => null)
-        const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
         if (dados)
-          dito = await transcreve(motorVoz, new Uint8Array(dados), audio.mime, {
-            nomes,
-            ...(d.buscaVoz ? { busca: d.buscaVoz } : {}),
-          }).catch((e) => {
+          dito = await transcreveNoWs(ws, new Uint8Array(dados), audio.mime).catch((e) => {
             log.warn('transcrição falhou', { erro: String(e) })
             return null
           })
@@ -4244,7 +4390,12 @@ export function criaApp(d: Dependencias) {
         anexos: z.array(z.string().min(1).max(40)).max(10).default([]),
         // mensagem de voz (ADR 0077): o áudio é um dos anexos; o texto vem da transcrição
         voz: z
-          .object({ anexo: z.string().min(1).max(40), duracaoMs: z.number().int().min(0).max(900_000) })
+          .object({
+            anexo: z.string().min(1).max(40),
+            duracaoMs: z.number().int().min(0).max(900_000),
+            // o que o ditado da tela já ouviu
+            transcricao: z.string().trim().max(20_000).optional(),
+          })
           .optional(),
       }),
     )

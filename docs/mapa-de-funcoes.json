@@ -170,6 +170,12 @@
       "oQue": "Contas de IA, ordem de uso e gasto."
     },
     {
+      "id": "ajustes-ia-voz",
+      "nome": "IA e uso: voz",
+      "rota": "/ajustes/ia/voz",
+      "oQue": "Quem transforma a fala em texto: modelo neste servidor, conta de IA ou chave nova."
+    },
+    {
       "id": "ajustes-apps",
       "nome": "Apps",
       "rota": "/ajustes/apps",
