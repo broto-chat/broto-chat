@@ -1,4 +1,10 @@
-import { type EstadoTarefa, EVENTOS_ROTINA_GITHUB, type Execucao, type Tarefa } from '@broto/tipos'
+import {
+  type EstadoTarefa,
+  EVENTOS_ROTINA_GITHUB,
+  type Execucao,
+  repoValido,
+  type Tarefa,
+} from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, type RotinaD } from '../api'
@@ -13,6 +19,7 @@ import { opcoesAgentes } from '../ui/opcoes'
 import { PaginaComAbas } from '../ui/Pagina'
 import { Provas } from '../ui/Provas'
 import { Operacao } from './Operacao'
+import { fraseDoAviso } from './rotinaAviso'
 
 const ABAS: [string, string][] = [
   ['tarefas', 'Tarefas'],
@@ -620,10 +627,17 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
   const [repo, setRepo] = useState('')
   const [instrucao, setInstrucao] = useState('')
   const [erro, setErro] = useState('')
+  const [erroRepo, setErroRepo] = useState('')
   const [url, setUrl] = useState<string | null>(null)
   const cria = async (e: FormEvent) => {
     e.preventDefault()
     setErro('')
+    if (gatilho === 'github') {
+      const r = repo.trim()
+      if (!r) return setErroRepo('Informe o repositório, no formato dono/repo.')
+      if (!repoValido(r.replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '')))
+        return setErroRepo('Use o formato dono/repo.')
+    }
     try {
       const criada = await api.criaRotina(ws, {
         agenteId: agente,
@@ -687,15 +701,24 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
             <Campo rotulo="Repositório">
               <input
                 value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                required
+                onChange={(e) => {
+                  setRepo(e.target.value)
+                  setErroRepo('')
+                }}
+                aria-invalid={erroRepo ? true : undefined}
+                aria-describedby={erroRepo ? 'erro-repo-rotina' : undefined}
                 placeholder="dono/repo"
               />
+              {erroRepo && (
+                <span id="erro-repo-rotina" role="alert" className="erro-texto">
+                  {erroRepo}
+                </span>
+              )}
             </Campo>
           </div>
           <p className="discreto pequeno">
-            O agente recebe o PR, a issue ou o comentário como dado. Com o GitHub conectado, o broto lê os
-            eventos do repositório a cada minuto; num servidor público com o app do GitHub, chega na hora.
+            O agente recebe o PR, a issue ou o comentário como dado. Com o GitHub conectado, o broto confere a
+            cada minuto.
           </p>
         </>
       ) : (
@@ -762,7 +785,7 @@ function Rotinas() {
             {r.ultimaEm ? ` · última ${quando(r.ultimaEm)}` : ''}
           </span>
           {r.gatilho === 'webhook' && r.temEndereco && <EnderecoWebhook rotina={r} />}
-          {r.aviso && <span className="item-sub aviso-rotina">Não está lendo o GitHub: {r.aviso}</span>}
+          {r.aviso && <span className="item-sub aviso-rotina">{fraseDoAviso(r.aviso)}</span>}
         </span>
         {/* só o que precisa de atenção ganha selo: a última vez que falhou */}
         <span className="rotina-selo">
