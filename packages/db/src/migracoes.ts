@@ -974,4 +974,8 @@ export const MIGRACOES: string[] = [
   CREATE INDEX mensagens_agendadas_quando ON mensagens_agendadas (estado, quando);
   CREATE INDEX mensagens_agendadas_pessoa ON mensagens_agendadas (pessoa_id, workspace_id);
   `,
+  // cabeçalhos extras das conexões com apps: os nomes ficam aqui, os valores no cofre
+  `
+  ALTER TABLE conexoes ADD COLUMN cabecalhos TEXT NOT NULL DEFAULT '[]';
+  `,
 ]

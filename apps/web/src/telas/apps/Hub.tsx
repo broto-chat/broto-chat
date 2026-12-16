@@ -6,7 +6,7 @@ import {
   type CategoriaApp,
   type Conexao,
 } from '@broto/tipos'
-import { useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { api, type EstadoGithubApp } from '../../api'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
@@ -14,6 +14,7 @@ import { Broto } from '../../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
 import { Icone } from '../../ui/Icone'
+import { Menu } from '../../ui/Menu'
 import { ConectarApp, ESTADO, IconeApp, ListaFerramentas } from '../Apps'
 import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
@@ -379,6 +380,9 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
   const [entrar, setEntrar] = useState('')
   const [apagar, setApagar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
+  const [janela, setJanela] = useState<'reconectar' | 'outra' | null>(null)
+  const [renomeando, setRenomeando] = useState<string | null>(null)
+  const [erroNome, setErroNome] = useState('')
   if (!c)
     return (
       <>
@@ -408,16 +412,52 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
     await api.apagaConexao(ws, c.id)
     voltar()
   }
+  const renomeia = async (e: FormEvent) => {
+    e.preventDefault()
+    const novo = (renomeando ?? '').trim()
+    if (!novo || novo === c.nome) return setRenomeando(null)
+    try {
+      await api.mudaConexao(ws, c.id, { nome: novo })
+      setRenomeando(null)
+      setErroNome('')
+    } catch (x) {
+      setErroNome((x as Error).message)
+    }
+  }
   return (
     <>
       <Voltar voltar={voltar} />
       <header className="detalhe-app-topo">
         <IconeApp app={c.app} nome={c.nome} tamanho={56} />
         <div className="item-textos">
-          <h2>{c.nome}</h2>
+          {renomeando === null ? (
+            <h2>{c.nome}</h2>
+          ) : (
+            <form className="renomear-conexao" onSubmit={renomeia}>
+              <input
+                aria-label="Nome da conexão"
+                value={renomeando}
+                maxLength={60}
+                onChange={(e) => setRenomeando(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setRenomeando(null)}
+              />
+              <Botao pequeno tipo="principal" type="submit">
+                Salvar
+              </Botao>
+              <Botao pequeno tipo="fantasma" onClick={() => setRenomeando(null)}>
+                Cancelar
+              </Botao>
+            </form>
+          )}
+          {erroNome && <span className="erro-texto">{erroNome}</span>}
           <span className="item-sub">
             <Etiqueta papel={info.papel}>{info.texto}</Etiqueta> {ondeRoda(c)} · desde {quando(c.criadoEm)}
           </span>
+          {c.cabecalhos.length > 0 && (
+            <span className="item-sub">
+              Envia também: <code>{c.cabecalhos.join(', ')}</code>. Para mudar, use Reconectar.
+            </span>
+          )}
         </div>
         <span className="espaco" />
         <Botao
@@ -433,7 +473,39 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
           ligado={c.estado !== 'desligada'}
           muda={(v) => api.mudaConexao(ws, c.id, { ligada: v })}
         />
+        <Menu
+          rotulo={`Mais ações de ${c.nome}`}
+          itens={[
+            ...(c.autenticacao === 'github-app'
+              ? []
+              : [{ rotulo: 'Reconectar', icone: 'reiniciar', faz: () => setJanela('reconectar') }]),
+            { rotulo: 'Renomear', icone: 'lapis', faz: () => setRenomeando(c.nome) },
+            ...(c.autenticacao === 'github-app'
+              ? []
+              : [
+                  {
+                    rotulo: `Adicionar outra conta do ${c.nome}`,
+                    icone: 'mais',
+                    faz: () => setJanela('outra'),
+                  },
+                ]),
+            {
+              rotulo: 'Desconectar',
+              icone: 'lixo',
+              perigo: true,
+              separa: true,
+              faz: () => {
+                setApagar(true)
+                requestAnimationFrame(() =>
+                  document.getElementById('remover-conexao')?.scrollIntoView({ block: 'center' }),
+                )
+              },
+            },
+          ]}
+        />
       </header>
+      {janela === 'reconectar' && <ConectarApp app={c.app} reconectar={c} fecha={() => setJanela(null)} />}
+      {janela === 'outra' && <ConectarApp app={c.app} base={c} fecha={() => setJanela(null)} />}
       {c.erro && c.estado !== 'ligada' && <p className="papel-texto-erro">{c.erro}</p>}
       <RotinaSugerida conexao={c} />
       {entrar && (
@@ -484,7 +556,7 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
         )}
       </section>
 
-      <section className="grupo-apps">
+      <section className="grupo-apps" id="remover-conexao">
         <Botao pequeno tipo={apagar ? 'perigo' : 'fantasma'} icone="lixo" onClick={remove}>
           {apagar ? `Confirmar: remover ${c.nome}` : 'Remover a conexão'}
         </Botao>

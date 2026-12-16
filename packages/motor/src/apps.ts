@@ -5,7 +5,9 @@ import {
   type Agente,
   type Aviso,
   CATALOGO_APPS,
+  type CabecalhoConexao,
   type Conexao,
+  cabecalhoInvalido,
   chaveApp,
   type FerramentaApp,
   type Id,
@@ -70,6 +72,7 @@ interface DadosOAuth {
 const segredoToken = (id: Id) => `conexao:${id}:token`
 const segredoOAuth = (id: Id) => `conexao:${id}:oauth`
 const segredoCliente = (id: Id) => `conexao:${id}:cliente`
+const segredoCabecalhos = (id: Id) => `conexao:${id}:cabecalhos`
 
 /** Nome de ferramenta aceito pelos provedores: letras, números, _ e -, até 64. */
 const nomeFerramenta = (slug: string, nome: string) =>
@@ -98,8 +101,9 @@ export function appOficial(c: Pick<Conexao, 'app' | 'url' | 'transporte' | 'aute
   if (!cat || cat.transporte !== 'http') return false
   try {
     const a = new URL(c.url)
-    const b = new URL(cat.url)
-    return a.protocol === 'https:' && a.origin === b.origin
+    // o endereço padrão ou um dos regionais do próprio fornecedor (ex.: Datadog EU)
+    const origens = [cat.url, ...(cat.enderecos ?? []).map((e) => e.url)].map((u) => new URL(u).origin)
+    return a.protocol === 'https:' && origens.includes(a.origin)
   } catch {
     return false
   }
@@ -252,6 +256,16 @@ export class Apps {
     }
     const url = new URL(c.url)
     const headers: Record<string, string> = {}
+    // os cabeçalhos extras da pessoa vêm primeiro: a autenticação da conexão vale por cima deles
+    if (c.cabecalhos.length) {
+      const guardados = await this.o.cofre.le(c.workspaceId, segredoCabecalhos(c.id))
+      for (const h of guardados ? (JSON.parse(guardados) as CabecalhoConexao[]) : []) {
+        if (cabecalhoInvalido(h)) continue
+        // o token do app do GitHub não divide o pedido com outro Authorization
+        if (c.autenticacao === 'github-app' && h.nome.toLowerCase() === 'authorization') continue
+        headers[h.nome] = h.valor
+      }
+    }
     if (c.autenticacao === 'token') {
       const t = await this.o.cofre.le(c.workspaceId, segredoToken(c.id))
       if (!t) throw new Error('falta o token desta conexão')
@@ -491,6 +505,17 @@ export class Apps {
     return conexao ? { conexao, impressao: t.impressao } : null
   }
 
+  /** O nome que o próprio servidor dá a si (o `serverInfo` do MCP), para a conexão sem nome. */
+  async nomeDoServidor(c: Conexao): Promise<string | null> {
+    try {
+      const info = (await this.cliente(c)).getServerVersion() as { name?: string; title?: string } | undefined
+      const nome = (info?.title || info?.name || '').replace(/\s+/g, ' ').trim()
+      return nome ? nome.slice(0, 60) : null
+    } catch {
+      return null
+    }
+  }
+
   /**
    * Começa a entrada por OAuth: registra o cliente se preciso e devolve a URL para a pessoa
    * abrir. Se os tokens guardados ainda valem, liga direto e devolve null.
@@ -521,4 +546,9 @@ export class Apps {
   }
 }
 
-export const segredosDaConexao = { token: segredoToken, oauth: segredoOAuth, cliente: segredoCliente }
+export const segredosDaConexao = {
+  token: segredoToken,
+  oauth: segredoOAuth,
+  cliente: segredoCliente,
+  cabecalhos: segredoCabecalhos,
+}

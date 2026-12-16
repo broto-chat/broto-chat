@@ -482,6 +482,51 @@ describe('apps (MCP)', () => {
   })
 })
 
+describe('cabeçalhos extras da conexão', () => {
+  test('vão em cada pedido; a autenticação da conexão vale por cima; inválido não sai', async () => {
+    const db = new Banco()
+    const p = db.criaPessoa('h@b.c', 'Hil', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const enviados: Record<string, string>[] = []
+    const segredos: Record<string, string> = {}
+    const apps = new Apps({
+      db,
+      avisa: () => {},
+      publicUrl: 'http://localhost:3000',
+      cofre: { le: async (_w, nome) => segredos[nome], grava: async () => {} },
+      rede: {
+        excecoes: ['127.0.0.1:8766'],
+        fetch: async (_u, init) => {
+          enviados.push(Object.fromEntries(new Headers(init?.headers).entries()))
+          return new Response('fora do ar', { status: 503 })
+        },
+      },
+    })
+    const c0 = db.criaConexao({
+      workspaceId: w.id,
+      app: 'mcp',
+      nome: 'Gateway',
+      slug: 'gateway',
+      transporte: 'http',
+      url: 'http://127.0.0.1:8766/mcp',
+      args: [],
+      autenticacao: 'token',
+    })
+    const c = db.atualizaConexao(c0.id, { cabecalhos: ['X-API-Key', 'Authorization', 'Host'] }) ?? c0
+    segredos[`conexao:${c.id}:token`] = 'tok_da_conexao'
+    segredos[`conexao:${c.id}:cabecalhos`] = JSON.stringify([
+      { nome: 'X-API-Key', valor: 'chave-gateway' },
+      { nome: 'Authorization', valor: 'Bearer do-cabecalho' },
+      { nome: 'Host', valor: 'outro.exemplo' },
+    ])
+    await apps.testa(c)
+    expect(enviados[0]?.['x-api-key']).toBe('chave-gateway')
+    expect(enviados[0]?.authorization).toBe('Bearer tok_da_conexao')
+    expect(enviados[0]?.host).toBeUndefined()
+    await apps.encerra()
+  })
+})
+
 describe('conexão pelo app do GitHub', () => {
   test('o token do app nunca sai para outro endereço', async () => {
     const db = new Banco()

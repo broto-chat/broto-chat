@@ -636,6 +636,7 @@ function criaConexao(app: string, d: Partial<Conexao> = {}): Conexao {
     criadoEm: agora(),
     atualizadoEm: agora(),
     ...d,
+    cabecalhos: d.cabecalhos ?? [],
   }
   conexoes.push(c)
   return c
@@ -5044,12 +5045,16 @@ function trata(p: Pedido): [number, unknown] {
         if (m === 'POST') {
           const app = String(b.app ?? 'mcp')
           const nome = String(b.nome ?? CATALOGO_APPS.find((x) => x.id === app)?.nome ?? 'App')
+          const auth = b.autenticacao === 'automatico' ? 'nenhuma' : b.autenticacao
           const c = criaConexao(app, {
             nome,
+            ...(Array.isArray(b.cabecalhos)
+              ? { cabecalhos: (b.cabecalhos as { nome: string }[]).map((h) => h.nome) }
+              : {}),
             ...(typeof b.url === 'string' ? { url: b.url } : {}),
             ...(Array.isArray(b.args) ? { args: b.args as string[] } : {}),
             ...(b.transporte ? { transporte: b.transporte as Conexao['transporte'] } : {}),
-            ...(b.autenticacao ? { autenticacao: b.autenticacao as Conexao['autenticacao'] } : {}),
+            ...(auth ? { autenticacao: auth as Conexao['autenticacao'] } : {}),
           })
           const quem = (b.agentes as string[] | undefined) ?? agentes.map((x) => x.id)
           for (const ag of agentes) {
@@ -5064,7 +5069,9 @@ function trata(p: Pedido): [number, unknown] {
         return [200, conexoes]
       }
       const c = exige(conexoes.find((x) => x.id === r3))
-      if (r4 === 'testar') {
+      if (r4 === 'testar' || r4 === 'reconectar') {
+        if (r4 === 'reconectar' && Array.isArray(b.cabecalhos))
+          c.cabecalhos = (b.cabecalhos as { nome: string }[]).map((h) => h.nome)
         Object.assign(c, { estado: 'ligada', erro: null, atualizadoEm: agora() })
         if (!c.ferramentas.length) c.ferramentas = FERRAMENTAS_DEMO[c.app] ?? FERRAMENTAS_DEMO.mcp ?? []
         avisa({ tipo: 'conexao', conexao: c })

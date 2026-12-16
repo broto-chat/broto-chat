@@ -489,6 +489,7 @@ const paraConexao = (l: Linha): Conexao => ({
   estado: s(l.estado) as Conexao['estado'],
   erro: ou(l.erro),
   ferramentas: json(l.ferramentas, []),
+  cabecalhos: json(l.cabecalhos, []),
   criadoEm: n(l.criado_em),
   atualizadoEm: n(l.atualizado_em),
 })
@@ -3532,7 +3533,12 @@ export class Banco {
 
   atualizaConexao(
     id: Id,
-    d: Partial<Pick<Conexao, 'nome' | 'url' | 'args' | 'estado' | 'erro' | 'ferramentas'>> & {
+    d: Partial<
+      Pick<
+        Conexao,
+        'nome' | 'url' | 'args' | 'estado' | 'erro' | 'ferramentas' | 'cabecalhos' | 'autenticacao'
+      >
+    > & {
       oauthEstado?: string | null
     },
   ) {
@@ -3540,7 +3546,8 @@ export class Banco {
     if (!c) return null
     const atual = this.um('SELECT oauth_estado FROM conexoes WHERE id = ?', id)
     this.roda(
-      `UPDATE conexoes SET nome = ?, url = ?, args = ?, estado = ?, erro = ?, ferramentas = ?, oauth_estado = ?, atualizado_em = ?
+      `UPDATE conexoes SET nome = ?, url = ?, args = ?, estado = ?, erro = ?, ferramentas = ?, oauth_estado = ?,
+       cabecalhos = ?, autenticacao = ?, atualizado_em = ?
        WHERE id = ?`,
       d.nome ?? c.nome,
       d.url ?? c.url,
@@ -3549,6 +3556,8 @@ export class Banco {
       d.erro === undefined ? c.erro : d.erro,
       JSON.stringify(d.ferramentas ?? c.ferramentas),
       d.oauthEstado === undefined ? (atual?.oauth_estado ?? null) : d.oauthEstado,
+      JSON.stringify(d.cabecalhos ?? c.cabecalhos),
+      d.autenticacao ?? c.autenticacao,
       Date.now(),
       id,
     )
