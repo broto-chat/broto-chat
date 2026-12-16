@@ -1,4 +1,4 @@
-# 0132. Segurança do repositório: main protegida, versões imutáveis e pipeline de lançamento fechado
+# 0133. Segurança do repositório: main protegida, versões imutáveis e pipeline de lançamento fechado
 
 Data: 16/12/2026 · Estado: aceito
 

@@ -43,7 +43,8 @@ export const MEDIDAS_FLUTUANTE = {
   topo: 10,
   recolhido: { w: 150, h: 32 },
   aviso: { w: 440, h: 58 },
-  aberto: { w: 660, pede: 220, conversa: 290 },
+  /** o aberto tem a mesma altura nas duas abas: o cartão e, embaixo, o campo de pedir */
+  aberto: { w: 660, h: 290 },
 } as const
 
 export const DURACAO_AVISO_MS = 3000
@@ -400,12 +401,7 @@ export class AjudanteNotch {
   area(quem = this.dono ?? 'principal'): AreaNotch {
     const M = MEDIDAS_FLUTUANTE
     const vista = this.vistaDe(quem)
-    const t =
-      vista === 'aberto'
-        ? { w: M.aberto.w, h: this.aba === 'conversa' ? M.aberto.conversa : M.aberto.pede }
-        : vista === 'aviso'
-          ? M.aviso
-          : M.recolhido
+    const t = vista === 'aberto' ? M.aberto : vista === 'aviso' ? M.aviso : M.recolhido
     return { x: Math.round((M.janela.w - t.w) / 2), y: M.topo, w: t.w, h: t.h }
   }
 

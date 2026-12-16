@@ -149,7 +149,6 @@ _ = NotificationCenter.default.addObserver(
 
 ajudante.aoMudar = {
   let escolhidas = ajudante.telas
-  let conteudo = ConteudoAberto(conversa: ajudante.aba == .conversa)
   let teclado = ajudante.digitando
   let donoAgora = dono
   // só duas cenas: a da tela do mouse e a das outras (montadas aqui, na fila do ajudante)
@@ -165,7 +164,7 @@ ajudante.aoMudar = {
     }
     for (n, notch) in notches {
       let (cena, area) = n == donoAgora ? doDono : dasOutras
-      notch.aplica(cena: cena, vista: area, conteudo: conteudo)
+      notch.aplica(cena: cena, vista: area)
       notch.aceitaTeclado(teclado && n == donoAgora)
     }
   }

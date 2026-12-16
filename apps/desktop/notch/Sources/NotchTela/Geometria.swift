@@ -49,9 +49,8 @@ public struct DadosTela: Equatable {
 /// Medidas do painel. O painel já nasce do tamanho do notch aberto (passo 3); fora da ilha o
 /// clique atravessa.
 public enum Medidas {
-  /// O painel nasce do tamanho máximo do aberto: 660 de largura e a altura da faixa
-  /// com o cartão da conversa, o mais alto. O aberto de verdade pode ser menor (a aba "pede você")
-  /// e o clique fora dele atravessa.
+  /// O painel nasce com folga sobre o aberto: 660 de largura e a altura do aberto na faixa mais
+  /// alta. Fora do aberto o clique atravessa.
   public static let larguraAberta: CGFloat = 660
   public static let alturaAberta: CGFloat = 340
   /// recolhido: uma orelha de cada lado do notch, para o braço direito e o "pede você"
@@ -165,42 +164,29 @@ extension Medidas {
 
 extension Medidas {
   /// o aberto: a faixa do notch guarda as abas e o "trabalhando"; abaixo dela, 4 pt e o
-  /// cartão; 10 pt de borda embaixo
+  /// cartão da aba; embaixo do cartão, o campo de pedir à Seiva, o mesmo nas duas abas (8 pt,
+  /// o campo de 44, 4 pt e o aviso do cofre); 10 pt de borda embaixo
   public static let folgaTopo: CGFloat = 4
-  public static let cartaoPede: CGFloat = 200
-  public static let cartaoConversa: CGFloat = 270
+  public static let cartao: CGFloat = 200
+  public static let campo: CGFloat = 70
   public static let respiroBaixo: CGFloat = 10
 }
 
-/// O que o aberto mostra, do ponto de vista do tamanho: a aba "pede você" ou a conversa.
-public struct ConteudoAberto: Equatable {
-  public var conversa: Bool
-
-  public init(conversa: Bool = false) {
-    self.conversa = conversa
-  }
-}
-
-/// Largura do aberto: sempre 660.
-public func larguraDoAberto(_ c: ConteudoAberto) -> CGFloat {
-  Medidas.larguraAberta
-}
-
-/// Altura do aberto: a faixa da ilha, a folga, o cartão da aba e o respiro.
-public func alturaDoAberto(faixa: CGFloat, _ c: ConteudoAberto) -> CGFloat {
-  faixa + Medidas.folgaTopo + (c.conversa ? Medidas.cartaoConversa : Medidas.cartaoPede) + Medidas.respiroBaixo
+/// Altura do aberto, igual nas duas abas: a faixa da ilha, a folga, o cartão, o campo e o respiro.
+public func alturaDoAberto(faixa: CGFloat) -> CGFloat {
+  faixa + Medidas.folgaTopo + Medidas.cartao + Medidas.campo + Medidas.respiroBaixo
 }
 
 /// A área que a vista ocupa na tela, nas coordenadas da tela: o que se desenha e onde o painel
 /// recebe o mouse. Sempre dentro do painel. Recolhido é a ilha; aviso é a ilha mais larga e mais
-/// alta; aberto tem o tamanho da aba (660 de largura), centrado no notch.
-public func areaDaVista(_ p: Posicao, _ v: AreaVista, conteudo: ConteudoAberto = ConteudoAberto()) -> CGRect {
+/// alta; aberto tem 660 de largura, centrado no notch.
+public func areaDaVista(_ p: Posicao, _ v: AreaVista) -> CGRect {
   switch v {
   case .recolhido:
     return p.ilha
   case .aberto:
-    let largura = min(max(larguraDoAberto(conteudo), p.ilha.width), p.painel.width)
-    let altura = min(alturaDoAberto(faixa: p.ilha.height, conteudo), p.painel.height)
+    let largura = min(max(Medidas.larguraAberta, p.ilha.width), p.painel.width)
+    let altura = min(alturaDoAberto(faixa: p.ilha.height), p.painel.height)
     let meio = p.notch.midX
     let x = min(max(meio - largura / 2, p.painel.minX), p.painel.maxX - largura)
     return CGRect(x: x, y: p.painel.maxY - altura, width: largura, height: altura)
