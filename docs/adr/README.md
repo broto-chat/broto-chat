@@ -53,7 +53,10 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0045](0045-notch-fonte-dos-dados-versao-do-pedido-e-travas.md) | Notch: de onde vêm os dados, decisão presa à versão do pedido, travas e bandeja (proposto) |
 | [0046](0046-sso-conta-ligada-e-dominio-provado.md) | SSO só entra em conta ligada a ele e em domínio provado por DNS (proposto) |
 | [0047](0047-confianca-em-ferramentas-de-apps-mcp.md) | Confiança em ferramentas de apps MCP: anotações não decidem e a definição fica presa por impressão (proposto) |
+| [0048](0048-preferencias-do-broto-no-servidor.md) | Preferências do Broto ficam no servidor, por pessoa (substituído pelo 0052) |
 | [0049](0049-conversa-rapida-no-notch.md) | Conversa rápida no notch: mensagens `falar` e `fala` na ponte e texto digitado só em memória, com regra de segredo nos dois lados (aceito) |
+| [0050](0050-retratos-da-pasta-do-agente.md) | Retratos da pasta do agente com um git sombra (proposto) |
+| [0051](0051-sse-retoma-de-onde-parou.md) | Tempo real que retoma de onde parou: SSE com id (proposto) |
 | [0052](0052-broto-segue-o-mascote-a-risca.md) | O Broto do app e do notch segue o broto-chat-mascot à risca: sem catálogo, preferências ou animação próprios (aceito) |
 | [0053](0053-varias-contas-claude-por-login.md) | Várias contas Claude por login do próprio `claude`, uma pasta por conta, e o motor alternando entre as contas no limite (aceito) |
 | [0054](0054-ferramentas-do-github-pelo-app.md) | Ferramentas do GitHub para os agentes pelo app do broto (token de instalação só para o MCP do GitHub) ou por token pessoal (aceito) |
@@ -135,3 +138,5 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0132](0132-campo-de-pedir-fixo-no-notch.md) | O campo de pedir à Seiva fica sempre embaixo do notch aberto, nas duas abas; o aberto tem uma altura só (aceito) |
 | [0133](0133-notch-esquece-a-conversa-ao-trocar-de-braco.md) | O app manda `esquecer` ao notch quando o braço direito muda (de workspace ou de agente): a conversa na tela some, mesmo com nomes iguais (aceito) |
 | [0134](0134-ditado-e-motor-de-voz.md) | Ditado no campo, em qualquer conversa, e motor de voz por workspace: Parakeet ou Whisper neste servidor (sherpa-onnx baixado com hash fixo), conta de IA existente ou chave nova (aceito) |
+| [0135](0135-agentes-que-nao-travam.md) | Agentes que não travam: dev e QA nascem com terminal, GitHub pelo git e gh, instalar sem pedir, pedido de ok único, ajuda na tela que não expira, tarefa que não reabre em laço, hora no fuso, entregas que chegam e limite que retoma sozinho (aceito) |
+| [0136](0136-time-sem-atrito-na-mesma-maquina.md) | Time sem atrito na mesma máquina: duas vagas por máquina para o que pesa, disco conferido, pipefail, espera em vez de falha (conta, máquina e segundo plano), um incidente só, git stash barrado e número de ADR reservado (aceito) |

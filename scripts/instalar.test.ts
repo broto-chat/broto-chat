@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const script = readFileSync(new URL('../instalar.sh', import.meta.url), 'utf8')
 
@@ -233,7 +234,7 @@ test('o script inteiro barra porta inválida ou sem valor antes de qualquer cois
 })
 
 test('a sintaxe do instalar.sh é válida', () => {
-  const r = Bun.spawnSync(['sh', '-n', new URL('../instalar.sh', import.meta.url).pathname])
+  const r = Bun.spawnSync(['sh', '-n', fileURLToPath(new URL('../instalar.sh', import.meta.url))])
   expect(r.exitCode).toBe(0)
 })
 
@@ -554,7 +555,7 @@ test('o git entra na instalação e no --atualizar, sem reinstalar se já existe
   expect(script).toContain('command -v git >/dev/null 2>&1 && return 0')
 })
 
-test('gh e Node entram junto com o git, cada um sem travar a instalação (ADR 0131)', () => {
+test('gh e Node entram junto com o git, cada um sem travar a instalação (ADR 0135)', () => {
   expect(script).toMatch(/garante_git\(\) \{\n {2}garante_ferramentas\n/)
   expect(script).toContain('for par in gh:gh node:nodejs npm:npm; do')
   expect(script).toContain('command -v "$prog" >/dev/null 2>&1 && continue')

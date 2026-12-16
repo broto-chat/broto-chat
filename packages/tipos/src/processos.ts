@@ -146,7 +146,7 @@ export class GerenteDeProcessos {
     const cmd =
       process.platform === 'win32'
         ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', d.comando]
-        : ['bash', '-lc', d.comando]
+        : ['bash', '-lc', `set -o pipefail\n${d.comando}`]
     let filho: ReturnType<typeof Bun.spawn>
     try {
       filho = Bun.spawn(cmd, {

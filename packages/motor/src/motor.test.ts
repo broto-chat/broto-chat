@@ -813,7 +813,7 @@ describe('resiliência', () => {
     )
     const e = x.pede('oi')
     await x.motor.ocioso()
-    // uma falha sem motivo tenta de novo uma vez (ADR 0131); a segunda falha fica
+    // uma falha sem motivo tenta de novo uma vez (ADR 0135); a segunda falha fica
     expect(x.db.execucao(e.id)?.estado).toBe('na_fila')
     expect(x.db.execucao(e.id)?.tentativas).toBe(1)
     x.db.atualizaExecucao(e.id, { tentarEm: Date.now() - 1 })

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // o script da cópia mora dentro do instalar.sh (o instalador roda por curl | sh); aqui ele é
 // extraído e executado de verdade com um "servidor" de mentira que só cria o arquivo.
@@ -29,7 +30,9 @@ test('o instalador instala o script, o serviço e o timer noturno', () => {
   expect(instalador).toContain('broto-chat-copia.timer')
   expect(instalador).toContain('OnCalendar=*-*-* 03:30:00')
   expect(instalador).toContain('enable --now broto-chat-copia.timer')
-  expect(Bun.spawnSync(['sh', '-n', new URL('../instalar.sh', import.meta.url).pathname]).exitCode).toBe(0)
+  expect(
+    Bun.spawnSync(['sh', '-n', fileURLToPath(new URL('../instalar.sh', import.meta.url))]).exitCode,
+  ).toBe(0)
 })
 
 test('mantém só as 14 cópias mais novas', () => {
@@ -90,7 +93,7 @@ test('sem a senha não envia nada para fora (nunca sem cifrar)', () => {
 test('broto-servidor copia sem o banco sai com erro e não cria nada', () => {
   const dados = mkdtempSync(join(tmpdir(), 'broto-copia-sem-banco-'))
   const destino = join(dados, 'copia.db')
-  const main = new URL('../apps/server/src/main.ts', import.meta.url).pathname
+  const main = fileURLToPath(new URL('../apps/server/src/main.ts', import.meta.url))
   const r = Bun.spawnSync(['bun', main, 'copia', destino], {
     env: { PATH: process.env.PATH ?? '', HOME: dados, DATA_DIR: dados },
   })
