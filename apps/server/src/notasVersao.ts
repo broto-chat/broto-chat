@@ -68,6 +68,12 @@ const NOTAS: Record<string, string[]> = {
     'Laço do projeto no painel Operação: o que entrou, o que voltou e quanto demorou, por repositório.',
     'Exporte a conversa em Markdown, e o app do computador ganhou ícone novo.',
   ],
+  '0.2.13': [
+    'Com o time inteiro trabalhando, a tela não trava mais: só os Brotos que importam naquele momento se mexem.',
+    'A máquina dos agentes não cai mais quando o computador fica ocupado, e os comandos no meio não se perdem.',
+    'Tarefa que passa o trabalho para o segundo plano espera por ele, em vez de ir para revisão sem nada feito.',
+    'Instalar numa VPS: as boas-vindas montam o comando com domínio ou Tailscale, e o celular diz por que um link não serve.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */

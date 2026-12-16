@@ -22,7 +22,7 @@
     },
     "apps/desktop": {
       "name": "@broto/desktop",
-      "version": "0.2.12",
+      "version": "0.2.13",
       "dependencies": {
         "@broto/tipos": "workspace:*",
       },
