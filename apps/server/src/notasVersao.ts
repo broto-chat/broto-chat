@@ -94,6 +94,7 @@ const NOTAS: Record<string, string[]> = {
     'Datadog na loja de apps, e o token do GitHub com o botão Criar token.',
     'Instaladores: .dmg no Mac, instalador no Windows e .deb no Linux.',
   ],
+  '0.2.18': ['No Mac sem notch, o notch aparece desenhado no topo da tela, no lugar da pílula.'],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
