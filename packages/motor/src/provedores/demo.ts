@@ -1,4 +1,4 @@
-import { NOMES_DE_AGENTE } from '@broto/tipos'
+import { dataHoraNoFuso, NOMES_DE_AGENTE } from '@broto/tipos'
 import type { Chamada, Pedido, Provedor, Resposta, Turno } from '../historico'
 
 /**
@@ -158,7 +158,7 @@ export function demo(): Provedor {
         return r('', [
           chamada('escrever_arquivo', {
             caminho,
-            conteudo: `# ${tituloDe(caminho)}\n\nPedido: ${pedido}\n\nEscrito pelo agente de demonstração em ${new Date().toLocaleString('pt-BR')}.\n`,
+            conteudo: `# ${tituloDe(caminho)}\n\nPedido: ${pedido}\n\nEscrito pelo agente de demonstração em ${dataHoraNoFuso(Date.now(), 'America/Sao_Paulo')}.\n`,
           }),
         ])
       }

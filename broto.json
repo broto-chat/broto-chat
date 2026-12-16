@@ -22,6 +22,12 @@
       "mensagem": "Variável de ambiente só em packages/config. Acrescente a chave ao esquema de lá e importe o valor de @broto/config."
     },
     {
+      "id": "hora-no-fuso",
+      "padrao": "toLocale(Time|Date)?String\\(",
+      "arquivos": ["packages/motor/*.ts", "apps/server/*.ts", ":!*.test.ts"],
+      "mensagem": "Hora para gente ou agente sai no fuso do workspace: use horaNoFuso, dataHoraNoFuso, dataNoFuso ou quandoNoFuso de @broto/tipos. O servidor roda em UTC, e o agente repetia a hora errada."
+    },
+    {
       "id": "cor-so-por-token",
       "padrao": "#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?([^0-9a-fA-F]|$)|rgba?\\(",
       "arquivos": [

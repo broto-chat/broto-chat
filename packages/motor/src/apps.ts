@@ -128,15 +128,39 @@ export const impressaoDaDefinicao = (d: {
   anotacoes?: unknown
 }) => createHash('sha256').update(jsonEstavel(d)).digest('hex')
 
-/** Um texto de resultado do MCP: junta as partes de texto e descreve o resto. */
-function textoDoResultado(r: { content?: unknown; structuredContent?: unknown; isError?: boolean }) {
-  const partes = Array.isArray(r.content) ? (r.content as { type: string; text?: string }[]) : []
-  const texto = partes
-    .map((p) => (p.type === 'text' ? (p.text ?? '') : `[${p.type}]`))
-    .join('\n')
-    .trim()
+type ParteMcp = {
+  type: string
+  text?: string
+  uri?: string
+  name?: string
+  mimeType?: string
+  resource?: { uri?: string; mimeType?: string; text?: string; blob?: string }
+}
+
+/** Uma parte do resultado como texto: o conteúdo de um recurso vem junto, não só "[resource]". */
+function textoDaParte(p: ParteMcp) {
+  if (p.type === 'text') return p.text ?? ''
+  if (p.type === 'resource' && p.resource) {
+    const nome = p.resource.uri ? `${p.resource.uri}\n` : ''
+    if (typeof p.resource.text === 'string') return `${nome}${p.resource.text}`
+    return `[arquivo ${p.resource.uri ?? ''} (${p.resource.mimeType ?? 'binário'}), sem texto]`
+  }
+  if (p.type === 'resource_link') return `[link: ${p.name ?? ''} ${p.uri ?? ''}]`.replace(/\s+]/, ']')
+  return `[${p.type}]`
+}
+
+/**
+ * Um texto de resultado do MCP: junta as partes de texto e de recurso e descreve o resto. O
+ * conector do GitHub manda o arquivo numa parte `resource`; sem ela, o agente só via "baixou o
+ * arquivo" e achava que a leitura vinha vazia (MASP, 16/12/2026).
+ */
+export function textoDoResultado(r: { content?: unknown; structuredContent?: unknown; isError?: boolean }) {
+  const partes = Array.isArray(r.content) ? (r.content as ParteMcp[]) : []
+  const texto = partes.map(textoDaParte).join('\n').trim()
   const final = texto || (r.structuredContent ? JSON.stringify(r.structuredContent) : '(sem conteúdo)')
-  return final.length > 20_000 ? `${final.slice(0, 20_000)}\n…(cortado)` : final
+  return final.length > 20_000
+    ? `${final.slice(0, 20_000)}\n…(cortado em 20 mil caracteres: para o arquivo inteiro, clone o repositório e leia por lá)`
+    : final
 }
 
 /**

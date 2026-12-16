@@ -10,6 +10,8 @@ import {
   type Agente,
   type CargoBase,
   type DadosCanal,
+  dataHoraNoFuso,
+  dataNoFuso,
   descreveItem,
   type Id,
   ITENS_SEM_VOLTA,
@@ -147,6 +149,20 @@ function resolveModo(d: Record<string, unknown>) {
   return { ...resto, autonomia: { ...((resto.autonomia as object) ?? {}), modo: modo_autonomia || null } }
 }
 
+/**
+ * Depois de mudar acessos, o que ficou valendo de verdade, lido do banco: o braço direito conta
+ * isso, e não o que achou que mudou (MASP, 15/12/2026: "liberei para quatro", e só um mudou).
+ */
+function acessosValendo(ctx: Contexto, item: ItemGestao, alvoId: string | null) {
+  if (item.tipo !== 'criar_agente' && item.tipo !== 'alterar_agente') return ''
+  const a = alvoId ? ctx.db.agente(alvoId) : null
+  if (!a) return ''
+  const grupos =
+    item.tipo === 'criar_agente' ? ['comandos', 'arquivos'] : Object.keys(item.dados.acessos ?? {})
+  if (!grupos.length) return ''
+  return ` Acessos de ${a.nome} agora: ${grupos.map((g) => `${g} ${a.acessos[g] ?? 'nenhum'}`).join(', ')}.`
+}
+
 function aplica(ctx: Contexto, item: ItemGestao, motivo: string): string {
   if (ITENS_SEM_VOLTA.includes(item.tipo))
     throw new Error(
@@ -187,7 +203,7 @@ function aplica(ctx: Contexto, item: ItemGestao, motivo: string): string {
     acao: m.acao === 'desfazer' ? 'alterar' : m.acao,
   }
   ctx.partes.push(parte)
-  return `Mudança aplicada: ${descreveItem(item, (id) => ctx.db.agente(id)?.nome ?? '?')}. Fica no histórico de mudanças e dá para desfazer.`
+  return `Mudança aplicada: ${descreveItem(item, (id) => ctx.db.agente(id)?.nome ?? '?')}.${acessosValendo(ctx, item, m.alvoId)} Fica no histórico de mudanças e dá para desfazer.`
 }
 
 /** Monta e limpa um item a partir do que o modelo mandou (nomes no lugar de ids). */
@@ -405,7 +421,7 @@ function dataDe(v: string): number {
 }
 
 const CAMPOS_TEXTO =
-  'Campos: nome, funcao, instrucoes (o texto inteiro, não um trecho), cor, provedor (anthropic, openai, ollama, claude-code, demo), modelo, esforco (baixo, medio, alto), setor (nome; null tira), maquina (nome; null tira), responsavelId, acessos ({grupo: nenhum|ler|escrever}), modo_autonomia (tudo, escrita, arriscado, automatico, autonomo; null herda), pausado, limiteMensal (US$ ou null).'
+  'Campos: nome, funcao, instrucoes (o texto inteiro, não um trecho), cor, provedor (anthropic, openai, ollama, claude-code, demo), modelo, esforco (baixo, medio, alto), setor (nome; null tira), maquina (nome; null tira), responsavelId, acessos ({grupo: nenhum|ler|escrever}; quem programa ou testa precisa de comandos: escrever para clonar, instalar e rodar testes, e o broto já liga isso pela função quando você não disser), modo_autonomia (tudo, escrita, arriscado, automatico, autonomo; null herda), pausado, limiteMensal (US$ ou null).'
 
 /** Uma ferramenta de gestão que aplica um item montado por itemDe. */
 function gerir(
@@ -562,7 +578,7 @@ export const FERRAMENTAS_GESTAO: Ferramenta[] = [
       return ms
         .map(
           (m) =>
-            `- ${new Date(m.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · ${quem(m.autorTipo, m.autorId)}: ${resumoMudanca(m)}${m.desfeitaEm ? ' (desfeita)' : ''}${m.motivo ? ` — ${m.motivo}` : ''}`,
+            `- ${dataHoraNoFuso(m.criadoEm, wsDe(ctx).ajustes.fuso)} · ${quem(m.autorTipo, m.autorId)}: ${resumoMudanca(m)}${m.desfeitaEm ? ' (desfeita)' : ''}${m.motivo ? ` — ${m.motivo}` : ''}`,
         )
         .join('\n')
     },
@@ -704,7 +720,7 @@ export const FERRAMENTAS_GESTAO: Ferramenta[] = [
           ? `Cargos do time:\n${cargos.map((c) => `- ${c.nome}: ${c.permissoes.join(', ') || 'nenhuma permissão a mais'}`).join('\n')}`
           : 'Sem cargos do time.',
         cofre.length
-          ? `Cofre (só nomes):\n${cofre.map((i) => `- ${i.nome} (${i.tipo}) · usa: ${i.agentes ? nomes(i.agentes, agentes) : 'todos os agentes'}${i.expiraEm ? ` · vence ${new Date(i.expiraEm).toLocaleDateString('pt-BR')}` : ''}`).join('\n')}`
+          ? `Cofre (só nomes):\n${cofre.map((i) => `- ${i.nome} (${i.tipo}) · usa: ${i.agentes ? nomes(i.agentes, agentes) : 'todos os agentes'}${i.expiraEm ? ` · vence ${dataNoFuso(i.expiraEm, wsDe(ctx).ajustes.fuso)}` : ''}`).join('\n')}`
           : 'Cofre vazio.',
         apps.length
           ? `Apps: ${apps.map((c) => `${c.nome} (${c.estado}, ${c.ferramentas.length} ferramentas)`).join(', ')}`

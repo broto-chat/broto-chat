@@ -2144,12 +2144,14 @@ export * from './escopoConversa'
 export * from './fluxos'
 export * from './gestao'
 export * from './gravacao'
+export * from './horario'
 export * from './instalarServidor'
 export * from './lacoProjeto'
 export * from './logSeguro'
 export * from './maquina'
 export * from './notch'
 export * from './operacao'
+export * from './papeis'
 export * from './rotinaGithub'
 export * from './segredo'
 export * from './skill'
@@ -2204,6 +2206,22 @@ export interface Anexo {
 
 /** Onde o agente acha o anexo na pasta dele: recebidos/<6 do id>-<nome>. */
 export const caminhoRecebido = (a: { id: Id; nome: string }) => `recebidos/${a.id.slice(-6)}-${a.nome}`
+
+/**
+ * Onde uma entrega de outro agente aparece na pasta de quem lê a conversa:
+ * recebidos/<6 do id>-<título como nome de arquivo>.<formato>.
+ */
+export const caminhoEntregaRecebida = (e: { entregaId: Id; titulo: string; formato: string }) => {
+  const nome =
+    e.titulo
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\w.-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'entrega'
+  const formato = e.formato.replace(/[^\w]/g, '').slice(0, 10) || 'bin'
+  return `recebidos/${e.entregaId.slice(-6)}-${nome}${nome.toLowerCase().endsWith(`.${formato.toLowerCase()}`) ? '' : `.${formato}`}`
+}
 
 /** Tamanho para gente: 840 B, 34 KB, 2,1 MB. */
 export function tamanhoLegivel(b: number) {

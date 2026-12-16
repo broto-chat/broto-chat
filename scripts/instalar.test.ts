@@ -553,3 +553,9 @@ test('o git entra na instalação e no --atualizar, sem reinstalar se já existe
   expect(script).toMatch(/instala_atualizador; fi\ngarante_git\n\$SUDO systemctl restart broto-chat/)
   expect(script).toContain('command -v git >/dev/null 2>&1 && return 0')
 })
+
+test('gh e Node entram junto com o git, cada um sem travar a instalação (ADR 0131)', () => {
+  expect(script).toMatch(/garante_git\(\) \{\n {2}garante_ferramentas\n/)
+  expect(script).toContain('for par in gh:gh node:nodejs npm:npm; do')
+  expect(script).toContain('command -v "$prog" >/dev/null 2>&1 && continue')
+})

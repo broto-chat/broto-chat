@@ -31,3 +31,11 @@ test('o healthcheck e o comando continuam na imagem final', () => {
   expect(final.some((l) => l.startsWith('HEALTHCHECK'))).toBe(true)
   expect(final.some((l) => l.startsWith('CMD '))).toBe(true)
 })
+
+test('git, gh e Node entram como root, antes do USER, para os comandos dos agentes (ADR 0131)', () => {
+  const iApt = final.findIndex((l) => l.startsWith('RUN apt-get update'))
+  const iUser = final.findIndex((l) => l.startsWith('USER '))
+  expect(iApt).toBeGreaterThanOrEqual(0)
+  expect(iApt).toBeLessThan(iUser)
+  expect(dockerfile).toMatch(/install -y --no-install-recommends git gh nodejs npm/)
+})

@@ -154,8 +154,23 @@ $SUDO chown -R broto:broto "$DADOS"
 
 # ---- atualizador (ADR 0058): o servidor deixa o gatilho em $DADOS/atualizar.pedido e o systemd roda
 # isto como root. Nada de dentro do pedido é lido: instala sempre a mais nova, com o SHA-256 conferido.
+# gh e Node para os agentes abrirem PR e rodarem os projetos sem parar para instalar (ADR 0131).
+# Cada um à parte e sem travar a instalação: o que faltar, o agente instala na própria pasta.
+garante_ferramentas() {
+  command -v apt-get >/dev/null 2>&1 || return 0
+  for par in gh:gh node:nodejs npm:npm; do
+    prog=${par%%:*}
+    pacote=${par#*:}
+    command -v "$prog" >/dev/null 2>&1 && continue
+    diz "instalando o $prog para os agentes"
+    DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq "$pacote" >/dev/null 2>&1 ||
+      diz "não consegui instalar o $prog agora; os agentes instalam na própria pasta quando precisarem"
+  done
+}
+
 # git para os agentes clonarem e mandarem commits pelo terminal (ADR 0062); idempotente
 garante_git() {
+  garante_ferramentas
   command -v git >/dev/null 2>&1 && return 0
   command -v apt-get >/dev/null 2>&1 || return 0
   diz "instalando o git para os agentes"

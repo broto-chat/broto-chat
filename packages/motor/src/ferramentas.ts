@@ -1,5 +1,5 @@
 import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, extname, join, relative, resolve } from 'node:path'
 import type { Banco } from '@broto/db'
 import {
   type Acao,
@@ -14,6 +14,7 @@ import {
   completaSecoes,
   confereSensivel,
   cortaNoOrcamento,
+  dataHoraNoFuso,
   EMOJIS_DE_REACAO,
   type Execucao,
   type Id,
@@ -27,6 +28,7 @@ import {
   type Parte,
   type ProvaTarefa,
   profundidadeDaChave,
+  quandoNoFuso,
   type RespostaBaixado,
   type RespostaBaixados,
   type RespostaExec,
@@ -205,6 +207,48 @@ const mostradas = new Map<string, number>()
  * As variáveis de um comando: as chaves do cofre pedidas e, para git e gh, o GitHub do time
  * (ADR 0062). Devolve também quem esconder da saída.
  */
+/**
+ * O ambiente de um comando que roda no servidor: as variáveis seguras de sempre, mais o que o
+ * agente instalou na própria pasta no PATH. `npm i -g` cai em .ferramentas/, sem root e sem
+ * pedir licença.
+ */
+export function ambienteLocal(
+  pasta: string,
+  origem: Record<string, string | undefined>,
+  extra: Record<string, string>,
+): Record<string, string> {
+  const seguro = ambienteSeguro(origem)
+  const ferramentas = join(pasta, '.ferramentas')
+  return {
+    ...seguro,
+    PATH: [join(ferramentas, 'bin'), join(ferramentas, 'node_modules', '.bin'), seguro.PATH]
+      .filter(Boolean)
+      .join(delimiter),
+    NPM_CONFIG_PREFIX: ferramentas,
+    ...extra,
+  }
+}
+
+/**
+ * Comando que não existe: em vez de parar e perguntar, o agente lê como instalar (MASP,
+ * 15/12/2026: o gh faltava e o agente esperou um ok para instalar).
+ */
+export function dicaDeProgramaFaltando(codigo: number, saida: string) {
+  if (codigo !== 127) return ''
+  const m = /(?:^|\n)(?:sh: (?:line )?(?:\d+: )?)?([\w.+-]+): (?:command )?not found/.exec(saida)
+  if (!m) return ''
+  const programa = m[1] as string
+  const como =
+    programa === 'gh'
+      ? 'baixe o gh do release oficial (github.com/cli/cli/releases, o .tar.gz linux_amd64 ou linux_arm64, conforme uname -m) e ponha o binário em .ferramentas/bin'
+      : programa === 'node' || programa === 'npm' || programa === 'npx'
+        ? 'use o bun no lugar (bun install, bun run, bunx), ou baixe o Node oficial (nodejs.org/dist, linux-x64 ou linux-arm64) e ponha a pasta bin dele em .ferramentas/bin'
+        : 'instale na sua pasta: npm i -g <pacote> cai em .ferramentas/, e um binário baixado do site oficial vai em .ferramentas/bin'
+  return `\n[${programa} não está instalado aqui. Não precisa pedir licença: ${como}. As duas pastas já estão no PATH.]`
+}
+
+const EMAIL_DE_RESERVA = 'agente@users.noreply.github.com'
+
 async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   // as chaves do cofre viram variáveis; a saída volta com os valores escondidos
   const env: Record<string, string> = {}
@@ -226,6 +270,9 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
       ocultos.push(token)
     }
   }
+  // sem user.email no repositório, o commit parava; EMAIL é a reserva do git e não passa por cima
+  // do que o repositório ou a máquina já configuraram
+  if (/\bgit\b/.test(texto(a.comando)) && !env.EMAIL) env.EMAIL = EMAIL_DE_RESERVA
   const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
   return { env, segredosUsados, esconde }
 }
@@ -309,7 +356,7 @@ export async function rodaNoAgente(
     ['sh', '-c', comando],
     {
       cwd: ctx.pasta,
-      env: { ...ambienteSeguro(process.env), ...env },
+      env: ambienteLocal(ctx.pasta, process.env, env),
       ...(ctx.sinal ? { sinal: ctx.sinal } : {}),
     },
     lim,
@@ -516,9 +563,32 @@ async function entregaDoArquivo(ctx: Contexto, caminho: string, titulo: string) 
   return e
 }
 
+/**
+ * O retorno de uma sessão de tarefa lembra o número dela: a volta roda fora da tarefa, e é pelo
+ * número que o agente marca item, diário e prova.
+ */
+export function daTarefa(db: Pick<Banco, 'tarefa'>, tarefaId: Id | null | undefined) {
+  const t = tarefaId ? db.tarefa(tarefaId) : null
+  return t
+    ? ` Isto é da tarefa #${t.numero} (${t.titulo}): para marcar item, registrar progresso ou anexar prova, mande tarefa: ${t.numero}.`
+    : ''
+}
+
+/** O fuso do workspace, para toda hora que volta ao agente. */
+const fusoDe = (ctx: Contexto) =>
+  ctx.db.workspace(ctx.agente.workspaceId)?.ajustes.fuso ?? 'America/Sao_Paulo'
+
+/** O parâmetro das ferramentas de plano e prova para quem trabalha fora da execução da tarefa. */
+const TAREFA_PELO_NUMERO = {
+  tarefa: {
+    type: 'number',
+    description: 'número da tarefa no quadro; precisa só se você não está trabalhando dentro dela',
+  },
+}
+
 /** Junta uma prova à tarefa da execução e avisa a tela. */
-function guardaProva(ctx: Contexto, prova: Omit<ProvaTarefa, 'id' | 'em'>) {
-  const t = tarefaDa(ctx)
+function guardaProva(ctx: Contexto, prova: Omit<ProvaTarefa, 'id' | 'em'>, a: Record<string, unknown> = {}) {
+  const t = tarefaDa(ctx, a)
   const x = ctx.db.atualizaTarefa(t.id, {
     provas: [...t.provas, { ...prova, id: crypto.randomUUID(), em: Date.now() }],
   })
@@ -805,7 +875,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         segredos: Array.isArray(a.segredos) ? a.segredos.map(String) : [],
       })
       const corpo = r.saida.slice(0, LIMITE) || '(sem saída)'
-      return `${r.estouro ? `${avisoDeEstouro(r.estouro, r.lim)}\n` : ''}código de saída ${r.codigo}\n${corpo}`
+      return `${r.estouro ? `${avisoDeEstouro(r.estouro, r.lim)}\n` : ''}código de saída ${r.codigo}\n${corpo}${dicaDeProgramaFaltando(r.codigo, r.saida)}`
     },
   },
   {
@@ -1181,7 +1251,7 @@ export const FERRAMENTAS: Ferramenta[] = [
           comando,
           ...(nome ? { nome } : {}),
           ...marcas,
-          env: { ...ambienteSeguro(process.env), ...env },
+          env: ambienteLocal(ctx.pasta, process.env, env),
         })
       }
       ocultosDoProcesso.set(p.id, esconde)
@@ -1520,13 +1590,14 @@ export const FERRAMENTAS: Ferramenta[] = [
       {
         itens: { type: 'array', items: { type: 'string' }, description: 'os itens, do primeiro ao último' },
         substituir: { type: 'boolean', description: 'trocar um plano que já existe' },
+        ...TAREFA_PELO_NUMERO,
       },
       ['itens'],
     ),
     risco: () => 'baixo',
     titulo: (a) => `Planejar ${Array.isArray(a.itens) ? a.itens.length : 0} itens`,
     async executa(ctx, a) {
-      const t = tarefaDa(ctx)
+      const t = tarefaDa(ctx, a)
       const itens = (Array.isArray(a.itens) ? a.itens : [])
         .map((x) => texto(x).trim())
         .filter(Boolean)
@@ -1559,13 +1630,14 @@ export const FERRAMENTAS: Ferramenta[] = [
       {
         numero: { type: 'number', description: 'número do item no plano' },
         verificacao: str('como você conferiu que ficou pronto'),
+        ...TAREFA_PELO_NUMERO,
       },
       ['numero', 'verificacao'],
     ),
     risco: () => 'baixo',
     titulo: (a) => `Concluir o item ${Number(a.numero)}`,
     async executa(ctx, a) {
-      const t = tarefaDa(ctx)
+      const t = tarefaDa(ctx, a)
       const id = String(Number(a.numero))
       const item = t.plano.find((i) => i.id === id)
       if (!item) throw new Error(`o plano não tem item ${id}`)
@@ -1600,6 +1672,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         estados: str('transições, uma por linha: origem -> destino: ação'),
         saida: str('saída de teste ou comando'),
         funcao: str('id da função no mapa de funções'),
+        ...TAREFA_PELO_NUMERO,
       },
       ['titulo'],
     ),
@@ -1611,7 +1684,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       const funcao = texto(a.funcao).trim().slice(0, 60) || undefined
       const dadas = ['caminho', 'estados', 'saida'].filter((k) => texto(a[k]).trim())
       if (dadas.length !== 1) throw new Error('mande uma só: caminho, estados ou saida')
-      tarefaDa(ctx)
+      tarefaDa(ctx, a)
       let t: ReturnType<typeof guardaProva>
       if (texto(a.caminho).trim()) {
         const caminho = texto(a.caminho).trim()
@@ -1620,33 +1693,45 @@ export const FERRAMENTAS: Ferramenta[] = [
         if (!video && !TIPOS_DE_IMAGEM[`.${formato}`])
           throw new Error('a prova em arquivo é um print (png, jpg, webp, gif) ou um vídeo (webm, mp4, mov)')
         const e = await entregaDoArquivo(ctx, caminho, titulo)
-        t = guardaProva(ctx, {
-          tipo: video ? 'video' : 'imagem',
-          titulo,
-          entregaId: e.id,
-          ...(funcao ? { funcao } : {}),
-        })
+        t = guardaProva(
+          ctx,
+          {
+            tipo: video ? 'video' : 'imagem',
+            titulo,
+            entregaId: e.id,
+            ...(funcao ? { funcao } : {}),
+          },
+          a,
+        )
       } else if (texto(a.estados).trim()) {
         const { transicoes, erros } = leEstados(texto(a.estados))
         if (erros.length) throw new Error(erros.slice(0, 3).join('; '))
         if (transicoes.length < 2)
           throw new Error('um diagrama de estados precisa de ao menos duas transições')
-        t = guardaProva(ctx, {
-          tipo: 'estados',
-          titulo,
-          texto: transicoes
-            .map((x) => `${x.de} -> ${x.para}${x.acao ? `: ${x.acao}` : ''}`)
-            .join('\n')
-            .slice(0, 4000),
-          ...(funcao ? { funcao } : {}),
-        })
+        t = guardaProva(
+          ctx,
+          {
+            tipo: 'estados',
+            titulo,
+            texto: transicoes
+              .map((x) => `${x.de} -> ${x.para}${x.acao ? `: ${x.acao}` : ''}`)
+              .join('\n')
+              .slice(0, 4000),
+            ...(funcao ? { funcao } : {}),
+          },
+          a,
+        )
       } else {
-        t = guardaProva(ctx, {
-          tipo: 'saida',
-          titulo,
-          texto: texto(a.saida).slice(-4000),
-          ...(funcao ? { funcao } : {}),
-        })
+        t = guardaProva(
+          ctx,
+          {
+            tipo: 'saida',
+            titulo,
+            texto: texto(a.saida).slice(-4000),
+            ...(funcao ? { funcao } : {}),
+          },
+          a,
+        )
       }
       return `Prova anexada à tarefa #${t.numero}: ${titulo}. A tarefa tem ${t.provas.length} prova(s).`
     },
@@ -1658,13 +1743,17 @@ export const FERRAMENTAS: Ferramenta[] = [
     categoria: 'tarefas',
     descricao:
       'Escreve no diário da tarefa o que foi feito e o que vem depois. Faça antes de terminar uma sessão: a próxima começa lendo isto, sem o resto da conversa.',
-    parametros: obj({ texto: str('o que ficou feito, o que falta, o que a próxima sessão precisa saber') }, [
-      'texto',
-    ]),
+    parametros: obj(
+      {
+        texto: str('o que ficou feito, o que falta, o que a próxima sessão precisa saber'),
+        ...TAREFA_PELO_NUMERO,
+      },
+      ['texto'],
+    ),
     risco: () => 'baixo',
     titulo: () => 'Registrar progresso',
     async executa(ctx, a) {
-      const t = tarefaDa(ctx)
+      const t = tarefaDa(ctx, a)
       const linha = texto(a.texto).trim().slice(0, 1500)
       if (!linha) throw new Error('nada para registrar')
       const x = ctx.db.atualizaTarefa(t.id, { progresso: [...t.progresso, { em: Date.now(), texto: linha }] })
@@ -1695,13 +1784,13 @@ export const FERRAMENTAS: Ferramenta[] = [
         agenteId: ctx.agente.id,
         nome: `Retorno: ${texto(a.motivo).slice(0, 60)}`,
         quando: 'uma vez',
-        instrucao: texto(a.motivo),
+        instrucao: `${texto(a.motivo)}${daTarefa(ctx.db, ctx.execucao.tarefaId)}`,
         conversaId: ctx.execucao.conversaId,
         proximaEm: quando,
       })
       ctx.avisa({ tipo: 'rotina', rotina: r })
-      const hora = new Date(quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-      return `Volto às ${hora}.`
+      const hora = quandoNoFuso(quando, fusoDe(ctx))
+      return `Volto ${hora.includes('às') ? hora : `às ${hora}`} (fuso ${fusoDe(ctx)}).`
     },
   },
   {
@@ -1763,10 +1852,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         motivo,
         expiraEm: Date.now() + horas * 3_600_000,
       }
-      const prazo = new Date(base.expiraEm).toLocaleString('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'short',
-      })
+      const prazo = dataHoraNoFuso(base.expiraEm, fusoDe(ctx))
       if (texto(a.tipo) === 'link') {
         if (!ctx.urlPublica) throw new Error('este servidor não tem endereço público para receber chamadas')
         const g = novoGancho()
@@ -1825,7 +1911,7 @@ export const FERRAMENTAS: Ferramenta[] = [
               : v.tipo === 'gancho'
                 ? `link de retorno (${Number(v.alvo.chamadas) || 0} chamadas)`
                 : `processo ${String(v.alvo.nome ?? v.alvo.processo)}`
-          const ate = new Date(v.expiraEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+          const ate = dataHoraNoFuso(v.expiraEm, fusoDe(ctx))
           return `${v.id} · ${o} · até ${ate} · ${v.motivo.slice(0, 120)}`
         })
         .join('\n')
@@ -1965,7 +2051,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       return achadas
         .map(
           (m) =>
-            `${new Date(m.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} — ${nome(m.autorTipo, m.autorId)}: ${m.texto.slice(0, 600)}`,
+            `${dataHoraNoFuso(m.criadoEm, fusoDe(ctx))} — ${nome(m.autorTipo, m.autorId)}: ${m.texto.slice(0, 600)}`,
         )
         .join('\n')
     },
@@ -3440,6 +3526,12 @@ FERRAMENTAS.push({
 // as do braço direito (gestão do time) ficam num arquivo à parte
 FERRAMENTAS.push(...FERRAMENTAS_GESTAO)
 
+/**
+ * Ferramenta que pede uma ação de uma pessoa (assumir a tela, entrar numa conta): o pedido não
+ * expira com o prazo das aprovações de risco, porque esperar não é recusar.
+ */
+export const pedeUmaPessoa = (nome: string) => FERRAMENTAS.some((f) => f.nome === nome && f.pedePessoa)
+
 export function disponiveis(acessos: Record<string, Acesso>): Ferramenta[] {
   return FERRAMENTAS.filter((f) => {
     const a = acessos[f.grupo] ?? 'nenhum'
@@ -3501,9 +3593,21 @@ const normaliza = (t: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-/** A tarefa da execução atual; as ferramentas de plano só valem dentro de uma tarefa. */
-function tarefaDa(ctx: Contexto) {
+/**
+ * A tarefa: a que o agente mandou pelo número, ou a da execução atual. Antes só valia a da
+ * execução, e quem trabalhava numa tarefa pela conversa não conseguia guardar prova nem marcar
+ * item.
+ */
+function tarefaDa(ctx: Contexto, a: Record<string, unknown> = {}) {
+  const numero = Number(a.tarefa)
+  if (a.tarefa !== undefined && a.tarefa !== null && a.tarefa !== '') {
+    const t = Number.isInteger(numero)
+      ? ctx.db.tarefas(ctx.agente.workspaceId).find((x) => x.numero === numero)
+      : undefined
+    if (!t) throw new Error(`não há tarefa #${a.tarefa} no quadro`)
+    return t
+  }
   const t = ctx.execucao.tarefaId ? ctx.db.tarefa(ctx.execucao.tarefaId) : null
-  if (!t) throw new Error('isto só vale dentro de uma tarefa do quadro')
+  if (!t) throw new Error('diga de qual tarefa do quadro, pelo número, em tarefa (por exemplo tarefa: 3)')
   return t
 }
