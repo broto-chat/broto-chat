@@ -46,9 +46,7 @@ pre,
   outline-offset: 2px;
   border-radius: 6px;
 }
-input,
-select,
-textarea {
+:where(input, select, textarea) {
   background: var(--fundo);
   border: 1px solid var(--linha-campo);
   border-radius: var(--raio-controle);
@@ -56,9 +54,7 @@ textarea {
   min-height: 36px;
   width: 100%;
 }
-input:focus,
-select:focus,
-textarea:focus {
+:where(input, select, textarea):where(:focus) {
   border-color: var(--ao-vivo);
   outline: 2px solid transparent;
 }
