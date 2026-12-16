@@ -17,7 +17,11 @@
  *   `AVISO_MIN_MS`. O que chega no meio espera e entra no próximo, o mais importante na frente.
  * - O "pede você" é o mesmo do Início: as aprovações e, da caixa, as perguntas e o resto.
  * - A conversa com o braço direito: o texto vai à "Conversa rápida" e a primeira
- *   resposta dele volta ao notch. O texto nunca vai a registro nenhum.
+ *   resposta dele volta ao notch. O texto nunca vai a registro nenhum. Se a execução falha ou
+ *   para, o notch sabe na hora (com o motivo, quando o agente o posta), sem esperar o prazo.
+ * - O notch mostra um workspace por vez: o que está aberto no app (`mudaWorkspace`) ou, sem
+ *   janela, o primeiro que tem braço direito. Time, pedidos, execuções, avisos e a conversa são
+ *   só dele; as conexões continuam abertas em todos, para a troca ser na hora.
  */
 
 import {
@@ -49,6 +53,8 @@ export const AVISO_MIN_MS = 45_000
 export const CAIXA_MS = 1500
 /** sem resposta do braço direito neste tempo, o notch diz que não deu e oferece o app */
 export const FALA_MS = 180_000
+/** a execução falhou: espera um pouco a mensagem com o motivo antes de dizer só que não deu */
+export const MOTIVO_MS = 3000
 /** a ordem do que o aviso conta primeiro */
 const PESO_AVISO: Record<ReacaoNotch, number> = { pedido: 0, falha: 1, entrega: 2 }
 
@@ -113,18 +119,24 @@ export class AssinanteNotch {
   private cancelaMorto: (() => void) | null = null
 
   private servidor: ServidorDoNotch | null = null
-  private agentes = new Map<Id, { nome: string; pausado: boolean; cor?: string }>()
-  /** pedidos pendentes, na ordem em que chegaram */
-  private pedidos = new Map<Id, PedidoNotch>()
+  private agentes = new Map<Id, { nome: string; pausado: boolean; cor?: string; ws: Id }>()
+  /** pedidos pendentes, na ordem em que chegaram, com o workspace de cada um */
+  private pedidos = new Map<Id, { ws: Id; p: PedidoNotch }>()
   private execucoes = new Map<Id, Execucao>()
   /** perguntas e o resto da caixa, por workspace */
   private daCaixa = new Map<Id, PedidoNotch[]>()
   private releCaixa = new Map<Id, () => void>()
-  private braco: { workspaceId: Id; agenteId: Id } | null = null
+  private workspaces: Id[] = []
+  /** o braço direito de cada workspace */
+  private bracos = new Map<Id, Id>()
+  /** o workspace aberto no app (null: nenhuma janela mostra um) */
+  private escolhido: Id | null = null
   /** a "Conversa rápida" com o braço direito, quando a pessoa já falou por aqui */
   private conversaRapida: Id | null = null
   /** a fala que espera a primeira resposta do braço direito */
   private falaPendente: { n: number; conversaId: Id; cancela: () => void } | null = null
+  /** a falha que espera o motivo chegar */
+  private cancelaMotivo: (() => void) | null = null
 
   private sujo = new Set<Marca>()
   private novidades: Novidade[] = []
@@ -175,15 +187,53 @@ export class AssinanteNotch {
     this.daCaixa.clear()
     for (const c of this.releCaixa.values()) c()
     this.releCaixa.clear()
-    this.braco = null
+    this.workspaces = []
+    this.bracos.clear()
     this.conversaRapida = null
-    this.falaPendente?.cancela()
-    this.falaPendente = null
+    this.encerraFala()
     this.sujo.clear()
     this.novidades = []
     this.cancelaAviso?.()
     this.cancelaAviso = null
     this.ultimoEnvio.clear()
+  }
+
+  /** O workspace que o app mostra agora; o notch passa a mostrar só ele. */
+  mudaWorkspace(id: Id | null) {
+    if (id === this.escolhido) return
+    const antes = this.ws
+    this.escolhido = id
+    if (this.ws === antes) return
+    // o que era do outro workspace não vale aqui: nem a conversa, nem os avisos guardados
+    this.conversaRapida = null
+    this.encerraFala('erro')
+    this.novidades = []
+    for (const m of ['estado', 'pedidos', 'execucoes', 'braco'] as const) this.sujo.add(m)
+    if (this.ativo) this.agenda()
+  }
+
+  /** O workspace que o notch mostra: o aberto no app, senão o primeiro com braço direito. */
+  get ws(): Id | null {
+    if (this.escolhido && this.workspaces.includes(this.escolhido)) return this.escolhido
+    return this.workspaces.find((w) => this.bracos.has(w)) ?? this.workspaces[0] ?? null
+  }
+
+  private get braco(): { workspaceId: Id; agenteId: Id } | null {
+    const ws = this.ws
+    const agenteId = ws ? this.bracos.get(ws) : undefined
+    return ws && agenteId ? { workspaceId: ws, agenteId } : null
+  }
+
+  /** Para de esperar a resposta; com `estado`, diz ao notch como acabou. */
+  private encerraFala(estado?: 'erro', texto?: string) {
+    const f = this.falaPendente
+    this.cancelaMotivo?.()
+    this.cancelaMotivo = null
+    if (!f) return
+    f.cancela()
+    this.falaPendente = null
+    if (texto) this.deps.envia({ v: 1, tipo: 'fala', n: f.n, estado: 'respondeu', texto })
+    else if (estado) this.deps.envia({ v: 1, tipo: 'fala', n: f.n, estado })
   }
 
   /**
@@ -206,6 +256,8 @@ export class AssinanteNotch {
     const cancela = this.espera(FALA_MS, () => {
       if (this.falaPendente?.n !== n) return
       this.falaPendente = null
+      this.cancelaMotivo?.()
+      this.cancelaMotivo = null
       responde('erro')
     })
     this.falaPendente = { n, conversaId: conversa, cancela }
@@ -356,12 +408,17 @@ export class AssinanteNotch {
 
   private aplicaFoto(f: FotoDoNotch) {
     this.agentes = new Map(
-      f.agentes.map((a) => [a.id, { nome: a.nome, pausado: Boolean(a.pausado), cor: a.cor }]),
+      f.agentes.map((a) => [
+        a.id,
+        { nome: a.nome, pausado: Boolean(a.pausado), cor: a.cor, ws: a.workspaceId },
+      ]),
     )
-    this.pedidos = new Map(f.pedidos.map((p) => [p.id, p]))
+    const deQual = (id: Id) => this.servidor?.workspaceDe(id) ?? f.workspaces[0] ?? ''
+    this.pedidos = new Map(f.pedidos.map((p) => [p.id, { ws: deQual(p.id), p }]))
     this.execucoes = new Map(f.execucoes.filter((e) => ATIVAS.has(e.estado)).map((e) => [e.id, e]))
     this.daCaixa = new Map(f.daCaixa)
-    this.braco = f.braco
+    this.workspaces = [...f.workspaces]
+    this.bracos = new Map(f.bracos)
     this.novidades = []
     for (const m of ['estado', 'pedidos', 'execucoes', 'braco'] as const) this.sujo.add(m)
     this.agenda()
@@ -397,16 +454,20 @@ export class AssinanteNotch {
   /** Uma mensagem nova: a resposta que a fala espera, um recado do braço direito, ou só a caixa. */
   private mensagem(ws: Id, conversaId: Id | undefined, m: Mensagem | undefined, nova: boolean) {
     this.agendaCaixa(ws)
-    if (!nova || !m || !conversaId || m.autorTipo !== 'agente') return
-    const texto = linha(m.texto ?? '', LIMITES_NOTCH.fala)
+    if (!nova || !m || !conversaId || (m.autorTipo !== 'agente' && m.autorTipo !== 'sistema')) return
+    // a execução que falhou posta só o erro (limite de uso, conta sem crédito...): vira a resposta
+    const erro = (m.partes ?? []).find((p) => p.tipo === 'erro') as { texto?: string } | undefined
+    const texto = linha(
+      m.texto || (erro?.texto ? `Não consegui responder: ${erro.texto}` : ''),
+      LIMITES_NOTCH.fala,
+    )
     if (!texto) return
     const f = this.falaPendente
     if (f && f.conversaId === conversaId) {
-      f.cancela()
-      this.falaPendente = null
-      this.deps.envia({ v: 1, tipo: 'fala', n: f.n, estado: 'respondeu', texto })
+      this.encerraFala(undefined, texto)
       return
     }
+    if (m.autorTipo !== 'agente') return
     // o braço direito escreveu na conversa rápida sem ninguém esperar: vira aviso
     if (conversaId === this.conversaRapida && m.autorId === this.braco?.agenteId) this.conta('entrega', texto)
   }
@@ -422,7 +483,7 @@ export class AssinanteNotch {
       case 'agente': {
         const ag = a.agente as { id?: Id; nome?: string; pausado?: boolean; cor?: string } | undefined
         if (!ag?.id || !ag.nome) return
-        this.agentes.set(ag.id, { nome: ag.nome, pausado: Boolean(ag.pausado), cor: ag.cor })
+        this.agentes.set(ag.id, { nome: ag.nome, pausado: Boolean(ag.pausado), cor: ag.cor, ws })
         this.sujo.add('estado')
         break
       }
@@ -466,8 +527,18 @@ export class AssinanteNotch {
     else this.execucoes.delete(e.id)
     this.sujo.add('estado')
     this.sujo.add('execucoes')
-    // só reage ao que terminou diante de nós: a execução já estava em andamento
-    if (!antes) return
+    // a fala com o braço direito: a execução dela falhou ou parou, então não vem resposta
+    const f = this.falaPendente
+    if (f && e.conversaId === f.conversaId && (e.estado === 'falhou' || e.estado === 'parada')) {
+      if (e.estado === 'parada') this.encerraFala('erro')
+      else
+        this.cancelaMotivo ??= this.espera(MOTIVO_MS, () => {
+          this.cancelaMotivo = null
+          this.encerraFala('erro')
+        })
+    }
+    // só reage ao que terminou diante de nós, e só no workspace que o notch mostra
+    if (!antes || e.workspaceId !== this.ws) return
     if (e.estado === 'pronta') this.reage(e.agenteId, 'entrega', e.titulo || 'Terminei')
     else if (e.estado === 'falhou') this.reage(e.agenteId, 'falha', e.titulo || 'Não deu certo')
   }
@@ -482,10 +553,10 @@ export class AssinanteNotch {
       if (this.pedidos.delete(ap.id)) this.sujo.add('pedidos').add('estado')
       return
     }
-    this.pedidos.set(ap.id, p)
+    this.pedidos.set(ap.id, { ws, p })
     this.servidor?.lembra(ap.id, ws)
     this.sujo.add('pedidos').add('estado')
-    if (!havia) this.reage(ap.agenteId, 'pedido', p.texto)
+    if (!havia && ws === this.ws) this.reage(ap.agenteId, 'pedido', p.texto)
   }
 
   /** Uma novidade de um agente: o braço direito conta, com o nome de quem fez. */
@@ -549,7 +620,7 @@ export class AssinanteNotch {
     const nome = a ? linha(a.nome, LIMITES_NOTCH.nome) : ''
     if (!b || !nome) return null
     const trabalhando = new Set<Id>()
-    for (const e of this.execucoes.values()) if (e.estado !== 'esperando') trabalhando.add(e.agenteId)
+    for (const e of this.execucoesDaqui()) if (e.estado !== 'esperando') trabalhando.add(e.agenteId)
     const cor = corDoNotch(a?.cor)
     return {
       v: 1,
@@ -562,9 +633,16 @@ export class AssinanteNotch {
 
   /** O "pede você" inteiro: as aprovações e, da caixa, as perguntas e o resto. */
   private todosPedidos(): PedidoNotch[] {
-    const lista = [...this.pedidos.values()]
-    for (const l of this.daCaixa.values()) lista.push(...l)
+    const ws = this.ws
+    const lista = [...this.pedidos.values()].filter((x) => x.ws === ws).map((x) => x.p)
+    lista.push(...((ws && this.daCaixa.get(ws)) || []))
     return lista
+  }
+
+  /** As execuções em andamento do workspace que o notch mostra. */
+  private execucoesDaqui(): Execucao[] {
+    const ws = this.ws
+    return [...this.execucoes.values()].filter((e) => e.workspaceId === ws)
   }
 
   // ---- o que sai
@@ -606,14 +684,16 @@ export class AssinanteNotch {
   }
 
   private montaEstado(): EntradaNotch {
+    const daqui = this.execucoesDaqui()
     const comPedido = new Set<Id>()
-    for (const e of this.execucoes.values()) if (e.estado === 'esperando') comPedido.add(e.agenteId)
+    for (const e of daqui) if (e.estado === 'esperando') comPedido.add(e.agenteId)
     const trabalhando = new Set<Id>()
-    for (const e of this.execucoes.values()) if (e.estado !== 'esperando') trabalhando.add(e.agenteId)
+    for (const e of daqui) if (e.estado !== 'esperando') trabalhando.add(e.agenteId)
+    const ws = this.ws
     const peso = { trabalhando: 0, esperando: 1, dormindo: 2 } as const
     const time: AgenteNotch[] = []
     for (const [id, a] of this.agentes) {
-      if (a.pausado) continue
+      if (a.pausado || a.ws !== ws) continue
       const nome = linha(a.nome, LIMITES_NOTCH.nome)
       if (!nome) continue
       const estado = trabalhando.has(id) ? 'trabalhando' : comPedido.has(id) ? 'esperando' : 'dormindo'
@@ -631,7 +711,7 @@ export class AssinanteNotch {
 
   private montaExecucoes(): EntradaNotch {
     const porAgente = new Map<Id, Execucao>()
-    for (const e of this.execucoes.values()) {
+    for (const e of this.execucoesDaqui()) {
       if (e.estado !== 'rodando') continue
       const atual = porAgente.get(e.agenteId)
       if (!atual || e.atualizadoEm > atual.atualizadoEm) porAgente.set(e.agenteId, e)

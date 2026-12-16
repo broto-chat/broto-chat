@@ -44,8 +44,10 @@ export interface ConfigApp {
     desfeita: { de: string; para: string; em: number; avisada: boolean } | null
   }
   naoDormir: boolean
-  /** "Broto no notch" (só Mac): null até a pessoa escolher, e aí vale o padrão (ligado só com notch) */
+  /** "Broto no notch" (Mac e Windows): null até a pessoa escolher, e aí vale o padrão (ligado) */
   notch: boolean | null
+  /** em quais telas o notch aparece (o número de cada tela no sistema); null: em todas */
+  notchTelas: number[] | null
   maquinas: MaquinaDoApp[]
 }
 
@@ -63,6 +65,7 @@ const PADRAO: ConfigApp = {
   },
   naoDormir: true,
   notch: null,
+  notchTelas: null,
   maquinas: [],
 }
 

@@ -22,7 +22,10 @@
       "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"enviando\"}",
       "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\",\"texto\":\"Anotado. Passo para quem cuida disso.\"}",
       "{\"v\":1,\"tipo\":\"fala\",\"n\":2,\"estado\":\"recusada\"}",
-      "{\"v\":1,\"tipo\":\"fala\",\"n\":3,\"estado\":\"erro\"}"
+      "{\"v\":1,\"tipo\":\"fala\",\"n\":3,\"estado\":\"erro\"}",
+      "{\"v\":1,\"tipo\":\"telas\",\"ids\":null}",
+      "{\"v\":1,\"tipo\":\"telas\",\"ids\":[1,69733378]}",
+      "{\"v\":1,\"tipo\":\"telas\",\"ids\":[]}"
     ],
     "invalidas": [
       {
@@ -242,6 +245,22 @@
       },
       {
         "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"oi\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"telas\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"telas\",\"ids\":[-1]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"telas\",\"ids\":[\"1\"]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"telas\",\"ids\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}",
         "motivo": "invalida"
       }
     ]

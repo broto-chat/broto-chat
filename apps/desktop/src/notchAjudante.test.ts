@@ -5,6 +5,7 @@ import { leSaidaNotch } from '@broto/tipos'
 import {
   AjudanteNotch,
   DURACAO_AVISO_MS,
+  ESPERA_DA_ENTRADA_MS,
   ESPERA_DA_SAIDA_MS,
   FECHA_SOZINHO_MS,
   lePedidoDaPagina,
@@ -41,16 +42,21 @@ function monta() {
   const rel = new Relogio()
   const saidas: string[] = []
   const cenas: Record<string, unknown>[] = []
-  const areas: { w: number; h: number; teclado: boolean }[] = []
-  const a = new AjudanteNotch({
+  const telas: (number[] | null)[] = []
+  const a: AjudanteNotch = new AjudanteNotch({
     saida: (l) => saidas.push(l),
-    desenha: (c) => cenas.push(c),
-    area: (x, _v, teclado) => areas.push({ w: x.w, h: x.h, teclado }),
+    muda: () => cenas.push(a.cena()),
+    telas: (ids) => telas.push(ids),
     espera: rel.espera,
   })
+  // o mouse para sobre a ilha até ela abrir
+  const entra = (quem = 'principal') => {
+    a.age({ tipo: 'mouse', dentro: true }, quem)
+    rel.anda(ESPERA_DA_ENTRADA_MS)
+  }
   const ultima = () => cenas.at(-1) as Record<string, unknown>
   const lidas = () => saidas.map((l) => leSaidaNotch(l.trim())).map((r) => (r.ok ? r.mensagem : r))
-  return { a, rel, saidas, cenas, areas, ultima, lidas }
+  return { a, rel, saidas, cenas, telas, entra, ultima, lidas }
 }
 
 const PEDIDOS =
@@ -91,7 +97,7 @@ describe('o ajudante do notch no Windows', () => {
     expect(t.a.area().h).toBe(58)
     t.rel.anda(DURACAO_AVISO_MS)
     expect(t.ultima().vista).toBe('recolhido')
-    t.a.age({ tipo: 'mouse', dentro: true })
+    t.entra()
     expect(t.ultima().vista).toBe('aberto')
     expect(t.a.area()).toEqual({ x: 20, y: 10, w: 660, h: 220 })
     t.a.age({ tipo: 'mouse', dentro: false })
@@ -101,18 +107,60 @@ describe('o ajudante do notch no Windows', () => {
     expect(t.ultima().vista).toBe('recolhido')
   })
 
-  test('escrevendo, o notch não recolhe; ao recolher, o teclado volta', () => {
+  test('passar o mouse por cima não abre; parar em cima abre; clicar abre na hora', () => {
+    const t = monta()
+    t.a.age({ tipo: 'mouse', dentro: true })
+    t.rel.anda(ESPERA_DA_ENTRADA_MS - 1)
+    t.a.age({ tipo: 'mouse', dentro: false })
+    t.rel.anda(ESPERA_DA_ENTRADA_MS + ESPERA_DA_SAIDA_MS)
+    expect(t.cenas.some((c) => c.vista === 'aberto')).toBe(false)
+    t.a.age({ tipo: 'abreNotch' })
+    expect(t.ultima().vista).toBe('aberto')
+  })
+
+  test('com o campo vazio, sair recolhe; com texto escrito, só o fechar recolhe', () => {
     const t = monta()
     t.a.recebe(BRACO)
-    t.a.age({ tipo: 'mouse', dentro: true })
+    t.entra()
     t.a.age({ tipo: 'foco', sim: true })
-    expect(t.areas.at(-1)?.teclado).toBe(true)
+    expect(t.a.teclado('principal')).toBe(true)
+    t.a.age({ tipo: 'mouse', dentro: false })
+    t.rel.anda(ESPERA_DA_SAIDA_MS)
+    expect(t.ultima().vista).toBe('recolhido')
+    t.entra()
+    t.a.age({ tipo: 'foco', sim: true })
+    t.a.age({ tipo: 'texto', tem: true })
     t.a.age({ tipo: 'mouse', dentro: false })
     t.rel.anda(FECHA_SOZINHO_MS)
     expect(t.ultima().vista).toBe('aberto')
     t.a.age({ tipo: 'fechar' })
     expect(t.ultima().vista).toBe('recolhido')
-    expect(t.areas.at(-1)?.teclado).toBe(false)
+    expect(t.a.teclado('principal')).toBe(false)
+  })
+
+  test('esperando a resposta do braço direito, sair recolhe', () => {
+    const t = monta()
+    t.a.recebe(BRACO)
+    t.entra()
+    t.a.age({ tipo: 'foco', sim: true })
+    t.a.age({ tipo: 'texto', tem: true })
+    t.a.age({ tipo: 'falar', texto: 'oi' })
+    t.a.age({ tipo: 'mouse', dentro: false })
+    t.rel.anda(ESPERA_DA_SAIDA_MS)
+    expect(t.ultima().vista).toBe('recolhido')
+  })
+
+  test('várias telas: só a do mouse abre, e o app escolhe as telas', () => {
+    const t = monta()
+    t.entra('2')
+    expect(t.a.cena('2').vista).toBe('aberto')
+    expect(t.a.cena('1').vista).toBe('recolhido')
+    expect(t.a.teclado('1')).toBe(false)
+    t.a.recebe('{"v":1,"tipo":"telas","ids":[1]}')
+    expect(t.telas).toEqual([[1]])
+    expect(t.a.telas).toEqual([1])
+    t.a.recebe('{"v":1,"tipo":"telas","ids":null}')
+    expect(t.a.telas).toBeNull()
   })
 
   test('aprovar, responder e abrir saem como no Mac, uma decisão por vez', () => {
@@ -161,7 +209,7 @@ describe('o ajudante do notch no Windows', () => {
   test('a conversa tem a altura da aba e o encerrar esquece tudo', () => {
     const t = monta()
     t.a.recebe(BRACO)
-    t.a.age({ tipo: 'mouse', dentro: true })
+    t.entra()
     t.a.age({ tipo: 'aba', aba: 'conversa' })
     expect(t.a.area().h).toBe(290)
     t.a.age({ tipo: 'falar', texto: 'oi' })
@@ -178,5 +226,8 @@ describe('o ajudante do notch no Windows', () => {
     expect(lePedidoDaPagina({ tipo: 'abrir' })).toEqual({ tipo: 'abrir', id: null })
     expect(lePedidoDaPagina({ tipo: 'apaga' })).toBeNull()
     expect(lePedidoDaPagina('permitir')).toBeNull()
+    expect(lePedidoDaPagina({ tipo: 'texto', tem: true })).toEqual({ tipo: 'texto', tem: true })
+    expect(lePedidoDaPagina({ tipo: 'texto', tem: 'sim' })).toBeNull()
+    expect(lePedidoDaPagina({ tipo: 'abreNotch' })).toEqual({ tipo: 'abreNotch' })
   })
 })

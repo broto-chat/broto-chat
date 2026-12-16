@@ -50,8 +50,14 @@ public final class Ajudante {
   private var ultimoN = 0
   /// o que houve com a última fala que não teve resposta (recusada ou erro), para a página dizer
   public private(set) var ultimaFalha: EstadoFala?
-  /// a pessoa está no campo de texto: o notch não recolhe sozinho
+  /// a pessoa está no campo de texto (o painel recebe o teclado)
   public private(set) var digitando = false
+  /// e já escreveu algo nele: só aí o notch não recolhe sozinho
+  public private(set) var temTexto = false
+  /// em quais telas o notch aparece (o número de cada tela no sistema); nil: em todas
+  public private(set) var telas: [Int]?
+  /// O mouse precisa ficar este tempo sobre o notch para ele abrir: passar por cima não abre.
+  public static let esperaDaEntrada: Double = 0.3
   /// pedidos com uma decisão a caminho do servidor: o botão fica desligado até a resposta (#504)
   public private(set) var decidindo: Set<String> = []
   /// a última resposta do servidor, para o cartão dizer o que houve
@@ -60,8 +66,9 @@ public final class Ajudante {
   /// Pedido pendente segura o notch aberto: ele só recolhe quando não há nada esperando a pessoa.
   public var seguraAberto: Bool { !pedidos.isEmpty }
 
-  /// Escrevendo ou esperando a resposta do braço direito, o mouse que sai não recolhe o notch.
-  public var prendeAberto: Bool { abertoPelaPessoa && (digitando || falando != nil) }
+  /// Com texto escrito no campo, o mouse que sai não recolhe o notch (o texto se perderia).
+  /// Campo vazio, ou esperando a resposta do braço direito, recolhe normalmente.
+  public var prendeAberto: Bool { abertoPelaPessoa && digitando && temTexto }
 
   // Movimento (passo 5): a vista vem do painel; energia e movimento reduzido, do sistema.
   public private(set) var vista: Vista = .recolhido
@@ -116,7 +123,10 @@ public final class Ajudante {
 
   private func atualizaVista() {
     // recolhido, o campo some: o texto digitado não fica para depois
-    if !abertoPelaPessoa { digitando = false }
+    if !abertoPelaPessoa {
+      digitando = false
+      temTexto = false
+    }
     mudaVista(vistaAtual)
     aoMudar?()
   }
@@ -135,6 +145,12 @@ public final class Ajudante {
     aoMudar?()
   }
 
+  /// O campo ficou com texto ou vazio.
+  public func mudaTemTexto(_ t: Bool) {
+    guard t != temTexto, !t || abertoPelaPessoa else { return }
+    temTexto = t
+  }
+
   /// O que a pessoa escreveu para o braço direito. Uma fala por vez; sem braço direito, nada.
   /// A regra de segredo é do app, que confere antes de enviar; a página só avisa antes.
   public func falar(_ texto: String) -> String? {
@@ -145,6 +161,7 @@ public final class Ajudante {
     ultimoN = ultimoN >= LimitesNotch.n ? 1 : ultimoN + 1
     falando = ultimoN
     ultimaFalha = nil
+    temTexto = false
     anota(Fala(daPessoa: true, texto: t))
     aba = .conversa
     aoMudar?()
@@ -210,6 +227,12 @@ public final class Ajudante {
       olhosSeguem = olhos
       nivelReacoes = nivel
     case .braco(let b):
+      // outro braço direito (a pessoa trocou de workspace): a conversa era com o de antes
+      if let antes = braco, antes.nome != b.nome {
+        conversa = []
+        falando = nil
+        ultimaFalha = nil
+      }
       braco = b
     case .fala(let n, let estado, let texto):
       guard n == falando else { return }
@@ -224,6 +247,8 @@ public final class Ajudante {
         ultimaFalha = estado
       }
       falando = nil
+    case .telas(let l):
+      telas = l
     case .encerrar:
       encerrado = true
       conversa = []

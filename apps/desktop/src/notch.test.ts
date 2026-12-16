@@ -572,9 +572,9 @@ describe.skipIf(!existsSync(binario))('ponte com o ajudante compilado', () => {
 describe('ajuste "Broto no notch" (passo 5)', () => {
   const base = { plataforma: 'darwin', temAjudante: true, escolha: null, temNotch: true }
 
-  test('sem escolha, vem ligado só em Mac com notch', () => {
+  test('sem escolha, vem ligado no Mac, com ou sem notch', () => {
     expect(notchLigado(base)).toBe(true)
-    expect(notchLigado({ ...base, temNotch: false })).toBe(false)
+    expect(notchLigado({ ...base, temNotch: false })).toBe(true)
   })
 
   test('a escolha da pessoa vale nos dois sentidos', () => {

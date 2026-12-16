@@ -16,10 +16,12 @@ extension Movimento {
 }
 
 /// O JSON da cena. Chaves em ordem fixa para o teste comparar.
-public func cenaJSON(_ a: Ajudante) -> String {
+/// `vista` troca a vista da cena: com várias telas, só a do mouse mostra o aberto.
+public func cenaJSON(_ a: Ajudante, vista: Vista? = nil) -> String {
+  let v = vista ?? a.vistaAtual
   var o: [String: Any] = [
-    "vista": a.vistaAtual.rawValue,
-    "movimento": a.movimentoAtual.comoCena,
+    "vista": v.rawValue,
+    "movimento": NotchPonte.movimento(vista: v, energia: a.energia, reduzMovimento: a.reduzMovimento).comoCena,
     // movimento reduzido do Mac: o Broto só troca de pose e de olhos, e pisca devagar (#788)
     "reduz": a.reduzMovimento,
     "pedeVoce": a.pedeVoce,
@@ -44,7 +46,7 @@ public func cenaJSON(_ a: Ajudante) -> String {
     "falando": a.falando != nil,
     "execucoes": a.execucoes.map { ["id": $0.id, "agente": $0.agente, "passo": $0.passo] },
   ]
-  if a.avisoAtivo, let r = a.ultimaReacao {
+  if a.avisoAtivo, v != .recolhido, let r = a.ultimaReacao {
     o["aviso"] = ["agente": r.agente, "reacao": r.reacao.rawValue, "texto": r.texto]
   }
   if let b = a.braco {

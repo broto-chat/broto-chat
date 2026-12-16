@@ -112,7 +112,7 @@ export class PonteNotch {
   private ligadoEm = 0
   private cancelaEspera: (() => void) | null = null
   /** a última mensagem de cada tipo, reenviada quando o ajudante fica pronto */
-  private ultimas = new Map<'estado' | 'pedidos' | 'execucoes' | 'braco', EntradaNotch>()
+  private ultimas = new Map<'estado' | 'pedidos' | 'execucoes' | 'braco' | 'telas', EntradaNotch>()
   /** o `n` da fala que ainda não teve resposta: o ajudante manda uma por vez */
   private falando: number | null = null
   private pedidos = new Map<string, PedidoNotch>()
@@ -165,7 +165,13 @@ export class PonteNotch {
       this.pedidos = new Map(m.lista.map((p) => [p.id, p]))
       for (const id of this.decidindo) if (!this.pedidos.has(id)) this.decidindo.delete(id)
     }
-    if (m.tipo === 'estado' || m.tipo === 'pedidos' || m.tipo === 'execucoes' || m.tipo === 'braco')
+    if (
+      m.tipo === 'estado' ||
+      m.tipo === 'pedidos' ||
+      m.tipo === 'execucoes' ||
+      m.tipo === 'braco' ||
+      m.tipo === 'telas'
+    )
       this.ultimas.set(m.tipo, m)
     if (m.tipo === 'fala' && m.n === this.falando && m.estado !== 'enviando') this.falando = null
     if (m.tipo === 'encerrar') return this.desliga()
@@ -433,7 +439,8 @@ export function notchLigado(o: {
   temNotch: boolean
 }): boolean {
   if (!o.temAjudante) return false
-  if (o.plataforma === 'darwin') return o.escolha ?? o.temNotch
+  // padrão ligado também em Mac sem notch: o Broto fica numa ilha no topo de cada tela
+  if (o.plataforma === 'darwin') return o.escolha ?? true
   if (o.plataforma === 'win32') return o.escolha ?? true
   return false
 }
