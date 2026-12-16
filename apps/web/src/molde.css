@@ -5378,8 +5378,7 @@ form.convite-form select {
 
 /* campos de texto: o mesmo desenho em todo lugar, sem cores do autopreencher nem botões nativos.
  * A borda usa --linha-campo (3:1 no fundo, WCAG 1.4.11); hover e foco escurecem a partir dela. */
-input,
-textarea {
+:where(input, textarea) {
   appearance: none;
   -webkit-appearance: none;
   background: color-mix(in srgb, var(--texto) 3%, var(--fundo));
@@ -5391,28 +5390,28 @@ textarea {
     box-shadow 0.12s,
     background 0.12s;
 }
-input:hover:not(:disabled):not(:focus),
-textarea:hover:not(:disabled):not(:focus) {
+:where(input, textarea):where(:hover:not(:disabled):not(:focus)) {
   border-color: var(--texto-fraco);
 }
-input:focus,
-textarea:focus {
+:where(input, textarea):where(:focus) {
   border-color: var(--texto-suave);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--texto) 8%, transparent);
   background: var(--fundo);
 }
 /* desabilitado volta para a linha leve: o 3:1 não vale para o que não se pode mexer */
-input:disabled,
-textarea:disabled {
+:where(input, textarea):where(:disabled) {
   border-color: var(--linha);
   opacity: 0.55;
   cursor: not-allowed;
 }
-input[aria-invalid="true"],
-textarea[aria-invalid="true"],
-input[aria-invalid="true"]:hover:not(:disabled):not(:focus),
-textarea[aria-invalid="true"]:hover:not(:disabled):not(:focus) {
+:where(input, textarea):where([aria-invalid="true"]) {
   border-color: var(--erro);
+}
+.busca-campo input,
+.pedido input,
+.composer textarea,
+.busca-loja input {
+  box-shadow: none;
 }
 input::-webkit-search-decoration,
 input::-webkit-search-cancel-button,
