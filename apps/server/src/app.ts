@@ -55,6 +55,7 @@ import {
   aprovaSoNoApp,
   argsSemSegredo,
   CATALOGO_APPS,
+  type CabecalhoConexao,
   type CargoTime,
   type CategoriaAcao,
   CHAPEUS_BROTO,
@@ -63,6 +64,7 @@ import {
   type ContaIa,
   type ContextoPermissao,
   type Conversa,
+  cabecalhoInvalido,
   caminhoDoClaudeCode,
   casaComRotina,
   chaveApp,
@@ -6604,6 +6606,32 @@ export function criaApp(d: Dependencias) {
     return c.json({ stdio, apps: CATALOGO_APPS.filter((x) => stdio || x.transporte !== 'stdio') })
   })
 
+  /** Cabeçalhos extras de uma conexão: confere cada um e recusa nome repetido. */
+  const esquemaCabecalhos = z
+    .array(z.object({ nome: z.string().trim().max(100), valor: z.string().max(4000) }))
+    .max(20)
+  const confereCabecalhos = (lista: CabecalhoConexao[]) => {
+    const vistos = new Set<string>()
+    for (const h of lista) {
+      const motivo = cabecalhoInvalido(h)
+      if (motivo) throw new ErroPedido(400, motivo)
+      const k = h.nome.toLowerCase()
+      if (vistos.has(k)) throw new ErroPedido(400, `O cabeçalho ${h.nome} aparece duas vezes.`)
+      vistos.add(k)
+    }
+  }
+  /** Guarda os cabeçalhos (valores no cofre, nomes na conexão). Lista vazia apaga os que havia. */
+  const guardaCabecalhos = async (conexao: Conexao, lista: CabecalhoConexao[]) => {
+    if (lista.length)
+      db.guardaSegredo(
+        conexao.workspaceId,
+        segredosDaConexao.cabecalhos(conexao.id),
+        await cifra.cifra(JSON.stringify(lista.map((h) => ({ nome: h.nome.trim(), valor: h.valor })))),
+      )
+    else db.apagaSegredo(conexao.workspaceId, segredosDaConexao.cabecalhos(conexao.id))
+    return db.atualizaConexao(conexao.id, { cabecalhos: lista.map((h) => h.nome.trim()) }) ?? conexao
+  }
+
   const guardaCredenciais = async (
     conexao: Conexao,
     b: { token?: string | undefined; clienteId?: string | undefined; clienteSegredo?: string | undefined },
@@ -6659,6 +6687,10 @@ export function criaApp(d: Dependencias) {
     if (!conexoesStdio(cfg)) throw new ErroPedido(400, STDIO_DESLIGADO)
   }
 
+  /** O servidor recusou por falta de conta (401/403 ou pedido de entrar)? */
+  const pedeConta = (erro: string | null) =>
+    Boolean(erro && /\b40[13]\b|unauthori[sz]ed|forbidden|entre na sua conta|invalid_token/i.test(erro))
+
   /** Liga a conexão: OAuth devolve o endereço de entrada; o resto testa e lista as ferramentas. */
   const liga = async (conexao: Conexao) => {
     if (conexao.autenticacao === 'oauth') {
@@ -6688,7 +6720,9 @@ export function criaApp(d: Dependencias) {
         transporte: z.enum(['http', 'stdio']).optional(),
         url: z.string().trim().min(1).max(2000).optional(),
         args: z.array(z.string().max(500)).max(40).optional(),
-        autenticacao: z.enum(['nenhuma', 'token', 'oauth', 'github-app']).optional(),
+        /** `automatico`: entra aberto e, se o servidor pedir conta, passa para OAuth */
+        autenticacao: z.enum(['nenhuma', 'token', 'oauth', 'github-app', 'automatico']).optional(),
+        cabecalhos: esquemaCabecalhos.optional(),
         token: z.string().trim().min(1).max(4000).optional(),
         /** com um modo de token que pede e-mail (Atlassian): vira `Basic base64(email:token)` */
         email: z.string().trim().email().max(254).optional(),
@@ -6714,16 +6748,34 @@ export function criaApp(d: Dependencias) {
       if (modo.email) b.token = `Basic ${Buffer.from(`${b.email}:${b.token}`).toString('base64')}`
       else if (/\s/.test(b.token)) throw new ErroPedido(400, 'Cole só a chave, sem espaço.')
     } else if (b.email) throw new ErroPedido(400, 'E-mail só vale para entrada por token de API.')
-    const autenticacao = modo ? 'token' : (b.autenticacao ?? modelo?.autenticacao ?? 'nenhuma')
+    const pedida = modo ? 'token' : (b.autenticacao ?? modelo?.autenticacao ?? 'nenhuma')
+    const automatico = pedida === 'automatico'
+    const autenticacao = automatico ? 'nenhuma' : pedida
     if (autenticacao === 'token' && !b.token) throw new ErroPedido(400, 'Cole o token deste app.')
+    if (b.cabecalhos?.length) {
+      if (transporte !== 'http')
+        throw new ErroPedido(400, 'Cabeçalhos só valem para app por endereço (https).')
+      confereCabecalhos(b.cabecalhos)
+    }
     if (autenticacao === 'github-app') {
       if (b.app !== 'github' || b.url || b.transporte)
         throw new ErroPedido(400, 'O app do GitHub do broto vale só para o GitHub do catálogo.')
       if ((await githubApp.estado(ws.id)).estado !== 'instalado')
         throw new ErroPedido(409, 'Crie e instale o app do GitHub em Configurações › GitHub antes.')
     }
-    const nome = b.nome ?? modelo?.nome ?? 'App'
-    const conexao = db.criaConexao({
+    // servidor próprio sem nome: fica com o endereço até o servidor dizer o próprio nome
+    const semNome = !b.nome && !modelo
+    const nome =
+      b.nome ??
+      modelo?.nome ??
+      (() => {
+        try {
+          return transporte === 'http' ? new URL(url).hostname : url.split('/').pop() || 'App'
+        } catch {
+          return 'App'
+        }
+      })()
+    let conexao = db.criaConexao({
       workspaceId: ws.id,
       app: b.app,
       nome,
@@ -6739,6 +6791,7 @@ export function criaApp(d: Dependencias) {
       autenticacao,
     })
     await guardaCredenciais(conexao, b)
+    if (b.cabecalhos?.length) conexao = await guardaCabecalhos(conexao, b.cabecalhos)
     // quem pode usar: os agentes escolhidos (ou todos), com leitura e escrita; escrita pede ok
     for (const a of db.agentes(ws.id)) {
       if (b.agentes && !b.agentes.includes(a.id)) continue
@@ -6758,10 +6811,83 @@ export function criaApp(d: Dependencias) {
         transporte,
         url: urlSemSegredo(conexao.url),
         args: argsSemSegredo(conexao.args),
+        ...(conexao.cabecalhos.length ? { cabecalhos: conexao.cabecalhos } : {}),
       },
     })
     avisa(ws.id, { tipo: 'conexao', conexao })
-    return c.json(await liga(conexao), 201)
+    let ligacao = await liga(conexao)
+    // automático: o servidor recusou sem conta, então a conexão passa a entrar por OAuth
+    if (automatico && ligacao.conexao.estado !== 'ligada' && pedeConta(ligacao.conexao.erro)) {
+      const oauth = db.atualizaConexao(conexao.id, { autenticacao: 'oauth', estado: 'nova', erro: null })
+      if (oauth) ligacao = await liga(oauth)
+    }
+    if (semNome && ligacao.conexao.estado === 'ligada') {
+      const doServidor = await apps.nomeDoServidor(ligacao.conexao)
+      const renomeada = doServidor ? db.atualizaConexao(conexao.id, { nome: doServidor }) : null
+      if (renomeada) {
+        ligacao = { ...ligacao, conexao: renomeada }
+        avisa(ws.id, { tipo: 'conexao', conexao: renomeada })
+      }
+    }
+    return c.json(ligacao, 201)
+  })
+
+  /**
+   * Reconectar: entra de novo na mesma conta (ou troca o token, os cabeçalhos ou o app OAuth)
+   * sem perder quem usa nem a marcação das ferramentas.
+   */
+  w.post('/conexoes/:id/reconectar', async (c) => {
+    exige(c, 'apps.conectar')
+    const ws = c.get('workspace')
+    let conexao = doWs(db.conexao(c.req.param('id')), ws)
+    const b = await corpo(
+      c,
+      z.object({
+        token: z.string().trim().min(1).max(4000).optional(),
+        email: z.string().trim().email().max(254).optional(),
+        clienteId: z.string().trim().min(1).max(500).optional(),
+        clienteSegredo: z.string().trim().min(1).max(500).optional(),
+        cabecalhos: esquemaCabecalhos.optional(),
+      }),
+    )
+    if (conexao.autenticacao === 'github-app' && (b.token || b.clienteId))
+      throw new ErroPedido(400, 'A conexão do app do GitHub entra pelo app, sem token.')
+    if (b.token && conexao.autenticacao !== 'token')
+      throw new ErroPedido(400, 'Esta conexão não entra por token.')
+    if (b.clienteId && conexao.autenticacao !== 'oauth')
+      throw new ErroPedido(400, 'Client ID só vale para entrada por OAuth.')
+    if (b.token && /\s/.test(b.token)) throw new ErroPedido(400, 'Cole só a chave, sem espaço.')
+    const token =
+      b.token && b.email ? `Basic ${Buffer.from(`${b.email}:${b.token}`).toString('base64')}` : b.token
+    if (b.cabecalhos) {
+      if (conexao.transporte !== 'http')
+        throw new ErroPedido(400, 'Cabeçalhos só valem para app por endereço (https).')
+      confereCabecalhos(b.cabecalhos)
+    }
+    await apps.fecha(conexao.id)
+    await guardaCredenciais(conexao, { token, clienteId: b.clienteId, clienteSegredo: b.clienteSegredo })
+    if (b.cabecalhos) conexao = await guardaCabecalhos(conexao, b.cabecalhos)
+    // OAuth: esquece a entrada de antes, para a pessoa entrar de novo (outro app OAuth, outra conta)
+    if (conexao.autenticacao === 'oauth') {
+      db.apagaSegredo(conexao.workspaceId, segredosDaConexao.oauth(conexao.id))
+      conexao =
+        db.atualizaConexao(conexao.id, { estado: 'precisa-entrar', erro: null, oauthEstado: null }) ?? conexao
+    }
+    registraMudancaDaTela(c, {
+      alvoTipo: 'conexao',
+      alvoId: conexao.id,
+      alvoNome: conexao.nome,
+      acao: 'alterar',
+      antes: { reconectada: false },
+      depois: {
+        reconectada: true,
+        ...(b.token ? { credenciais: 'trocadas' } : {}),
+        ...(b.clienteId ? { clienteOAuth: 'trocado' } : {}),
+        ...(b.cabecalhos ? { cabecalhos: b.cabecalhos.map((h) => h.nome) } : {}),
+      },
+    })
+    avisa(ws.id, { tipo: 'conexao', conexao })
+    return c.json(await liga(conexao))
   })
 
   w.patch('/conexoes/:id', async (c) => {
@@ -6788,7 +6914,12 @@ export function criaApp(d: Dependencias) {
     const destinoNovo = mudaDestino(conexao, b.url, b.args)
     if (destinoNovo) {
       // nada do que foi colado para o destino antigo segue para o novo
-      for (const nome of [segredosDaConexao.token, segredosDaConexao.oauth, segredosDaConexao.cliente])
+      for (const nome of [
+        segredosDaConexao.token,
+        segredosDaConexao.oauth,
+        segredosDaConexao.cliente,
+        segredosDaConexao.cabecalhos,
+      ])
         db.apagaSegredo(conexao.workspaceId, nome(conexao.id))
     }
     await guardaCredenciais(conexao, b)
@@ -6797,6 +6928,7 @@ export function criaApp(d: Dependencias) {
     const semCredencial =
       destinoNovo && conexao.autenticacao !== 'nenhuma' && !(b.token && conexao.autenticacao === 'token')
     let nova = db.atualizaConexao(conexao.id, {
+      ...(destinoNovo ? { cabecalhos: [] } : {}),
       ...(b.nome ? { nome: b.nome } : {}),
       ...(b.url ? { url: b.url } : {}),
       ...(b.args ? { args: b.args } : {}),

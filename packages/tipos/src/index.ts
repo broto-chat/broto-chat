@@ -1123,6 +1123,8 @@ export interface Conexao {
   estado: 'nova' | 'ligada' | 'precisa-entrar' | 'erro' | 'desligada'
   erro: string | null
   ferramentas: FerramentaApp[]
+  /** nomes dos cabeçalhos extras que vão em cada pedido; os valores ficam só no cofre */
+  cabecalhos: string[]
   criadoEm: number
   atualizadoEm: number
 }
@@ -1192,6 +1194,47 @@ export interface AppCatalogo {
   docs: string
   /** letra e cor do ícone */
   cor: string
+  /** onde criar o token, para o botão "Criar token" da tela de conectar */
+  linkToken?: string
+  /** endereços por região (ex.: Datadog US1, EU); o primeiro é o padrão */
+  enderecos?: { rotulo: string; url: string }[]
+}
+
+/** Cabeçalho extra de uma conexão: nome e valor (o valor vai para o cofre). */
+export interface CabecalhoConexao {
+  nome: string
+  valor: string
+}
+
+/** Cabeçalhos que a pessoa não pode definir: o transporte do MCP e o HTTP cuidam deles. */
+export const CABECALHOS_PROIBIDOS = [
+  'host',
+  'content-length',
+  'content-type',
+  'accept',
+  'connection',
+  'transfer-encoding',
+  'upgrade',
+  'te',
+  'trailer',
+  'keep-alive',
+  'proxy-authorization',
+  'mcp-session-id',
+  'mcp-protocol-version',
+  'last-event-id',
+] as const
+
+/** Confere um cabeçalho extra; devolve o motivo da recusa, ou null se vale. */
+export function cabecalhoInvalido(c: CabecalhoConexao): string | null {
+  const nome = c.nome.trim()
+  if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/.test(nome))
+    return `Nome de cabeçalho inválido: ${nome || '(vazio)'}`
+  if ((CABECALHOS_PROIBIDOS as readonly string[]).includes(nome.toLowerCase()))
+    return `O cabeçalho ${nome} é do próprio protocolo e não pode ser trocado.`
+  if (!c.valor) return `Falta o valor do cabeçalho ${nome}.`
+  if (c.valor.length > 4000) return `O valor do cabeçalho ${nome} passa de 4000 caracteres.`
+  if (/[\r\n\0]/.test(c.valor)) return `O valor do cabeçalho ${nome} não pode ter quebra de linha.`
+  return null
 }
 
 /** Servidores MCP oficiais conferidos em dez/2026 e alguns locais de referência. */
@@ -1206,9 +1249,40 @@ export const CATALOGO_APPS: AppCatalogo[] = [
     url: 'https://api.githubcopilot.com/mcp/',
     autenticacao: 'token',
     ajudaToken:
-      'Token pessoal do GitHub (github.com › Settings › Developer settings). Fine-grained: escolha os repositórios e dê Contents, Issues e Pull requests (leitura e escrita). Clássico: escopo repo (e read:org para organização).',
+      'Token pessoal do GitHub. Fine-grained: escolha a conta ou organização dona dos repositórios, os repositórios, e dê Contents, Issues, Pull requests e Actions (leitura e escrita). Clássico: escopo repo (e read:org para organização).',
+    linkToken: 'https://github.com/settings/personal-access-tokens/new',
     docs: 'https://github.com/github/github-mcp-server',
     cor: '#8b949e',
+  },
+  {
+    id: 'datadog',
+    destaque: true,
+    nome: 'Datadog',
+    descricao: 'Logs, métricas, traces, monitores, incidentes e dashboards.',
+    categoria: 'código',
+    transporte: 'http',
+    url: 'https://mcp.datadoghq.com/v1/mcp?toolsets=all',
+    autenticacao: 'oauth',
+    ajudaOauth: 'Entra com a sua conta do Datadog. Escolha a região do seu Datadog nas opções avançadas.',
+    modosToken: [
+      {
+        id: 'token',
+        rotulo: 'Token de acesso',
+        ajuda:
+          'Token pessoal ou de conta de serviço do Datadog (Organization Settings › Access Tokens), com as permissões MCP Read e, se for preciso, MCP Write.',
+      },
+    ],
+    enderecos: [
+      { rotulo: 'US1 (app.datadoghq.com)', url: 'https://mcp.datadoghq.com/v1/mcp?toolsets=all' },
+      { rotulo: 'US3', url: 'https://mcp.us3.datadoghq.com/v1/mcp?toolsets=all' },
+      { rotulo: 'US5', url: 'https://mcp.us5.datadoghq.com/v1/mcp?toolsets=all' },
+      { rotulo: 'EU1 (datadoghq.eu)', url: 'https://mcp.datadoghq.eu/v1/mcp?toolsets=all' },
+      { rotulo: 'AP1', url: 'https://mcp.ap1.datadoghq.com/v1/mcp?toolsets=all' },
+      { rotulo: 'AP2', url: 'https://mcp.ap2.datadoghq.com/v1/mcp?toolsets=all' },
+      { rotulo: 'UK1', url: 'https://mcp.uk1.datadoghq.com/v1/mcp?toolsets=all' },
+    ],
+    docs: 'https://docs.datadoghq.com/mcp_server/setup/',
+    cor: '#7c4dff',
   },
   {
     id: 'slack',

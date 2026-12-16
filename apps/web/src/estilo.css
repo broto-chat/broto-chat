@@ -2726,6 +2726,57 @@ kbd {
 .quem-usa .filtros {
   margin: 6px 0;
 }
+.campo-com-acao {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.campo-com-acao input {
+  flex: 1;
+  min-width: 0;
+}
+.avancado-conexao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--linha);
+}
+.cabecalhos-conexao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.lista-cabecalhos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.lista-cabecalhos li {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.lista-cabecalhos input {
+  min-width: 0;
+}
+.renomear-conexao {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.renomear-conexao input {
+  font-size: 18px;
+  font-weight: 600;
+  min-width: 0;
+  flex: 1;
+}
 .pilula-agente {
   display: inline-flex;
   align-items: center;

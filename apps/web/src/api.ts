@@ -2,6 +2,7 @@ import type {
   Agente,
   AjustesWorkspace,
   Aprovacao,
+  CabecalhoConexao,
   Cargo,
   CargoTime,
   ChatTelegram,
@@ -247,7 +248,10 @@ export interface NovaConexao {
   transporte?: Conexao['transporte']
   url?: string
   args?: string[]
-  autenticacao?: Conexao['autenticacao']
+  /** `automatico`: entra aberto e, se o servidor pedir conta, passa para OAuth */
+  autenticacao?: Conexao['autenticacao'] | 'automatico'
+  /** cabeçalhos extras (os valores vão para o cofre) */
+  cabecalhos?: CabecalhoConexao[]
   token?: string
   /** modo de token do app do catálogo (ex.: Atlassian `pessoal` ou `servico`) */
   modoToken?: string
@@ -893,6 +897,12 @@ export const api = {
     },
   ) => pede<Conexao>('PATCH', w(ws, `/conexoes/${id}`), d),
   testaConexao: (ws: string, id: string) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/testar`)),
+  /** entra de novo na conexão (OAuth do zero, token novo, outro app OAuth ou cabeçalhos novos) */
+  reconectaConexao: (
+    ws: string,
+    id: string,
+    d: Pick<NovaConexao, 'token' | 'email' | 'clienteId' | 'clienteSegredo' | 'cabecalhos'>,
+  ) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/reconectar`), d),
   apagaConexao: (ws: string, id: string) => pede('DELETE', w(ws, `/conexoes/${id}`)),
 
   // equipe

@@ -5,6 +5,7 @@ import { api, type Ligacao, type NovaConexao } from '../api'
 import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao, BotaoIcone, Campo, Etiqueta, Interruptor, type Papel, quando, Segmentado } from '../ui/base'
+import { Escolha } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
 import { Logo, temLogo } from '../ui/Logo'
 
@@ -36,27 +37,77 @@ export function IconeApp({ app, nome, tamanho = 36 }: { app: string; nome: strin
   )
 }
 
-/** Janela para conectar um app do catálogo ou um servidor MCP próprio. */
-export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) {
+/** Um cabeçalho em edição: a chave estável é só para a lista do React. */
+interface LinhaCabecalho {
+  chave: number
+  nome: string
+  valor: string
+}
+
+/** Como a conexão entra, como a pessoa escolhe na tela. */
+type ComoEntra = 'automatico' | 'nenhuma' | 'token' | 'oauth' | 'oauth-proprio' | `modo:${string}`
+
+/**
+ * Janela para conectar um app do catálogo ou um servidor MCP próprio. Com `base`, conecta outra
+ * conta do mesmo app (outro nome, outra credencial); com `reconectar`, entra de novo na conexão
+ * que já existe (troca token, app OAuth ou cabeçalhos) sem perder quem usa.
+ */
+export function ConectarApp({
+  app,
+  fecha,
+  base,
+  reconectar,
+}: {
+  app: string
+  fecha: () => void
+  base?: Conexao
+  reconectar?: Conexao
+}) {
   const ws = useEstado((e) => e.ws) as string
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
-  const modelo = CATALOGO_APPS.find((a) => a.id === app)
+  const origem = reconectar ?? base
+  const modelo = CATALOGO_APPS.find((a) => a.id === (origem?.app ?? app))
   const proprio = !modelo
-  const [nome, setNome] = useState(modelo?.nome ?? '')
-  const [transporte, setTransporte] = useState<Conexao['transporte']>(modelo?.transporte ?? 'http')
-  const [url, setUrl] = useState(modelo?.transporte === 'stdio' ? '' : (modelo?.url ?? ''))
-  const [comando, setComando] = useState(
-    modelo?.transporte === 'stdio' ? [modelo.url, ...(modelo.args ?? [])].join(' ') : '',
+  const stdio = (origem?.transporte ?? modelo?.transporte) === 'stdio'
+  const [nome, setNome] = useState(reconectar ? reconectar.nome : base ? '' : (modelo?.nome ?? ''))
+  const [transporte, setTransporte] = useState<Conexao['transporte']>(
+    origem?.transporte ?? modelo?.transporte ?? 'http',
   )
-  const [autenticacao, setAutenticacao] = useState<Conexao['autenticacao']>(modelo?.autenticacao ?? 'nenhuma')
+  const [url, setUrl] = useState(
+    origem?.transporte === 'http' ? origem.url : modelo?.transporte === 'stdio' ? '' : (modelo?.url ?? ''),
+  )
+  const [comando, setComando] = useState(
+    origem?.transporte === 'stdio'
+      ? [origem.url, ...origem.args].join(' ')
+      : modelo?.transporte === 'stdio'
+        ? [modelo.url, ...(modelo.args ?? [])].join(' ')
+        : '',
+  )
+  const inicial: ComoEntra = origem
+    ? origem.autenticacao === 'github-app'
+      ? 'token'
+      : origem.autenticacao
+    : proprio
+      ? 'automatico'
+      : modelo.autenticacao === 'github-app'
+        ? 'token'
+        : modelo.autenticacao
+  const [como, setComo] = useState<ComoEntra>(inicial)
   const [token, setToken] = useState('')
-  // app do catálogo com outras entradas por token: '' é a autenticação padrão dele
-  const [modoToken, setModoToken] = useState('')
   const [email, setEmail] = useState('')
-  const modo = modelo?.modosToken?.find((m) => m.id === modoToken)
   const [clienteId, setClienteId] = useState('')
   const [clienteSegredo, setClienteSegredo] = useState('')
-  const [quem, setQuem] = useState<string[]>(() => agentes.map((a) => a.id))
+  const [cabecalhos, setCabecalhos] = useState<LinhaCabecalho[]>(() =>
+    (origem?.cabecalhos ?? []).map((n, i) => ({ chave: i + 1, nome: n, valor: '' })),
+  )
+  // reconectar: os cabeçalhos guardados ficam como estão, até a pessoa pedir para trocar
+  const [trocaCabecalhos, setTrocaCabecalhos] = useState(!reconectar)
+  const [avancado, setAvancado] = useState(Boolean(proprio && !reconectar))
+  const [quem, setQuem] = useState<string[]>(() =>
+    base
+      ? agentes.filter((a) => (a.acessos[`app:${base.id}`] ?? 'nenhum') !== 'nenhum').map((a) => a.id)
+      : agentes.map((a) => a.id),
+  )
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
   const [feito, setFeito] = useState<Ligacao | null>(null)
@@ -67,36 +118,84 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
     return () => window.removeEventListener('keydown', esc)
   }, [fecha])
 
+  const modo = como.startsWith('modo:') ? modelo?.modosToken?.find((m) => `modo:${m.id}` === como) : undefined
+  const precisaToken = como === 'token' || Boolean(modo)
+  const oauth = como === 'oauth' || como === 'oauth-proprio'
+  const http = transporte === 'http' && !stdio
+
+  // as formas de entrar que este app aceita
+  const opcoesComo: { valor: ComoEntra; texto: string }[] = reconectar
+    ? []
+    : proprio
+      ? transporte === 'http'
+        ? [
+            { valor: 'automatico', texto: 'Automático' },
+            { valor: 'token', texto: 'Chave de API' },
+            { valor: 'oauth-proprio', texto: 'App OAuth próprio' },
+          ]
+        : []
+      : [
+          ...(modelo.autenticacao === 'oauth'
+            ? [{ valor: 'oauth' as ComoEntra, texto: 'Entrar com a conta' }]
+            : modelo.autenticacao === 'token'
+              ? [{ valor: 'token' as ComoEntra, texto: 'Chave de API' }]
+              : []),
+          ...(modelo.modosToken ?? []).map((m) => ({ valor: `modo:${m.id}` as ComoEntra, texto: m.rotulo })),
+          ...(modelo.autenticacao === 'oauth' && !modelo.precisaCliente
+            ? [{ valor: 'oauth-proprio' as ComoEntra, texto: 'App OAuth próprio' }]
+            : []),
+        ]
+
+  const listaCabecalhos = () =>
+    cabecalhos.map((h) => ({ nome: h.nome.trim(), valor: h.valor })).filter((h) => h.nome || h.valor)
+
   const conecta = async (e: FormEvent) => {
     e.preventDefault()
     setErro('')
     setOcupado(true)
-    const partes = comando.trim().split(/\s+/).filter(Boolean)
-    const d: NovaConexao = {
-      app: modelo?.id ?? 'mcp',
-      nome: nome.trim() || modelo?.nome || 'App',
-      agentes: quem,
-      ...(proprio || modelo?.transporte === 'stdio'
-        ? transporte === 'stdio'
-          ? { transporte, url: partes[0] ?? '', args: partes.slice(1) }
-          : { transporte, url: url.trim() }
-        : {}),
-      ...(proprio ? { autenticacao } : {}),
-      ...(token.trim() ? { token: token.trim() } : {}),
-      ...(modo ? { modoToken: modo.id, ...(modo.email ? { email: email.trim() } : {}) } : {}),
-      ...(clienteId.trim() ? { clienteId: clienteId.trim() } : {}),
-      ...(clienteSegredo.trim() ? { clienteSegredo: clienteSegredo.trim() } : {}),
-    }
     try {
+      const hs = http && trocaCabecalhos ? listaCabecalhos() : undefined
+      const credenciais = {
+        ...(token.trim() ? { token: token.trim() } : {}),
+        ...(modo?.email && email.trim() ? { email: email.trim() } : {}),
+        ...(clienteId.trim() ? { clienteId: clienteId.trim() } : {}),
+        ...(clienteSegredo.trim() ? { clienteSegredo: clienteSegredo.trim() } : {}),
+      }
+      if (reconectar) {
+        const r = await api.reconectaConexao(ws, reconectar.id, {
+          ...credenciais,
+          ...(hs ? { cabecalhos: hs } : {}),
+        })
+        setFeito(r)
+        abreEntrada(r)
+        return
+      }
+      const partes = comando.trim().split(/\s+/).filter(Boolean)
+      const autenticacao: NovaConexao['autenticacao'] | undefined =
+        como === 'oauth-proprio'
+          ? 'oauth'
+          : como === 'automatico' || como === 'nenhuma' || como === 'token' || como === 'oauth'
+            ? como
+            : undefined
+      const d: NovaConexao = {
+        app: modelo?.id ?? 'mcp',
+        ...(nome.trim() ? { nome: nome.trim() } : !proprio ? { nome: modelo.nome } : {}),
+        agentes: quem,
+        ...(proprio || stdio
+          ? transporte === 'stdio' || stdio
+            ? { transporte: 'stdio' as const, url: partes[0] ?? '', args: partes.slice(1) }
+            : { transporte, url: url.trim() }
+          : url.trim() && url.trim() !== modelo.url
+            ? { url: url.trim() }
+            : {}),
+        ...(proprio || (autenticacao && autenticacao !== modelo.autenticacao) ? { autenticacao } : {}),
+        ...credenciais,
+        ...(modo ? { modoToken: modo.id } : {}),
+        ...(hs?.length ? { cabecalhos: hs } : {}),
+      }
       const r = await api.criaConexao(ws, d)
       setFeito(r)
-      if (r.entrar) {
-        try {
-          window.open(r.entrar, '_blank', 'noopener')
-        } catch {
-          // sem janela: o link fica na tela
-        }
-      }
+      abreEntrada(r)
     } catch (x) {
       setErro((x as Error).message)
     } finally {
@@ -104,18 +203,43 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
     }
   }
 
-  const precisaToken = autenticacao === 'token' || Boolean(modo)
-  const oauth = autenticacao === 'oauth' && !modo
+  const abreEntrada = (r: Ligacao) => {
+    if (!r.entrar) return
+    try {
+      window.open(r.entrar, '_blank', 'noopener')
+    } catch {
+      // sem janela: o link fica na tela
+    }
+  }
+
+  const nomeApp = modelo?.nome ?? (nome || 'app')
+  const titulo = reconectar
+    ? `Reconectar ${reconectar.nome}`
+    : base
+      ? `Outra conta do ${base.nome}`
+      : proprio
+        ? 'Conectar pelo endereço'
+        : `Conectar ${modelo.nome}`
+  const subtitulo = reconectar
+    ? reconectar.autenticacao === 'oauth'
+      ? 'Abre a página de entrada de novo. Quem usa e as ferramentas continuam iguais.'
+      : 'Troque o que precisar. Quem usa e as ferramentas continuam iguais.'
+    : base
+      ? 'Entre numa conta que ainda não está conectada: o broto não consegue conferir qual é.'
+      : proprio
+        ? 'Qualquer servidor que fale MCP.'
+        : modelo.descricao
+
   // no body: dentro de páginas com rolagem própria o fixed não cobre a tela
   return createPortal(
     // biome-ignore lint/a11y/noStaticElementInteractions: clicar fora fecha; o teclado fecha com Esc
     <div className="fundo-modal" onMouseDown={(e) => e.target === e.currentTarget && fecha()}>
-      <dialog open className="modal modal-medio" aria-label={`Conectar ${nome || 'app'}`}>
+      <dialog open className="modal modal-medio" aria-label={titulo}>
         <header className="modal-topo">
           <IconeApp app={modelo?.id ?? 'mcp'} nome={nome || 'MCP'} tamanho={40} />
           <div>
-            <h2>{proprio ? 'Servidor MCP próprio' : `Conectar ${modelo.nome}`}</h2>
-            <p className="discreto">{proprio ? 'Qualquer app que fale MCP.' : modelo.descricao}</p>
+            <h2>{titulo}</h2>
+            <p className="discreto">{subtitulo}</p>
           </div>
           <BotaoIcone icone="x" rotulo="Fechar" onClick={fecha} />
         </header>
@@ -124,33 +248,28 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
         ) : (
           <form onSubmit={conecta}>
             <div className="modal-corpo">
-              {proprio && (
-                <>
-                  <Campo rotulo="Nome">
-                    <input
-                      value={nome}
-                      onChange={(e) => setNome(e.target.value)}
-                      required
-                      placeholder="Meu CRM"
-                    />
-                  </Campo>
-                  <div>
-                    <p className="campo-rotulo">Onde ele roda</p>
-                    <Segmentado
-                      rotulo="Onde ele roda"
-                      valor={transporte}
-                      opcoes={[
-                        { valor: 'http', texto: 'Na internet (https)' },
-                        { valor: 'stdio', texto: 'No seu computador (comando)' },
-                      ]}
-                      muda={setTransporte}
-                    />
-                  </div>
-                </>
+              {proprio && !reconectar && !base && (
+                <div>
+                  <p className="campo-rotulo">Onde ele roda</p>
+                  <Segmentado
+                    rotulo="Onde ele roda"
+                    valor={transporte}
+                    opcoes={[
+                      { valor: 'http', texto: 'Na internet (https)' },
+                      { valor: 'stdio', texto: 'No seu computador (comando)' },
+                    ]}
+                    muda={(v) => {
+                      setTransporte(v)
+                      if (v === 'stdio') setComo('nenhuma')
+                      else setComo('automatico')
+                    }}
+                  />
+                </div>
               )}
-              {(proprio || modelo?.transporte === 'stdio') &&
-                (transporte === 'http' ? (
-                  <Campo rotulo="Endereço do servidor">
+              {!reconectar &&
+                (proprio || stdio) &&
+                (transporte === 'http' && !stdio ? (
+                  <Campo rotulo="Endereço do servidor MCP">
                     <input
                       value={url}
                       onChange={(e) => setUrl(e.target.value)}
@@ -174,34 +293,26 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
                     />
                   </Campo>
                 ))}
-              {proprio && transporte === 'http' && (
-                <div>
-                  <p className="campo-rotulo">Como entra</p>
-                  <Segmentado
-                    rotulo="Como entra"
-                    valor={autenticacao}
-                    opcoes={[
-                      { valor: 'nenhuma', texto: 'Aberto' },
-                      { valor: 'token', texto: 'Token' },
-                      { valor: 'oauth', texto: 'Entrar com a conta' },
-                    ]}
-                    muda={setAutenticacao}
+              {(base || (!reconectar && !proprio && !stdio)) && !avancado && (
+                <Campo rotulo="Nome" dica="Para saber qual conta é qual, ex.: GitHub da empresa.">
+                  <input
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    required={Boolean(base)}
+                    placeholder={base ? `${base.nome} (outra conta)` : modelo?.nome}
                   />
+                </Campo>
+              )}
+              {opcoesComo.length > 1 && (
+                <div>
+                  <p className="campo-rotulo">Como entrar</p>
+                  <Segmentado rotulo="Como entrar" valor={como} opcoes={opcoesComo} muda={setComo} />
                 </div>
               )}
-              {modelo?.modosToken && (
-                <div>
-                  <p className="campo-rotulo">Como entra</p>
-                  <Segmentado
-                    rotulo="Como entra"
-                    valor={modoToken}
-                    opcoes={[
-                      { valor: '', texto: modelo.autenticacao === 'oauth' ? 'Entrar com a conta' : 'Padrão' },
-                      ...modelo.modosToken.map((m) => ({ valor: m.id, texto: m.rotulo })),
-                    ]}
-                    muda={setModoToken}
-                  />
-                </div>
+              {como === 'automatico' && !reconectar && (
+                <p className="discreto pequeno">
+                  Liga direto se o servidor for aberto. Se ele pedir conta, abre a página de entrada.
+                </p>
               )}
               {modo?.email && (
                 <Campo rotulo="E-mail da conta">
@@ -216,40 +327,74 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
               )}
               {precisaToken && (
                 <Campo
-                  rotulo={modo && !modo.email ? 'Chave' : 'Token'}
-                  dica={modo?.ajuda ?? modelo?.ajudaToken ?? 'Vai no cabeçalho Authorization, como Bearer.'}
+                  rotulo={modo && !modo.email ? 'Chave' : 'Chave de API'}
+                  dica={
+                    modo?.ajuda ??
+                    modelo?.ajudaToken ??
+                    'Vai no cabeçalho Authorization, como Bearer. Para outro cabeçalho, use as configurações avançadas.'
+                  }
                 >
-                  <input
-                    value={token}
-                    onChange={(e) => setToken(e.target.value)}
-                    required
-                    type="password"
-                    autoComplete="off"
-                    className="mono"
-                  />
+                  <div className="campo-com-acao">
+                    <input
+                      value={token}
+                      onChange={(e) => setToken(e.target.value)}
+                      required={!reconectar}
+                      type="password"
+                      autoComplete="off"
+                      className="mono"
+                      placeholder={
+                        reconectar ? 'Cole o token novo, ou deixe vazio para manter o atual' : undefined
+                      }
+                    />
+                    {modelo?.linkToken && !modo && (
+                      <a
+                        className="botao botao-secundario botao-p"
+                        href={modelo.linkToken}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Icone nome="externo" tamanho={14} /> Criar token
+                      </a>
+                    )}
+                  </div>
                 </Campo>
               )}
               {oauth && (
                 <>
                   <p className="discreto pequeno">
                     <Icone nome="cadeado" tamanho={12} className="inline" /> Ao conectar, abre a página de
-                    entrada do {nome || 'app'}. Depois você volta para cá sozinho.
+                    entrada do {nomeApp}. Depois você volta para cá sozinho.
                   </p>
-                  {modelo?.ajudaOauth && <p className="discreto pequeno">{modelo.ajudaOauth}</p>}
-                  {(modelo?.precisaCliente || proprio) && (
-                    <details open={Boolean(modelo?.precisaCliente)} className="detalhes-cliente">
+                  {modelo?.ajudaOauth && !reconectar && (
+                    <p className="discreto pequeno">{modelo.ajudaOauth}</p>
+                  )}
+                  {(modelo?.precisaCliente ||
+                    como === 'oauth-proprio' ||
+                    (reconectar && como === 'oauth')) && (
+                    <details
+                      open={Boolean(modelo?.precisaCliente || como === 'oauth-proprio')}
+                      className="detalhes-cliente"
+                    >
                       <summary>
                         {modelo?.precisaCliente
                           ? 'Client ID e secret (obrigatórios)'
-                          : 'Tenho client ID e secret'}
+                          : reconectar
+                            ? 'Trocar o app OAuth (client ID e secret)'
+                            : 'Client ID e secret do seu app OAuth'}
                       </summary>
                       {modelo?.precisaCliente && <p className="discreto pequeno">{modelo.precisaCliente}</p>}
+                      <p className="discreto pequeno">
+                        Endereço de retorno para cadastrar no app:{' '}
+                        <code>{`${location.origin}/api/oauth/retorno`}</code>
+                      </p>
                       <div className="grade-2">
                         <Campo rotulo="Client ID">
                           <input
                             value={clienteId}
                             onChange={(e) => setClienteId(e.target.value)}
-                            required={Boolean(modelo?.precisaCliente)}
+                            required={
+                              Boolean(modelo?.precisaCliente || como === 'oauth-proprio') && !reconectar
+                            }
                             className="mono"
                           />
                         </Campo>
@@ -267,38 +412,175 @@ export function ConectarApp({ app, fecha }: { app: string; fecha: () => void }) 
                   )}
                 </>
               )}
-              <fieldset className="quem-usa" aria-label="Quem pode usar">
-                <p className="campo-rotulo">Quem pode usar</p>
-                <div className="filtros">
-                  {agentes.map((a) => {
-                    const sel = quem.includes(a.id)
-                    return (
-                      <button
-                        key={a.id}
-                        type="button"
-                        aria-pressed={sel}
-                        className={`pilula pilula-agente ${sel ? 'sel' : ''}`}
-                        onClick={() => setQuem((q) => (sel ? q.filter((x) => x !== a.id) : [...q, a.id]))}
-                      >
-                        <Broto cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={18} /> {a.nome}
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="discreto pequeno">
-                  O que só lê roda direto; o que muda algo no {nome || 'app'} pede o seu ok, pela regra de
-                  aprovações.
-                </p>
-              </fieldset>
+
+              {avancado && (
+                <section className="avancado-conexao" aria-label="Configurações avançadas">
+                  {!reconectar && (
+                    <Campo
+                      rotulo="Nome"
+                      dica={proprio ? 'Vem do servidor quando vazio.' : 'Para saber qual conta é qual.'}
+                    >
+                      <input
+                        value={nome}
+                        onChange={(e) => setNome(e.target.value)}
+                        required={Boolean(base)}
+                        placeholder={proprio ? 'Ex.: Suporte' : (modelo?.nome ?? '')}
+                      />
+                    </Campo>
+                  )}
+                  {!reconectar && !proprio && !stdio && modelo.enderecos && (
+                    <div>
+                      <p className="campo-rotulo">Região</p>
+                      <Escolha
+                        rotulo="Região"
+                        valor={modelo.enderecos.find((x) => x.url === url)?.url ?? ''}
+                        vazio="Endereço próprio"
+                        cheia
+                        opcoes={modelo.enderecos.map((x) => ({ valor: x.url, rotulo: x.rotulo }))}
+                        muda={setUrl}
+                      />
+                    </div>
+                  )}
+                  {!reconectar && !proprio && !stdio && (
+                    <Campo rotulo="Endereço do servidor MCP" dica="Só mude se o app usar outro endereço.">
+                      <input
+                        value={url}
+                        onChange={(e) => setUrl(e.target.value)}
+                        type="url"
+                        className="mono"
+                      />
+                    </Campo>
+                  )}
+                  {http && (
+                    <div className="cabecalhos-conexao">
+                      <p className="campo-rotulo">Cabeçalhos da requisição</p>
+                      <p className="discreto pequeno">
+                        Para uma chave que vai em outro cabeçalho, ou um gateway na frente do servidor. A
+                        maioria dos servidores não precisa.
+                      </p>
+                      {!trocaCabecalhos ? (
+                        <p className="discreto pequeno">
+                          Envia hoje: {(reconectar?.cabecalhos ?? []).join(', ') || 'nenhum'}.{' '}
+                          <button
+                            type="button"
+                            className="link-botao"
+                            onClick={() => setTrocaCabecalhos(true)}
+                          >
+                            Trocar os cabeçalhos
+                          </button>
+                        </p>
+                      ) : (
+                        <>
+                          {cabecalhos.length > 0 && (
+                            <ul className="lista-cabecalhos">
+                              {cabecalhos.map((h, i) => (
+                                <li key={h.chave}>
+                                  <input
+                                    aria-label={`Nome do cabeçalho ${i + 1}`}
+                                    value={h.nome}
+                                    placeholder="X-API-Key"
+                                    className="mono"
+                                    onChange={(e) =>
+                                      setCabecalhos((l) =>
+                                        l.map((x) =>
+                                          x.chave === h.chave ? { ...x, nome: e.target.value } : x,
+                                        ),
+                                      )
+                                    }
+                                  />
+                                  <input
+                                    aria-label={`Valor do cabeçalho ${i + 1}`}
+                                    value={h.valor}
+                                    type="password"
+                                    autoComplete="off"
+                                    className="mono"
+                                    required={Boolean(h.nome.trim())}
+                                    onChange={(e) =>
+                                      setCabecalhos((l) =>
+                                        l.map((x) =>
+                                          x.chave === h.chave ? { ...x, valor: e.target.value } : x,
+                                        ),
+                                      )
+                                    }
+                                  />
+                                  <BotaoIcone
+                                    icone="x"
+                                    rotulo={`Remover cabeçalho ${i + 1}`}
+                                    onClick={() => setCabecalhos((l) => l.filter((x) => x.chave !== h.chave))}
+                                  />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <Botao
+                            pequeno
+                            tipo="secundario"
+                            icone="mais"
+                            disabled={cabecalhos.length >= 20}
+                            onClick={() =>
+                              setCabecalhos((l) => [
+                                ...l,
+                                { chave: Math.max(0, ...l.map((x) => x.chave)) + 1, nome: '', valor: '' },
+                              ])
+                            }
+                          >
+                            Adicionar cabeçalho
+                          </Botao>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {!reconectar && (
+                <fieldset className="quem-usa" aria-label="Quem pode usar">
+                  <p className="campo-rotulo">Quem pode usar</p>
+                  <div className="filtros">
+                    {agentes.map((a) => {
+                      const sel = quem.includes(a.id)
+                      return (
+                        <button
+                          key={a.id}
+                          type="button"
+                          aria-pressed={sel}
+                          className={`pilula pilula-agente ${sel ? 'sel' : ''}`}
+                          onClick={() => setQuem((q) => (sel ? q.filter((x) => x !== a.id) : [...q, a.id]))}
+                        >
+                          <Broto cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={18} /> {a.nome}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="discreto pequeno">
+                    O que só lê roda direto; o que muda algo no {nomeApp} pede o seu ok, pela regra de
+                    aprovações.
+                  </p>
+                </fieldset>
+              )}
             </div>
             <footer className="modal-rodape">
+              {(http || !proprio) && (
+                <button type="button" className="link-botao" onClick={() => setAvancado((v) => !v)}>
+                  <Icone nome="filtro" tamanho={14} className="inline" />{' '}
+                  {avancado ? 'Ocultar configurações avançadas' : 'Configurações avançadas'}
+                </button>
+              )}
               {erro && <span className="erro-texto">{erro}</span>}
               <span className="espaco" />
               <Botao tipo="fantasma" onClick={fecha}>
                 Cancelar
               </Botao>
               <Botao tipo="principal" type="submit" icone="tomada" disabled={ocupado}>
-                {ocupado ? 'Conectando…' : oauth ? 'Conectar e entrar' : 'Conectar'}
+                {ocupado
+                  ? 'Conectando…'
+                  : reconectar
+                    ? oauth
+                      ? 'Entrar de novo'
+                      : 'Reconectar'
+                    : oauth
+                      ? 'Conectar e entrar'
+                      : 'Conectar'}
               </Botao>
             </footer>
           </form>
