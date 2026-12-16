@@ -2384,6 +2384,21 @@ export class Motor {
       })
       return
     }
+    // a sessão passou o trabalho para o segundo plano: a tarefa espera ele terminar, em vez de
+    // chamar o agente de novo a cada fim de sessão e gastar as voltas até cair em revisão sem nada
+    // feito (primeiro uso real, 16/12/2026). O fim do trabalho volta para cá com o plano andado.
+    const emSegundoPlano = this.db
+      .trabalhosDoAgente(agente.id, 20)
+      .some(
+        (x) => x.id !== e.id && x.tarefaId === t.id && ['na_fila', 'rodando', 'esperando'].includes(x.estado),
+      )
+    if (emSegundoPlano && abertos.length) {
+      if (t.estado !== 'fazendo') {
+        const x = this.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+        if (x) this.avisa(e.workspaceId, { tipo: 'tarefa', tarefa: x })
+      }
+      return
+    }
     if (t.continuar && abertos.length && t.voltas < MAX_VOLTAS_TAREFA && !agente.pausado) {
       const x = this.db.atualizaTarefa(t.id, { voltas: t.voltas + 1, estado: 'fazendo' })
       if (x) this.avisa(e.workspaceId, { tipo: 'tarefa', tarefa: x })

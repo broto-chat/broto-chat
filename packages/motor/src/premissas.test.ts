@@ -277,6 +277,62 @@ describe('tarefa longa', () => {
     expect(segunda).toContain('dados coletados; falta o relatório')
   })
 
+  test('passou para o segundo plano: a tarefa espera o trabalho, sem gastar voltas', async () => {
+    let fase = 0
+    let marcou1 = false
+    let marcou2 = false
+    const prov: Provedor = {
+      async responde(p) {
+        const tudo = JSON.stringify(p.turnos)
+        if (tudo.includes('Trabalho em segundo plano')) {
+          // o trabalho em segundo plano anda o primeiro item do plano da tarefa
+          if (!marcou1) {
+            marcou1 = true
+            return chama('marcar_item', { numero: 1, verificacao: 'li os 3 arquivos e anotei' })()
+          }
+          return fala('item 1 feito; falta mudar e testar')()
+        }
+        if (tudo.includes('Continue do ponto')) {
+          if (!marcou2) {
+            marcou2 = true
+            return chama('marcar_item', { numero: 2, verificacao: 'os testes passaram, 12 de 12' })()
+          }
+          return fala('tudo feito')()
+        }
+        fase++
+        if (fase === 1) return chama('planejar', { itens: ['ler o código', 'mudar e testar'] })()
+        if (fase === 2)
+          return chama('trabalhar_em_segundo_plano', { titulo: 'fazer a issue', pedido: 'o primeiro item' })()
+        return fala('deixei em segundo plano')()
+      },
+    }
+    const { db, w, motor, agente, conversa } = cena(prov)
+    const t = db.criaTarefa({
+      workspaceId: w.id,
+      titulo: 'Issue',
+      descricao: '',
+      agenteId: agente.id,
+      conversaId: conversa.id,
+    })
+    motor.enfileira(
+      db.criaExecucao({
+        workspaceId: w.id,
+        agenteId: agente.id,
+        conversaId: conversa.id,
+        tarefaId: t.id,
+        pedido: 'Tarefa #1: Issue',
+      }),
+    )
+    await motor.ocioso()
+    const fim = db.tarefa(t.id)
+    const trabalho = db.execucoes(w.id).find((x) => x.segundoPlano)
+    // o trabalho é da tarefa e andou o plano dela
+    expect(trabalho?.tarefaId).toBe(t.id)
+    expect(fim?.plano.every((i) => i.feito)).toBe(true)
+    // enquanto o trabalho rodava, a tarefa esperou: uma volta só, a do fim do trabalho
+    expect(fim?.voltas).toBe(1)
+  })
+
   test('marcar item exige dizer como conferiu', async () => {
     const prov = roteiro([
       chama('planejar', { itens: ['a'] }),

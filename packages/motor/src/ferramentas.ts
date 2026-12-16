@@ -1886,6 +1886,8 @@ export const FERRAMENTAS: Ferramenta[] = [
         conversaId: ctx.execucao.conversaId,
         threadId: ctx.execucao.threadId,
         pessoaId: ctx.execucao.pessoaId,
+        // o trabalho de uma tarefa continua dela: o plano anda e o fim volta para a tarefa
+        tarefaId: ctx.execucao.tarefaId,
         titulo: `Segundo plano: ${titulo}`,
         segundoPlano: true,
         pedido:
