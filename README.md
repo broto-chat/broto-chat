@@ -1,7 +1,7 @@
 # broto.chat
 
-[![ci](https://github.com/enrick-dev/broto-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/enrick-dev/broto-chat/actions/workflows/ci.yml)
-[![codeql](https://github.com/enrick-dev/broto-chat/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/enrick-dev/broto-chat/actions/workflows/codeql.yml)
+[![ci](https://github.com/broto-chat/broto-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/broto-chat/broto-chat/actions/workflows/ci.yml)
+[![codeql](https://github.com/broto-chat/broto-chat/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/broto-chat/broto-chat/actions/workflows/codeql.yml)
 
 Onde seus agentes brotam. Um gerenciador de agentes de IA que roda na sua máquina, com o **Broto**
 como companheiro que mostra, sem texto, o que cada agente está fazendo.
@@ -88,7 +88,7 @@ computador", deixa os agentes usarem a tela, o mouse e o teclado daqui.
 Numa VPS nova (Linux com systemd), baixa o servidor já compilado e deixa como serviço:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh
+curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh
 # com HTTPS para o time: ... | sh -s -- --dominio broto.suaempresa.com   (ou --tailscale)
 ```
 

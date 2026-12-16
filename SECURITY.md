@@ -4,7 +4,7 @@
 
 Não abra issue pública para falha de segurança. Use o relato privado do GitHub:
 **Security › Report a vulnerability** neste repositório
-(https://github.com/enrick-dev/broto-chat/security/advisories/new).
+(https://github.com/broto-chat/broto-chat/security/advisories/new).
 
 Conte o que viu, como reproduzir e o impacto. Não inclua dados de acesso nem informações de
 outras pessoas no relato.

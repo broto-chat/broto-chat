@@ -1,7 +1,7 @@
 #!/bin/sh
 # Instala o servidor do broto.chat num Linux (uma VPS, um servidor do time) e deixa ligado sempre.
 #
-#   curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh
 #
 # Opções (depois de "sh -s --"):
 #   --tailscale        só quem está na sua rede do Tailscale abre (sem abrir portas, com HTTPS)
@@ -41,7 +41,7 @@ porta_valida() {
   [ "${#1}" -le 5 ] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || falha "porta inválida: $1 (use um número de 1 a 65535)"
 }
 
-REPO="enrick-dev/broto-chat"
+REPO="broto-chat/broto-chat"
 PORTA=47821
 VERSAO=""
 DOMINIO=""
@@ -212,7 +212,7 @@ resultado() {
   printf '{"ok":%s,"versao":"%s","erro":%s,"em":%s}\n' "$1" "$2" "$ERRO" "$(date +%s)" >"$TMP/atualizar.resultado"
   entrega atualizar.resultado
 }
-if ! curl -fsSL --max-time 120 https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh -o "$TMP/instalar.sh"; then
+if ! curl -fsSL --max-time 120 https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh -o "$TMP/instalar.sh"; then
   resultado false "" "não deu para baixar o instalador"
   exit 0
 fi

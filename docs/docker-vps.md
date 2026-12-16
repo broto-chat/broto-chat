@@ -16,7 +16,7 @@ Três serviços: `app` (sem porta no hospedeiro), `caddy` (80 e 443, certificado
 
 ## Imagem pronta
 
-Cada lançamento (tag `v*`) publica `ghcr.io/enrick-dev/broto-chat:<versão>` e `:latest` (amd64 e arm64). A assinatura da imagem entra com a T8.
+Cada lançamento (tag `v*`) publica `ghcr.io/broto-chat/broto-chat:<versão>` e `:latest` (amd64 e arm64). A assinatura da imagem entra com a T8.
 
 ## Volume antigo criado como root
 

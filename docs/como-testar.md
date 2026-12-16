@@ -85,7 +85,7 @@ ligar o servidor local, chamar `window.brotoApp.computador` e conferir a cópia 
 Numa VPS de teste (nunca na do time), instale uma versão antiga e veja a nova entrar pela tela:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh -s -- --versao 0.2.0
+curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh -s -- --versao 0.2.0
 ```
 
 1. Entre como dono. Em até 6 horas a faixa aparece; para não esperar, use **Procurar agora** em

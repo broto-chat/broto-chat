@@ -4,7 +4,7 @@ import { useEstado } from './store'
 
 /** O comando que põe HTTPS no servidor (instalar.sh, README). */
 export const COMANDO_HTTPS =
-  'curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh -s -- --dominio seu.dominio.com'
+  'curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh -s -- --dominio seu.dominio.com'
 
 /** Só o dono, e só quando o servidor avisa (http fora da máquina). */
 export const mostraFaixaSemHttps = (conta: Conta | null | undefined, workspaceId: string | undefined) =>
