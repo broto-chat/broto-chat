@@ -122,13 +122,13 @@ interface ContaResposta {
 /** O que o assinante precisa para montar o estado: a foto de todos os workspaces da pessoa. */
 export interface FotoDoNotch {
   workspaces: Id[]
-  agentes: Pick<Agente, 'id' | 'nome' | 'pausado' | 'cor'>[]
+  agentes: (Pick<Agente, 'id' | 'nome' | 'pausado' | 'cor'> & { workspaceId: Id })[]
   /** todos os pedidos pendentes que a pessoa vê, sem o corte do notch */
   pedidos: PedidoNotch[]
   /** perguntas e o resto da caixa que pede a pessoa, por workspace */
   daCaixa: Map<Id, PedidoNotch[]>
-  /** o braço direito: o principal do primeiro workspace que tem um */
-  braco: { workspaceId: Id; agenteId: Id } | null
+  /** o braço direito de cada workspace que tem um: workspace → agente */
+  bracos: Map<Id, Id>
   /** só as execuções em andamento (na fila, rodando, esperando) */
   execucoes: Execucao[]
 }
@@ -152,6 +152,11 @@ export class ServidorDoNotch {
   }
 
   /** Guarda de que workspace é um pedido que chegou pelo SSE: a decisão vai para o mesmo. */
+  /** O workspace de um pedido mostrado (undefined: não se sabe). */
+  workspaceDe(pedidoId: Id): Id | undefined {
+    return this.wsDoPedido.get(pedidoId)
+  }
+
   lembra(pedidoId: Id, workspaceId: Id) {
     this.wsDoPedido.set(pedidoId, workspaceId)
   }
@@ -204,7 +209,7 @@ export class ServidorDoNotch {
       pedidos: [],
       execucoes: [],
       daCaixa: new Map(),
-      braco: null,
+      bracos: new Map(),
     }
     if (!conta.pessoa) return foto
     const ws = new Map<Id, Id>()
@@ -222,7 +227,8 @@ export class ServidorDoNotch {
       const agentes = (await rg.json()) as Agente[]
       const porId = new Map(agentes.map((a) => [a.id, a]))
       foto.workspaces.push(w.id)
-      for (const a of agentes) foto.agentes.push({ id: a.id, nome: a.nome, pausado: a.pausado, cor: a.cor })
+      for (const a of agentes)
+        foto.agentes.push({ id: a.id, nome: a.nome, pausado: a.pausado, cor: a.cor, workspaceId: w.id })
       for (const ap of aps) {
         const ag = porId.get(ap.agenteId)
         const p = pedidoDoNotch(ap, ag?.nome ?? 'Agente', ag?.cor)
@@ -232,11 +238,11 @@ export class ServidorDoNotch {
       }
       foto.execucoes.push(...((await re.json()) as Execucao[]))
       // o braço direito e a caixa são extras: sem eles o notch segue com as aprovações
-      if (!foto.braco && rw.status === 200) {
+      if (rw.status === 200) {
         const principal = ((await rw.json()) as { workspace?: { ajustes?: { principalId?: Id | null } } })
           .workspace?.ajustes?.principalId
         const ag = principal ? porId.get(principal) : undefined
-        if (ag && !ag.arquivado) foto.braco = { workspaceId: w.id, agenteId: ag.id }
+        if (ag && !ag.arquivado) foto.bracos.set(w.id, ag.id)
       }
       const extras = await this.daCaixa(w.id, porId)
       if (extras) foto.daCaixa.set(w.id, extras)

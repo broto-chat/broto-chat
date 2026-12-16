@@ -30,6 +30,10 @@ enum PedidoDaPagina {
   case aba(Aba)
   /// a pessoa entrou ou saiu do campo de texto
   case foco(Bool)
+  /// o campo ficou com texto ou vazio
+  case texto(Bool)
+  /// um clique na ilha fechada: abre na hora, sem esperar o mouse parar
+  case abreNotch
   /// o que a pessoa escreveu para o braço direito; o ajudante confere e o app decide
   case falar(String)
 
@@ -50,6 +54,11 @@ enum PedidoDaPagina {
     case ("foco", _):
       guard let b = o["sim"] as? Bool else { return nil }
       self = .foco(b)
+    case ("texto", _):
+      guard let b = o["tem"] as? Bool else { return nil }
+      self = .texto(b)
+    case ("abreNotch", _):
+      self = .abreNotch
     case ("falar", _):
       guard let t = o["texto"] as? String else { return nil }
       self = .falar(t)

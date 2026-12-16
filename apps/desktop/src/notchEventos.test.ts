@@ -8,6 +8,7 @@ import {
   FALA_MS,
   JUNCAO_MS,
   LeitorSse,
+  MOTIVO_MS,
   passoAtual,
   SEM_DADO_MS,
 } from './notchEventos'
@@ -62,6 +63,7 @@ interface Conexao {
 
 const exec = (id: string, agenteId: string, estado: string, extra: Record<string, unknown> = {}) => ({
   id,
+  workspaceId: 'w1',
   agenteId,
   estado,
   titulo: `Trabalho ${id}`,
@@ -97,6 +99,8 @@ function monta(opcoes: { agentes?: string[] } = {}) {
     principal: null as string | null,
     caixa: [] as unknown[],
     falha: 0 as number,
+    /** um segundo workspace, com o próprio time e braço direito */
+    w2: null as null | { agentes: unknown[]; principal: string; aprovacoes: unknown[]; execucoes: unknown[] },
   }
   const pedidosDeRede: string[] = []
   const corpos: string[] = []
@@ -111,6 +115,13 @@ function monta(opcoes: { agentes?: string[] } = {}) {
         pessoa: dados.pessoa ? { id: 'p1' } : null,
         workspaces: dados.workspaces.map((id) => ({ id })),
       })
+    if (dados.w2 && caminho.startsWith('/w/w2')) {
+      if (caminho === '/w/w2') return resp({ workspace: { ajustes: { principalId: dados.w2.principal } } })
+      if (caminho.includes('/aprovacoes')) return resp(dados.w2.aprovacoes)
+      if (caminho.includes('/agentes')) return resp(dados.w2.agentes)
+      if (caminho.includes('/execucoes')) return resp(dados.w2.execucoes)
+      return { status: 404, json: async () => ({}) }
+    }
     if (caminho === '/w/w1') return resp({ workspace: { ajustes: { principalId: dados.principal } } })
     if (caminho === '/w/w1/caixa') return resp({ itens: dados.caixa })
     if (caminho === '/w/w1/conversa-rapida') return resp({ id: 'cr1' })
@@ -455,6 +466,91 @@ describe('assinatura do SSE no processo principal (#630)', () => {
     await m2.rel.avanca(FALA_MS)
     expect(m2.tipo('fala').at(-1)).toEqual({ v: 1, tipo: 'fala', n: 5, estado: 'erro' })
     m2.a.desliga()
+  })
+
+  test('a execução da fala falha: o motivo postado vira a resposta, sem esperar o prazo', async () => {
+    const m = monta()
+    m.dados.principal = 'ag1'
+    m.a.liga()
+    await esvazia()
+    await m.a.falar(1, 'oi')
+    const c = m.conexoes[0] as Conexao
+    m.aviso(c, { tipo: 'execucao', execucao: exec('e1', 'ag1', 'falhou', { conversaId: 'cr1' }) })
+    m.aviso(c, {
+      tipo: 'mensagem',
+      conversaId: 'cr1',
+      mensagem: {
+        autorTipo: 'agente',
+        autorId: 'ag1',
+        texto: '',
+        partes: [{ tipo: 'erro', texto: 'Limite de uso da conta atingido' }],
+      },
+    })
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('fala').at(-1)).toEqual({
+      v: 1,
+      tipo: 'fala',
+      n: 1,
+      estado: 'respondeu',
+      texto: 'Não consegui responder: Limite de uso da conta atingido',
+    })
+    m.a.desliga()
+  })
+
+  test('a execução da fala falha sem motivo, ou para: erro em segundos, não em minutos', async () => {
+    const m = monta()
+    m.dados.principal = 'ag1'
+    m.a.liga()
+    await esvazia()
+    await m.a.falar(1, 'oi')
+    const c = m.conexoes[0] as Conexao
+    m.aviso(c, { tipo: 'execucao', execucao: exec('e1', 'ag1', 'falhou', { conversaId: 'cr1' }) })
+    await m.rel.avanca(MOTIVO_MS)
+    expect(m.tipo('fala').at(-1)).toEqual({ v: 1, tipo: 'fala', n: 1, estado: 'erro' })
+
+    await m.a.falar(2, 'de novo')
+    m.aviso(c, { tipo: 'execucao', execucao: exec('e2', 'ag1', 'parada', { conversaId: 'cr1' }) })
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('fala').at(-1)).toEqual({ v: 1, tipo: 'fala', n: 2, estado: 'erro' })
+    m.a.desliga()
+  })
+
+  test('o notch mostra o workspace aberto no app: time, pedidos e braço direito só dele', async () => {
+    const m = monta()
+    m.dados.workspaces = ['w1', 'w2']
+    m.dados.principal = 'ag1'
+    m.dados.aprovacoes = [aprovacao('ap1', 'ag1')]
+    m.dados.w2 = {
+      agentes: [{ id: 'bx', nome: 'Bia', pausado: false }],
+      principal: 'bx',
+      aprovacoes: [],
+      execucoes: [exec('e9', 'bx', 'rodando', { workspaceId: 'w2' })],
+    }
+    m.a.liga()
+    await esvazia()
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('braco').at(-1)?.nome).toBe('Agente 1')
+    expect(m.tipo('estado').at(-1)?.pedeVoce).toBe(1)
+
+    m.a.mudaWorkspace('w2')
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('braco').at(-1)).toEqual({ v: 1, tipo: 'braco', nome: 'Bia', trabalhando: 1 })
+    const estado = m.tipo('estado').at(-1)
+    expect(estado?.pedeVoce).toBe(0)
+    expect(estado?.time.map((a) => a.nome)).toEqual(['Bia'])
+    expect(m.tipo('pedidos').at(-1)?.lista).toEqual([])
+
+    // pedido novo de outro workspace não vira aviso aqui
+    const avisos = m.tipo('reacao').length
+    m.aviso(m.conexoes[0] as Conexao, { tipo: 'aprovacao', aprovacao: aprovacao('ap2', 'ag2') })
+    await m.rel.avanca(AVISO_MIN_MS)
+    expect(m.tipo('reacao')).toHaveLength(avisos)
+
+    // a fala vai ao braço direito do workspace aberto
+    await m.a.falar(1, 'oi')
+    expect(m.pedidosDeRede.some((u) => u.endsWith('/w/w2/conversa-rapida'))).toBe(true)
+    expect(m.pedidosDeRede.some((u) => u.endsWith('/w/w1/conversa-rapida'))).toBe(false)
+    m.a.desliga()
   })
 
   test('conexão cai: espera 1 s, refaz a foto e abre de novo, sem reação velha', async () => {

@@ -101,6 +101,8 @@ public enum Entrada: Equatable {
   case braco(Braco)
   /// o que houve com o que a pessoa escreveu; o texto só vem com a resposta
   case fala(n: Int, estado: EstadoFala, texto: String?)
+  /// em quais telas o notch aparece (o número de cada tela no sistema); nil: em todas
+  case telas([Int]?)
   case encerrar
 }
 
@@ -322,6 +324,14 @@ public func leEntrada(_ linha: String) -> Leitura<Entrada> {
       } else {
         m = o["texto"] == nil ? .fala(n: n, estado: estado, texto: nil) : nil
       }
+    } else { m = nil }
+  case "telas":
+    if soCampos(o, ["v", "tipo", "ids"]), o.keys.contains("ids") {
+      if o["ids"] is NSNull {
+        m = .telas(nil)
+      } else if let l = lista(o["ids"], max: 16, { inteiro($0, max: 4_294_967_295) }) {
+        m = .telas(l)
+      } else { m = nil }
     } else { m = nil }
   case "encerrar":
     m = soCampos(o, ["v", "tipo"]) ? .encerrar : nil

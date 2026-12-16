@@ -229,6 +229,7 @@
     i.addEventListener('input', () => {
       digitado = i.value
       for (const c of campos) if (c.input !== i) c.input.value = digitado
+      avisaTexto()
       atualizaCampos()
     })
     f.addEventListener('submit', (e) => {
@@ -238,11 +239,20 @@
       manda({ tipo: 'falar', texto: t })
       digitado = ''
       for (const c of campos) c.input.value = ''
+      avisaTexto()
       atualizaCampos()
     })
     const c = { form: f, input: i, botao: b, nota }
     campos.push(c)
     return c
+  }
+  // com texto escrito, o notch não recolhe quando o mouse sai (o texto se perderia); vazio, recolhe
+  let temTexto = false
+  function avisaTexto() {
+    const tem = digitado.trim() !== ''
+    if (tem === temTexto) return
+    temTexto = tem
+    manda({ tipo: 'texto', tem })
   }
   const campoVazio = campo('pedirVazio', 'Pedir algo para o braço direito')
   const campoConversa = campo('pedirConversa', 'Mensagem para o braço direito')
@@ -503,6 +513,11 @@
   }
   // um clique no corpo: piscada dupla; três seguidos: bravo
   let cliques = []
+  // a ilha fechada abre com um clique, sem esperar o mouse parar em cima
+  raiz.addEventListener('click', (e) => {
+    if (cena && cena.vista !== 'aberto' && !(e.target instanceof HTMLInputElement))
+      manda({ tipo: 'abreNotch' })
+  })
   botaoSeiva.addEventListener('click', () => {
     const t = Date.now()
     cliques = [...cliques.filter((x) => t - x < 1700), t]
@@ -629,14 +644,13 @@
     // recolhido: o texto digitado não fica para depois
     if (vista === 'recolhido' && vistaAntes !== 'recolhido') {
       digitado = ''
+      temTexto = false
       for (const c of campos) {
         c.input.value = ''
         c.input.blur()
       }
     }
     atualizaCampos()
-    // abriu na conversa: o campo já está à mão
-    if (aberta && vistaAntes !== 'aberto' && naConversa) campoConversa.input.focus({ preventScroll: true })
     // o elemento pode ter acabado de mudar: o gesto vem no quadro seguinte
     const abriu = aberta && vistaAntes !== 'aberto'
     requestAnimationFrame(() => gestosDaCena(abriu))

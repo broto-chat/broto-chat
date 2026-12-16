@@ -7,8 +7,10 @@
  * - Sem notch no Windows: a ilha flutua no topo da tela, sem faixa reservada em cima. Fechada é uma
  *   pílula com o braço direito e o número do "pede você"; o aviso desce um pouco; aberta, o cartão.
  * - Aberto vence aviso, aviso vence fechado. O aviso dura 3 s; aviso novo adia o fim.
- * - Mouse que sai recolhe 0,6 s depois; aberto recolhe sozinho em 15 s. Escrevendo ou esperando
- *   a resposta do braço direito, nada disso recolhe: só o fechar ou o Esc.
+ * - Abrir pede o mouse parado sobre a ilha por 0,3 s (passar por cima não abre); um clique abre na
+ *   hora. Mouse que sai recolhe 0,6 s depois; aberto recolhe sozinho em 15 s. Com texto escrito no
+ *   campo, nada disso recolhe: só o fechar ou o Esc.
+ * - Uma ilha por tela (todas, ou as que a pessoa escolheu): só a do mouse mostra o aberto.
  * - Decidir, responder e falar valem uma vez até o app responder.
  * - O texto digitado vive só aqui e na página, e some ao recolher ou encerrar.
  *
@@ -47,6 +49,7 @@ export const MEDIDAS_FLUTUANTE = {
 export const DURACAO_AVISO_MS = 3000
 export const FECHA_SOZINHO_MS = 15_000
 export const ESPERA_DA_SAIDA_MS = 600
+export const ESPERA_DA_ENTRADA_MS = 300
 export const QUADROS_RECOLHIDO = 4
 
 /** O que a página pode pedir, já conferido pela janela. */
@@ -57,6 +60,8 @@ export type PedidoDaPagina =
   | { tipo: 'fechar' }
   | { tipo: 'aba'; aba: AbaNotch }
   | { tipo: 'foco'; sim: boolean }
+  | { tipo: 'texto'; tem: boolean }
+  | { tipo: 'abreNotch' }
   | { tipo: 'falar'; texto: string }
   | { tipo: 'mouse'; dentro: boolean }
 
@@ -90,6 +95,10 @@ export function lePedidoDaPagina(x: unknown): PedidoDaPagina | null {
       return o.aba === 'pede' || o.aba === 'conversa' ? { tipo: 'aba', aba: o.aba } : null
     case 'foco':
       return typeof o.sim === 'boolean' ? { tipo: 'foco', sim: o.sim } : null
+    case 'texto':
+      return typeof o.tem === 'boolean' ? { tipo: 'texto', tem: o.tem } : null
+    case 'abreNotch':
+      return { tipo: 'abreNotch' }
     case 'mouse':
       return typeof o.dentro === 'boolean' ? { tipo: 'mouse', dentro: o.dentro } : null
     case 'falar':
@@ -109,10 +118,10 @@ export interface AreaNotch {
 export interface DepsAjudante {
   /** uma linha para o app (já com `\n`) */
   saida: (linha: string) => void
-  /** a cena e a geometria de agora, para a página */
-  desenha: (cena: Record<string, unknown>, geo: Record<string, unknown>) => void
-  /** a área em que a janela recebe o mouse e o teclado (nas coordenadas da janela) */
-  area?: (a: AreaNotch, vista: VistaNotch, teclado: boolean) => void
+  /** algo que a tela mostra mudou: cada janela pede a sua cena (`cenaDe`, `geoDe`, `tecladoDe`) */
+  muda: () => void
+  /** o app escolheu as telas (null: todas) */
+  telas?: (ids: number[] | null) => void
   espera?: (ms: number, fn: () => void) => () => void
 }
 
@@ -132,6 +141,11 @@ export class AjudanteNotch {
   falando: number | null = null
   ultimaFalha: EstadoFalaNotch | null = null
   digitando = false
+  temTexto = false
+  /** em quais telas a ilha aparece; null: em todas */
+  telas: number[] | null = null
+  /** a tela da ilha aberta */
+  dono: string | null = null
   avisoAtivo = false
   aberto = false
   reduz = false
@@ -162,8 +176,9 @@ export class AjudanteNotch {
     return this.avisoAtivo ? 'aviso' : 'recolhido'
   }
 
+  /** Só com texto escrito no campo o mouse que sai não recolhe (o texto se perderia). */
   get prendeAberto() {
-    return this.aberto && (this.digitando || this.falando !== null)
+    return this.aberto && this.digitando && this.temTexto
   }
 
   /** Lê uma linha do app. Linha recusada responde `erro`, como o ajudante em Swift. */
@@ -216,6 +231,12 @@ export class AjudanteNotch {
         return
       case 'braco': {
         const { v: _v, tipo: _t, ...b } = m
+        // outro braço direito (a pessoa trocou de workspace): a conversa era com o de antes
+        if (this.braco && this.braco.nome !== b.nome) {
+          this.conversa = []
+          this.falando = null
+          this.ultimaFalha = null
+        }
         this.braco = b
         return
       }
@@ -230,6 +251,10 @@ export class AjudanteNotch {
         }
         this.falando = null
         return
+      case 'telas':
+        this.telas = m.ids
+        this.deps.telas?.(m.ids)
+        return
       case 'encerrar':
         this.encerrado = true
         this.conversa = []
@@ -243,10 +268,18 @@ export class AjudanteNotch {
   }
 
   /** O que a pessoa fez na página. */
-  age(p: PedidoDaPagina) {
+  age(p: PedidoDaPagina, quem = 'principal') {
     switch (p.tipo) {
       case 'mouse':
-        return this.mouse(p.dentro)
+        return this.mouse(p.dentro, quem)
+      case 'abreNotch': {
+        const ficha = ++this.fichaAberto
+        return this.abre(quem, ficha)
+      }
+      case 'texto':
+        if (p.tem === this.temTexto || (p.tem && !this.aberto)) return
+        this.temTexto = p.tem
+        return
       case 'fechar':
         this.fichaAberto++
         this.digitando = false
@@ -302,19 +335,29 @@ export class AjudanteNotch {
     this.ultimoN = this.ultimoN >= LIMITES_NOTCH.n ? 1 : this.ultimoN + 1
     this.falando = this.ultimoN
     this.ultimaFalha = null
+    this.temTexto = false
     this.anota(true, t)
     this.aba = 'conversa'
     this.muda()
     this.manda({ v: 1, tipo: 'falar', n: this.ultimoN, texto: t })
   }
 
-  /** O mouse entrou ou saiu da ilha: entrar abre na hora; sair recolhe um pouco depois. */
-  mouse(dentro: boolean) {
+  /** O mouse entrou ou saiu da ilha de uma tela: entrar e parar abre; sair recolhe um pouco depois. */
+  mouse(dentro: boolean, quem = 'principal') {
     const ficha = ++this.fichaAberto
-    if (dentro) {
-      this.mudaAberto(true)
-      this.recolheSeLivre(ficha, FECHA_SOZINHO_MS)
-    } else this.recolheSeLivre(ficha, ESPERA_DA_SAIDA_MS)
+    if (dentro)
+      this.espera(ESPERA_DA_ENTRADA_MS, () => {
+        if (ficha === this.fichaAberto) this.abre(quem, ficha)
+      })
+    else this.recolheSeLivre(ficha, ESPERA_DA_SAIDA_MS)
+  }
+
+  private abre(quem: string, ficha: number) {
+    const mudouDeTela = this.dono !== quem
+    this.dono = quem
+    if (this.aberto && mudouDeTela) this.muda()
+    this.mudaAberto(true)
+    this.recolheSeLivre(ficha, FECHA_SOZINHO_MS)
   }
 
   private recolheSeLivre(ficha: number, ms: number) {
@@ -328,7 +371,10 @@ export class AjudanteNotch {
   private mudaAberto(a: boolean) {
     if (a === this.aberto) return
     this.aberto = a
-    if (!a) this.digitando = false
+    if (!a) {
+      this.digitando = false
+      this.temTexto = false
+    }
     this.muda()
   }
 
@@ -343,21 +389,29 @@ export class AjudanteNotch {
     return this.pedidos.some((p) => p.id === id) && !this.decidindo.has(id)
   }
 
-  /** A área da vista de agora, nas coordenadas da janela. */
-  area(): AreaNotch {
+  /** A vista de uma tela: o aberto só na do mouse; nas outras, o aviso ou o fechado. */
+  vistaDe(quem: string): VistaNotch {
+    const v = this.vista
+    if (v !== 'aberto' || quem === this.dono) return v
+    return this.avisoAtivo ? 'aviso' : 'recolhido'
+  }
+
+  /** A área de uma tela, nas coordenadas da janela dela. */
+  area(quem = this.dono ?? 'principal'): AreaNotch {
     const M = MEDIDAS_FLUTUANTE
+    const vista = this.vistaDe(quem)
     const t =
-      this.vista === 'aberto'
+      vista === 'aberto'
         ? { w: M.aberto.w, h: this.aba === 'conversa' ? M.aberto.conversa : M.aberto.pede }
-        : this.vista === 'aviso'
+        : vista === 'aviso'
           ? M.aviso
           : M.recolhido
     return { x: Math.round((M.janela.w - t.w) / 2), y: M.topo, w: t.w, h: t.h }
   }
 
-  /** A cena para a página: o mesmo JSON que o ajudante em Swift monta. */
-  cena(): Record<string, unknown> {
-    const vista = this.vista
+  /** A cena de uma tela para a página: o mesmo JSON que o ajudante em Swift monta. */
+  cena(quem = this.dono ?? 'principal'): Record<string, unknown> {
+    const vista = this.vistaDe(quem)
     const c: Record<string, unknown> = {
       vista,
       movimento: this.reduz
@@ -385,7 +439,7 @@ export class AjudanteNotch {
       conversa: this.conversa,
       falando: this.falando !== null,
     }
-    if (this.avisoAtivo && this.ultimaReacao) c.aviso = this.ultimaReacao
+    if (this.avisoAtivo && vista !== 'recolhido' && this.ultimaReacao) c.aviso = this.ultimaReacao
     if (this.braco) c.braco = this.braco
     if (this.ultimaFalha) c.falha = this.ultimaFalha
     if (this.ultimoResultado) c.resultado = this.ultimoResultado
@@ -396,14 +450,22 @@ export class AjudanteNotch {
     this.deps.saida(escreveNotch(m))
   }
 
-  private muda() {
-    const area = this.area()
-    this.deps.desenha(this.cena(), {
-      area,
+  /** A geometria de uma tela para a página. */
+  geo(quem = this.dono ?? 'principal'): Record<string, unknown> {
+    return {
+      area: this.area(quem),
       ilha: { w: MEDIDAS_FLUTUANTE.recolhido.w, h: MEDIDAS_FLUTUANTE.recolhido.h },
       temNotch: false,
       solta: true,
-    })
-    this.deps.area?.(area, this.vista, this.digitando)
+    }
+  }
+
+  /** Só a janela da ilha aberta recebe o teclado, e só com a pessoa no campo. */
+  teclado(quem: string) {
+    return this.digitando && this.aberto && quem === this.dono
+  }
+
+  private muda() {
+    this.deps.muda()
   }
 }

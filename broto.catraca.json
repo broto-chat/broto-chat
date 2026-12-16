@@ -160,7 +160,6 @@
     "packages/motor/src/vigias.ts": 1,
     "packages/tipos/src/caixa.ts": 4,
     "packages/tipos/src/cartao.ts": 1,
-    "packages/tipos/src/computador.ts": 1,
     "packages/tipos/src/gravacao.ts": 1,
     "packages/tipos/src/index.ts": 21,
     "packages/tipos/src/logSeguro.ts": 1,
@@ -169,5 +168,6 @@
     "packages/tipos/src/processos.ts": 1,
     "packages/tokens/src/index.ts": 3
   },
+  "seletor-instavel": {},
   "todo-sem-dono": {}
 }

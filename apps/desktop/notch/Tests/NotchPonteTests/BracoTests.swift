@@ -81,9 +81,39 @@ final class BracoTests: XCTestCase {
     XCTAssertFalse(a.digitando)
     a.mudaAberto(true)
     a.mudaDigitando(true)
+    // campo com foco mas vazio não segura: o mouse que sai recolhe
+    XCTAssertFalse(a.prendeAberto)
+    a.mudaTemTexto(true)
     XCTAssertTrue(a.prendeAberto)
     a.mudaAberto(false)
     XCTAssertFalse(a.digitando)
+    XCTAssertFalse(a.temTexto)
+  }
+
+  func testEsperarARespostaNaoSeguraONotchAberto() {
+    let a = Ajudante()
+    _ = a.recebe(braco)
+    a.mudaAberto(true)
+    _ = a.falar("oi")
+    XCTAssertNotNil(a.falando)
+    XCTAssertFalse(a.prendeAberto)
+  }
+
+  func testTelasEscolhidasOuTodas() {
+    let a = Ajudante()
+    XCTAssertNil(a.telas)
+    _ = a.recebe("{\"v\":1,\"tipo\":\"telas\",\"ids\":[1,69733378]}")
+    XCTAssertEqual(a.telas, [1, 69733378])
+    _ = a.recebe("{\"v\":1,\"tipo\":\"telas\",\"ids\":null}")
+    XCTAssertNil(a.telas)
+  }
+
+  func testSoATelaDoMouseMostraOAberto() {
+    let a = Ajudante()
+    a.mudaAberto(true)
+    let outra = (try? JSONSerialization.jsonObject(with: Data(cenaJSON(a, vista: .recolhido).utf8))) as? [String: Any]
+    XCTAssertEqual(outra?["vista"] as? String, "recolhido")
+    XCTAssertEqual(objeto(a)["vista"] as? String, "aberto")
   }
 
   func testACenaLevaBracoAbaEConversa() {

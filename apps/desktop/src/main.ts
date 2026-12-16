@@ -32,6 +32,7 @@ import {
   Notification,
   nativeImage,
   powerMonitor,
+  screen,
   session,
   shell,
   Tray,
@@ -205,6 +206,9 @@ function abreJanela(daInicio?: BrowserWindow | null) {
     if (/^https:/.test(url)) return
     e.preventDefault()
   })
+  // o notch mostra o workspace aberto aqui
+  janela.webContents.on('did-navigate', (_e, url) => segueWorkspace(url))
+  janela.webContents.on('did-navigate-in-page', (_e, url) => segueWorkspace(url))
   janela.on('close', (e) => {
     if (saindo) return
     e.preventDefault()
@@ -596,7 +600,13 @@ async function estado(): Promise<EstadoComputador> {
     atualizacao: c.atualizacao,
     naoDormir: c.naoDormir,
     acordado: acordado(),
-    notch: { disponivel: temAjudante, temNotch: temNotch(), ligado: notchAgora() },
+    notch: {
+      disponivel: temAjudante,
+      temNotch: temNotch(),
+      ligado: notchAgora(),
+      telas: telasDoNotch(),
+      escolhidas: c.notchTelas,
+    },
     maquinas: c.maquinas
       .filter((m) => m.servidor === origem())
       .map(({ token: _, ...m }) => ({ ...m, conectada: conectorLigado({ ...m, token: '' }) })),
@@ -626,6 +636,7 @@ trata('muda', (a: AjustesApp) => {
   salva({
     ...(typeof a.naoDormir === 'boolean' ? { naoDormir: a.naoDormir } : {}),
     ...(typeof a.notch === 'boolean' && temAjudante ? { notch: a.notch } : {}),
+    ...(a.notchTelas !== undefined ? { notchTelas: telasValidas(a.notchTelas) } : {}),
     ...(a.copias
       ? {
           copias: {
@@ -654,6 +665,7 @@ trata('muda', (a: AjustesApp) => {
       : {}),
   })
   if (typeof a.notch === 'boolean') aplicaNotch()
+  if (a.notchTelas !== undefined) mandaTelas()
   avisa()
   atualizaBandeja()
 })
@@ -800,6 +812,45 @@ let assinanteNotch: AssinanteNotch | null = null
 const notchAgora = () =>
   notchLigado({ plataforma: process.platform, temAjudante, escolha: config().notch, temNotch: temNotch() })
 
+/** As telas ligadas agora, para a pessoa escolher onde o notch aparece. */
+function telasDoNotch() {
+  const principal = screen.getPrimaryDisplay().id
+  return screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    nome: (d.label || `Tela ${i + 1}`).slice(0, 80),
+    principal: d.id === principal,
+  }))
+}
+
+/** A escolha de telas que vale guardar: números de tela sem repetir; vazia ou inválida vira todas. */
+function telasValidas(v: unknown): number[] | null {
+  if (!Array.isArray(v)) return null
+  const ids = [...new Set(v.filter((x): x is number => Number.isInteger(x) && x >= 0 && x <= 0xffffffff))]
+  return ids.length ? ids.slice(0, 16) : null
+}
+
+/** Diz ao ajudante em quais telas aparecer. Uma escolha sem nenhuma tela ligada vale como todas. */
+function mandaTelas() {
+  const escolhidas = config().notchTelas
+  const ligadas = new Set(screen.getAllDisplays().map((d) => d.id))
+  const ids = escolhidas?.some((id) => ligadas.has(id)) ? escolhidas : null
+  ponteNotch?.envia({ v: 1, tipo: 'telas', ids })
+}
+
+/** O workspace aberto na janela (`/w/<id>/...`) vai ao notch. */
+let workspaceDaJanela: string | null = null
+function segueWorkspace(url: string) {
+  let ws: string | null = null
+  try {
+    if (daOrigem(url)) ws = /^\/w\/([^/]+)/.exec(new URL(url).pathname)?.[1] ?? null
+  } catch {
+    ws = null
+  }
+  if (!ws) return
+  workspaceDaJanela = decodeURIComponent(ws)
+  assinanteNotch?.mudaWorkspace(workspaceDaJanela)
+}
+
 /** Liga ou desliga o ajudante conforme o ajuste. Desligar encerra o processo dele. */
 function aplicaNotch() {
   if (!notchAgora()) {
@@ -841,6 +892,7 @@ function aplicaNotch() {
   }
   const ponte = ponteNotch
   if (!ponte) return
+  mandaTelas()
   assinanteNotch ??= new AssinanteNotch({
     servidor: () =>
       origem() ? new ServidorDoNotch(origem(), (url, init) => session.defaultSession.fetch(url, init)) : null,
@@ -848,6 +900,7 @@ function aplicaNotch() {
     envia: (m) => ponte.envia(m),
     registra: (texto) => console.warn(`[notch] ${texto}`),
   })
+  assinanteNotch.mudaWorkspace(workspaceDaJanela)
   assinanteNotch.liga()
 }
 
@@ -888,6 +941,13 @@ async function trabalhando(): Promise<boolean> {
 }
 
 app.whenReady().then(async () => {
+  // tela ligada ou desligada: a escolha pode voltar a valer, e a tela de ajustes mostra a lista nova
+  const telasMudaram = () => {
+    mandaTelas()
+    avisa()
+  }
+  screen.on('display-added', telasMudaram)
+  screen.on('display-removed', telasMudaram)
   confereAoAbrir()
   app.setAboutPanelOptions({
     applicationName: NOME,

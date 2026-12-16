@@ -131,6 +131,8 @@ export type EntradaNotch =
   | { v: 1; tipo: 'decisao'; id: string; resultado: ResultadoDecisaoNotch }
   | ({ v: 1; tipo: 'braco' } & BracoNotch)
   | { v: 1; tipo: 'fala'; n: number; estado: EstadoFalaNotch; texto?: string }
+  /** em quais telas o notch aparece: o número de cada tela no sistema; null, em todas */
+  | { v: 1; tipo: 'telas'; ids: number[] | null }
   /** o Broto da pessoa (#788): vem do servidor, o notch só obedece */
   | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma' }
   | { v: 1; tipo: 'encerrar' }
@@ -305,6 +307,13 @@ export function leEntradaNotch(linha: string): LeituraNotch<EntradaNotch> {
           ESTADOS_FALA.includes(m.estado) &&
           // o texto só vem com a resposta; nos outros estados, nem a mensagem do servidor
           (m.estado === 'respondeu' ? ehTexto(m.texto, LIMITES_NOTCH.fala) : m.texto === undefined)
+        )
+      case 'telas':
+        return (
+          soCampos(m, ['v', 'tipo', 'ids']) &&
+          'ids' in m &&
+          (m.ids === null ||
+            (Array.isArray(m.ids) && m.ids.length <= 16 && m.ids.every((x) => ehInteiro(x, 4_294_967_295))))
         )
       case 'prefs':
         return (

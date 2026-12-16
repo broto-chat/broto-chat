@@ -90,7 +90,11 @@ final class Notch {
   /// fecha ainda aparece nela por um instante). Por isso cada aviso confere de novo depois disso.
   static let esperaDaLista: TimeInterval = 0.6
 
-  init() {
+  /// o número da tela no sistema em que este painel fica; nil: a de notch ou a da barra de menu
+  let numeroDaTela: Int?
+
+  init(numero: Int? = nil) {
+    numeroDaTela = numero
     painel = PainelNotch(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     // isFloatingPanel volta o nível para .floating: tem de vir antes do nível
@@ -193,7 +197,13 @@ final class Notch {
   func atualiza() {
     let telas = NSScreen.screens
     let dados = telas.map(Notch.dados)
-    guard let i = indiceDaTela(dados, escolhida: telaEscolhida) else {
+    let achada: Int?
+    if let n = numeroDaTela {
+      achada = telas.firstIndex(where: { Notch.numero($0) == n })
+    } else {
+      achada = indiceDaTela(dados, escolhida: telaEscolhida)
+    }
+    guard let i = achada else {
       posicaoAtual = nil
       painel.orderOut(nil)
       return
@@ -279,6 +289,17 @@ final class Notch {
   }
 
   /// UUID do monitor: o número da tela muda ao religar o cabo ou reiniciar; o UUID não.
+  /// O número da tela no sistema (o mesmo que o app de computador usa para cada tela).
+  static func numero(_ s: NSScreen) -> Int? {
+    (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map { $0.intValue }
+  }
+
+  /// Desliga o painel de vez: some da tela e para de ouvir o sistema.
+  func encerra() {
+    painel.orderOut(nil)
+    painel.close()
+  }
+
   static func uuid(_ s: NSScreen) -> String? {
     guard let n = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
       let u = CGDisplayCreateUUIDFromDisplayID(n.uint32Value)?.takeRetainedValue()

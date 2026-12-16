@@ -271,8 +271,54 @@ function Geral({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
               />
             </Linha>
           )}
+          {(mac || e.plataforma === 'win32') && e.notch?.disponivel && e.notch.ligado && (
+            <TelasDoNotch notch={e.notch} pc={pc} />
+          )}
         </div>
       </section>
+    </>
+  )
+}
+
+/** Em quais telas o notch aparece: todas (o padrão) ou as que a pessoa marcar. */
+function TelasDoNotch({ notch, pc }: { notch: NonNullable<EstadoComputador['notch']>; pc: Ponte }) {
+  const telas = notch.telas ?? []
+  const ligadas = new Set(telas.map((t) => t.id))
+  const escolhidas = notch.escolhidas?.filter((id) => ligadas.has(id)) ?? null
+  const todas = !escolhidas?.length
+  if (telas.length < 2 && todas) return null
+  const principal = telas.find((t) => t.principal) ?? telas[0]
+  const marca = (id: number, v: boolean) => {
+    const atual = new Set(escolhidas ?? [])
+    if (v) atual.add(id)
+    else atual.delete(id)
+    // nenhuma marcada não desliga o notch: para isso há o ajuste de cima
+    if (!atual.size) return
+    pc.muda({ notchTelas: atual.size === telas.length ? null : [...atual] })
+  }
+  return (
+    <>
+      <Linha titulo="Telas do notch" texto="Em quais telas o Broto aparece no topo.">
+        <Segmentado
+          rotulo="Telas do notch"
+          valor={todas ? 'todas' : 'algumas'}
+          opcoes={[
+            { valor: 'todas', texto: 'Todas' },
+            { valor: 'algumas', texto: 'Escolher' },
+          ]}
+          muda={(v) => pc.muda({ notchTelas: v === 'todas' || !principal ? null : [principal.id] })}
+        />
+      </Linha>
+      {!todas &&
+        telas.map((t) => (
+          <Linha key={t.id} titulo={t.nome} texto={t.principal ? 'Tela principal' : undefined}>
+            <Interruptor
+              rotulo={`Broto em ${t.nome}`}
+              ligado={escolhidas?.includes(t.id) ?? false}
+              muda={(v) => marca(t.id, v)}
+            />
+          </Linha>
+        ))}
     </>
   )
 }

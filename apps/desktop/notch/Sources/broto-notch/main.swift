@@ -37,7 +37,14 @@ func manda(_ linha: String) {
 let app = NSApplication.shared
 // sem ícone no Dock e sem menu: o ajudante não é um app que a pessoa abre
 app.setActivationPolicy(.accessory)
-let notch = Notch()
+// Um painel por tela: por padrão em todas; o app pode escolher só algumas. A cena é a mesma, mas só
+// a tela em que o mouse parou mostra o notch aberto; as outras ficam fechadas (ou com o aviso).
+var notches: [Int: Notch] = [:]
+/// a tela do notch aberto (mexido só na fila do ajudante)
+var dono: Int?
+var telasEscolhidas: [Int]?
+var avisoAgendado = 0
+var fichaAberto = 0
 
 // economia de energia, bateria baixa e movimento reduzido param a animação (passo 5)
 let sistema = Sistema(fila: fila) { energia, reduz in
@@ -52,28 +59,10 @@ func areaDe(_ v: Vista) -> AreaVista {
   case .aberto: return .aberto
   }
 }
-var avisoAgendado = 0
-ajudante.aoMudar = {
-  let cena = cenaJSON(ajudante)
-  let area = areaDe(ajudante.vistaAtual)
-  let conteudo = ConteudoAberto(conversa: ajudante.aba == .conversa)
-  let teclado = ajudante.digitando
-  DispatchQueue.main.async {
-    notch.aplica(cena: cena, vista: area, conteudo: conteudo)
-    notch.aceitaTeclado(teclado)
-  }
-  // o aviso dura 3 s; reação mais nova adia, e o tempo velho não tira
-  if ajudante.avisoAtivo, ajudante.avisoSeq != avisoAgendado {
-    avisoAgendado = ajudante.avisoSeq
-    let seq = avisoAgendado
-    fila.asyncAfter(deadline: .now() + Ajudante.duracaoAviso) { ajudante.fimDoAviso(seq: seq) }
-  }
-}
-// entrar na área do notch abre; sair fecha
-// Entrar abre na hora. Sair recolhe 0,6 s depois (voltar nesse tempo cancela), e aberto recolhe
-// sozinho em 15 s. Cada entrada ou saída vale uma ficha: o tempo velho não fecha o aberto novo.
-// Escrevendo ou esperando a resposta do braço direito, nada disso recolhe: só o × ou o Esc.
-var fichaAberto = 0
+// Abrir pede o mouse parado sobre o notch por 0,3 s: passar por cima não abre. Um clique abre na
+// hora. Sair recolhe 0,6 s depois (voltar nesse tempo cancela), e aberto recolhe sozinho em 15 s.
+// Cada entrada ou saída vale uma ficha: o tempo velho não fecha o aberto novo. Com texto escrito no
+// campo, nada disso recolhe: só o × ou o Esc.
 func recolheSeLivre(_ ficha: Int, depois: Double) {
   fila.asyncAfter(deadline: .now() + depois) {
     guard ficha == fichaAberto else { return }
@@ -84,47 +73,110 @@ func recolheSeLivre(_ ficha: Int, depois: Double) {
     }
   }
 }
-notch.aoMouse = { dentro in
-  fila.async {
-    fichaAberto += 1
-    let ficha = fichaAberto
-    if dentro {
-      ajudante.mudaAberto(true)
-      recolheSeLivre(ficha, depois: Ajudante.fechaSozinhoApos)
-    } else {
-      recolheSeLivre(ficha, depois: Ajudante.esperaDaSaida)
+func abre(_ tela: Int, ficha: Int) {
+  let mudouDeTela = dono != tela
+  dono = tela
+  if ajudante.abertoPelaPessoa, mudouDeTela { ajudante.aoMudar?() }
+  ajudante.mudaAberto(true)
+  recolheSeLivre(ficha, depois: Ajudante.fechaSozinhoApos)
+}
+func mouse(_ tela: Int, _ dentro: Bool) {
+  fichaAberto += 1
+  let ficha = fichaAberto
+  if dentro {
+    fila.asyncAfter(deadline: .now() + Ajudante.esperaDaEntrada) {
+      if ficha == fichaAberto { abre(tela, ficha: ficha) }
     }
+  } else {
+    recolheSeLivre(ficha, depois: Ajudante.esperaDaSaida)
   }
 }
 // o que a pessoa fez na página: permitir, recusar ou abrir; o ajudante decide e manda ao app
-notch.aoAgir = { pedido in
-  fila.async {
-    let a: AcaoPessoa
-    switch pedido {
-    case .permitir(let id): a = .permitir(id)
-    case .recusar(let id): a = .recusar(id)
-    case .abrir(let id): a = .abrir(id)
-    case .responder(let id, let opcao): a = .responder(id, opcao: opcao)
-    case .fechar:
-      // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
-      fichaAberto += 1
-      ajudante.mudaDigitando(false)
-      ajudante.mudaAberto(false)
-      return
-    case .aba(let aba):
-      ajudante.mudaAba(aba)
-      return
-    case .foco(let sim):
-      ajudante.mudaDigitando(sim)
-      return
-    case .falar(let texto):
-      if let linha = ajudante.falar(texto) { manda(linha) }
-      return
-    }
-    if let linha = ajudante.acao(a, origem: .clique) { manda(linha) }
+func age(_ tela: Int, _ pedido: PedidoDaPagina) {
+  let a: AcaoPessoa
+  switch pedido {
+  case .permitir(let id): a = .permitir(id)
+  case .recusar(let id): a = .recusar(id)
+  case .abrir(let id): a = .abrir(id)
+  case .responder(let id, let opcao): a = .responder(id, opcao: opcao)
+  case .fechar:
+    // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
+    fichaAberto += 1
+    ajudante.mudaDigitando(false)
+    ajudante.mudaAberto(false)
+    return
+  case .abreNotch:
+    fichaAberto += 1
+    abre(tela, ficha: fichaAberto)
+    return
+  case .aba(let aba):
+    ajudante.mudaAba(aba)
+    return
+  case .foco(let sim):
+    ajudante.mudaDigitando(sim)
+    return
+  case .texto(let tem):
+    ajudante.mudaTemTexto(tem)
+    return
+  case .falar(let texto):
+    if let linha = ajudante.falar(texto) { manda(linha) }
+    return
   }
+  if let linha = ajudante.acao(a, origem: .clique) { manda(linha) }
 }
 
+/// Liga e desliga os painéis conforme as telas ligadas e a escolha do app. Na linha principal.
+func refazTelas(_ escolhidas: [Int]?) {
+  let ligadas = NSScreen.screens.compactMap { Notch.numero($0) }
+  let querem = Set(ligadas.filter { escolhidas == nil || escolhidas!.contains($0) })
+  for (n, notch) in notches where !querem.contains(n) {
+    notch.encerra()
+    notches[n] = nil
+  }
+  for n in querem where notches[n] == nil {
+    let notch = Notch(numero: n)
+    notch.aoMouse = { dentro in fila.async { mouse(n, dentro) } }
+    notch.aoAgir = { pedido in fila.async { age(n, pedido) } }
+    notches[n] = notch
+  }
+  fila.async { ajudante.aoMudar?() }
+}
+// telas que ligam ou desligam: refaz os painéis
+_ = NotificationCenter.default.addObserver(
+  forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+) { _ in refazTelas(telasEscolhidas) }
+
+
+ajudante.aoMudar = {
+  let escolhidas = ajudante.telas
+  let conteudo = ConteudoAberto(conversa: ajudante.aba == .conversa)
+  let teclado = ajudante.digitando
+  let donoAgora = dono
+  // só duas cenas: a da tela do mouse e a das outras (montadas aqui, na fila do ajudante)
+  let vDono = ajudante.vistaAtual
+  let vOutras: Vista = vDono == .aberto ? (ajudante.avisoAtivo ? .aviso : .recolhido) : vDono
+  let doDono = (cenaJSON(ajudante, vista: vDono), areaDe(vDono))
+  let dasOutras = (cenaJSON(ajudante, vista: vOutras), areaDe(vOutras))
+  DispatchQueue.main.async {
+    if escolhidas != telasEscolhidas {
+      telasEscolhidas = escolhidas
+      refazTelas(escolhidas)
+      return
+    }
+    for (n, notch) in notches {
+      let (cena, area) = n == donoAgora ? doDono : dasOutras
+      notch.aplica(cena: cena, vista: area, conteudo: conteudo)
+      notch.aceitaTeclado(teclado && n == donoAgora)
+    }
+  }
+  // o aviso dura 3 s; reação mais nova adia, e o tempo velho não tira
+  if ajudante.avisoAtivo, ajudante.avisoSeq != avisoAgendado {
+    avisoAgendado = ajudante.avisoSeq
+    let seq = avisoAgendado
+    fila.asyncAfter(deadline: .now() + Ajudante.duracaoAviso) { ajudante.fimDoAviso(seq: seq) }
+  }
+}
+refazTelas(nil)
 fila.sync {
   ajudante.aoMudar?()
   ajudante.mudaEnergia(energiaAgora())

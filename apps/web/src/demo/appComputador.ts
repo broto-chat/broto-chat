@@ -77,7 +77,16 @@ if (new URLSearchParams(location.search).has('app')) {
     },
     naoDormir: true,
     acordado: true,
-    notch: { disponivel: true, temNotch: true, ligado: true },
+    notch: {
+      disponivel: true,
+      temNotch: true,
+      ligado: true,
+      telas: [
+        { id: 1, nome: 'Tela embutida', principal: true },
+        { id: 2, nome: 'Monitor de cima', principal: false },
+      ],
+      escolhidas: null,
+    },
     maquinas: [
       {
         servidor: 'http://localhost:47821',
