@@ -1,4 +1,9 @@
-# broto.chat
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/marca/broto-chat-escuro.svg">
+    <img src="docs/marca/broto-chat-claro.svg" alt="broto.chat" width="420">
+  </picture>
+</h1>
 
 [![ci](https://github.com/broto-chat/broto-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/broto-chat/broto-chat/actions/workflows/ci.yml)
 [![codeql](https://github.com/broto-chat/broto-chat/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/broto-chat/broto-chat/actions/workflows/codeql.yml)

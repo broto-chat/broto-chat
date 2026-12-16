@@ -127,3 +127,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0124](0124-notch-no-windows.md) | O notch no Windows é uma janela do app com a mesma página do Mac: ilha flutuante no topo, sem faixa do notch, ajudante dentro do app falando a mesma ponte (aceito) |
 | [0125](0125-icone-do-app-broto-espiando.md) | O ícone dos apps é o Broto espiando (Mac, Windows, Linux, iOS e Android); o Broto inteiro vira o logo do produto e a abertura do celular (aceito) |
 | [0126](0126-notch-abre-com-pausa-e-segue-o-workspace.md) | O notch abre com uma pausa e só o texto escrito o segura aberto; mostra o workspace aberto no app; a falha da resposta chega na hora; aparece em todas as telas por padrão, com escolha de telas nos ajustes (aceito) |
+| [0127](0127-logo-com-nome.md) | O logo com o nome é o Broto espiando ao lado de "broto.chat" em Inter, com o ponto em forma de Broto em ouro; versões para fundo escuro e claro, no README conforme o tema (aceito) |
