@@ -127,6 +127,10 @@ export interface AjustesWorkspace {
   sso: AjustesSso
   /** a cor do workspace (#rrggbb): vira o acento da interface (ADR 0066); sem valor, o azul de sempre */
   cor?: string | null
+  /** o símbolo liso (`icone:<forma>:<cor>`, nunca o Broto); sem valor, o tirado do id */
+  simbolo?: string | null
+  /** a logo do time (data URL pequena); quando há, aparece no lugar do símbolo */
+  logo?: string | null
 }
 
 /** SSO por OIDC (Google Workspace, Microsoft Entra, Okta…). O segredo fica cifrado, fora daqui. */
@@ -2145,6 +2149,7 @@ export * from './fluxos'
 export * from './gestao'
 export * from './gravacao'
 export * from './horario'
+export * from './icone'
 export * from './instalarServidor'
 export * from './lacoProjeto'
 export * from './logSeguro'

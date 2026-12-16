@@ -20,6 +20,7 @@ import { useAcentoDoWorkspace } from './ui/acentoWorkspace'
 import { Broto } from './ui/Broto'
 import { iniciais } from './ui/base'
 import { Icone } from './ui/Icone'
+import { IconePerfil, lePerfil, PERFIL_PADRAO } from './ui/IconePerfil'
 import { ListaLateral } from './ui/Lista'
 import { ModeloAgente } from './ui/Modelo'
 
@@ -459,8 +460,9 @@ export function Casca({ caminho }: { caminho: string }) {
             data-dica={painel.workspace.nome}
             onClick={() => setMenuConta((v) => !v)}
           >
-            <Broto cor="ouro" estado={estadoTime} tamanho={30} interativo />
+            <MeuAvatar foto={conta?.pessoa?.foto ?? null} />
           </button>
+          {estadoTime === 'esperando' && <span className="trilho-vivo trilho-conta-pede" />}
           {menuConta && (
             <MenuConta
               fecha={() => setMenuConta(false)}
@@ -549,6 +551,13 @@ export function Casca({ caminho }: { caminho: string }) {
 }
 
 const largoAgora = () => typeof matchMedia !== 'function' || matchMedia('(min-width: 64rem)').matches
+
+/** Sua foto, ou o ícone liso que você escolheu (o Broto liso, se ainda não escolheu). */
+function MeuAvatar({ foto }: { foto: string | null }) {
+  if (foto && !lePerfil(foto))
+    return <img className="avatar-pessoa foto" src={foto} alt="" width={40} height={40} />
+  return <IconePerfil {...(lePerfil(foto) ?? PERFIL_PADRAO)} tamanho={40} />
+}
 
 /** O menu do Broto do time: workspaces, sua conta, ajuda e sair. */
 function MenuConta({

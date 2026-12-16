@@ -53,3 +53,26 @@ test('a cor é guardada em minúsculas, volta ao padrão com null e recusa o que
   const volta = await pede('PATCH', `/api/w/${ws}`, { ajustes: { cor: null } })
   expect(volta.dados.ajustes.cor).toBeNull()
 })
+
+test('o workspace nasce com um símbolo que não é o Broto, e o Broto é recusado depois', async () => {
+  const simbolo = (await pede('GET', `/api/w/${ws}`)).dados.workspace.ajustes.simbolo
+  expect(simbolo).toMatch(/^icone:[a-z]+:[a-z]+$/)
+  expect(simbolo.startsWith('icone:mascote:')).toBe(false)
+  const r = await pede('PATCH', `/api/w/${ws}`, { ajustes: { simbolo: 'icone:estrela:bleu' } })
+  expect(r.dados.ajustes.simbolo).toBe('icone:estrela:bleu')
+  expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { simbolo: 'icone:mascote:ouro' } })).status).toBe(
+    400,
+  )
+  expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { simbolo: 'icone:dragao:bleu' } })).status).toBe(
+    400,
+  )
+})
+
+test('a logo aceita só imagem e sai com null', async () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo='
+  expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { logo } })).dados.ajustes.logo).toBe(logo)
+  expect(
+    (await pede('PATCH', `/api/w/${ws}`, { ajustes: { logo: 'data:image/svg+xml;base64,x' } })).status,
+  ).toBe(400)
+  expect((await pede('PATCH', `/api/w/${ws}`, { ajustes: { logo: null } })).dados.ajustes.logo).toBeNull()
+})

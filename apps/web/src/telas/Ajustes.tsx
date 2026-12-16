@@ -2,9 +2,11 @@ import {
   type AjustesWorkspace,
   custo,
   type Evento,
+  FORMAS_DE_WORKSPACE,
   nomeModo,
   type Permissao,
   type Provedor,
+  simboloDoId,
   temPreco,
 } from '@broto/tipos'
 import { acentoDoTema, coresDoWorkspace } from '@broto/tokens'
@@ -17,6 +19,8 @@ import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
 import { dinheiro } from '../ui/Gente'
 import { Icone } from '../ui/Icone'
+import { codigoDoPerfil, EscolheIcone, lePerfil } from '../ui/IconePerfil'
+import { MarcaWorkspace } from '../ui/MarcaWorkspace'
 import { nomeDoModelo } from '../ui/Modelo'
 import { opcaoAgente } from '../ui/opcoes'
 import { PaginaComNav } from '../ui/Pagina'
@@ -24,7 +28,15 @@ import { AutonomiaSecao } from './AutonomiaSecao'
 import { AppsSecao } from './apps/Hub'
 import { ClaudeSecao } from './ClaudeSecao'
 import { ComputadorSecao, ponteDoApp } from './Computador'
-import { AvatarPessoa, ContaSecao, Linha, NotificacoesSecao, PessoasSecao, WorkspaceSecao } from './Conta'
+import {
+  AvatarPessoa,
+  ContaSecao,
+  fotoPequena,
+  Linha,
+  NotificacoesSecao,
+  PessoasSecao,
+  WorkspaceSecao,
+} from './Conta'
 import { CargosSecao } from './equipe/Cargos'
 import { HistoricoSecao } from './HistoricoSecao'
 import { IaSecao } from './ia/IaEUso'
@@ -229,6 +241,7 @@ function Geral() {
   const [nome, setNome] = useState(painel?.workspace.nome ?? '')
   const [tema, setTema] = useState<Tema>(temaSalvo())
   const [erro, setErro] = useState('')
+  const [escolhendoSimbolo, setEscolhendoSimbolo] = useState(false)
   if (!painel) return null
   const ws = painel.workspace
   const pode = painel.cargo !== 'membro'
@@ -271,6 +284,59 @@ function Geral() {
               )}
             </form>
           </Linha>
+          <Linha titulo="Logo" texto="Aparece no topo da lista e na troca de workspace. Uma imagem quadrada.">
+            <span className="linha">
+              <MarcaWorkspace id={ws.id} simbolo={ws.ajustes.simbolo} logo={ws.ajustes.logo} tamanho={40} />
+              {pode && (
+                <label className="botao botao-secundario botao-p arquivo-escolhe">
+                  {ws.ajustes.logo ? 'Trocar' : 'Enviar logo'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0]
+                      e.target.value = ''
+                      if (f) ajusta({ ajustes: { logo: await fotoPequena(f, 128, 'image/png') } })
+                    }}
+                  />
+                </label>
+              )}
+              {pode && ws.ajustes.logo && (
+                <Botao pequeno tipo="fantasma" onClick={() => ajusta({ ajustes: { logo: null } })}>
+                  Tirar
+                </Botao>
+              )}
+            </span>
+          </Linha>
+          <Linha
+            titulo="Símbolo"
+            texto={
+              ws.ajustes.logo
+                ? 'Fica guardado para quando a logo sair.'
+                : 'Aparece enquanto o time não tem logo.'
+            }
+          >
+            <span className="linha">
+              <MarcaWorkspace id={ws.id} simbolo={ws.ajustes.simbolo} tamanho={40} />
+              {pode && (
+                <Botao pequeno onClick={() => setEscolhendoSimbolo(true)}>
+                  Trocar
+                </Botao>
+              )}
+            </span>
+          </Linha>
+          {escolhendoSimbolo && (
+            <EscolheIcone
+              titulo="Símbolo do workspace"
+              atual={lePerfil(ws.ajustes.simbolo) ?? simboloDoId(ws.id)}
+              formas={FORMAS_DE_WORKSPACE}
+              fecha={() => setEscolhendoSimbolo(false)}
+              salva={(i) => {
+                setEscolhendoSimbolo(false)
+                ajusta({ ajustes: { simbolo: codigoDoPerfil(i) } })
+              }}
+            />
+          )}
           <Linha titulo="Cor do workspace" texto="Vale para todo o time: botões, links e seleção.">
             <EscolhaCor
               valor={ws.ajustes.cor ?? null}
