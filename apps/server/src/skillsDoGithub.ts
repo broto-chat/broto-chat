@@ -88,6 +88,67 @@ const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto') => {
 
 const enc = (s: string) => s.split('/').map(encodeURIComponent).join('/')
 
+/**
+ * Lê os arquivos de um link do GitHub que passam no filtro (caminho relativo ao repositório), até
+ * `max`. Um link para um arquivo traz só aquele arquivo. Os que não abrem voltam em `falhas`.
+ */
+export async function arquivosDoGithub(
+  link: LinkDoGithub,
+  filtro: (caminho: string) => boolean,
+  max: number,
+  busca: Busca = fetch,
+): Promise<{
+  fonte: string
+  arquivos: { caminho: string; conteudo: string }[]
+  falhas: { caminho: string; motivo: string }[]
+  cortadas: number
+}> {
+  const base = `${link.dono}/${link.repo}`
+  let ref = link.ref
+  if (!ref) {
+    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json')) as { default_branch?: unknown }
+    ref = typeof info.default_branch === 'string' ? info.default_branch : 'main'
+  }
+  let caminhos: string[]
+  if (/\.(md|json)$/i.test(link.caminho)) caminhos = filtro(link.caminho) ? [link.caminho] : []
+  else {
+    const arvore = (await pede(
+      busca,
+      `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
+      'json',
+    )) as {
+      tree?: { path?: unknown; type?: unknown }[]
+    }
+    const dentro = link.caminho ? `${link.caminho.replace(/\/$/, '')}/` : ''
+    caminhos = (arvore.tree ?? [])
+      .filter((n) => n.type === 'blob' && typeof n.path === 'string')
+      .map((n) => n.path as string)
+      .filter((p) => !dentro || p.startsWith(dentro))
+      .map((p) => p.slice(dentro.length))
+      .filter(filtro)
+      .map((p) => dentro + p)
+      .sort()
+  }
+  const fonte = `github.com/${base}${link.caminho ? `/${link.caminho}` : ''}`
+  const arquivos: { caminho: string; conteudo: string }[] = []
+  const falhas: { caminho: string; motivo: string }[] = []
+  const dentro =
+    link.caminho && !/\.(md|json)$/i.test(link.caminho) ? `${link.caminho.replace(/\/$/, '')}/` : ''
+  for (const caminho of caminhos.slice(0, max)) {
+    try {
+      const conteudo = (await pede(
+        busca,
+        `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`,
+        'texto',
+      )) as string
+      arquivos.push({ caminho: caminho.slice(dentro.length), conteudo })
+    } catch (erro) {
+      falhas.push({ caminho, motivo: (erro as Error).message })
+    }
+  }
+  return { fonte, arquivos, falhas, cortadas: Math.max(0, caminhos.length - max) }
+}
+
 /** Acha e lê os SKILL.md do link. Um link para um arquivo traz só aquele arquivo. */
 export async function achaSkills(link: LinkDoGithub, busca: Busca = fetch): Promise<Achados> {
   const base = `${link.dono}/${link.repo}`

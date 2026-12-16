@@ -1,0 +1,90 @@
+/** O time do Claude Code por link do GitHub: só os arquivos de .claude e o CLAUDE.md, sem rede. */
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+
+setDefaultTimeout(30_000)
+
+const pedidos: string[] = []
+const falso = (async (url: string | URL | Request) => {
+  const u = String(url)
+  pedidos.push(u)
+  const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status })
+  if (u === 'https://api.github.com/repos/time/app') return json({ default_branch: 'main' })
+  if (u === 'https://api.github.com/repos/time/app/git/trees/main?recursive=1')
+    return json({
+      tree: [
+        { path: 'CLAUDE.md', type: 'blob' },
+        { path: '.claude/agents/revisor.md', type: 'blob' },
+        { path: '.claude/skills/deploy/SKILL.md', type: 'blob' },
+        { path: '.env', type: 'blob' },
+        { path: 'src/index.ts', type: 'blob' },
+      ],
+    })
+  if (u.endsWith('/main/CLAUDE.md')) return new Response('Use bun.')
+  if (u.endsWith('/main/.claude/agents/revisor.md'))
+    return new Response('---\nname: revisor\ndescription: Revisa PRs\n---\nRevise o diff.')
+  if (u.endsWith('/main/.claude/skills/deploy/SKILL.md'))
+    return new Response('---\nname: deploy\ndescription: Publica\n---\n1. Teste.')
+  return json({ message: 'Not Found' }, 404)
+}) as typeof fetch
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-time-cc-'))
+let app: ReturnType<typeof criaApp>
+let cookie = ''
+let ws = ''
+beforeAll(async () => {
+  app = criaApp({
+    config: config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' }),
+    db: new Banco(),
+    cifra: await criaCifra('c'.repeat(32)),
+    buscaGithub: falso,
+  })
+  const r = await app.app.request('http://localhost/api/conta/cadastro', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nome: 'Ana', email: 'ana@cc.test', senha: 'senha-bem-longa-1' }),
+  })
+  cookie = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
+})
+afterAll(() => {
+  app.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const pede = (caminho: string, corpo: unknown) =>
+  app.app.request(`http://localhost/api/w/${ws}${caminho}`, {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify(corpo),
+  })
+
+test('lê só o que é do Claude Code, e o pacote passa pela prévia do time', async () => {
+  const r = await pede('/time/claude-code/github', { url: 'https://github.com/time/app' })
+  expect(r.status).toBe(200)
+  const { pacote } = (await r.json()) as {
+    pacote: { agentes: { nome: string }[]; habilidades: unknown[]; memorias: unknown[] }
+  }
+  expect(pacote.agentes.map((a) => a.nome)).toEqual(['Revisor'])
+  expect(pacote.habilidades.length).toBe(1)
+  expect(pacote.memorias.length).toBe(1)
+  expect(pedidos.some((p) => p.endsWith('/.env') || p.endsWith('/src/index.ts'))).toBe(false)
+
+  const p = await pede('/time/previa', { arquivo: pacote })
+  expect(p.status).toBe(200)
+  const previa = (await p.json()) as { itens: { tipo: string; acao: string }[] }
+  expect(
+    previa.itens
+      .filter((i) => i.acao === 'criar')
+      .map((i) => i.tipo)
+      .sort(),
+  ).toEqual(['agente', 'habilidade', 'memoria'])
+
+  expect((await pede('/time/claude-code/github', { url: 'https://exemplo.com/x/y' })).status).toBe(400)
+})

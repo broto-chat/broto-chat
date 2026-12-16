@@ -2262,3 +2262,4 @@ export interface Vigia {
   disparouEm: number | null
 }
 export * from './time'
+export * from './timeClaudeCode'

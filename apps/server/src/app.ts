@@ -62,6 +62,7 @@ import {
   type ContaIa,
   type ContextoPermissao,
   type Conversa,
+  caminhoDoClaudeCode,
   casaComRotina,
   chaveApp,
   confereSensivel,
@@ -111,6 +112,7 @@ import {
   type Preferencias,
   type Proposta,
   type Provedor,
+  pacoteDoClaudeCode,
   paraMarkdown,
   paraSkillMd,
   pareceTexto,
@@ -219,7 +221,7 @@ import {
   type UltimaCopia,
 } from './saude'
 import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
-import { achaSkills, leLinkDoGithub } from './skillsDoGithub'
+import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
@@ -2619,6 +2621,28 @@ export function criaApp(d: Dependencias) {
       deFora: r.pacote.deFora,
       cerebro: cerebroDosImportados(db, ws),
     })
+  })
+
+  // o time do Claude Code de um repositório do GitHub (.claude/agents, skills, commands e o
+  // CLAUDE.md): vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time
+  w.post('/time/claude-code/github', async (c) => {
+    exige(c, 'agentes.criar')
+    const b = await corpo(c, z.object({ url: z.string().trim().min(1).max(500) }))
+    const link = leLinkDoGithub(b.url)
+    if (!link) throw new ErroPedido(400, 'Cole o link de um repositório do GitHub (github.com/dono/repo).')
+    let lido: Awaited<ReturnType<typeof arquivosDoGithub>>
+    try {
+      lido = await arquivosDoGithub(link, caminhoDoClaudeCode, 300, d.buscaGithub ?? fetch)
+    } catch (erro) {
+      throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
+    }
+    const pacote = pacoteDoClaudeCode(lido.arquivos, { ref: lido.fonte, nome: `${link.dono}/${link.repo}` })
+    if (!pacote.agentes.length && !pacote.habilidades.length)
+      throw new ErroPedido(
+        404,
+        `Nenhum agente ou habilidade do Claude Code em ${lido.fonte} (procurei em .claude/).`,
+      )
+    return c.json({ pacote, falhas: lido.falhas, cortadas: lido.cortadas })
   })
 
   w.post('/time/importar', async (c) => {

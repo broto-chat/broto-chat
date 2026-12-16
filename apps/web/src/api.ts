@@ -403,6 +403,12 @@ export const api = {
   urlRelatorioErros: (ws: string) => `/api${w(ws, '/erros/relatorio')}`,
   previaTime: (ws: string, arquivo: unknown, escolha?: string[]) =>
     pede<PreviaTime>('POST', w(ws, '/time/previa'), { arquivo, ...(escolha ? { escolha } : {}) }),
+  claudeCodeDoGithub: (ws: string, url: string) =>
+    pede<{ pacote: PacoteDeTime; falhas: { caminho: string; motivo: string }[]; cortadas: number }>(
+      'POST',
+      w(ws, '/time/claude-code/github'),
+      { url },
+    ),
   importaTime: (
     ws: string,
     arquivo: unknown,

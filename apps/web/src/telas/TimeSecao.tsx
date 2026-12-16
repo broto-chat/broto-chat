@@ -1,9 +1,12 @@
 import {
+  type ArquivoDoProjeto,
+  caminhoDoClaudeCode,
   type ItemDoPlano,
   lePacote,
   ORDEM_DOS_TIPOS,
   PROVEDORES,
   type Provedor,
+  pacoteDoClaudeCode,
   ROTULO_MOTIVO,
   type TipoDoItem,
 } from '@broto/tipos'
@@ -22,6 +25,7 @@ import { TopoAjustes } from './TopoAjustes'
 function nomeDaOrigem(o: { app: string; nome: string }) {
   if (o.app === 'broto') return `broto.chat${o.nome ? ` (${o.nome})` : ''}`
   if (o.app === 'agenteschat') return `agentes.chat${o.nome ? ` (${o.nome})` : ''}`
+  if (o.app === 'claude-code') return `Claude Code${o.nome ? ` (${o.nome})` : ''}`
   return o.nome || o.app
 }
 
@@ -81,23 +85,19 @@ export function TimeSecao() {
       .catch(() => setPacotes([]))
   }, [ws])
 
-  const le = async (f: File) => {
+  // qualquer origem termina aqui: um pacote de time, que o servidor mostra na prévia
+  const carrega = async (obter: () => Promise<{ json: unknown; nome: string }>) => {
     setErro('')
     setFeito(null)
     setPrevia(null)
     setOcupado(true)
     try {
-      let json: unknown
-      try {
-        json = JSON.parse(await f.text())
-      } catch {
-        throw new Error('Esse arquivo não é um .json.')
-      }
+      const { json, nome } = await obter()
       const lido = lePacote(json)
       if (!lido.ok) throw new Error(lido.erro)
       const p = await api.previaTime(ws, json)
       setArquivo(json)
-      setNomeArquivo(f.name)
+      setNomeArquivo(nome)
       setPrevia(p)
       setFora(new Set())
       setCerebro(`${p.cerebro.provedor}|${p.cerebro.modelo}`)
@@ -107,6 +107,39 @@ export function TimeSecao() {
       setOcupado(false)
     }
   }
+
+  const le = (f: File) =>
+    carrega(async () => {
+      try {
+        return { json: JSON.parse(await f.text()), nome: f.name }
+      } catch {
+        throw new Error('Esse arquivo não é um .json.')
+      }
+    })
+
+  // a pasta do projeto: só os arquivos do Claude Code saem do computador da pessoa
+  const lePasta = (lista: FileList) =>
+    carrega(async () => {
+      const todos = Array.from(lista)
+      const raiz = todos[0]?.webkitRelativePath.split('/')[0] ?? 'projeto'
+      const arquivos: ArquivoDoProjeto[] = []
+      for (const f of todos) {
+        const caminho = f.webkitRelativePath.split('/').slice(1).join('/')
+        if (!caminhoDoClaudeCode(caminho) || f.size > 200_000) continue
+        arquivos.push({ caminho, conteudo: await f.text() })
+      }
+      const pacote = pacoteDoClaudeCode(arquivos, { ref: raiz, nome: raiz })
+      if (!pacote.agentes.length && !pacote.habilidades.length)
+        throw new Error('Nenhum agente ou habilidade do Claude Code nessa pasta (procurei em .claude/).')
+      return { json: pacote, nome: raiz }
+    })
+
+  const [link, setLink] = useState('')
+  const leLink = () =>
+    carrega(async () => {
+      const r = await api.claudeCodeDoGithub(ws, link)
+      return { json: r.pacote, nome: r.pacote.origem.ref }
+    })
 
   const solta = (e: DragEvent) => {
     e.preventDefault()
@@ -258,6 +291,44 @@ export function TimeSecao() {
               }}
             />
           </label>
+
+          <h3>Trazer do Claude Code</h3>
+          <p className="discreto">
+            Os subagentes (.claude/agents) viram agentes; as skills e os comandos de barra viram habilidades;
+            o CLAUDE.md vira uma página do cérebro do time. O resto do projeto não é lido.
+          </p>
+          <form
+            className="linha"
+            onSubmit={(e) => {
+              e.preventDefault()
+              leLink()
+            }}
+          >
+            <input
+              className="espaco"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              placeholder="github.com/dono/repo"
+              aria-label="Link do repositório no GitHub"
+              required
+            />
+            <Botao tipo="secundario" pequeno icone="busca" type="submit" disabled={ocupado || !link.trim()}>
+              Ler do GitHub
+            </Botao>
+            <label className="botao botao-fantasma botao-p">
+              <Icone nome="pasta" tamanho={14} /> Escolher a pasta do projeto
+              <input
+                type="file"
+                className="time-arquivo"
+                {...{ webkitdirectory: '', directory: '' }}
+                multiple
+                onChange={(e) => {
+                  if (e.target.files?.length) lePasta(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </form>
         </>
       )}
 

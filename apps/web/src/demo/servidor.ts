@@ -54,6 +54,7 @@ import {
   PROVEDORES,
   type Preferencias,
   type Proposta,
+  pacoteDoClaudeCode,
   paraMarkdown,
   pontuaNota,
   QUEM_FALA_PADRAO,
@@ -3939,6 +3940,33 @@ function trata(p: Pedido): [number, unknown] {
     case 'time': {
       // trazer e levar o time: na demonstração, a prévia lê o arquivo de verdade e mostra tudo como novo
       if (r3 === 'importados') return [200, { pacotes: [] }]
+      // a demonstração não sai para a rede: um projeto de exemplo fixo
+      if (r3 === 'claude-code' && r4 === 'github')
+        return [
+          200,
+          {
+            pacote: pacoteDoClaudeCode(
+              [
+                {
+                  caminho: '.claude/agents/code-reviewer.md',
+                  conteudo:
+                    '---\nname: code-reviewer\ndescription: Revisa o diff antes do PR\n---\nRevise o diff com olhar adversarial.',
+                },
+                {
+                  caminho: '.claude/skills/deploy/SKILL.md',
+                  conteudo: '---\nname: deploy\ndescription: Publica a versão\n---\n1. Rode os testes.',
+                },
+                {
+                  caminho: 'CLAUDE.md',
+                  conteudo: '# Projeto de exemplo\nUse bun e rode os testes antes do PR.',
+                },
+              ],
+              { ref: 'github.com/exemplo/app', nome: 'exemplo/app' },
+            ),
+            falhas: [],
+            cortadas: 0,
+          },
+        ]
       if (r3 === 'previa' || r3 === 'importar') {
         const lido = lePacote((b as { arquivo?: unknown }).arquivo)
         if (!lido.ok) throw new ErroPedido(400, lido.erro)

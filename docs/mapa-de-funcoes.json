@@ -191,7 +191,7 @@
       "id": "ajustes-time",
       "nome": "Trazer e levar o time",
       "rota": "/ajustes/time",
-      "oQue": "Traz agentes, habilidades, canais, rotinas e memórias de outro app, com prévia, e exporta o time num arquivo aberto."
+      "oQue": "Traz agentes, habilidades, canais, rotinas e memórias de outro app ou do Claude Code (.claude de um repositório ou de uma pasta), com prévia, e exporta o time num arquivo aberto."
     },
     {
       "id": "ajustes-pessoas",

@@ -1,0 +1,150 @@
+/**
+ * Os agentes e as habilidades que um projeto guarda para o Claude Code, como um time do broto.
+ * Lê `.claude/agents/*.md` (subagentes: frontmatter com name, description, tools e model, e o corpo
+ * com as instruções), `.claude/skills/<nome>/SKILL.md`, `.claude/commands/*.md` (comandos de barra,
+ * que aqui viram habilidades) e o `CLAUDE.md` da raiz (vira página do cérebro do time). Devolve um
+ * pacote `broto.time` versão 1, que passa pela mesma prévia e importação de qualquer time.
+ *
+ * Funções puras: rodam no navegador (pasta escolhida pela pessoa) e no servidor (link do GitHub).
+ */
+import { FORMATO_TIME, type PacoteDeTime } from './time'
+
+export interface ArquivoDoProjeto {
+  /** caminho relativo à raiz do projeto, com barras normais */
+  caminho: string
+  conteudo: string
+}
+
+/** O que importa de um projeto: o resto do repositório nunca é lido. */
+export const caminhoDoClaudeCode = (c: string) =>
+  /(^|\/)\.claude\/agents\/[^/]+\.md$/i.test(c) ||
+  /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/i.test(c) ||
+  /(^|\/)\.claude\/commands\/.+\.md$/i.test(c) ||
+  /^CLAUDE\.md$/i.test(c) ||
+  /(^|\/)\.mcp\.json$/i.test(c) ||
+  /(^|\/)\.claude\/settings\.json$/i.test(c)
+
+const MAX_ARQUIVO = 60_000
+
+/** Separa o frontmatter (chave: valor, uma por linha) do corpo. */
+export function frontmatter(texto: string): { campos: Record<string, string>; corpo: string } {
+  const t = texto.replace(/^﻿/, '').replace(/\r\n/g, '\n')
+  const m = t.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/)
+  if (!m) return { campos: {}, corpo: t.trim() }
+  const campos: Record<string, string> = {}
+  for (const linha of (m[1] ?? '').split('\n')) {
+    const c = linha.match(/^([A-Za-z_-]+):\s*(.*)$/)
+    if (!c?.[1]) continue
+    let v = (c[2] ?? '').trim()
+    if (/^".*"$/.test(v)) v = v.slice(1, -1).replace(/\\"/g, '"')
+    else if (/^'.*'$/.test(v)) v = v.slice(1, -1).replace(/''/g, "'")
+    campos[c[1].toLowerCase()] = v
+  }
+  return { campos, corpo: (m[2] ?? '').trim() }
+}
+
+const umaLinha = (t: string) => t.replace(/\s+/g, ' ').trim()
+const base = (c: string) => (c.split('/').pop() ?? c).replace(/\.md$/i, '')
+
+/** "code-reviewer" vira "Code reviewer": o nome que aparece no time. */
+export function nomeDoAgente(n: string) {
+  const limpo = n.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return (limpo.charAt(0).toUpperCase() + limpo.slice(1)).slice(0, 60) || 'Agente'
+}
+
+const aspas = (t: string) => `"${t.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+
+/** Monta um pacote do broto a partir dos arquivos do Claude Code de um projeto. */
+export function pacoteDoClaudeCode(
+  arquivos: ArquivoDoProjeto[],
+  origem: { ref: string; nome: string },
+): PacoteDeTime {
+  const pacote: PacoteDeTime = {
+    formato: FORMATO_TIME,
+    versao: 1,
+    origem: { app: 'claude-code', ref: origem.ref.slice(0, 500), nome: origem.nome.slice(0, 200) },
+    agentes: [],
+    habilidades: [],
+    canais: [],
+    rotinas: [],
+    memorias: [],
+    deFora: [],
+  }
+  const ordenados = [...arquivos]
+    .map((a) => ({ caminho: a.caminho.replace(/\\/g, '/').replace(/^\.?\//, ''), conteudo: a.conteudo }))
+    .filter((a) => caminhoDoClaudeCode(a.caminho))
+    .sort((a, b) => a.caminho.localeCompare(b.caminho))
+  const ferramentas = new Set<string>()
+  const modelos = new Set<string>()
+  for (const a of ordenados) {
+    const texto = a.conteudo.slice(0, MAX_ARQUIVO)
+    if (/\.claude\/agents\//i.test(a.caminho)) {
+      const { campos, corpo } = frontmatter(texto)
+      if (!corpo) continue
+      const nome = nomeDoAgente(campos.name || base(a.caminho))
+      if (campos.tools) ferramentas.add(nome)
+      if (campos.model && campos.model !== 'inherit') modelos.add(`${nome} (${campos.model})`)
+      pacote.agentes.push({
+        chave: a.caminho,
+        nome,
+        funcao: umaLinha(campos.description ?? '').slice(0, 200),
+        instrucoes: corpo,
+        habilidades: [],
+      })
+    } else if (/SKILL\.md$/i.test(a.caminho)) {
+      if (frontmatter(texto).corpo) pacote.habilidades.push({ chave: a.caminho, markdown: texto })
+    } else if (/\.claude\/commands\//i.test(a.caminho)) {
+      // um comando de barra vira habilidade: o mesmo nome, chamado com /nome
+      const { campos, corpo } = frontmatter(texto)
+      if (!corpo) continue
+      const nome = a.caminho
+        .replace(/^.*\.claude\/commands\//i, '')
+        .replace(/\.md$/i, '')
+        .replace(/\//g, '-')
+      const descricao = umaLinha(campos.description ?? corpo.split('\n')[0] ?? '').slice(0, 300)
+      pacote.habilidades.push({
+        chave: a.caminho,
+        markdown: `---\nname: ${nome}\ndescription: ${aspas(descricao)}\n---\n\n${corpo.replace(/\$ARGUMENTS/g, '(o que a pessoa pediu)')}\n`,
+      })
+    } else if (/^CLAUDE\.md$/i.test(a.caminho)) {
+      if (texto.trim())
+        pacote.memorias.push({
+          chave: a.caminho,
+          agente: null,
+          titulo: `Projeto ${origem.nome || ''}`.trim(),
+          texto,
+        })
+    } else if (/\.mcp\.json$/i.test(a.caminho)) {
+      let nomes: string[] = []
+      try {
+        const j = JSON.parse(texto) as { mcpServers?: Record<string, unknown> }
+        nomes = Object.keys(j.mcpServers ?? {})
+      } catch {}
+      if (nomes.length)
+        pacote.deFora.push({
+          tipo: 'app',
+          rotulo: nomes.slice(0, 10).join(', '),
+          motivo: 'servidores MCP do projeto: conecte em Configurações › Apps',
+        })
+    } else if (/settings\.json$/i.test(a.caminho)) {
+      pacote.deFora.push({
+        tipo: 'ajuste',
+        rotulo: 'permissões e ganchos do Claude Code',
+        motivo: 'aqui quem decide o que cada agente faz é o Acesso e a Autonomia de cada um',
+      })
+    }
+  }
+  if (ferramentas.size)
+    pacote.deFora.push({
+      tipo: 'ferramentas',
+      rotulo: [...ferramentas].slice(0, 10).join(', '),
+      motivo: 'a lista de ferramentas do subagente não vem; ajuste o Acesso de cada agente',
+    })
+  if (modelos.size)
+    pacote.deFora.push({
+      tipo: 'modelo',
+      rotulo: [...modelos].slice(0, 10).join(', '),
+      motivo: 'o modelo escolhido na importação vale para todos; troque no Cérebro de cada agente',
+    })
+  return pacote
+}
