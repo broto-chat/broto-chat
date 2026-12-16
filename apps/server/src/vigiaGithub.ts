@@ -23,6 +23,8 @@ interface EstadoRepo {
   branchEm: number
   /** o último erro, para a tela dizer por que a rotina não dispara */
   erro: string
+  /** o repositório é público: qualquer pessoa pode escrever o que o agente vai ler */
+  publico: boolean
 }
 
 export interface OpcoesVigia {
@@ -50,7 +52,7 @@ export class VigiaGithub {
   /** O estado de um repositório, para a tela (último erro, se já começou a ler). */
   estado(ws: string, repo: string) {
     const e = this.estados.get(`${ws}|${repo}`)
-    return e ? { lendo: e.ultimo !== '' || e.etag !== '', erro: e.erro } : null
+    return e ? { lendo: e.ultimo !== '' || e.etag !== '', erro: e.erro, publico: e.publico } : null
   }
 
   /** Uma volta: lê os repositórios vencidos. Não roda duas ao mesmo tempo. */
@@ -72,6 +74,7 @@ export class VigiaGithub {
             branch: '',
             branchEm: 0,
             erro: '',
+            publico: false,
           }
           this.estados.set(k, e)
           if (e.proximaEm > this.agora()) continue
@@ -107,7 +110,8 @@ export class VigiaGithub {
           signal: AbortSignal.timeout(15_000),
         })
         if (r.ok) {
-          const j = (await r.json()) as { default_branch?: unknown }
+          const j = (await r.json()) as { default_branch?: unknown; private?: unknown }
+          e.publico = j.private === false
           if (typeof j.default_branch === 'string') e.branch = j.default_branch
           e.branchEm = this.agora()
         }

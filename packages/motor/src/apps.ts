@@ -425,10 +425,6 @@ export class Apps {
   }
 
   /**
-   * O token do GitHub do time, sem agente: para o servidor ler os eventos dos repositórios das
-   * rotinas do GitHub. Só leitura de eventos; nunca vai a um agente.
-   */
-  /**
    * O agente tem ao menos leitura numa conexão oficial do GitHub ligada. Sem isso, o que o
    * servidor lê do GitHub com o token do time (título, corpo e comentários) não chega a ele.
    */
@@ -444,6 +440,10 @@ export class Apps {
       )
   }
 
+  /**
+   * O token do GitHub do time, sem agente: para o servidor ler os eventos dos repositórios das
+   * rotinas do GitHub. Só leitura de eventos; nunca vai a um agente.
+   */
   async tokenGithubDoTime(wsId: Id): Promise<string | null> {
     return this.tokenGithub(wsId, () => true)
   }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
-import type { EventoGithub } from '@broto/tipos'
+import { type EventoGithub, leEventoGithub } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { VigiaGithub } from './vigiaGithub'
@@ -20,7 +20,8 @@ const falso = (async (url: string | URL | Request, init?: RequestInit) => {
   const u = String(url)
   pedidos.push(u)
   const h = new Headers(init?.headers)
-  if (u.endsWith('/repos/time/app')) return new Response(JSON.stringify({ default_branch: 'main' }))
+  if (u.endsWith('/repos/time/app'))
+    return new Response(JSON.stringify({ default_branch: 'main', private: false }))
   if (u.includes('/repos/time/app/events')) {
     if (h.get('if-none-match') === etag) return new Response(null, { status: 304 })
     return new Response(JSON.stringify(eventos), { headers: { etag } })
@@ -151,5 +152,63 @@ describe('rotas e disparo', () => {
     expect(um?.novo).toBe(true)
     expect(dois?.novo).toBe(false)
     expect(antes).toBe(0)
+  })
+
+  test('só o agente com acesso ao GitHub recebe o que o servidor lê; a lista diz o porquê', async () => {
+    const [agente] = banco.agentes(ws)
+    if (!agente) throw new Error('sem agente')
+    const r = (await (
+      await pede('POST', '/rotinas', {
+        agenteId: agente.id,
+        nome: 'Sem acesso',
+        gatilho: 'github',
+        instrucao: 'Revise.',
+        evento: 'pr.aberto',
+        repo: 'time/app',
+      })
+    ).json()) as { id: string }
+    const aviso = async () =>
+      ((await (await pede('GET', '/rotinas')).json()) as { id: string; aviso?: string }[]).find(
+        (x) => x.id === r.id,
+      )?.aviso ?? ''
+    const fato = (n: number) => {
+      const e = leEventoGithub('PullRequestEvent', pr(`9${n}`, n).payload, 'time/app')
+      if (!e) throw new Error('sem evento')
+      return e
+    }
+    const rodou = async () => {
+      await app.motor.ocioso()
+      return banco.execucoes(ws, { rotinaId: r.id, limite: 100 }).length
+    }
+
+    // sem acesso: o webhook não dispara e o leitor nem busca o repositório
+    app.entregaGithub(ws, fato(50))
+    expect(await rodou()).toBe(0)
+    const lidos = pedidos.length
+    await app.vigiaGithub.passo()
+    expect(pedidos.length).toBe(lidos)
+    expect(await aviso()).toBe('o agente não tem acesso ao GitHub')
+
+    // com leitura numa conexão oficial do GitHub: dispara, e o repositório público leva aviso
+    const c = banco.criaConexao({
+      workspaceId: ws,
+      app: 'github',
+      nome: 'GitHub',
+      slug: 'gh',
+      transporte: 'http',
+      url: 'https://api.githubcopilot.com/mcp/',
+      args: [],
+      autenticacao: 'token',
+    })
+    banco.atualizaConexao(c.id, { estado: 'ligada' })
+    banco.atualizaAgente(agente.id, { acessos: { ...agente.acessos, [`app:${c.id}`]: 'ler' } })
+    app.entregaGithub(ws, fato(51))
+    expect(await rodou()).toBe(1)
+    await app.vigiaGithub.passo()
+    expect(await aviso()).toContain('repositório público')
+
+    // passou do teto por hora: o resto fica de fora e a lista conta
+    for (let n = 60; n < 90; n++) app.entregaGithub(ws, fato(n))
+    expect(await aviso()).toContain('passou de 20 disparos por hora')
   })
 })

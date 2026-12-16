@@ -35,7 +35,12 @@ nenhum. E o broto local, no computador da pessoa, não recebe webhook: o GitHub 
    privado sem GitHub conectado, limite do GitHub), a rotina mostra o motivo na lista.
 6. **O agente da rotina precisa de ao menos leitura numa conexão oficial do GitHub.** O token é do
    time, mas o conteúdo vai ao agente; sem esse acesso, o leitor não lê o repositório da rotina e o
-   webhook não a dispara.
+   webhook não a dispara. Com duas conexões do GitHub, o leitor usa o token da primeira ligada, e o
+   que vale é o acesso do agente a qualquer uma delas.
+7. **Teto de 20 disparos por hora por rotina**, na memória do servidor (zera ao reiniciar). O que
+   passa do teto é descartado e a lista de rotinas diz que fatos ficaram de fora.
+8. **Repositório público leva aviso** na lista: qualquer pessoa pode escrever título e comentário
+   que o agente vai ler. Continua dado de fora, nunca ordem.
 
 ## Consequências
 

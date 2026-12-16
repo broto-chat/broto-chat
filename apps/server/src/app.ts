@@ -186,6 +186,7 @@ import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
 import { aplica, cerebroDosImportados, contagem, planeja } from './importaTime'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
+import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { type Entrada, LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
 import { catalogoDaPessoa, respondeMcp } from './mcp'
@@ -4559,7 +4560,7 @@ export function criaApp(d: Dependencias) {
     return c.json(
       doEscopo(c, db.rotinas(ws), (r) => r.agenteId).map((r) => {
         const f = r.gatilho === 'github' ? leQuandoGithub(r.quando) : null
-        const aviso = f?.repo ? vigiaGithub.estado(ws, f.repo)?.erro : ''
+        const aviso = f ? avisoRotinaGithub(r, f.repo) : ''
         return { ...comDescricao(r), ...(aviso ? { aviso } : {}) }
       }),
     )
@@ -7290,11 +7291,13 @@ export function criaApp(d: Dependencias) {
     const a = db.agente(r.agenteId)
     return !!a && !a.arquivado && apps.agenteLeGithub(a)
   }
+  const limiteGithub = new LimiteHora()
   const entregaGithub = (ws: Id, e: EventoGithub) => {
     for (const r of db.rotinas(ws)) {
       if (!r.ativa || r.gatilho !== 'github' || !agenteLeGithub(r)) continue
       const f = leQuandoGithub(r.quando)
       if (!f || !casaComRotina(f, e)) continue
+      if (!limiteGithub.tenta(r.id, Date.now())) continue
       motor.disparaRotina(r, e.resumo, e.chave, true, `${r.nome} · ${e.chave}`)
     }
   }
@@ -7313,6 +7316,16 @@ export function criaApp(d: Dependencias) {
     entrega: entregaGithub,
   })
   setInterval(() => void vigiaGithub.passo(), 15_000).unref()
+  /** O motivo, em uma frase curta, de a rotina do GitHub não disparar ou de pedir cuidado. */
+  const avisoRotinaGithub = (r: Rotina, repo: string): string => {
+    if (!agenteLeGithub(r)) return 'o agente não tem acesso ao GitHub'
+    const est = repo ? vigiaGithub.estado(r.workspaceId, repo) : null
+    if (est?.erro) return est.erro
+    if (limiteGithub.cortou(r.id, Date.now()))
+      return `passou de ${MAX_DISPAROS_HORA} disparos por hora e deixou fatos de fora`
+    if (est?.publico) return 'repositório público: qualquer pessoa pode escrever o que o agente lê'
+    return ''
+  }
 
   const githubApp = rotasGithubApp({
     app,
@@ -7494,6 +7507,7 @@ export function criaApp(d: Dependencias) {
     confereContasIaAntigas,
     githubApp,
     vigiaGithub,
+    entregaGithub,
     avisa,
     reverificaDominiosSso,
     telegram,
