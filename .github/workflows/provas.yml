@@ -43,7 +43,7 @@ jobs:
       - name: explorador, todas as telas
         if: github.event_name != 'pull_request'
         run: bun run prova --todas --cliques 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: provas
