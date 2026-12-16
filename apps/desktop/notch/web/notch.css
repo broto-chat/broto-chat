@@ -99,6 +99,48 @@ button {
   background: radial-gradient(circle at 100% 100%, transparent 13.5px, #000 14px);
 }
 
+/* sem notch (Windows): a ilha flutua no topo, com cantos redondos e sombra, sem orelhas */
+#ilha.flutua {
+  border-radius: 16px;
+  box-shadow:
+    0 18px 50px color-mix(in srgb, #000 45%, transparent),
+    0 0 0 1px var(--apagado);
+}
+#ilha.flutua.aviso {
+  border-radius: 22px;
+}
+#ilha.flutua.aberto {
+  border-radius: 26px;
+}
+#ilha.flutua .topo {
+  display: none;
+}
+#ilha.flutua .conta {
+  top: 7px;
+}
+.comandos {
+  position: absolute;
+  left: 32px;
+  bottom: 20px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+#ilha.flutua.aberto .comandos {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s ease 0.3s;
+}
+.comandos .aba,
+.comandos .fecha {
+  max-width: none;
+  max-height: none;
+}
+
 .recorte {
   position: absolute;
   inset: 0;
@@ -634,7 +676,8 @@ broto-pet {
 #ilha.semMovimento,
 #ilha.semMovimento .seiva,
 #ilha.semMovimento .vista,
-#ilha.semMovimento .topo {
+#ilha.semMovimento .topo,
+#ilha.semMovimento .comandos {
   transition: none;
 }
 #ilha.semMovimento .vista {

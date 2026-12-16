@@ -54,7 +54,7 @@ const exe = plataforma === 'windows' ? '.exe' : ''
 /** O main e os preloads do Electron, e o Broto das boas-vindas. */
 async function js(destino: string) {
   mkdirSync(destino, { recursive: true })
-  for (const f of ['main', 'preload', 'preloadInicio'])
+  for (const f of ['main', 'preload', 'preloadInicio', 'preloadNotch'])
     await $`bun build src/${f}.ts --target node --format cjs --external electron --outfile ${join(destino, `${f}.cjs`)}`.cwd(
       aqui,
     )
@@ -164,8 +164,10 @@ async function ajudanteNotch(): Promise<string | undefined> {
   return binario
 }
 const notch = await ajudanteNotch()
-// a página do notch (broto-pet.js e tokens) vai ao lado do binário, em Contents/Resources
-const notchWeb = notch ? montaNotchWeb(raiz, join(build, PASTA_NOTCH_WEB)) : undefined
+// a página do notch (broto-pet.js e tokens) vai ao lado do binário, em Contents/Resources; no
+// Windows ela vai sozinha: o notch de lá é uma janela do app
+const notchWeb =
+  notch || plataforma === 'windows' ? montaNotchWeb(raiz, join(build, PASTA_NOTCH_WEB)) : undefined
 
 passo(`empacotando para ${plataforma} ${arch}`)
 const versaoElectron = pkg.devDependencies.electron as string

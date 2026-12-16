@@ -124,3 +124,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0121](0121-inicio-mostra-o-que-pede-voce.md) | O Início mostra o que pede você antes do trabalho em andamento: 3 trabalhos à vista e só a pergunta mais nova de cada agente por conversa (aceito) |
 | [0122](0122-segundo-plano-ate-tres-horas.md) | Trabalho em segundo plano pode levar até 3 horas por sessão do provedor; na conversa, o limite de sempre (aceito) |
 | [0123](0123-notch-so-do-braco-direito.md) | O notch do Mac é só do braço direito: um Broto, o "pede você" respondido ali (aprovação, pergunta, abrir), aviso só dele abaixo da câmera e conversa rápida (aceito) |
+| [0124](0124-notch-no-windows.md) | O notch no Windows é uma janela do app com a mesma página do Mac: ilha flutuante no topo, sem faixa do notch, ajudante dentro do app falando a mesma ponte (aceito) |

@@ -422,8 +422,9 @@ export function processoDoAjudante(caminho: string): ProcessoNotch {
 // ---- o ajuste "Broto no notch" (passo 5)
 
 /**
- * Se o notch fica ligado: só no Mac com o ajudante no app. Sem escolha da pessoa (null), vem
- * ligado só quando a tela tem notch; a escolha dela vale depois, nos dois sentidos.
+ * Se o notch fica ligado. No Mac, com o ajudante no app: sem escolha da pessoa (null), vem ligado
+ * só quando a tela tem notch. No Windows, com a página no app: vem ligado (a ilha flutua no topo).
+ * A escolha da pessoa vale depois, nos dois sentidos. No Linux, não há notch.
  */
 export function notchLigado(o: {
   plataforma: string
@@ -431,8 +432,10 @@ export function notchLigado(o: {
   escolha: boolean | null
   temNotch: boolean
 }): boolean {
-  if (o.plataforma !== 'darwin' || !o.temAjudante) return false
-  return o.escolha ?? o.temNotch
+  if (!o.temAjudante) return false
+  if (o.plataforma === 'darwin') return o.escolha ?? o.temNotch
+  if (o.plataforma === 'win32') return o.escolha ?? true
+  return false
 }
 
 /**
@@ -457,12 +460,17 @@ export async function perguntaTemNotch(
   }
 }
 
-/** A ponte com o ajudante de verdade. Só no Mac; nos outros sistemas, nada. */
+/**
+ * A ponte com o ajudante de verdade: no Mac, o processo em Swift; no Windows, a janela flutuante
+ * do app (`inicia`); no Linux, nada.
+ */
 export function criaPonteNotch(
   caminho: string,
   deps: Omit<DepsPonte, 'inicia'>,
   plataforma: string = process.platform,
+  janela?: () => ProcessoNotch,
 ): PonteNotch | null {
-  if (plataforma !== 'darwin') return null
-  return new PonteNotch({ ...deps, inicia: () => processoDoAjudante(caminho) })
+  if (plataforma === 'darwin') return new PonteNotch({ ...deps, inicia: () => processoDoAjudante(caminho) })
+  if (plataforma === 'win32' && janela) return new PonteNotch({ ...deps, inicia: janela })
+  return null
 }

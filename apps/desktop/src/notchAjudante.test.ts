@@ -1,0 +1,182 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { leSaidaNotch } from '@broto/tipos'
+import {
+  AjudanteNotch,
+  DURACAO_AVISO_MS,
+  ESPERA_DA_SAIDA_MS,
+  FECHA_SOZINHO_MS,
+  lePedidoDaPagina,
+  MEDIDAS_FLUTUANTE,
+} from './notchAjudante'
+
+// um relógio à mão: o teste anda o tempo
+class Relogio {
+  t = 0
+  private fila: { em: number; fn: () => void; id: number }[] = []
+  private n = 0
+  espera = (ms: number, fn: () => void) => {
+    const id = ++this.n
+    this.fila.push({ em: this.t + ms, fn, id })
+    return () => {
+      this.fila = this.fila.filter((x) => x.id !== id)
+    }
+  }
+  anda(ms: number) {
+    const fim = this.t + ms
+    for (;;) {
+      this.fila.sort((a, b) => a.em - b.em)
+      const p = this.fila[0]
+      if (!p || p.em > fim) break
+      this.fila.shift()
+      this.t = p.em
+      p.fn()
+    }
+    this.t = fim
+  }
+}
+
+function monta() {
+  const rel = new Relogio()
+  const saidas: string[] = []
+  const cenas: Record<string, unknown>[] = []
+  const areas: { w: number; h: number; teclado: boolean }[] = []
+  const a = new AjudanteNotch({
+    saida: (l) => saidas.push(l),
+    desenha: (c) => cenas.push(c),
+    area: (x, _v, teclado) => areas.push({ w: x.w, h: x.h, teclado }),
+    espera: rel.espera,
+  })
+  const ultima = () => cenas.at(-1) as Record<string, unknown>
+  const lidas = () => saidas.map((l) => leSaidaNotch(l.trim())).map((r) => (r.ok ? r.mensagem : r))
+  return { a, rel, saidas, cenas, areas, ultima, lidas }
+}
+
+const PEDIDOS =
+  '{"v":1,"tipo":"pedidos","lista":[{"id":"ms_1","versao":"sem-versao","agente":"Rafael","texto":"Qual modelo?","risco":"baixo","tipo":"pergunta","opcoes":["A","B"]},{"id":"ok_1","versao":"v1","agente":"Lia","texto":"Mandar?","risco":"baixo"},{"id":"ok_2","versao":"v2","agente":"Max","texto":"Apagar","risco":"alto"},{"id":"pr_1","versao":"sem-versao","agente":"Duda","texto":"Telas","risco":"baixo","tipo":"abrir"}]}'
+const BRACO = '{"v":1,"tipo":"braco","nome":"Seiva","cor":"ouro","trabalhando":3}'
+
+describe('o ajudante do notch no Windows', () => {
+  test('começa dizendo a versão e desenha a ilha fechada no topo', () => {
+    const t = monta()
+    t.a.inicio()
+    expect(t.lidas()).toEqual([{ v: 1, tipo: 'pronto', versoes: [1] }])
+    expect(t.ultima().vista).toBe('recolhido')
+    expect(t.a.area()).toEqual({ x: 275, y: MEDIDAS_FLUTUANTE.topo, w: 150, h: 32 })
+  })
+
+  test('aceita os exemplos válidos do protocolo e recusa os inválidos com o mesmo motivo', () => {
+    const ex = JSON.parse(
+      readFileSync(join(import.meta.dir, '..', 'notch', 'protocolo', 'v1.json'), 'utf8'),
+    ) as { entrada: { validas: string[]; invalidas: { linha: string; motivo: string }[] } }
+    for (const l of ex.entrada.validas) {
+      const t = monta()
+      t.a.recebe(l)
+      expect(t.saidas).toEqual([])
+    }
+    for (const inv of ex.entrada.invalidas) {
+      const t = monta()
+      t.a.recebe(inv.linha)
+      const r = t.lidas()[0] as { tipo: string; motivo: string }
+      expect(r.tipo).toBe('erro')
+      expect(r.motivo).toBe(inv.motivo)
+    }
+  })
+
+  test('aviso dura 3 s; o mouse abre e vence o aviso; sair recolhe um pouco depois', () => {
+    const t = monta()
+    t.a.recebe('{"v":1,"tipo":"reacao","agente":"Seiva","reacao":"entrega","texto":"Pronto"}')
+    expect(t.ultima().vista).toBe('aviso')
+    expect(t.a.area().h).toBe(58)
+    t.rel.anda(DURACAO_AVISO_MS)
+    expect(t.ultima().vista).toBe('recolhido')
+    t.a.age({ tipo: 'mouse', dentro: true })
+    expect(t.ultima().vista).toBe('aberto')
+    expect(t.a.area()).toEqual({ x: 20, y: 10, w: 660, h: 220 })
+    t.a.age({ tipo: 'mouse', dentro: false })
+    t.rel.anda(ESPERA_DA_SAIDA_MS - 1)
+    expect(t.ultima().vista).toBe('aberto')
+    t.rel.anda(1)
+    expect(t.ultima().vista).toBe('recolhido')
+  })
+
+  test('escrevendo, o notch não recolhe; ao recolher, o teclado volta', () => {
+    const t = monta()
+    t.a.recebe(BRACO)
+    t.a.age({ tipo: 'mouse', dentro: true })
+    t.a.age({ tipo: 'foco', sim: true })
+    expect(t.areas.at(-1)?.teclado).toBe(true)
+    t.a.age({ tipo: 'mouse', dentro: false })
+    t.rel.anda(FECHA_SOZINHO_MS)
+    expect(t.ultima().vista).toBe('aberto')
+    t.a.age({ tipo: 'fechar' })
+    expect(t.ultima().vista).toBe('recolhido')
+    expect(t.areas.at(-1)?.teclado).toBe(false)
+  })
+
+  test('aprovar, responder e abrir saem como no Mac, uma decisão por vez', () => {
+    const t = monta()
+    t.a.recebe(PEDIDOS)
+    t.a.age({ tipo: 'permitir', id: 'ok_1' })
+    t.a.age({ tipo: 'permitir', id: 'ok_1' })
+    t.a.age({ tipo: 'permitir', id: 'ok_2' })
+    t.a.age({ tipo: 'recusar', id: 'pr_1' })
+    t.a.age({ tipo: 'permitir', id: 'ms_1' })
+    t.a.age({ tipo: 'responder', id: 'ms_1', opcao: 1 })
+    t.a.age({ tipo: 'responder', id: 'ms_1', opcao: 0 })
+    t.a.age({ tipo: 'abrir', id: 'nao_existe' })
+    expect(t.lidas()).toEqual([
+      { v: 1, tipo: 'permitir', id: 'ok_1', versao: 'v1' },
+      { v: 1, tipo: 'abrir', id: 'ok_2' },
+      { v: 1, tipo: 'abrir', id: 'pr_1' },
+      { v: 1, tipo: 'responder', id: 'ms_1', opcao: 1 },
+    ])
+    t.a.recebe('{"v":1,"tipo":"decisao","id":"ok_1","resultado":"mudou"}')
+    expect((t.ultima().resultado as { resultado: string }).resultado).toBe('mudou')
+    t.a.age({ tipo: 'permitir', id: 'ok_1' })
+    expect(t.lidas()).toHaveLength(5)
+  })
+
+  test('falar: só com braço direito, uma por vez; recusada sai da tela', () => {
+    const t = monta()
+    t.a.age({ tipo: 'falar', texto: 'oi' })
+    expect(t.saidas).toEqual([])
+    t.a.recebe(BRACO)
+    t.a.age({ tipo: 'falar', texto: '  Qual a mais urgente? ' })
+    t.a.age({ tipo: 'falar', texto: 'e agora?' })
+    expect(t.lidas()).toEqual([{ v: 1, tipo: 'falar', n: 1, texto: 'Qual a mais urgente?' }])
+    expect(t.ultima().aba).toBe('conversa')
+    t.a.recebe('{"v":1,"tipo":"fala","n":1,"estado":"respondeu","texto":"O preço da #422."}')
+    expect(t.ultima().conversa).toEqual([
+      { eu: true, texto: 'Qual a mais urgente?' },
+      { eu: false, texto: 'O preço da #422.' },
+    ])
+    t.a.age({ tipo: 'falar', texto: 'segredo' })
+    t.a.recebe('{"v":1,"tipo":"fala","n":2,"estado":"recusada"}')
+    expect((t.ultima().conversa as unknown[]).length).toBe(2)
+    expect(t.ultima().falha).toBe('recusada')
+  })
+
+  test('a conversa tem a altura da aba e o encerrar esquece tudo', () => {
+    const t = monta()
+    t.a.recebe(BRACO)
+    t.a.age({ tipo: 'mouse', dentro: true })
+    t.a.age({ tipo: 'aba', aba: 'conversa' })
+    expect(t.a.area().h).toBe(290)
+    t.a.age({ tipo: 'falar', texto: 'oi' })
+    t.a.recebe('{"v":1,"tipo":"encerrar"}')
+    expect(t.a.encerrado).toBe(true)
+    expect(t.a.conversa).toEqual([])
+  })
+
+  test('da página, só formas conhecidas', () => {
+    expect(lePedidoDaPagina({ tipo: 'permitir', id: 'ok_1' })).toEqual({ tipo: 'permitir', id: 'ok_1' })
+    expect(lePedidoDaPagina({ tipo: 'permitir', id: '../x' })).toBeNull()
+    expect(lePedidoDaPagina({ tipo: 'responder', id: 'ms_1', opcao: 6 })).toBeNull()
+    expect(lePedidoDaPagina({ tipo: 'aba', aba: 'outra' })).toBeNull()
+    expect(lePedidoDaPagina({ tipo: 'abrir' })).toEqual({ tipo: 'abrir', id: null })
+    expect(lePedidoDaPagina({ tipo: 'apaga' })).toBeNull()
+    expect(lePedidoDaPagina('permitir')).toBeNull()
+  })
+})

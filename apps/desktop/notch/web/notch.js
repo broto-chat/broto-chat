@@ -16,9 +16,11 @@
     if (texto !== undefined) e.textContent = texto
     return e
   }
+  // no Mac, o WKWebView do ajudante; no Windows, a janela do app
   const manda = (msg) => {
     const p = window.webkit?.messageHandlers?.acao
     if (p) p.postMessage(msg)
+    else window.brotoNotchPonte?.manda(msg)
   }
   const semMovimento = () => !cena || cena.movimento.tipo === 'parado' || cena.reduz === true
   const texto = (e, t) => {
@@ -158,6 +160,14 @@
   direita.append(trabalhando, fecha)
   topo.append(abas, direita)
   recorte.appendChild(topo)
+
+  // sem notch (Windows), não há faixa em cima: as abas e o fechar ficam embaixo do braço direito
+  const comandos = el('div', 'comandos')
+  const abaPede2 = abaPede.cloneNode(true)
+  const abaConversa2 = abaConversa.cloneNode(true)
+  const fecha2 = fecha.cloneNode(true)
+  comandos.append(abaPede2, abaConversa2, fecha2)
+  recorte.appendChild(comandos)
 
   // a aba "pede você": o pedido da vez, a fila de quem pede e o "tudo em dia"
   const vistaPede = el('div', 'vista')
@@ -502,9 +512,17 @@
     } else if (cliques.length === 1) gesto(petSeiva, 'piscada-dupla')
   })
 
-  abaPede.onclick = () => manda({ tipo: 'aba', aba: 'pede' })
-  abaConversa.onclick = () => manda({ tipo: 'aba', aba: 'conversa' })
-  fecha.onclick = () => manda({ tipo: 'fechar' })
+  for (const b of [abaPede, abaPede2]) b.onclick = () => manda({ tipo: 'aba', aba: 'pede' })
+  for (const b of [abaConversa, abaConversa2]) b.onclick = () => manda({ tipo: 'aba', aba: 'conversa' })
+  for (const b of [fecha, fecha2]) b.onclick = () => manda({ tipo: 'fechar' })
+
+  // sem notch, quem diz que o mouse entrou na ilha é a página (no Mac, o ajudante mede sozinho)
+  raiz.addEventListener('mouseenter', () => {
+    if (geo?.solta) manda({ tipo: 'mouse', dentro: true })
+  })
+  raiz.addEventListener('mouseleave', () => {
+    if (geo?.solta) manda({ tipo: 'mouse', dentro: false })
+  })
 
   // ---- a cena ----
   let vistaAntes = null
@@ -517,7 +535,9 @@
     const temNotch = !!geo.temNotch
     const vista = cena.vista
     const aberta = vista === 'aberto'
-    const faixa = geo.ilha ? geo.ilha.h : 32
+    const solta = !!geo.solta
+    // flutuando, não há faixa de notch: o conteúdo começa logo no topo da ilha
+    const faixa = solta ? 6 : geo.ilha ? geo.ilha.h : 32
     const naConversa = cena.aba === 'conversa'
     const lista = cena.pedidos || []
     const nome = cena.braco?.nome || 'Seiva'
@@ -535,7 +555,8 @@
     const rumo = tamanho >= areaAntes ? 'cresce' : 'encolhe'
     areaAntes = tamanho
     const forma = temNotch ? 'comNotch' : vista === 'recolhido' ? 'pilula' : 'solta'
-    raiz.className = `${forma} ${vista} ${rumo}${semMovimento() ? ' semMovimento' : ''}`
+    raiz.className = `${forma} ${vista} ${rumo}${solta ? ' flutua' : ''}${semMovimento() ? ' semMovimento' : ''}`
+    raiz.style.top = `${solta ? area.y : 0}px`
     raiz.style.left = `${area.x}px`
     raiz.style.width = `${area.w}px`
     raiz.style.height = `${area.h}px`
@@ -555,9 +576,10 @@
       x = 16
       y = faixa + (area.h - faixa - lado) / 2
     } else {
-      lado = Math.max(14, Math.min(24, faixa - 8))
-      x = temNotch ? 12 : 8
-      y = (faixa - lado) / 2
+      const alto = solta ? area.h : faixa
+      lado = Math.max(14, Math.min(24, alto - 8))
+      x = temNotch ? 12 : solta ? 10 : 8
+      y = (alto - lado) / 2
     }
     seiva.style.transform = `translate(${x}px, ${y}px) scale(${lado / 96})`
     const p = pedidoDaVez()
@@ -587,8 +609,10 @@
     }
 
     // aberto: abas, "trabalhando" e as duas vistas
-    abaPede.classList.toggle('on', !naConversa)
-    abaConversa.classList.toggle('on', naConversa)
+    for (const b of [abaPede, abaPede2]) b.classList.toggle('on', !naConversa)
+    for (const b of [abaConversa, abaConversa2]) b.classList.toggle('on', naConversa)
+    abaConversa2.setAttribute('aria-label', `Conversa com ${comArtigo(nome)}`)
+    comandos.inert = !(aberta && solta)
     abaPede.setAttribute('aria-pressed', String(!naConversa))
     abaConversa.setAttribute('aria-pressed', String(naConversa))
     abaConversa.setAttribute('aria-label', `Conversa com ${comArtigo(nome)}`)

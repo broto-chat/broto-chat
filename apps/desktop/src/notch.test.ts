@@ -582,10 +582,16 @@ describe('ajuste "Broto no notch" (passo 5)', () => {
     expect(notchLigado({ ...base, temNotch: false, escolha: true })).toBe(true)
   })
 
-  test('fora do Mac ou sem o ajudante no app, nunca liga', () => {
-    for (const plataforma of ['win32', 'linux'])
-      expect(notchLigado({ ...base, plataforma, escolha: true })).toBe(false)
+  test('no Windows vem ligado, sem notch nenhum; a pessoa pode desligar', () => {
+    const win = { ...base, plataforma: 'win32', temNotch: false }
+    expect(notchLigado(win)).toBe(true)
+    expect(notchLigado({ ...win, escolha: false })).toBe(false)
+  })
+
+  test('no Linux ou sem o ajudante no app, nunca liga', () => {
+    expect(notchLigado({ ...base, plataforma: 'linux', escolha: true })).toBe(false)
     expect(notchLigado({ ...base, temAjudante: false, escolha: true })).toBe(false)
+    expect(notchLigado({ ...base, plataforma: 'win32', temAjudante: false })).toBe(false)
   })
 
   test('pergunta ao ajudante sem ambiente e com prazo; falha conta como sem notch', async () => {

@@ -68,6 +68,7 @@ import { cifra, config, salva } from './config'
 import { agendaCopias, copiaAgora, copias, pastaDasCopias, restaura } from './copias'
 import { criaPonteNotch, levaAcaoDoNotch, notchLigado, type PonteNotch, perguntaTemNotch } from './notch'
 import { AssinanteNotch } from './notchEventos'
+import { processoDaJanela } from './notchJanela'
 import { ServidorDoNotch } from './notchServidor'
 import {
   dados,
@@ -782,10 +783,14 @@ trata('abre', (caminho: unknown) => {
   console.warn('[abre] caminho recusado: fora das pastas do app')
 })
 
-// ---- Broto no notch (ADR 0039, passo 5): só Mac, com o ajudante dentro do app
+// ---- Broto no notch (ADR 0039, passo 5): no Mac, o ajudante em Swift; no Windows, uma janela do app
 
 const ajudanteNotch = join(recursos, 'broto-notch')
-const temAjudante = mac && existsSync(ajudanteNotch)
+// no Windows, o notch é uma janela do app com a mesma página do Mac
+const paginaNotch = join(recursos, 'notch-web')
+const temAjudante = mac
+  ? existsSync(ajudanteNotch)
+  : process.platform === 'win32' && existsSync(join(paginaNotch, 'notch.html'))
 /** Se alguma tela tem notch. Até o ajudante responder (uma vez só, na abertura), conta como não. */
 let temNotchCache = false
 const temNotch = () => temNotchCache
@@ -805,26 +810,31 @@ function aplicaNotch() {
     assinanteNotch?.desliga()
     return
   }
-  ponteNotch ??= criaPonteNotch(ajudanteNotch, {
-    registra: (texto) => console.warn(`[notch] ${texto}`),
-    // o que a pessoa fez no notch vai ao servidor com a sessão do app
-    aoAgir: (acao) =>
-      void levaAcaoDoNotch(acao, {
-        decide: async (id, decisao, versao) =>
-          (await assinanteNotch?.servidorAtual?.decide(id, decisao, versao)) ?? 'erro',
-        responde: async (id, opcao) => (await assinanteNotch?.servidorAtual?.responde(id, opcao)) ?? 'erro',
-        fala: async (n, texto) => {
-          if (assinanteNotch) await assinanteNotch.falar(n, texto)
-          else ponteNotch?.envia({ v: 1, tipo: 'fala', n, estado: 'erro' })
-        },
-        resultado: (id, r) => ponteNotch?.resultado(id, r),
-        recarrega: async () => {
-          await assinanteNotch?.recarrega()
-        },
-        abre: () => abreJanela(),
-        registra: (texto) => console.warn(`[notch] ${texto}`),
-      }),
-  })
+  ponteNotch ??= criaPonteNotch(
+    ajudanteNotch,
+    {
+      registra: (texto) => console.warn(`[notch] ${texto}`),
+      // o que a pessoa fez no notch vai ao servidor com a sessão do app
+      aoAgir: (acao) =>
+        void levaAcaoDoNotch(acao, {
+          decide: async (id, decisao, versao) =>
+            (await assinanteNotch?.servidorAtual?.decide(id, decisao, versao)) ?? 'erro',
+          responde: async (id, opcao) => (await assinanteNotch?.servidorAtual?.responde(id, opcao)) ?? 'erro',
+          fala: async (n, texto) => {
+            if (assinanteNotch) await assinanteNotch.falar(n, texto)
+            else ponteNotch?.envia({ v: 1, tipo: 'fala', n, estado: 'erro' })
+          },
+          resultado: (id, r) => ponteNotch?.resultado(id, r),
+          recarrega: async () => {
+            await assinanteNotch?.recarrega()
+          },
+          abre: () => abreJanela(),
+          registra: (texto) => console.warn(`[notch] ${texto}`),
+        }),
+    },
+    process.platform,
+    () => processoDaJanela(paginaNotch, join(pastaDoApp, 'dist', 'preloadNotch.cjs')),
+  )
   if (ponteNotch && (ponteNotch.estado === 'desligada' || ponteNotch.estado === 'desistiu')) {
     ponteNotch.liga()
     registra({ tipo: 'app', texto: 'Broto no notch ligado' })
