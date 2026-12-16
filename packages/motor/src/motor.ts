@@ -3406,7 +3406,10 @@ export function indiceDaMemoria(textos: string[]) {
 
 /** O texto de um pedido de ok: diz o quê, em vez de só "preciso do seu ok". */
 export function textoDoPedido(quantos: number, titulo: string) {
-  const oQue = titulo.replace(/[\s.]+$/, '').slice(0, 160)
+  // corta espaço e ponto do fim sem regex: "[\\s.]+$" fica lento num título cheio de espaços
+  let fim = Math.min(titulo.length, 400)
+  while (fim > 0 && /[\s.]/.test(titulo[fim - 1] as string)) fim--
+  const oQue = titulo.slice(0, Math.min(fim, 160))
   if (!oQue)
     return quantos > 1 ? `Preciso do seu ok em ${quantos} pedidos.` : 'Preciso do seu ok para continuar.'
   return quantos > 1

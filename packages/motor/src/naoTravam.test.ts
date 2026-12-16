@@ -246,6 +246,21 @@ describe('pedidos de ok', () => {
     expect(db.mensagens(conversa.id).at(-1)?.texto).toBe('Preciso do seu ok: Rodar `ls`.')
   })
 
+  test('título hostil (milhares de espaços ou hífens) não trava o texto nem o nome do arquivo', () => {
+    const t0 = performance.now()
+    expect(textoDoPedido(1, `a${' \t'.repeat(50_000)}b${' '.repeat(50_000)}.`)).toStartWith(
+      'Preciso do seu ok: a',
+    )
+    expect(
+      caminhoEntregaRecebida({
+        entregaId: 'abcdef123456',
+        titulo: `-x${'-'.repeat(50_000)}`,
+        formato: 'zip',
+      }),
+    ).toBe('recebidos/123456-x.zip')
+    expect(performance.now() - t0).toBeLessThan(500)
+  })
+
   test('texto do pedido', () => {
     expect(textoDoPedido(1, 'Rodar `ls`.')).toBe('Preciso do seu ok: Rodar `ls`.')
     expect(textoDoPedido(1, '')).toBe('Preciso do seu ok para continuar.')
