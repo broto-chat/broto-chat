@@ -325,6 +325,14 @@ const ARQUIVOS_DO_CLI = ['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', '
 const voltasDe = (e: Pick<Execucao, 'segundoPlano'>, base: number) =>
   e.segundoPlano ? Math.max(40, base * 3) : base
 
+/**
+ * Quanto uma resposta do provedor pode levar. No Claude Code uma resposta é a sessão inteira
+ * (ele roda as ferramentas por dentro), e trabalho em segundo plano de verdade passa de 30 min:
+ * no primeiro uso real dois foram cortados no meio, sem relatório. Em segundo plano, até 3 h.
+ */
+export const tempoDaResposta = (e: Pick<Execucao, 'segundoPlano'>, base: number) =>
+  e.segundoPlano ? Math.max(3 * 60 * 60_000, base) : base
+
 /** Resposta de rotina que não tem nada a dizer: a execução termina sem postar. */
 export const SILENCIO = '[[silencio]]'
 const MAX_TENTATIVAS = 3
@@ -1918,17 +1926,21 @@ export class Motor {
       for (let volta = 0; volta < voltasDe(e, this.o.maxVoltas ?? 12); volta++) {
         if (sinal?.aborted) return
         const pedido = () =>
-          comLimite('A resposta do provedor', this.o.tempoProvedorMs ?? 30 * 60_000, sinal, (s) =>
-            provedor.responde({
-              sistema: this.sistema(agente, ws),
-              turnos: aliviaImagens(semReferenciasOrfas(historico, nomesDoKit)),
-              ferramentas: ferramentasDaVolta(),
-              modelo: cerebro.modelo,
-              esforco: agente.esforco,
-              pasta,
-              ...(ponte ? { ponte } : {}),
-              sinal: s,
-            }),
+          comLimite(
+            'A resposta do provedor',
+            tempoDaResposta(e, this.o.tempoProvedorMs ?? 30 * 60_000),
+            sinal,
+            (s) =>
+              provedor.responde({
+                sistema: this.sistema(agente, ws),
+                turnos: aliviaImagens(semReferenciasOrfas(historico, nomesDoKit)),
+                ferramentas: ferramentasDaVolta(),
+                modelo: cerebro.modelo,
+                esforco: agente.esforco,
+                pasta,
+                ...(ponte ? { ponte } : {}),
+                sinal: s,
+              }),
           )
         // erro transitório repete no mesmo provedor (nunca troca para a nuvem); cada tentativa no rastro
         const pedidoComRepeticao = () =>
