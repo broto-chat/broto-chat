@@ -1,6 +1,7 @@
 # Como conferir um lançamento
 
-Cada release do GitHub (tag `v*`) traz, além dos pacotes:
+Cada release do GitHub (tag `v*`) traz os instaladores (`.dmg`, `-setup.exe`, `.deb`), os `.zip`
+que o app baixa para se atualizar, o servidor para VPS e, além deles:
 
 - `SHA256SUMS`: o SHA-256 de cada arquivo da release. O app de computador e o `instalar.sh` recusam o que não bate.
 - `broto-chat.cdx.json`: o SBOM, a lista de todas as dependências de terceiros com versão e hash (formato CycloneDX 1.5), gerado do `bun.lock` da tag.

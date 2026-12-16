@@ -57,8 +57,9 @@ A estrutura tem layout e jeito de uso conhecidos, com código e identidade nosso
   lista (⌘B), uma aba por conversa aberta (Broto, nome · função), + para abrir outra (⌘K); à
   direita, o **cérebro do agente** (modelo e esforço, trocados ali) e o painel (⌘.).
 - **Trilho de páginas** (esquerda), cada ícone com o nome embaixo: Conversas, Início, Caixa,
-  Trabalho, Agentes, Biblioteca, Uso; embaixo, Loja, Ajuda, Ajustes e o Broto do time (estado do
-  time e a conta). As abas de cima são só de conversas.
+  Trabalho, Equipe e Biblioteca; abaixo, os Brotos dos agentes trabalhando agora (âmbar quando
+  esperam você), e embaixo Ajustes e o Broto do time (estado do time e a conta). Uso fica em
+  Ajustes › IA e uso. As abas de cima são só de conversas.
 - **Um número só** para "precisa de você" (aprovações e revisões abertas): o mesmo no selo da
   Caixa, no Início, no menu do time e no filtro da Caixa. O resto é só um ponto de novidade.
 - **Uma página, um cabeçalho**: título, a frase da página e as ações à direita; abas logo abaixo
@@ -93,9 +94,10 @@ A estrutura tem layout e jeito de uso conhecidos, com código e identidade nosso
 | Conversa | mensagens com cartões de aprovação (com o motivo do pedido), entrega, erro e pedido entre agentes ao vivo; threads; @menção chama agente no canal |
 | Agente | visão, instruções, memória, acesso por grupo de ferramenta e por app, autonomia (modo próprio ou herdado, liberar por um tempo, regras e o efeito), cérebro (provedor, modelo, reserva, principal), computador (máquina, tela ao vivo com assumir e ampliar, arquivos), rotinas |
 | Novo agente | página própria: Broto grande, cor, personalidade, nome, função, com o que ajuda, modelo e sugestões prontas embaixo |
-| Trabalho | agora, tarefas em quadro, rotinas, agentes, entregas |
+| Trabalho | tarefas em quadro, rotinas e operação (o time inteiro de uma vez: capacidade em uso, quem faz o quê e a fila) |
 | Equipe | lista, organograma, mapa, pedidos entre agentes (andamento, taxa de resposta, tempo médio, falhas), setores (com autonomia), governança e uso |
-| Configurações | geral (tema, "Como fiz"), autonomia (pontos de partida, modo, regras por categoria, teto, validade do pedido de ok, como fica cada agente), provedores, apps (conexões MCP com estado e ferramentas), máquinas (neste servidor, Docker, conectada, VPS na DigitalOcean ou Hetzner), cofre (logins e chaves), pessoas (o que cada um vê: todo o time, os seus setores ou só os seus agentes), login e SSO (OIDC por domínio, só pelo SSO, entrada automática, grupos viram cargos e setores), uso e custo (gráfico por dia), auditoria |
+| Configurações | geral (tema, "Como fiz"), autonomia (pontos de partida, modo, regras por categoria, teto, validade do pedido de ok, como fica cada agente), provedores, apps (loja com mais de 40 apps e qualquer servidor MCP; várias contas do mesmo app, reconectar, renomear, cabeçalhos extras, app OAuth próprio e região; quem usa e o que cada ferramenta pode), máquinas (neste servidor, Docker, conectada, VPS na DigitalOcean ou Hetzner), cofre (logins e chaves), pessoas (o que cada um vê: todo o time, os seus setores ou só os seus agentes), login e SSO (OIDC por domínio, só pelo SSO, entrada automática, grupos viram cargos e setores), uso e custo (gráfico por dia), auditoria, histórico de mudanças (desfazer), workspace (nome, cor e marca), trazer e levar o time; sua conta (parear celular, sessões); no app de computador, este computador (permissões, quem usa, cópias, notch e telas do notch) e servidor (saúde, cópia, HTTPS e disco) |
+| Notch | no app de computador: o Broto do braço direito no topo da tela, com o que pede você, os avisos dele e uma conversa rápida (detalhes em [apps/desktop](../apps/desktop/README.md#notch)) |
 
 ## O Broto vivo
 

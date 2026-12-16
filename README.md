@@ -36,9 +36,17 @@ como companheiro que mostra, sem texto, o que cada agente está fazendo.
 - **Broto vivo:** cada agente tem cor e personalidade; os Brotos reagem ao que acontece e a você.
 - **Agente principal:** responde no Início e resume o que o time fez ("o que há de novo?").
 - **Gatilhos:** rotinas rodam num horário ou quando alguém chama o endereço delas (webhook).
-- **Apps:** GitHub, Slack, Notion, Linear, Jira e Confluence, Asana, Sentry e qualquer servidor
-  MCP (na internet ou no seu computador). As ferramentas do app viram ferramentas dos agentes que
-  você escolher; o que muda algo no app pede o seu ok. Em Configurações › Apps ou na Loja.
+- **Apps:** mais de 40 na loja (GitHub, Slack, Notion, Linear, Jira e Confluence, Datadog, Sentry,
+  Stripe, HubSpot e outros) e qualquer servidor MCP, na internet ou no seu computador. As
+  ferramentas do app viram ferramentas dos agentes que você escolher; o que muda algo no app pede
+  o seu ok. Várias contas do mesmo app, cada uma com o seu nome; reconectar sem perder quem usa;
+  cabeçalhos extras e app OAuth próprio nas configurações avançadas. Em Configurações › Apps.
+- **Notch:** no Mac (e numa ilha no topo da tela no Windows), o Broto do agente principal mostra
+  o que pede você, os avisos dele e uma conversa rápida, sem abrir o app. Abre com o mouse parado
+  em cima e segue o workspace aberto; liga, desliga e escolhe as telas em Ajustes › Este
+  computador.
+- **No celular:** app nativo (iOS e Android) com conversas, caixa, aprovações, agentes e
+  tarefas; pareia com um QR em Ajustes › Sua conta › Parear celular ([app-celular.md](docs/app-celular.md)).
 - **Biblioteca, Loja e custo:** arquivos entregues com fixados no topo, agentes e habilidades
   prontos, e uso com custo estimado por agente e por dia.
 
@@ -60,7 +68,22 @@ como companheiro que mostra, sem texto, o que cada agente está fazendo.
 - **Falha de segurança:** relate em privado, com resposta em até 3 dias úteis
   ([SECURITY.md](SECURITY.md)).
 
-## Rodar
+## Baixar o app
+
+Na [página de lançamentos](https://github.com/broto-chat/broto-chat/releases/latest), cada versão
+traz o instalador de cada sistema e, nas notas, os passos:
+
+- **Mac:** `broto.chat-<versão>-mac-arm64.dmg` (Apple Silicon) ou `-mac-x64.dmg` (Intel). Abra e
+  arraste para Aplicativos.
+- **Windows:** `broto.chat-<versão>-windows-x64-setup.exe`. Instala sem pedir administrador, com
+  atalho no menu Iniciar.
+- **Linux:** `sudo apt install ./broto.chat-<versão>-linux-amd64.deb`.
+
+O app ainda não tem assinatura da Apple nem da Microsoft, então a primeira abertura pede uma
+confirmação; depois ele abre direto e se atualiza sozinho. Detalhes em
+[apps/desktop](apps/desktop/README.md#instalar).
+
+## Rodar do código
 
 ```bash
 bun install
@@ -147,33 +170,44 @@ apps/
   maquina/    o programa da máquina do agente: terminal, tela, mouse, teclado e navegador
   broto/      o comando broto: iniciar, verificar, preparar, conectar e serviço
   web/        o app no navegador (Vite + React)
+  desktop/    o app de Mac, Windows e Linux (Electron), o notch e os instaladores
+  mobile/     o app de celular (Expo)
 packages/
   config/     variáveis de ambiente, num esquema só
   db/         SQLite: migrações e repositórios
   motor/      execuções, provedores, ferramentas, aprovações e rotinas
   tipos/      tipos compartilhados entre servidor e front
   tokens/     cores, fontes e raios da marca
+  mascote/    cópia do motor do Broto, vinda do broto-chat-mascot (web e celular)
 docs/
   produto.md  princípios, cores por papel, estrutura e telas
   adr/        uma decisão de arquitetura por arquivo
+  marca/      o logo com o nome, para fundo claro e escuro
   pesquisa/   referências (concorrentes)
 scripts/
+  verificar.ts     o contrato do projeto (regras e catraca)
   instalar-vps.sh  atalho antigo para o instalar.sh da raiz
 ```
 
-O Broto e seu motor de animação vivem em [broto-chat-mascot](https://github.com/enrick-dev/broto-chat-mascot); aqui ele entra como o Web Component `<broto-pet>`.
+O Broto e seu motor de animação vivem em [broto-chat-mascot](https://github.com/enrick-dev/broto-chat-mascot); aqui ele entra como o Web Component `<broto-pet>` e como a cópia do motor em `packages/mascote` (ADR 0116).
 
 ## Documentos
 
-[Produto e design](docs/produto.md) · [Marca, mascote e escrita](docs/marca-e-escrita.md) · [Como testar](docs/como-testar.md) · [Decisões (ADRs)](docs/adr/README.md) · [Concorrentes](docs/pesquisa/concorrentes.md)
+- **Usar e instalar:** [App de computador](apps/desktop/README.md) · [App de celular](docs/app-celular.md) · [VPS](docs/vps.md) · [Docker numa VPS](docs/docker-vps.md) · [Cópia na VPS](docs/copia-na-vps.md) · [Configuração do servidor](docs/configuracao.md) · [Limites do servidor](docs/limites-do-servidor.md) · [Formato do time](docs/formato-do-time.md)
+- **Produto:** [Produto e design](docs/produto.md) · [Marca, mascote e escrita](docs/marca-e-escrita.md) · [Decisões (ADRs)](docs/adr/README.md) · [Pesquisas e concorrentes](docs/pesquisa/concorrentes.md)
+- **Desenvolver e operar:** [Como testar](docs/como-testar.md) · [Migrações do banco](docs/migracoes.md) · [Observabilidade](docs/observabilidade.md) · [Logs e segredos](docs/revisao-logs-e-segredos.md) · [Lançar uma versão](docs/lancar-versao.md) · [Conferir um lançamento](docs/verificar-lancamento.md) · [Rebuild do app](docs/rebuild-do-app.md)
 
 ## Ainda não tem
 
 A nuvem do broto.chat (a opção já está no app, mas ainda não abriu), máquinas na nuvem do
 próprio broto.chat (hoje a VPS é criada na sua conta), assinatura da Apple e da Microsoft no app,
-convites por e-mail (pessoas entram pelo cadastro), Gmail e Google Drive no catálogo (dá para
-ligar um servidor MCP deles como MCP próprio), memória
-por busca vetorial e o adaptador Postgres para vários servidores.
+Gmail e Google Drive no catálogo (dá para ligar um servidor MCP deles pelo endereço), o app de
+celular nas lojas (hoje roda pelo Expo), o instalador do Windows para ARM e o adaptador Postgres
+para vários servidores.
+
+Convites por e-mail precisam de um servidor de e-mail (`SMTP_URL`); sem ele, o convite vira um
+link para copiar. A busca por similaridade na memória existe, mas vem desligada e pede um Ollama
+(`MEMORIA_EMBEDDINGS`). Todas as variáveis: [docs/configuracao.md](docs/configuracao.md).
 
 Para entrar com OAuth nos apps, `PUBLIC_URL` precisa ser o endereço que o seu navegador usa
 (o padrão é `http://localhost:3000`).

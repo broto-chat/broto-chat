@@ -11,7 +11,7 @@ bunx expo start          # abre no Expo Go ou num build de desenvolvimento
 bunx expo start --web    # a mesma interface no navegador, para olhar rápido
 ```
 
-Para entrar: no computador, Ajustes > Celular mostra um QR. No app, leia o QR com a câmera ou cole o link. O servidor precisa estar num endereço que o celular alcance (https, ou http na rede de casa).
+Para entrar: no computador, Ajustes › Sua conta › Parear celular mostra um QR. No app, leia o QR com a câmera ou cole o link. O servidor precisa estar num endereço que o celular alcance (https, ou http na rede de casa).
 
 ## Design
 

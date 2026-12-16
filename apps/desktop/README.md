@@ -30,6 +30,7 @@ Em Ajustes › Este computador (só no app):
   atualizar sozinho de madrugada (e voltar para a versão de antes se a nova não abrir). O app
   procura versão nova de 6 em 6 horas, avisa uma vez por versão e mostra uma faixa no alto com
   **Atualizar agora**.
+- **Broto no notch** e **Telas do notch** (veja abaixo).
 - **Pastas e ferramentas**, **Atividade** e **O app** (versão, atualização, trocar onde roda).
 
 Os dados ficam na pasta do app (`~/Library/Application Support/broto.chat` no Mac,
@@ -39,6 +40,27 @@ Apple. No app ad-hoc de hoje (sem Team ID), o Keychain pediria liberação a cad
 servidor travaria esperando; por isso o segredo fica no arquivo `segredo` (0600) da pasta de
 dados. Na primeira abertura depois da troca, o segredo antigo do Keychain é migrado (um último
 pedido de liberação) e o arquivo `segredo.keychain` vira `segredo.keychain.migrado`.
+
+## Notch
+
+O Broto do agente principal (o braço direito) fica no topo da tela: no notch do Mac, numa pílula
+no Mac sem notch e numa ilha flutuante no Windows (ADRs 0123, 0124 e 0126).
+
+- **Fechado:** o Broto e quantos agentes trabalham. Uma novidade vira um aviso curto dele, no
+  máximo um a cada 45 segundos, com o mais importante na frente.
+- **Abre** com o mouse parado em cima por um instante (passar por cima não abre) ou com um clique.
+  Recolhe quando o mouse sai; só segura aberto com texto escrito no campo.
+- **Pede você:** aprovações, perguntas com opções e o resto da caixa, respondidos ali mesmo.
+- **Conversa:** escreve para o braço direito; a resposta volta no notch. Se a IA falhar (limite de
+  uso, conta sem crédito), o motivo aparece na hora.
+- **Segue o workspace** aberto na janela do app.
+- **Ajustes › Este computador:** "Broto no notch" liga e desliga (vem ligado no Mac e no
+  Windows); "Telas do notch" escolhe entre todas as telas (padrão) ou só algumas. Só a tela do
+  mouse abre; as outras mostram o Broto fechado.
+
+No Mac, o notch é um ajudante em Swift (`notch/`, ADR 0039) que desenha a página
+`notch/web`; no Windows, uma janela do próprio app com a mesma página. Os dois falam a mesma
+ponte (`packages/tipos/src/notch.ts`, exemplos em `notch/protocolo/v1.json`).
 
 ## Instalar
 
