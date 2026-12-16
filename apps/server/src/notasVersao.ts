@@ -99,6 +99,12 @@ const NOTAS: Record<string, string[]> = {
     'Sua conta ganha ícones lisos de perfil: escolha a forma e a cor. O padrão é o Broto dourado.',
     'O workspace mostra a logo do time ou um símbolo próprio, no lugar das iniciais.',
   ],
+  '0.2.20': [
+    'Dev e QA criados pela conversa já nascem com terminal, e quem não tem diz o que falta e quem libera.',
+    'Os agentes usam o GitHub pelo git e pelo gh, instalam o que falta sem pedir, e o que um entrega chega à pasta dos outros.',
+    'Menos barulho: um pedido de ok por vez dizendo o quê, e a tarefa não volta sozinha em laço quando o agente espera alguém.',
+    'Horas sempre no seu fuso, o pedido de ajuda na tela não expira, e o limite da conta de IA retoma sozinho.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
