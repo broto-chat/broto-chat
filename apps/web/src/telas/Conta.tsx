@@ -15,6 +15,7 @@ import { fechaWorkspace, muda, mudaPrefs, recarrega, useEstado } from '../store'
 import { Botao, Etiqueta, Interruptor, iniciais, quando, Segmentado } from '../ui/base'
 import { Escolha, HoraEscolha } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
+import { codigoDoPerfil, EscolheIcone, IconePerfil, lePerfil, PERFIL_PADRAO } from '../ui/IconePerfil'
 import { Modal } from '../ui/Modal'
 import {
   avisoTokens,
@@ -48,7 +49,7 @@ export function Linha({
   )
 }
 
-/** A foto da pessoa, ou as iniciais. */
+/** A foto da pessoa, o ícone que ela escolheu, ou as iniciais. */
 export function AvatarPessoa({
   nome,
   foto,
@@ -58,6 +59,13 @@ export function AvatarPessoa({
   foto?: string | null
   tamanho?: number
 }) {
+  const perfil = lePerfil(foto)
+  if (perfil)
+    return (
+      <span className="avatar-pessoa" style={{ width: tamanho, height: tamanho }}>
+        <IconePerfil {...perfil} tamanho={tamanho} />
+      </span>
+    )
   return foto ? (
     <img className="avatar-pessoa foto" src={foto} alt="" width={tamanho} height={tamanho} />
   ) : (
@@ -67,14 +75,13 @@ export function AvatarPessoa({
   )
 }
 
-/** Diminui a foto para 160×160 em JPEG antes de enviar (cabe no limite e carrega rápido). */
-async function fotoPequena(f: File) {
+/** Diminui a imagem para um quadrado pequeno antes de enviar (cabe no limite e carrega rápido). */
+export async function fotoPequena(f: File, lado = 160, tipo: 'image/jpeg' | 'image/png' = 'image/jpeg') {
   const url = URL.createObjectURL(f)
   try {
     const img = new Image()
     img.src = url
     await img.decode()
-    const lado = 160
     const c = document.createElement('canvas')
     c.width = lado
     c.height = lado
@@ -82,7 +89,7 @@ async function fotoPequena(f: File) {
     if (!ctx) throw new Error('sem canvas')
     const menor = Math.min(img.width, img.height)
     ctx.drawImage(img, (img.width - menor) / 2, (img.height - menor) / 2, menor, menor, 0, 0, lado, lado)
-    return c.toDataURL('image/jpeg', 0.85)
+    return c.toDataURL(tipo, 0.85)
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -98,6 +105,7 @@ export function ContaSecao() {
   const [nome, setNome] = useState(pessoa?.nome ?? '')
   const [erro, setErro] = useState('')
   const [versaoSessoes, setVersaoSessoes] = useState(0)
+  const [escolhendo, setEscolhendo] = useState(false)
   if (!pessoa) return null
   const salva = async (d: Parameters<typeof api.mudaConta>[0]) => {
     setErro('')
@@ -118,9 +126,16 @@ export function ContaSecao() {
         <div className="lista-ajustes">
           <Linha titulo="Foto" texto="Aparece nas conversas e na auditoria.">
             <span className="linha">
-              <AvatarPessoa nome={pessoa.nome} foto={pessoa.foto ?? null} tamanho={40} />
+              <AvatarPessoa
+                nome={pessoa.nome}
+                foto={pessoa.foto ?? codigoDoPerfil(PERFIL_PADRAO)}
+                tamanho={40}
+              />
+              <Botao pequeno onClick={() => setEscolhendo(true)}>
+                Ícone
+              </Botao>
               <label className="botao botao-secundario botao-p arquivo-escolhe">
-                Trocar
+                Foto
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
@@ -138,6 +153,17 @@ export function ContaSecao() {
               )}
             </span>
           </Linha>
+          {escolhendo && (
+            <EscolheIcone
+              titulo="Ícone do perfil"
+              atual={lePerfil(pessoa.foto) ?? PERFIL_PADRAO}
+              fecha={() => setEscolhendo(false)}
+              salva={(p) => {
+                setEscolhendo(false)
+                salva({ foto: codigoDoPerfil(p) })
+              }}
+            />
+          )}
           <Linha titulo="Nome">
             <form
               className="linha"

@@ -131,3 +131,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0128](0128-conectores-robustos.md) | Conectores robustos: várias contas do mesmo app, reconectar sem perder acessos, cabeçalhos extras com valor só no cofre, entrada automática, opções avançadas no catálogo e Datadog (aceito) |
 | [0129](0129-instaladores.md) | Instaladores: .dmg no Mac, -setup.exe (NSIS, só para a pessoa) no Windows e .deb no Linux; notas do lançamento com os passos; a atualização segue pelos .zip (aceito) |
 | [0130](0130-notch-desenhado-em-tela-sem-notch.md) | Em tela sem notch (Mac sem notch e monitor externo), o Mac desenha um notch da altura da barra de menu, no mesmo jeito do notch de verdade; a pílula sai do Mac (aceito) |
+| [0131](0131-icones-lisos-de-perfil-e-workspace.md) | Ícones lisos: a pessoa escolhe forma e cor (padrão, o Broto dourado) e o workspace tem logo ou um símbolo sorteado, nunca o Broto (aceito) |

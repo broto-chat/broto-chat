@@ -81,6 +81,7 @@ import {
   type Sessao,
   type Setor,
   SSO_PADRAO,
+  simboloAleatorio,
   type Tarefa,
   type Vigia,
   type Workspace,
@@ -993,7 +994,8 @@ export class Banco {
       id: novoId(),
       nome: nome.trim(),
       criadoEm: Date.now(),
-      ajustes: { ...AJUSTES_PADRAO },
+      // cada time nasce com um símbolo seu, nunca o Broto: a lista de workspaces fica legível
+      ajustes: { ...AJUSTES_PADRAO, simbolo: simboloAleatorio() },
     }
     this.sql.transaction(() => {
       this.roda(
