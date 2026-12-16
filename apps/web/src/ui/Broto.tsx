@@ -6,9 +6,10 @@ import {
   EXPRESSOES_BROTO,
   NOME_EXPRESSAO,
 } from '@broto/tipos'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
 import { useEstado } from '../store'
+import { criarOrcamento } from './orcamentoBroto'
 
 /**
  * Ponto único das reações de um agente (lista, conversa, galeria): prioridade, intervalo
@@ -17,6 +18,8 @@ import { useEstado } from '../store'
  * (`customElements.get('broto-pet').reacoes`); expressões e ações (`heureux`, `swirl`) passam direto.
  */
 const reator = criarReator()
+/** os Brotos que se mexem ao mesmo tempo na página (os outros param numa pose) */
+const orcamento = criarOrcamento()
 const agendador = criarAgendador()
 
 export function reage(agenteId: string, reacao: string, opcoes?: OpcoesReage) {
@@ -189,8 +192,42 @@ export function Broto({
   // a pessoa escrevendo acorda o agente dormindo (só a cara: o estado real não muda)
   const acordado = useAcordado(agenteId)
   const estado = acordado && estadoDoAgente === 'dormindo' ? 'parado' : estadoDoAgente
-  const congela = useOcioso() && estado === 'parado' && !interativo
+  const ocioso = useOcioso() && estado === 'parado' && !interativo
   const foraDaTela = useRef(false)
+  const [visivel, setVisivel] = useState(true)
+  const [temVez, setTemVez] = useState(false)
+  // reação que chegou com o Broto parado: ele ganha a vez e toca quando voltar a se mexer
+  const [reagindo, setReagindo] = useState(0)
+  const pendente = useRef<string | null>(null)
+  const congela = ocioso || !temVez
+  const vaga = useRef<ReturnType<typeof orcamento.entra> | null>(null)
+  const ocupado = estado === 'pensando' || estado === 'trabalhando'
+  const pedido = { visivel: visivel && !ocioso, interativo, reagindo: reagindo > 0, ocupado, tamanho }
+  const pedidoRef = useRef(pedido)
+  pedidoRef.current = pedido
+  useEffect(() => {
+    const v = orcamento.entra(pedidoRef.current, setTemVez)
+    vaga.current = v
+    return () => {
+      v.sai()
+      vaga.current = null
+    }
+  }, [])
+  useEffect(() => {
+    vaga.current?.muda(pedido)
+  })
+  useEffect(() => {
+    if (!reagindo) return
+    const t = setTimeout(() => setReagindo(0), 3000)
+    return () => clearTimeout(t)
+  }, [reagindo])
+  useEffect(() => {
+    if (congela || !pendente.current) return
+    const r = pendente.current
+    pendente.current = null
+    const t = setTimeout(() => ref.current?.reage?.(r), 120)
+    return () => clearTimeout(t)
+  }, [congela])
   const dados = useRef({ estado, tamanho, congela, expressao: expressaoFinal })
   dados.current = { estado, tamanho, congela, expressao: expressaoFinal }
   useEffect(() => {
@@ -202,7 +239,14 @@ export function Broto({
     if (!agenteId) return
     return reator.registra(agenteId, {
       el: caixa.current,
-      toca: (r) => ref.current?.reage?.(r),
+      toca: (r) => {
+        setReagindo(Date.now())
+        if (dados.current.congela) {
+          pendente.current = r
+          return true
+        }
+        return ref.current?.reage?.(r)
+      },
       temperamento: () => temperamento(agenteId, dados.current.expressao),
     })
   }, [agenteId])
@@ -211,7 +255,10 @@ export function Broto({
     const el = caixa.current
     if (!el || typeof IntersectionObserver === 'undefined') return
     const o = new IntersectionObserver((es) => {
-      for (const e of es) foraDaTela.current = !e.isIntersecting
+      for (const e of es) {
+        foraDaTela.current = !e.isIntersecting
+        setVisivel(e.isIntersecting)
+      }
     })
     o.observe(el)
     return () => o.disconnect()
@@ -276,6 +323,11 @@ export function Broto({
   }, [agenteId, interativo, tamanho])
   useEffect(() => {
     if (!reacao) return
+    setReagindo(Date.now())
+    if (dados.current.congela) {
+      pendente.current = reacao
+      return
+    }
     // o elemento termina de montar no próximo quadro
     const t = setTimeout(() => ref.current?.reage?.(reacao), 120)
     return () => clearTimeout(t)

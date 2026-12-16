@@ -171,6 +171,8 @@ broto-pet {
   --pet-paper: var(--superficie);
   display: inline-block;
   line-height: 0;
+  /* camada própria: um Broto animado não obriga a página a repintar os outros (filtros e chapéu) */
+  will-change: transform;
 }
 .carregando {
   flex: 1;
