@@ -791,8 +791,11 @@ export interface Rotina {
   proximaEm: number | null
   ultimaEm: number | null
   ultimoEstado: EstadoExecucao | null
-  /** agenda (cron ou uma vez) ou webhook (um POST no endereço da rotina) */
-  gatilho: 'agenda' | 'webhook'
+  /**
+   * agenda (cron ou uma vez), webhook (um POST no endereço da rotina) ou github (um evento do
+   * GitHub; o filtro fica em `quando`, ver rotinaGithub.ts)
+   */
+  gatilho: 'agenda' | 'webhook' | 'github'
   /** segredo do endereço do webhook: só vem uma vez, ao criar a rotina ou gerar uma nova URL; no banco fica o hash */
   token: string | null
   /** a rotina por webhook tem endereço; o segredo em si não volta depois de criado */
@@ -2052,6 +2055,7 @@ export * from './logSeguro'
 export * from './maquina'
 export * from './notch'
 export * from './operacao'
+export * from './rotinaGithub'
 export * from './skill'
 export * from './visibilidade'
 

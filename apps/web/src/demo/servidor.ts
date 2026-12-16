@@ -21,6 +21,7 @@ import {
   decide as decideAutonomia,
   deMarkdown,
   deSkillMd,
+  descreveQuandoGithub,
   EMOJIS_DE_REACAO,
   type Entrega,
   type Escopo,
@@ -56,6 +57,7 @@ import {
   paraMarkdown,
   pontuaNota,
   QUEM_FALA_PADRAO,
+  quandoGithub,
   REGRAS_CEREBRO_PADRAO,
   type Reacao,
   type Risco,
@@ -933,9 +935,11 @@ const comDescricao = (r: Rotina) => ({
   descricao:
     r.gatilho === 'webhook'
       ? 'quando chamarem o endereço'
-      : r.quando === 'uma vez'
-        ? 'uma vez'
-        : descreve(r.quando),
+      : r.gatilho === 'github'
+        ? descreveQuandoGithub(r.quando)
+        : r.quando === 'uma vez'
+          ? 'uma vez'
+          : descreve(r.quando),
 })
 
 function criaMemoria(a: Agente, texto: string, origem: Memoria['origem'], criadoEm = agora()) {
@@ -4844,6 +4848,26 @@ function trata(p: Pedido): [number, unknown] {
       if (!r3) {
         if (m === 'POST') {
           const webhook = b.gatilho === 'webhook'
+          if (b.gatilho === 'github') {
+            let q = ''
+            try {
+              q = quandoGithub(String(b.evento ?? ''), String(b.repo ?? ''))
+            } catch (x) {
+              throw new ErroPedido(400, `Rotina do GitHub: ${(x as Error).message}.`)
+            }
+            exige(agente(String(b.agenteId)), 'Agente não encontrado.')
+            const r = criaRotina({
+              agenteId: String(b.agenteId),
+              nome: String(b.nome ?? 'Rotina'),
+              quando: q,
+              gatilho: 'github',
+              proximaEm: null,
+              instrucao: String(b.instrucao ?? ''),
+              conversaId: null,
+            })
+            avisa({ tipo: 'rotina', rotina: r })
+            return [201, comDescricao(r)]
+          }
           const quando = webhook ? 'webhook' : String(b.quando ?? '').trim()
           if (!webhook && valida(quando) !== null)
             throw new ErroPedido(400, 'expressão cron inválida: use 5 campos, como 0 9 * * 1-5')

@@ -3221,6 +3221,11 @@ export class Banco {
     )
   }
 
+  /** As rotinas do GitHub ligadas, de todos os workspaces (o leitor de eventos as segue). */
+  rotinasGithubAtivas(): Rotina[] {
+    return this.todos("SELECT * FROM rotinas WHERE gatilho = 'github' AND ativa = 1").map(paraRotina)
+  }
+
   rotinasVencidas(agora: number): Rotina[] {
     return this.todos(
       'SELECT * FROM rotinas WHERE ativa = 1 AND proxima_em IS NOT NULL AND proxima_em <= ?',

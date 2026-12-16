@@ -1,4 +1,4 @@
-import type { EstadoTarefa, Execucao, Tarefa } from '@broto/tipos'
+import { type EstadoTarefa, EVENTOS_ROTINA_GITHUB, type Execucao, type Tarefa } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, type RotinaD } from '../api'
@@ -614,7 +614,9 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
   const [agente, setAgente] = useState(agenteId ?? agentes[0]?.id ?? '')
   const [nome, setNome] = useState('')
   const [quando, setQuando] = useState('0 9 * * 1-5')
-  const [gatilho, setGatilho] = useState<'agenda' | 'webhook'>('agenda')
+  const [gatilho, setGatilho] = useState<'agenda' | 'webhook' | 'github'>('agenda')
+  const [evento, setEvento] = useState<string>(EVENTOS_ROTINA_GITHUB[0].id)
+  const [repo, setRepo] = useState('')
   const [instrucao, setInstrucao] = useState('')
   const [erro, setErro] = useState('')
   const cria = async (e: FormEvent) => {
@@ -627,6 +629,7 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
         gatilho,
         instrucao,
         ...(gatilho === 'agenda' ? { quando } : {}),
+        ...(gatilho === 'github' ? { evento, repo } : {}),
       })
       fecha()
     } catch (x) {
@@ -658,12 +661,39 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
           opcoes={[
             { valor: 'agenda', texto: 'Num horário' },
             { valor: 'webhook', texto: 'Quando chamarem um endereço' },
+            { valor: 'github', texto: 'Quando algo acontecer no GitHub' },
           ]}
           muda={setGatilho}
         />
       </div>
       {gatilho === 'agenda' ? (
         <EditorHorario valor={quando} muda={setQuando} />
+      ) : gatilho === 'github' ? (
+        <>
+          <div className="grade-2">
+            <Campo rotulo="O que acontece">
+              <Escolha
+                rotulo="O que acontece"
+                cheia
+                valor={evento}
+                opcoes={EVENTOS_ROTINA_GITHUB.map((e) => ({ valor: e.id as string, rotulo: e.nome }))}
+                muda={setEvento}
+              />
+            </Campo>
+            <Campo rotulo="Repositório">
+              <input
+                value={repo}
+                onChange={(e) => setRepo(e.target.value)}
+                required
+                placeholder="dono/repo"
+              />
+            </Campo>
+          </div>
+          <p className="discreto pequeno">
+            O agente recebe o PR, a issue ou o comentário como dado. Com o GitHub conectado, o broto lê os
+            eventos do repositório a cada minuto; num servidor público com o app do GitHub, chega na hora.
+          </p>
+        </>
       ) : (
         <p className="discreto pequeno">
           A rotina ganha um endereço secreto. Um POST nele (de um formulário, de outro sistema, do Zapier) faz
@@ -728,6 +758,7 @@ function Rotinas() {
             {r.ultimaEm ? ` · última ${quando(r.ultimaEm)}` : ''}
           </span>
           {r.gatilho === 'webhook' && r.token && <EnderecoWebhook token={r.token} />}
+          {r.aviso && <span className="item-sub aviso-rotina">Não está lendo o GitHub: {r.aviso}</span>}
         </span>
         {/* só o que precisa de atenção ganha selo: a última vez que falhou */}
         <span className="rotina-selo">
@@ -834,7 +865,7 @@ function Rotinas() {
 function DetalheRotina({ rotina: r, fecha }: { rotina: RotinaD; fecha: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const [nome, setNome] = useState(r.nome)
-  const [quandoR, setQuandoR] = useState(r.quando === 'uma vez' || r.gatilho === 'webhook' ? '' : r.quando)
+  const [quandoR, setQuandoR] = useState(r.quando === 'uma vez' || r.gatilho !== 'agenda' ? '' : r.quando)
   const [instrucao, setInstrucao] = useState(r.instrucao)
   const [vezes, setVezes] = useState<Execucao[] | null>(null)
   const [erro, setErro] = useState('')
@@ -933,7 +964,7 @@ function SemanaRotinas({ rotinas, fuso }: { rotinas: RotinaD[]; fuso: string }) 
   const vezes: Vez[] = []
   for (const r of rotinas) {
     if (r.ultimaEm && r.ultimaEm >= ini) vezes.push({ r, em: r.ultimaEm, feita: true })
-    if (!r.ativa || r.gatilho === 'webhook') continue
+    if (!r.ativa || r.gatilho !== 'agenda') continue
     if (r.quando === 'uma vez') {
       if (r.proximaEm && r.proximaEm < fim) vezes.push({ r, em: r.proximaEm, feita: false })
       continue

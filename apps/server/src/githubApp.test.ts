@@ -186,7 +186,13 @@ describe('fluxo completo', () => {
       issues: 'write',
     })
     expect(problemasDoManifest(m.manifest)).toEqual([])
-    expect(m.manifest.default_events).toEqual([])
+    expect(m.manifest.default_events).toEqual([
+      'issues',
+      'issue_comment',
+      'pull_request',
+      'pull_request_review',
+      'push',
+    ])
     expect(m.manifest.redirect_url).toBe(`${PUBLICA}/api/w/${ws}/github-app/callback`)
     expect(m.manifest.public).toBe(false)
     const state = new URL(m.acao).searchParams.get('state') as string

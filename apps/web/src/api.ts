@@ -216,7 +216,8 @@ export interface Painel {
   provedores: typeof PROVEDORES
   grupos: typeof GRUPOS_FERRAMENTAS
 }
-export type RotinaD = Rotina & { descricao: string }
+/** a rotina como a lista mostra; `aviso`: por que a rotina do GitHub não está lendo os eventos */
+export type RotinaD = Rotina & { descricao: string; aviso?: string }
 export interface PreviaTime {
   de: 'broto' | 'bundle'
   origem: { app: string; ref: string; nome: string }
@@ -606,7 +607,9 @@ export const api = {
       agenteId: string
       nome: string
       quando?: string
-      gatilho?: 'agenda' | 'webhook'
+      gatilho?: 'agenda' | 'webhook' | 'github'
+      evento?: string
+      repo?: string
       instrucao: string
       conversaId?: string | null
     },

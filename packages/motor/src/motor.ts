@@ -2617,7 +2617,11 @@ export class Motor {
    * Dispara uma rotina agora (webhook ou "rodar agora"), com um texto extra opcional. A chave
    * (por exemplo o id da entrega do webhook) impede que o mesmo disparo rode duas vezes.
    */
-  disparaRotina(r: Rotina, extra = '', chave: string | null = null, externo = false) {
+  /**
+   * Põe o disparo de uma rotina na caixa do agente. `titulo` separa fatos diferentes da mesma
+   * rotina no freio de alertas repetidos (cada PR aberto é um fato, não uma repetição).
+   */
+  disparaRotina(r: Rotina, extra = '', chave: string | null = null, externo = false, titulo = r.nome) {
     const agente = this.db.agente(r.agenteId)
     const ws = this.db.workspace(r.workspaceId)
     if (!agente || !ws || agente.arquivado || agente.pausado) return null
@@ -2634,7 +2638,7 @@ export class Motor {
       texto: extra
         ? `${r.instrucao}\n\nDados recebidos:\n${envelope('webhook', extra.slice(0, 8000))}`
         : r.instrucao,
-      titulo: r.nome,
+      titulo,
     })
     if (novo) {
       const atual = this.db.atualizaRotina(r.id, { ultimaEm: agora(), ultimoEstado: 'na_fila' })

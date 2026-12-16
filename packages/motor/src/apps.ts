@@ -418,10 +418,25 @@ export class Apps {
    * guardado; por OAuth, o de acesso. Sem conexão assim, null.
    */
   async credencialGit(agente: Agente): Promise<string | null> {
-    for (const c of this.o.db.conexoes(agente.workspaceId)) {
+    return this.tokenGithub(
+      agente.workspaceId,
+      (id) => (agente.acessos[chaveApp(id)] ?? 'nenhum') === 'escrever',
+    )
+  }
+
+  /**
+   * O token do GitHub do time, sem agente: para o servidor ler os eventos dos repositórios das
+   * rotinas do GitHub. Só leitura de eventos; nunca vai a um agente.
+   */
+  async tokenGithubDoTime(wsId: Id): Promise<string | null> {
+    return this.tokenGithub(wsId, () => true)
+  }
+
+  private async tokenGithub(wsId: Id, vale: (conexaoId: Id) => boolean): Promise<string | null> {
+    for (const c of this.o.db.conexoes(wsId)) {
       if (c.estado !== 'ligada' || !appOficial(c)) continue
       if (c.app !== 'github' && c.autenticacao !== 'github-app') continue
-      if ((agente.acessos[chaveApp(c.id)] ?? 'nenhum') !== 'escrever') continue
+      if (!vale(c.id)) continue
       try {
         if (c.autenticacao === 'github-app' && this.o.tokenGithubApp)
           return await this.o.tokenGithubApp(c.workspaceId)

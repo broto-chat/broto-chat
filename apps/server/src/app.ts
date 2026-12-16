@@ -62,6 +62,7 @@ import {
   type ContaIa,
   type ContextoPermissao,
   type Conversa,
+  casaComRotina,
   chaveApp,
   confereSensivel,
   contaEnquete,
@@ -72,10 +73,12 @@ import {
   deMarkdown,
   deSkillMd,
   descreveErro,
+  descreveQuandoGithub,
   destinoDoPedido,
   EMOJIS_DE_REACAO,
   type Entrega,
   type Evento,
+  type EventoGithub,
   EXPRESSOES_BROTO,
   type Execucao,
   escopoDe,
@@ -92,7 +95,9 @@ import {
   inicioDoMes,
   instrucaoDosPassos,
   LIMITES_PACOTE,
+  leEventoGithub,
   lePacote,
+  leQuandoGithub,
   limiteDe,
   type Mensagem,
   type Mudanca,
@@ -114,6 +119,7 @@ import {
   podeFalar,
   podeNoCanal,
   podeReduzir,
+  quandoGithub,
   quemRespondeSemMarca,
   type RespostaSaude,
   type Rotina,
@@ -216,6 +222,7 @@ import { achaSkills, leLinkDoGithub } from './skillsDoGithub'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
+import { VigiaGithub } from './vigiaGithub'
 import { motorDeVoz, transcreve } from './voz'
 import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
 
@@ -360,9 +367,11 @@ const comDescricao = <T extends { quando: string; gatilho?: string }>(r: T) => (
   descricao:
     r.gatilho === 'webhook'
       ? 'quando chamarem o endereço'
-      : r.quando === 'uma vez'
-        ? 'uma vez'
-        : descreve(r.quando),
+      : r.gatilho === 'github'
+        ? descreveQuandoGithub(r.quando)
+        : r.quando === 'uma vez'
+          ? 'uma vez'
+          : descreve(r.quando),
 })
 
 /** Segredo do endereço de um webhook: 24 bytes aleatórios em base64url. */
@@ -4545,9 +4554,16 @@ export function criaApp(d: Dependencias) {
 
   // ---- rotinas
 
-  w.get('/rotinas', (c) =>
-    c.json(doEscopo(c, db.rotinas(c.get('workspace').id), (r) => r.agenteId).map(comDescricao)),
-  )
+  w.get('/rotinas', (c) => {
+    const ws = c.get('workspace').id
+    return c.json(
+      doEscopo(c, db.rotinas(ws), (r) => r.agenteId).map((r) => {
+        const f = r.gatilho === 'github' ? leQuandoGithub(r.quando) : null
+        const aviso = f?.repo ? vigiaGithub.estado(ws, f.repo)?.erro : ''
+        return { ...comDescricao(r), ...(aviso ? { aviso } : {}) }
+      }),
+    )
+  })
 
   w.post('/rotinas', async (c) => {
     const ws = c.get('workspace')
@@ -4557,23 +4573,35 @@ export function criaApp(d: Dependencias) {
       z.object({
         agenteId: z.string(),
         nome: z.string().trim().min(1).max(120),
-        gatilho: z.enum(['agenda', 'webhook']).default('agenda'),
+        gatilho: z.enum(['agenda', 'webhook', 'github']).default('agenda'),
         quando: z.string().trim().default(''),
         instrucao: z.string().trim().min(1).max(10_000),
         conversaId: z.string().nullable().default(null),
+        // rotina do GitHub: o evento e, opcional, o repositório dono/repo
+        evento: z.string().max(40).default(''),
+        repo: z.string().trim().max(200).default(''),
       }),
     )
     if (b.gatilho === 'agenda' && valida(b.quando) !== null)
       throw new ErroPedido(400, 'expressão cron inválida: use 5 campos, como 0 9 * * 1-5')
+    let filtroGithub = ''
+    if (b.gatilho === 'github') {
+      try {
+        filtroGithub = quandoGithub(b.evento, b.repo)
+      } catch (erro) {
+        throw new ErroPedido(400, `Rotina do GitHub: ${(erro as Error).message}.`)
+      }
+    }
     doWs(db.agente(b.agenteId), ws)
     if (b.conversaId) conversaVisivel(c, b.conversaId)
     const webhook = b.gatilho === 'webhook'
+    const { evento: _evento, repo: _repo, ...dados } = b
     const r = db.criaRotina({
       workspaceId: ws.id,
-      ...b,
-      quando: webhook ? 'webhook' : b.quando,
+      ...dados,
+      quando: webhook ? 'webhook' : filtroGithub || b.quando,
       token: webhook ? tokenDeGatilho() : null,
-      proximaEm: webhook ? null : proxima(b.quando, Date.now(), ws.ajustes.fuso),
+      proximaEm: webhook || filtroGithub ? null : proxima(b.quando, Date.now(), ws.ajustes.fuso),
     })
     avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(r) })
     return c.json(
@@ -4599,6 +4627,7 @@ export function criaApp(d: Dependencias) {
       }),
     )
     if (b.quando && r.gatilho === 'webhook') throw new ErroPedido(400, 'Rotina por webhook não tem horário.')
+    if (b.quando && r.gatilho === 'github') throw new ErroPedido(400, 'Rotina do GitHub não tem horário.')
     const quando = b.quando ?? r.quando
     const recalcula = (b.quando || b.ativa) && quando !== 'uma vez' && r.gatilho === 'agenda'
     const nova = db.atualizaRotina(r.id, {
@@ -4631,7 +4660,7 @@ export function criaApp(d: Dependencias) {
     const ws = c.get('workspace')
     const r = doWs(db.rotina(c.req.param('id')), ws)
     // rodar agora não mexe na agenda: entra na caixa do agente como um disparo avulso
-    const d = motor.disparaRotina(r, r.gatilho === 'webhook' ? '(teste manual, sem dados)' : '')
+    const d = motor.disparaRotina(r, r.gatilho === 'agenda' ? '' : '(teste manual, sem dados)')
     if (!d) throw new ErroPedido(400, 'O agente desta rotina está pausado ou não existe mais.')
     return c.json({ ok: true })
   })
@@ -7254,6 +7283,33 @@ export function criaApp(d: Dependencias) {
     })
   })
 
+  // ---- rotinas do GitHub: o webhook e o leitor de eventos entregam aqui
+
+  /** Um fato do GitHub dispara as rotinas que o escutam. A chave segura a repetição entre as vias. */
+  const entregaGithub = (ws: Id, e: EventoGithub) => {
+    for (const r of db.rotinas(ws)) {
+      if (!r.ativa || r.gatilho !== 'github') continue
+      const f = leQuandoGithub(r.quando)
+      if (!f || !casaComRotina(f, e)) continue
+      motor.disparaRotina(r, e.resumo, e.chave, true, `${r.nome} · ${e.chave}`)
+    }
+  }
+  const vigiaGithub = new VigiaGithub({
+    busca: d.buscaGithub ?? fetch,
+    repos: () => {
+      const m = new Map<string, Set<string>>()
+      for (const r of db.rotinasGithubAtivas()) {
+        const f = leQuandoGithub(r.quando)
+        if (!f?.repo) continue
+        m.set(r.workspaceId, (m.get(r.workspaceId) ?? new Set()).add(f.repo))
+      }
+      return m
+    },
+    token: (ws) => apps.tokenGithubDoTime(ws),
+    entrega: entregaGithub,
+  })
+  setInterval(() => void vigiaGithub.passo(), 15_000).unref()
+
   const githubApp = rotasGithubApp({
     app,
     w,
@@ -7264,6 +7320,10 @@ export function criaApp(d: Dependencias) {
     ipDe,
     erro: ErroPedido,
     aoInstalar: (ws, quem) => ligaFerramentasGithub(ws, quem),
+    aoEvento: (ws, tipo, payload) => {
+      const e = leEventoGithub(tipo, payload)
+      if (e) entregaGithub(ws, e)
+    },
   })
   tokenGithub = githubApp.token
 
@@ -7429,6 +7489,7 @@ export function criaApp(d: Dependencias) {
     religaMaquinas,
     confereContasIaAntigas,
     githubApp,
+    vigiaGithub,
     avisa,
     reverificaDominiosSso,
     telegram,

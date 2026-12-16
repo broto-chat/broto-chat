@@ -39,11 +39,19 @@ export const PERMISSOES_GITHUB = {
  * Eventos pedidos no manifest. O GitHub entrega `installation` e
  * `installation_repositories` a todo app e recusa o manifest que os lista.
  */
-export const EVENTOS_GITHUB: readonly string[] = []
+export const EVENTOS_GITHUB: readonly string[] = [
+  'issues',
+  'issue_comment',
+  'pull_request',
+  'pull_request_review',
+  'push',
+]
 
 const PERMISSAO_DO_EVENTO: Record<string, string> = {
   pull_request: 'pull_requests',
+  pull_request_review: 'pull_requests',
   issues: 'issues',
+  issue_comment: 'issues',
   push: 'contents',
 }
 
@@ -152,6 +160,8 @@ export interface OpcoesGithubApp {
   erro: new (status: 400 | 401 | 403 | 404 | 409 | 502, mensagem: string) => Error
   /** o app foi instalado: o servidor liga as ferramentas do GitHub para os agentes */
   aoInstalar?: (ws: Id, quem: Id) => void
+  /** uma entrega assinada de evento (PR, issue, comentário, push): as rotinas do GitHub decidem */
+  aoEvento?: (ws: Id, tipo: string, payload: unknown) => void
 }
 
 export function rotasGithubApp(o: OpcoesGithubApp) {
@@ -479,7 +489,13 @@ export function rotasGithubApp(o: OpcoesGithubApp) {
       entregas.set(chave, agora)
       if (entregas.size > 5000) entregas.delete(entregas.keys().next().value as string)
     }
-    if (c.req.header('x-github-event') === 'installation') {
+    const tipoEvento = c.req.header('x-github-event') ?? ''
+    if (tipoEvento && tipoEvento !== 'installation' && tipoEvento !== 'ping' && o.aoEvento) {
+      try {
+        o.aoEvento(ws, tipoEvento, JSON.parse(bruto))
+      } catch {}
+    }
+    if (tipoEvento === 'installation') {
       let j: { action?: string; installation?: { id?: number; account?: { login?: string } } } = {}
       try {
         j = JSON.parse(bruto)

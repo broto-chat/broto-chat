@@ -2619,6 +2619,9 @@ kbd {
 .uso-numeros {
   white-space: nowrap;
 }
+.aviso-rotina {
+  color: var(--atencao);
+}
 .webhook {
   display: inline-flex;
   align-items: center;
