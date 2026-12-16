@@ -59,7 +59,8 @@ Processo filho com stdin/stdout, um JSON por linha, com a versão primeiro: `{"v
   trabalham), `pedidos` (texto, risco, `tipo`: aprovação, pergunta com `opcoes` ou abrir, e a cor
   de quem pede), `execucoes` (passo atual), `reacao` (o aviso, sempre na voz do braço direito),
   `decisao` (o que o servidor fez com um permitir, recusar ou responder: `feita`, `mudou` ou
-  `erro`), `fala` (a conversa rápida, ADR 0049) e `encerrar`.
+  `erro`), `fala` (a conversa rápida, ADR 0049), `esquecer` (o braço direito mudou: a conversa na tela
+  some) e `encerrar`.
 - Ajudante → app: `pronto` (as versões que fala, logo ao abrir), `permitir`, `recusar` e `abrir`
   com o id do pedido, `responder` com o id e a opção, `falar` com o texto para o braço direito e
   `erro` quando recusa uma linha.

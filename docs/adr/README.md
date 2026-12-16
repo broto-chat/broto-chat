@@ -133,4 +133,5 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0130](0130-notch-desenhado-em-tela-sem-notch.md) | Em tela sem notch (Mac sem notch e monitor externo), o Mac desenha um notch da altura da barra de menu, no mesmo jeito do notch de verdade; a pílula sai do Mac (aceito) |
 | [0131](0131-icones-lisos-de-perfil-e-workspace.md) | Ícones lisos: a pessoa escolhe forma e cor (padrão, o Broto dourado) e o workspace tem logo ou um símbolo sorteado, nunca o Broto (aceito) |
 | [0132](0132-campo-de-pedir-fixo-no-notch.md) | O campo de pedir à Seiva fica sempre embaixo do notch aberto, nas duas abas; o aberto tem uma altura só (aceito) |
-| [0133](0133-ditado-e-motor-de-voz.md) | Ditado no campo, em qualquer conversa, e motor de voz por workspace: Parakeet ou Whisper neste servidor (sherpa-onnx baixado com hash fixo), conta de IA existente ou chave nova (aceito) |
+| [0133](0133-notch-esquece-a-conversa-ao-trocar-de-braco.md) | O app manda `esquecer` ao notch quando o braço direito muda (de workspace ou de agente): a conversa na tela some, mesmo com nomes iguais (aceito) |
+| [0134](0134-ditado-e-motor-de-voz.md) | Ditado no campo, em qualquer conversa, e motor de voz por workspace: Parakeet ou Whisper neste servidor (sherpa-onnx baixado com hash fixo), conta de IA existente ou chave nova (aceito) |

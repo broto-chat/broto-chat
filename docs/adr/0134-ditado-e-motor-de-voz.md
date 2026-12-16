@@ -1,4 +1,4 @@
-# 0133. Ditado no campo e motor de voz escolhido, com modelo local no servidor
+# 0134. Ditado no campo e motor de voz escolhido, com modelo local no servidor
 
 Data: 16/12/2026 · Estado: aceito (amplia o ADR 0077)
 

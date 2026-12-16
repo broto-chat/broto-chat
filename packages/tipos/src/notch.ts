@@ -135,6 +135,8 @@ export type EntradaNotch =
   | { v: 1; tipo: 'telas'; ids: number[] | null }
   /** o Broto da pessoa (#788): vem do servidor, o notch só obedece */
   | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma' }
+  /** o braço direito mudou (outro workspace ou outro agente): a conversa era com o de antes */
+  | { v: 1; tipo: 'esquecer' }
   | { v: 1; tipo: 'encerrar' }
 
 /** Ajudante → Electron. */
@@ -322,6 +324,7 @@ export function leEntradaNotch(linha: string): LeituraNotch<EntradaNotch> {
           typeof m.reacoes === 'string' &&
           ['todas', 'poucas', 'nenhuma'].includes(m.reacoes)
         )
+      case 'esquecer':
       case 'encerrar':
         return soCampos(m, ['v', 'tipo'])
       default:
