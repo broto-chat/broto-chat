@@ -531,10 +531,13 @@ describe('assinatura do SSE no processo principal (#630)', () => {
     await m.rel.avanca(JUNCAO_MS)
     expect(m.tipo('braco').at(-1)?.nome).toBe('Agente 1')
     expect(m.tipo('estado').at(-1)?.pedeVoce).toBe(1)
+    expect(m.tipo('esquecer')).toHaveLength(0)
 
     m.a.mudaWorkspace('w2')
     await m.rel.avanca(JUNCAO_MS)
     expect(m.tipo('braco').at(-1)).toEqual({ v: 1, tipo: 'braco', nome: 'Bia', trabalhando: 1 })
+    // a conversa na tela era com o braço direito do outro workspace
+    expect(m.tipo('esquecer')).toHaveLength(1)
     const estado = m.tipo('estado').at(-1)
     expect(estado?.pedeVoce).toBe(0)
     expect(estado?.time.map((a) => a.nome)).toEqual(['Bia'])

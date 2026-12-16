@@ -1,7 +1,7 @@
 # Segurança do repositório
 
 O que protege o código, os lançamentos e as dependências do broto.chat no GitHub, onde cada coisa
-fica configurada e como mexer nela. O porquê está no [ADR 0133](adr/0133-seguranca-do-repositorio.md).
+fica configurada e como mexer nela. O porquê está no [ADR 0134](adr/0134-seguranca-do-repositorio.md).
 Para relatar uma falha, veja o [SECURITY.md](../SECURITY.md).
 
 Quase tudo aqui é configuração do GitHub, fora do código: mudar exige ser admin do repositório e

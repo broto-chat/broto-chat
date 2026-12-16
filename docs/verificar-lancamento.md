@@ -30,7 +30,7 @@ gh attestation verify oci://ghcr.io/broto-chat/broto-chat:0.2.20 --repo broto-ch
 ```
 
 Tem que sair `Verification succeeded!`. Um arquivo sem atestado, ou com atestado de outro
-repositório, não saiu do nosso lançamento: não instale. Os lançamentos feitos antes do ADR 0133
+repositório, não saiu do nosso lançamento: não instale. Os lançamentos feitos antes do ADR 0134
 não têm atestado.
 
 ## Conferir a assinatura do SHA256SUMS

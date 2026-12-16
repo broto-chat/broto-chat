@@ -232,15 +232,14 @@ export class AjudanteNotch {
         return
       case 'braco': {
         const { v: _v, tipo: _t, ...b } = m
-        // outro braço direito (a pessoa trocou de workspace): a conversa era com o de antes
-        if (this.braco && this.braco.nome !== b.nome) {
-          this.conversa = []
-          this.falando = null
-          this.ultimaFalha = null
-        }
         this.braco = b
         return
       }
+      case 'esquecer':
+        this.conversa = []
+        this.falando = null
+        this.ultimaFalha = null
+        return
       case 'fala':
         if (m.n !== this.falando) return
         if (m.estado === 'enviando') return

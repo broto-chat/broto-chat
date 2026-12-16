@@ -103,6 +103,8 @@ public enum Entrada: Equatable {
   case fala(n: Int, estado: EstadoFala, texto: String?)
   /// em quais telas o notch aparece (o número de cada tela no sistema); nil: em todas
   case telas([Int]?)
+  /// o braço direito mudou (outro workspace ou outro agente): a conversa era com o de antes
+  case esquecer
   case encerrar
 }
 
@@ -333,6 +335,8 @@ public func leEntrada(_ linha: String) -> Leitura<Entrada> {
         m = .telas(l)
       } else { m = nil }
     } else { m = nil }
+  case "esquecer":
+    m = soCampos(o, ["v", "tipo"]) ? .esquecer : nil
   case "encerrar":
     m = soCampos(o, ["v", "tipo"]) ? .encerrar : nil
   default:

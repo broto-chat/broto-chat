@@ -206,6 +206,17 @@ describe('o ajudante do notch no Windows', () => {
     expect(t.ultima().falha).toBe('recusada')
   })
 
+  test('esquecer tira a conversa, mesmo com o braço direito de mesmo nome', () => {
+    const t = monta()
+    t.a.recebe(BRACO)
+    t.a.age({ tipo: 'falar', texto: 'oi' })
+    t.a.recebe('{"v":1,"tipo":"fala","n":1,"estado":"respondeu","texto":"Oi!"}')
+    t.a.recebe(BRACO)
+    expect((t.ultima().conversa as unknown[]).length).toBe(2)
+    t.a.recebe('{"v":1,"tipo":"esquecer"}')
+    expect(t.ultima().conversa).toEqual([])
+  })
+
   test('as duas abas têm a mesma altura e o encerrar esquece tudo', () => {
     const t = monta()
     t.a.recebe(BRACO)

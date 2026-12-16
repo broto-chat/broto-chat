@@ -143,6 +143,8 @@ export class AssinanteNotch {
   private ultimoAviso = Number.NEGATIVE_INFINITY
   private cancelaAviso: (() => void) | null = null
   private ultimoEnvio = new Map<Marca, string>()
+  /** o braço direito que o notch mostra (workspace e agente): outro, e a conversa é esquecida */
+  private bracoMostrado: string | null = null
   private ultimaJuncao = Number.NEGATIVE_INFINITY
 
   private readonly agora: () => number
@@ -196,6 +198,7 @@ export class AssinanteNotch {
     this.cancelaAviso?.()
     this.cancelaAviso = null
     this.ultimoEnvio.clear()
+    this.bracoMostrado = null
   }
 
   /** O workspace que o app mostra agora; o notch passa a mostrar só ele. */
@@ -663,6 +666,12 @@ export class AssinanteNotch {
     this.sujo = new Set()
     if (sujo.has('braco') || sujo.has('estado')) {
       const b = this.montaBraco()
+      // outro braço direito, mesmo com o mesmo nome: a conversa na tela era com o de antes
+      const quem = this.braco ? `${this.braco.workspaceId}|${this.braco.agenteId}` : null
+      if (b && quem !== this.bracoMostrado) {
+        if (this.bracoMostrado) this.deps.envia({ v: 1, tipo: 'esquecer' })
+        this.bracoMostrado = quem
+      }
       if (b) this.manda('braco', b)
     }
     if (sujo.has('estado')) this.manda('estado', this.montaEstado())
