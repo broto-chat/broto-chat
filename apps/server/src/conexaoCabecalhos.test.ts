@@ -68,7 +68,7 @@ describe('cabeçalhos extras', () => {
     const r = await pede('POST', `/api/w/${ws}/conexoes`, {
       app: 'mcp',
       nome: 'Gateway',
-      url: 'https://mcp.exemplo.com/mcp',
+      url: 'https://mcp.exemplo.invalid/mcp',
       autenticacao: 'nenhuma',
       cabecalhos: [{ nome: 'X-API-Key', valor: 'chave-secreta-123' }],
     })
@@ -83,7 +83,7 @@ describe('cabeçalhos extras', () => {
   })
 
   test('recusa cabeçalho do protocolo, repetido, com quebra de linha ou num comando local', async () => {
-    const base = { app: 'mcp', nome: 'X', url: 'https://mcp.exemplo.com/mcp', autenticacao: 'nenhuma' }
+    const base = { app: 'mcp', nome: 'X', url: 'https://mcp.exemplo.invalid/mcp', autenticacao: 'nenhuma' }
     for (const cabecalhos of [
       [{ nome: 'Host', valor: 'a' }],
       [{ nome: 'Mcp-Session-Id', valor: 'a' }],
@@ -104,12 +104,12 @@ describe('cabeçalhos extras', () => {
     const r = await pede('POST', `/api/w/${ws}/conexoes`, {
       app: 'mcp',
       nome: 'Muda',
-      url: 'https://mcp.exemplo.com/mcp',
+      url: 'https://mcp.exemplo.invalid/mcp',
       autenticacao: 'nenhuma',
       cabecalhos: [{ nome: 'X-API-Key', valor: 'vale-so-aqui' }],
     })
     const id = r.dados.conexao.id
-    const m = await pede('PATCH', `/api/w/${ws}/conexoes/${id}`, { url: 'https://outro.exemplo.com/mcp' })
+    const m = await pede('PATCH', `/api/w/${ws}/conexoes/${id}`, { url: 'https://outro.exemplo.invalid/mcp' })
     expect(m.status).toBe(200)
     expect(m.dados.cabecalhos).toEqual([])
     expect(await segredo(id, 'cabecalhos')).toBeUndefined()
