@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Confere se o app acompanha o repositório do mascote (enrick-dev/broto-chat-mascot):
 //  1. os ids de cor, chapéu e expressão são os do mascote;
-//  2. o apps/web/public/broto-pet.js é o que o mascote gera hoje (build reproduzível, mesmo hash).
+//  2. o apps/web/public/broto-pet.js é o que o mascote gera hoje (build reproduzível, mesmo hash);
+//  3. o motor copiado em packages/mascote (o Broto do app de celular) é igual ao do mascote.
 // Uso: bun scripts/confere-mascote.ts [pasta do mascote] [--sem-build]
 //   sem pasta, usa MASCOT_DIR ou clona o repositório (precisa de rede e de pnpm).
 // Não entra no ci:local: depende de rede e de outro repositório. Roda na rotina semanal e sob demanda.
@@ -11,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from '../packages/tipos/src/index'
 import { CORES_AGENTE_NOTCH } from '../packages/tipos/src/notch'
+import { difMotor } from './traz-mascote'
 
 export interface IdsMascote {
   cores: string[]
@@ -81,6 +83,8 @@ if (import.meta.main) {
   const semBuild = process.argv.includes('--sem-build')
   const pasta = pastaDoMascote(args[0])
   const erros = comparaIds(lerIdsMascote(pasta))
+  for (const d of difMotor(pasta))
+    erros.push(`motor do celular: ${d} (rode bun scripts/traz-mascote.ts ${pasta})`)
   if (!semBuild) {
     const sh = (cmd: string[]) =>
       Bun.spawnSync(cmd, { cwd: pasta, stdout: 'inherit', stderr: 'inherit' }).exitCode
@@ -96,5 +100,5 @@ if (import.meta.main) {
     console.error(`Mascote fora de sincronia:\n- ${erros.join('\n- ')}`)
     process.exit(1)
   }
-  console.log('Mascote em sincronia: ids e broto-pet.js iguais ao do repositório do mascote.')
+  console.log('Mascote em sincronia: ids, broto-pet.js e motor iguais ao do repositório do mascote.')
 }

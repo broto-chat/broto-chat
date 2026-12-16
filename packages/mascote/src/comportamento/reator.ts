@@ -1,3 +1,5 @@
+import { REACOES } from '../motor/reacoes'
+import { movimentoReduzidoPadrao } from './ambiente'
 import { type Temperamento, trocaReacao } from './temperamento'
 
 /** Quem manda: evento passa por cima de tudo, ponteiro de ocioso. */
@@ -16,7 +18,7 @@ export interface InfoReacao {
 
 /** Um Broto na tela que sabe tocar reações. */
 export interface AlvoReacao {
-  el: HTMLElement | null
+  el: unknown
   /** toca a reação (id do catálogo ou expressão antiga) */
   toca: (id: string) => unknown
   temperamento?: () => Temperamento | undefined
@@ -25,7 +27,7 @@ export interface AlvoReacao {
 export interface OpcoesReage {
   prioridade?: Prioridade
   /** toca só neste Broto (ponteiro em cima de um card) */
-  so?: HTMLElement | null
+  so?: unknown
   /**
    * reação ao que a pessoa fez (enviar uma mensagem): passa na frente da janela entre eventos
    * e segura os eventos do servidor até terminar, para o elogio e o riso não se perderem (#554)
@@ -64,16 +66,19 @@ export function criarReator(op: OpcoesReator = {}) {
   const aleatorio = op.aleatorio ?? Math.random
   const set = op.set ?? ((f, ms) => setTimeout(f, ms))
   const clear = op.clear ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
-  const movimentoReduzido =
-    op.movimentoReduzido ??
-    (() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const movimentoReduzido = op.movimentoReduzido ?? movimentoReduzidoPadrao
+  // o catálogo do motor do mascote: o mesmo que o <broto-pet> expõe em `reacoes`
   const catalogo =
     op.catalogo ??
-    (() => {
-      const C = typeof customElements !== 'undefined' ? customElements.get('broto-pet') : undefined
-      return ((C as unknown as { reacoes?: InfoReacao[] } | undefined)?.reacoes ??
-        []) as readonly InfoReacao[]
-    })
+    (() =>
+      REACOES.map(({ id, nome, grupo, quando, duracao, segue }) => ({
+        id,
+        nome,
+        grupo,
+        quando,
+        duracao,
+        segue: !!segue,
+      })) as readonly InfoReacao[])
 
   const agentes = new Map<string, Agente>()
 

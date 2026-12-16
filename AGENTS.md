@@ -41,11 +41,13 @@ Cada app ou pacote só importa o que está na linha dele. O CI confere com `bun 
 | Quem | Pode importar |
 | --- | --- |
 | `packages/tipos`, `packages/tokens` | nada do repositório |
+| `packages/mascote` | tipos (motor do mascote copiado e o comportamento do Broto) |
 | `packages/config` | tipos |
 | `packages/db` | tipos, config |
 | `packages/motor` | tipos, config, db |
 | `apps/server` | tipos, config, db, motor, tokens |
-| `apps/web` | tipos, tokens (nunca server, db, motor ou config) |
+| `apps/web` | tipos, tokens, mascote (nunca server, db, motor ou config) |
+| `apps/mobile` | tipos, tokens, mascote (o app de celular fala com o servidor só pela API) |
 | `apps/desktop`, `apps/maquina` | tipos, config |
 | `apps/broto` | maquina, tipos, config |
 

@@ -198,3 +198,31 @@ test('ver o link conta também os pedidos que dão certo e passa a recusar com 4
   expect(ultimo).toBe(429)
   expect((await ver()).headers.get('retry-after')).not.toBeNull()
 })
+
+test('o app de celular recebe a sessão no corpo, sem cookie, e a usa no cabeçalho', async () => {
+  const { app, cookie, emite } = await monta()
+  const b = await emite()
+  const r = await app.request('/api/conta/parear-celular/entrar', {
+    method: 'POST',
+    headers: { ...J, 'user-agent': 'okhttp/4.12' },
+    body: JSON.stringify({ bilhete: b.bilhete, app: true, aparelho: 'Pixel 9\u0007' }),
+  })
+  expect(r.status).toBe(200)
+  expect(r.headers.get('set-cookie')).toBeNull()
+  const { sessao } = (await r.json()) as { sessao: string }
+  expect(sessao).toMatch(/^brs_[\w-]{40,}$/)
+  const doApp = { authorization: `Bearer ${sessao}` }
+  const eu = async (h: Record<string, string>) =>
+    ((await (await app.request('/api/conta', { headers: h })).json()) as { pessoa: { nome: string } | null })
+      .pessoa?.nome ?? null
+  expect(await eu(doApp)).toBe('Ana')
+  const lista = (await (await app.request('/api/conta/sessoes', { headers: { cookie } })).json()) as {
+    nome: string
+  }[]
+  expect(lista.map((s) => s.nome)).toContain('App do broto: Pixel 9')
+  // sessão inventada não entra; sair pelo app fecha só a do app
+  expect(await eu({ authorization: 'Bearer brs_inventada' })).toBeNull()
+  await app.request('/api/conta/sair', { method: 'POST', headers: doApp })
+  expect(await eu(doApp)).toBeNull()
+  expect(await eu({ cookie })).toBe('Ana')
+})

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { EXPRESSOES_BROTO } from '@broto/tipos'
 import { aleatorioDe, MIN_OCIOSAS, sorteia, temperamento, trocaReacao } from './temperamento'
 
-const catalogo = readFileSync(new URL('../../public/broto-pet.js', import.meta.url), 'utf8')
+const catalogo = readFileSync(new URL('../../../../apps/web/public/broto-pet.js', import.meta.url), 'utf8')
 
 describe('temperamento', () => {
   test('é puro e memorizado', () => {

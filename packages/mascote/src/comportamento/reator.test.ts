@@ -45,7 +45,7 @@ function monta(extra = {}) {
   }
   const alvo = (expressao = 'neutre') => {
     const tocou: string[] = []
-    const el = {} as HTMLElement
+    const el = {} as object
     return {
       tocou,
       el,

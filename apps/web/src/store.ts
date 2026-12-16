@@ -1,7 +1,7 @@
+import { criarEventos } from '@broto/mascote/comportamento'
 import type { Aprovacao, Aviso, EstadoTela, Execucao, Permissao, Preferencias } from '@broto/tipos'
 import { useSyncExternalStore } from 'react'
 import { api, type Caixa, type Conta, type Painel } from './api'
-import { criarEventos } from './eventosBroto'
 import { rascunhos } from './telas/rascunhoNoAparelho'
 import { espiadinha, reage } from './ui/Broto'
 

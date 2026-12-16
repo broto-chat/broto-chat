@@ -41,9 +41,29 @@
     }
   },
   "files": {
-    "includes": ["**", "!**/public/broto-pet.js", "!**/public/chapeu3d.js", "!**/public/chapeus", "!**/dist"]
+    "includes": [
+      "**",
+      "!**/public/broto-pet.js",
+      "!**/public/chapeu3d.js",
+      "!**/public/chapeus",
+      "!**/dist",
+      "!**/packages/mascote/src/motor"
+    ]
   },
   "overrides": [
+    {
+      "includes": ["apps/mobile/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noReactNativeRawText": "off"
+          },
+          "suspicious": {
+            "noArrayIndexKey": "off"
+          }
+        }
+      }
+    },
     {
       "includes": ["apps/web/**"],
       "linter": {

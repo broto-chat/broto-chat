@@ -1,3 +1,4 @@
+import { criarDigitacao, enviaComGesto } from '@broto/mascote/comportamento'
 import {
   type Agente,
   type Aprovacao,
@@ -38,7 +39,6 @@ import {
   nomeDoAutor,
 } from './pecas'
 import { primeiroLink } from './primeiroLink'
-import { criarDigitacao, enviaComGesto } from './reacoesChat'
 import { Texto } from './Texto'
 
 const origemPropria = typeof location === 'undefined' ? '' : location.origin

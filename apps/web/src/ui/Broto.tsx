@@ -1,3 +1,4 @@
+import { criarAgendador, criarReator, type OpcoesReage, temperamento } from '@broto/mascote/comportamento'
 import {
   CHAPEUS_BROTO,
   ESTADO_BROTO,
@@ -8,9 +9,6 @@ import {
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
 import { useEstado } from '../store'
-import { criarAgendador } from './agendador'
-import { criarReator, type OpcoesReage } from './reator'
-import { temperamento } from './temperamento'
 
 /**
  * Ponto único das reações de um agente (lista, conversa, galeria): prioridade, intervalo

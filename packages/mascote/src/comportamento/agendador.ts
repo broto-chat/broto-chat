@@ -1,3 +1,4 @@
+import { abaVisivelPadrao, movimentoReduzidoPadrao } from './ambiente'
 import { duracaoReacao, intervaloMs, sorteia, type Temperamento } from './temperamento'
 
 /** O que o agendador pergunta a cada Broto antes de mandar um gesto. */
@@ -92,10 +93,8 @@ export function motivoNaoReagir(
 export function criarAgendador(op: OpcoesAgendador = {}) {
   const relogio = op.relogio ?? RELOGIO_REAL
   const aleatorio = op.aleatorio ?? Math.random
-  const movimentoReduzido =
-    op.movimentoReduzido ??
-    (() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const abaVisivel = op.abaVisivel ?? (() => typeof document === 'undefined' || !document.hidden)
+  const movimentoReduzido = op.movimentoReduzido ?? movimentoReduzidoPadrao
+  const abaVisivel = op.abaVisivel ?? abaVisivelPadrao
   const hora = op.hora ?? (() => new Date().getHours())
   const max = op.maxJuntos ?? MAX_JUNTOS
 

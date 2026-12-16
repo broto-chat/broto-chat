@@ -150,6 +150,7 @@ import { Atualizador } from './atualizacao'
 import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
   abreSessao,
+  abreSessaoDoApp,
   confereSenha,
   fechaSessao,
   hashDaSessao,
@@ -212,6 +213,7 @@ import {
   VALIDADE_PAREAMENTO_MS,
 } from './pareamento'
 import { PreviasDeLink } from './previaLink'
+import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
@@ -854,6 +856,7 @@ export function criaApp(d: Dependencias) {
       const ag = db.agente(a.aprovacao.agenteId)
       if (ag) para = destinoDoPedido(ag, db.setores(wsId))
       tipo = 'aprovacoes'
+      caminho = `/w/${wsId}/caixa`
       assunto = `${ag?.nome ?? 'Um agente'} pede seu ok`
       texto = `${a.aprovacao.titulo}\n\nAbra o broto.chat para aprovar ou recusar:\n${cfg.PUBLIC_URL}/w/${wsId}`
     } else if (a.tipo === 'execucao' && a.execucao.estado === 'falhou') {
@@ -917,9 +920,14 @@ export function criaApp(d: Dependencias) {
   }
   /** Manda o aviso a cada aparelho; inscrição que o serviço diz estar morta é apagada. */
   const empurra = async (aparelhos: Inscricao[], aviso: AvisoPush) => {
+    // o app de celular nativo recebe pelo serviço de push do Expo; o navegador, por Web Push
+    const doApp = aparelhos.filter((i) => ehDoApp(i.endpoint)).map((i) => i.endpoint)
+    if (doApp.length) for (const morto of await enviaPushApp(doApp, aviso, d.buscaPush)) db.apagaPush(morto)
+    const navegadores = aparelhos.filter((i) => !ehDoApp(i.endpoint))
+    if (!navegadores.length) return
     const k = await chavesVapid(db, cifra)
     const contato = cfg.PUBLIC_URL.startsWith('https://') ? cfg.PUBLIC_URL : 'https://broto.chat'
-    for (const i of aparelhos) {
+    for (const i of navegadores) {
       if ((await enviaPush(i, aviso, k, contato, d.buscaPush)) === 'expirada') db.apagaPush(i.endpoint)
     }
   }
@@ -1487,6 +1495,20 @@ export function criaApp(d: Dependencias) {
     db.guardaPush(p.id, { endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth })
     return c.json({ ok: true })
   })
+  // o app de celular nativo: o token do Expo do aparelho, guardado com o prefixo expo:
+  app.post('/api/push/app', async (c) => {
+    const p = eu(c)
+    const b = await corpo(c, z.object({ token: z.string().trim().max(300) }))
+    if (!tokenDoAppValido(b.token)) return c.json({ erro: 'Esse não é um token de aviso do app.' }, 400)
+    db.guardaPush(p.id, { endpoint: `${PREFIXO_APP}${b.token}`, p256dh: '', auth: '' })
+    return c.json({ ok: true })
+  })
+  app.delete('/api/push/app', async (c) => {
+    const p = eu(c)
+    const b = await corpo(c, z.object({ token: z.string().trim().max(300) }))
+    db.apagaPush(`${PREFIXO_APP}${b.token}`, p.id)
+    return c.json({ ok: true })
+  })
   app.delete('/api/push/inscricoes', async (c) => {
     const p = eu(c)
     const b = await corpo(c, z.object({ endpoint: z.string().max(2048) }))
@@ -1662,17 +1684,34 @@ export function criaApp(d: Dependencias) {
     const chaveIp = ipDe(c)
     const espera = porIp.espera(chaveIp)
     if (espera) return recusaComEspera(c, espera)
-    const b = await corpo(c, z.object({ bilhete: z.string().min(1).max(200) }))
+    const b = await corpo(
+      c,
+      z.object({
+        bilhete: z.string().min(1).max(200),
+        // o app de celular recebe a sessão na resposta, para guardar no cofre do aparelho
+        app: z.boolean().optional(),
+        aparelho: z.string().trim().max(60).optional(),
+      }),
+    )
     const dono = pareamentos.gasta(b.bilhete)
     const pessoa = dono ? db.pessoa(dono) : null
     if (!pessoa) {
       porIp.falhou(chaveIp)
       throw new ErroPedido(401, 'Bilhete inválido ou vencido.')
     }
-    abreSessao(c, db, pessoa, seguro, {
-      duracaoMs: DURACAO_SESSAO_CELULAR_MS,
-      nome: `Celular: ${nomeDoNavegador(c.req.header('user-agent') ?? '')}`,
-    })
+    const sessao = b.app
+      ? abreSessaoDoApp(
+          db,
+          pessoa,
+          DURACAO_SESSAO_CELULAR_MS,
+          `App do broto: ${[...(b.aparelho ?? '')].filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('') || 'celular'}`,
+        )
+      : null
+    if (!sessao)
+      abreSessao(c, db, pessoa, seguro, {
+        duracaoMs: DURACAO_SESSAO_CELULAR_MS,
+        nome: `Celular: ${nomeDoNavegador(c.req.header('user-agent') ?? '')}`,
+      })
     for (const w of db.workspacesDe(pessoa.id))
       db.registra({
         workspaceId: w.id,
@@ -1680,9 +1719,9 @@ export function criaApp(d: Dependencias) {
         atorTipo: 'pessoa',
         atorId: pessoa.id,
         resumo: `${pessoa.nome} pareou um celular por QR`,
-        dados: { validadeDias: DURACAO_SESSAO_CELULAR_MS / 86_400_000 },
+        dados: { validadeDias: DURACAO_SESSAO_CELULAR_MS / 86_400_000, app: !!sessao },
       })
-    return c.json({ pessoa, workspaces: db.workspacesDe(pessoa.id) })
+    return c.json({ pessoa, workspaces: db.workspacesDe(pessoa.id), ...(sessao ? { sessao } : {}) })
   })
 
   app.post('/api/conta/sair', (c) => {

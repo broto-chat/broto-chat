@@ -65,14 +65,30 @@ export function abreSessao(
   })
 }
 
+/**
+ * Sessão do app de celular: o mesmo tipo de sessão do navegador, mas o valor vai no cabeçalho
+ * (Authorization: Bearer brs_...) e fica no cofre do aparelho, sem cookie.
+ */
+export function abreSessaoDoApp(db: Banco, pessoa: Pessoa, duracaoMs: number, nome: string) {
+  const token = `brs_${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}`
+  db.criaSessao(hash(token), pessoa.id, duracaoMs, 'navegador', nome)
+  return token
+}
+
+const sessaoDoApp = (c: Context) => c.req.header('authorization')?.match(/^Bearer (brs_[\w-]+)$/)?.[1]
+
 export function pessoaDoPedido(c: Context, db: Banco): Pessoa | null {
   const portador = c.req.header('authorization')?.match(/^Bearer (brt_[\w-]+)$/)?.[1]
   if (portador) return db.pessoaDaSessao(hash(portador), 'token')
+  const doApp = sessaoDoApp(c)
+  if (doApp) return db.pessoaDaSessao(hash(doApp))
   const token = getCookie(c, COOKIE)
   return token ? db.pessoaDaSessao(hash(token)) : null
 }
 
 export function fechaSessao(c: Context, db: Banco) {
+  const doApp = sessaoDoApp(c)
+  if (doApp) db.apagaSessao(hash(doApp))
   const token = getCookie(c, COOKIE)
   if (token) db.apagaSessao(hash(token))
   deleteCookie(c, COOKIE, { path: '/' })
@@ -88,7 +104,7 @@ export const hashDoToken = hash
 
 /** O hash da sessão deste pedido (para marcar "esta sessão" na lista). */
 export function hashDaSessao(c: Context) {
-  const token = getCookie(c, COOKIE)
+  const token = sessaoDoApp(c) ?? getCookie(c, COOKIE)
   return token ? hash(token) : null
 }
 

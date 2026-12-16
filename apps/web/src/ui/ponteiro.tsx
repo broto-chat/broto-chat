@@ -1,6 +1,6 @@
+import { type JeitoPonteiro, temperamento } from '@broto/mascote/comportamento'
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
 import { reage } from './Broto'
-import { type JeitoPonteiro, temperamento } from './temperamento'
 
 export const PAUSA_MS = 600
 export const REPETE_MS = 10000

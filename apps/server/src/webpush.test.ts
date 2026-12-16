@@ -256,4 +256,34 @@ describe('rotas', () => {
     expect(pedidos).toHaveLength(2)
     expect(banco.pushDe(ana.id)).toHaveLength(0)
   })
+  test('o app de celular registra o token do Expo e recebe o aviso por ele', async () => {
+    const token = 'ExponentPushToken[cccccccccccccccccccccc]'
+    expect((await pede('POST', '/api/push/app', { token: 'https://fcm.googleapis.com/x' })).status).toBe(400)
+    expect((await pede('POST', '/api/push/app', { token }, false)).status).toBe(401)
+    expect((await pede('POST', '/api/push/app', { token })).status).toBe(200)
+    const ana = banco.pessoaPorEmail('ana@push.test')
+    const [ag] = banco.agentes(ws)
+    if (!ag || !ana) throw new Error('sem agente')
+    expect(banco.pushDe(ana.id).map((i) => i.endpoint)).toContain(`expo:${token}`)
+    const ex = banco.criaExecucao({ workspaceId: ws, agenteId: ag.id, pedido: 'p', titulo: 't' })
+    const entrega = banco.criaEntrega({
+      workspaceId: ws,
+      agenteId: ag.id,
+      execucaoId: ex.id,
+      titulo: 'Planilha',
+      formato: 'xlsx',
+      caminho: 'x.xlsx',
+      tamanho: 1,
+    })
+    pedidos.length = 0
+    statusDoPush = 200
+    criado.avisa(ws, { tipo: 'entrega', entrega })
+    await Bun.sleep(50)
+    expect(pedidos.map((x) => x.url)).toEqual(['https://exp.host/--/api/v2/push/send'])
+    const corpo = JSON.parse(String(pedidos[0]?.init.body)) as { to: string; title: string }[]
+    expect(corpo[0]?.to).toBe(token)
+    expect(corpo[0]?.title).toContain('Planilha')
+    expect((await pede('DELETE', '/api/push/app', { token })).status).toBe(200)
+    expect(banco.pushDe(ana.id)).toHaveLength(0)
+  })
 })

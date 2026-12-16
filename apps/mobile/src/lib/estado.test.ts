@@ -1,0 +1,102 @@
+import { describe, expect, test } from 'bun:test'
+import type { Conversa, Mensagem } from '@broto/tipos'
+import { aplicaAviso, type Estado, emOrdem } from './estado'
+
+const conversa = (id: string, ultimaEm: number): Conversa => ({
+  id,
+  workspaceId: 'w',
+  tipo: 'direta',
+  nome: id,
+  descricao: '',
+  agenteId: null,
+  criadoEm: 0,
+  ultimaEm,
+  naoLidas: 0,
+})
+const mensagem = (
+  id: string,
+  autorTipo: Mensagem['autorTipo'],
+  autorId: string,
+  threadId: string | null = null,
+): Mensagem => ({
+  id,
+  conversaId: 'c1',
+  threadId,
+  autorTipo,
+  autorId,
+  texto: `texto ${id}`,
+  partes: [],
+  execucaoId: null,
+  criadoEm: 100,
+})
+const base: Estado = {
+  carregando: false,
+  cliente: null,
+  workspaceId: 'w',
+  pessoa: null,
+  nomeDoTime: '',
+  agentes: [],
+  conversas: [conversa('c1', 10), conversa('c2', 20)],
+  aprovacoes: [],
+  tarefas: [],
+  mensagens: { c1: [] },
+  aoVivo: true,
+}
+
+describe('avisos no estado do app', () => {
+  test('mensagem de agente entra na conversa, sobe a prévia e conta como não lida', () => {
+    const e = aplicaAviso(
+      base,
+      { tipo: 'mensagem', conversaId: 'c1', mensagem: mensagem('m1', 'agente', 'a1') },
+      'eu',
+      null,
+    )
+    expect(e.mensagens.c1?.map((m) => m.id)).toEqual(['m1'])
+    expect(e.conversas.find((c) => c.id === 'c1')).toMatchObject({ naoLidas: 1, ultimaEm: 100 })
+    expect(emOrdem(e.conversas).map((c) => c.id)).toEqual(['c1', 'c2'])
+    // o mesmo aviso de novo não duplica
+    const de_novo = aplicaAviso(
+      e,
+      { tipo: 'mensagem', conversaId: 'c1', mensagem: mensagem('m1', 'agente', 'a1') },
+      'eu',
+      null,
+    )
+    expect(de_novo.mensagens.c1).toHaveLength(1)
+  })
+
+  test('a minha mensagem e a da conversa aberta não contam como não lidas; thread fica de fora', () => {
+    const minha = aplicaAviso(
+      base,
+      { tipo: 'mensagem', conversaId: 'c1', mensagem: mensagem('m1', 'pessoa', 'eu') },
+      'eu',
+      null,
+    )
+    expect(minha.conversas.find((c) => c.id === 'c1')?.naoLidas).toBe(0)
+    const aberta = aplicaAviso(
+      base,
+      { tipo: 'mensagem', conversaId: 'c1', mensagem: mensagem('m2', 'agente', 'a1') },
+      'eu',
+      'c1',
+    )
+    expect(aberta.conversas.find((c) => c.id === 'c1')?.naoLidas).toBe(0)
+    const thread = aplicaAviso(
+      base,
+      { tipo: 'mensagem', conversaId: 'c1', mensagem: mensagem('m3', 'agente', 'a1', 'm1') },
+      'eu',
+      null,
+    )
+    expect(thread.mensagens.c1).toHaveLength(0)
+  })
+
+  test('conversa arquivada ou removida sai da lista; nova entra', () => {
+    const fora = aplicaAviso(
+      base,
+      { tipo: 'conversa', conversa: { ...conversa('c1', 10), arquivada: true } },
+      'eu',
+      null,
+    )
+    expect(fora.conversas.map((c) => c.id)).toEqual(['c2'])
+    const nova = aplicaAviso(base, { tipo: 'conversa', conversa: conversa('c3', 30) }, 'eu', null)
+    expect(nova.conversas).toHaveLength(3)
+  })
+})

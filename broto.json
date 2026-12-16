@@ -28,6 +28,8 @@
         "apps/web/src/*.ts",
         "apps/web/src/*.tsx",
         "apps/web/src/*.css",
+        "apps/mobile/src/*.ts",
+        "apps/mobile/src/*.tsx",
         ":!*.test.ts",
         ":!*.test.tsx"
       ],
@@ -47,6 +49,8 @@
         "apps/web/src/*.ts",
         "apps/server/src/*.ts",
         "packages/motor/src/*.ts",
+        "apps/mobile/src/*.ts",
+        "apps/mobile/src/*.tsx",
         ":!*.test.ts",
         ":!*.test.tsx"
       ],
@@ -65,6 +69,8 @@
         "apps/web/src/*.ts",
         "apps/web/src/*.tsx",
         "packages/*/src/*.ts",
+        "apps/mobile/src/*.ts",
+        "apps/mobile/src/*.tsx",
         ":!*.test.ts",
         ":!*.test.tsx"
       ],
