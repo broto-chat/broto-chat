@@ -84,6 +84,11 @@ const NOTAS: Record<string, string[]> = {
     'O broto.chat agora mora em github.com/broto-chat/broto-chat: atualizações e instalação vêm de lá.',
     'Ícone novo: o Broto espiando, no Mac, no Windows, no Linux e no celular.',
   ],
+  '0.2.16': [
+    'Notch: abre quando o mouse para em cima, não a cada passada, e fecha quando o mouse sai.',
+    'O notch mostra o workspace aberto no app e avisa na hora quando o braço direito não consegue responder.',
+    'O notch aparece em todas as telas, e nos ajustes você escolhe em quais.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
