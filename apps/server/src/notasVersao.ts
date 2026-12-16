@@ -74,6 +74,12 @@ const NOTAS: Record<string, string[]> = {
     'Tarefa que passa o trabalho para o segundo plano espera por ele, em vez de ir para revisão sem nada feito.',
     'Instalar numa VPS: as boas-vindas montam o comando com domínio ou Tailscale, e o celular diz por que um link não serve.',
   ],
+  '0.2.14': [
+    'O notch agora é só do braço direito: um Broto, o número do que pede você e avisos só dele, sem cobrir a câmera.',
+    'Aprove, responda perguntas e converse com o braço direito pelo notch, sem abrir o app.',
+    'O notch chegou ao Windows: uma ilha flutuante no topo da tela.',
+    'As perguntas dos agentes aparecem no Início, e o trabalho em segundo plano pode levar até 3 horas.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
