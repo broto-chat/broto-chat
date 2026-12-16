@@ -99,7 +99,7 @@ describe('o ajudante do notch no Windows', () => {
     expect(t.ultima().vista).toBe('recolhido')
     t.entra()
     expect(t.ultima().vista).toBe('aberto')
-    expect(t.a.area()).toEqual({ x: 20, y: 10, w: 660, h: 220 })
+    expect(t.a.area()).toEqual({ x: 20, y: 10, w: 660, h: 290 })
     t.a.age({ tipo: 'mouse', dentro: false })
     t.rel.anda(ESPERA_DA_SAIDA_MS - 1)
     expect(t.ultima().vista).toBe('aberto')
@@ -206,7 +206,7 @@ describe('o ajudante do notch no Windows', () => {
     expect(t.ultima().falha).toBe('recusada')
   })
 
-  test('a conversa tem a altura da aba e o encerrar esquece tudo', () => {
+  test('as duas abas têm a mesma altura e o encerrar esquece tudo', () => {
     const t = monta()
     t.a.recebe(BRACO)
     t.entra()

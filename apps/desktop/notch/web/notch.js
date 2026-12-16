@@ -192,7 +192,7 @@
   vistaPede.append(cartaoPede, fila)
   recorte.appendChild(vistaPede)
 
-  // a aba da conversa: as falas desta sessão e o campo
+  // a aba da conversa: as falas desta sessão
   const vistaConversa = el('div', 'vista')
   const cartaoConversa = el('div', 'cartao conversa')
   const falas = el('div', 'falas')
@@ -200,82 +200,62 @@
   vistaConversa.appendChild(cartaoConversa)
   recorte.appendChild(vistaConversa)
 
-  // o campo de texto: o mesmo texto nos dois lugares (o "tudo em dia" e a conversa)
-  let digitado = ''
-  const campos = []
-  function campo(id, rotulo) {
-    const f = el('form', 'campo')
-    const l = el('label', 'soLeitor', rotulo)
-    l.htmlFor = id
-    const i = el('input')
-    i.id = id
-    i.type = 'text'
-    i.autocomplete = 'off'
-    i.spellcheck = false
-    i.maxLength = 1000
-    const b = el('button', 'envia')
-    b.type = 'submit'
-    b.appendChild(icone(ENVIA, 16))
-    const nota = el('div', 'nota')
-    f.append(l, i, b, nota)
-    i.addEventListener('pointerdown', () => manda({ tipo: 'foco', sim: true }))
-    i.addEventListener('focus', () => manda({ tipo: 'foco', sim: true }))
-    i.addEventListener('blur', () => {
-      // trocar de um campo para o outro não larga o teclado
-      requestAnimationFrame(() => {
-        if (!campos.some((c) => c.input === document.activeElement)) manda({ tipo: 'foco', sim: false })
-      })
-    })
-    i.addEventListener('input', () => {
-      digitado = i.value
-      for (const c of campos) if (c.input !== i) c.input.value = digitado
-      avisaTexto()
-      atualizaCampos()
-    })
-    f.addEventListener('submit', (e) => {
-      e.preventDefault()
-      const t = digitado.trim()
-      if (!t || pareceSegredo(t) || cena?.falando || !cena?.braco) return
-      manda({ tipo: 'falar', texto: t })
-      digitado = ''
-      for (const c of campos) c.input.value = ''
-      avisaTexto()
-      atualizaCampos()
-    })
-    const c = { form: f, input: i, botao: b, nota }
-    campos.push(c)
-    return c
-  }
+  // o campo de pedir: um só, embaixo das duas abas, sempre à mão com o notch aberto
+  const campo = el('form', 'campo')
+  const rotuloCampo = el('label', 'soLeitor', 'Pedir algo para o braço direito')
+  rotuloCampo.htmlFor = 'pedir'
+  const entrada = el('input')
+  entrada.id = 'pedir'
+  entrada.type = 'text'
+  entrada.autocomplete = 'off'
+  entrada.spellcheck = false
+  entrada.maxLength = 1000
+  const envia = el('button', 'envia')
+  envia.type = 'submit'
+  envia.appendChild(icone(ENVIA, 16))
+  const nota = el('div', 'nota')
+  campo.append(rotuloCampo, entrada, envia, nota)
+  recorte.appendChild(campo)
+  entrada.addEventListener('pointerdown', () => manda({ tipo: 'foco', sim: true }))
+  entrada.addEventListener('focus', () => manda({ tipo: 'foco', sim: true }))
+  entrada.addEventListener('blur', () => manda({ tipo: 'foco', sim: false }))
+  entrada.addEventListener('input', () => {
+    avisaTexto()
+    atualizaCampo()
+  })
+  campo.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const t = entrada.value.trim()
+    if (!t || pareceSegredo(t) || cena?.falando || !cena?.braco) return
+    manda({ tipo: 'falar', texto: t })
+    entrada.value = ''
+    avisaTexto()
+    atualizaCampo()
+  })
   // com texto escrito, o notch não recolhe quando o mouse sai (o texto se perderia); vazio, recolhe
   let temTexto = false
   function avisaTexto() {
-    const tem = digitado.trim() !== ''
+    const tem = entrada.value.trim() !== ''
     if (tem === temTexto) return
     temTexto = tem
     manda({ tipo: 'texto', tem })
   }
-  const campoVazio = campo('pedirVazio', 'Pedir algo para o braço direito')
-  const campoConversa = campo('pedirConversa', 'Mensagem para o braço direito')
-  vazio.appendChild(campoVazio.form)
-  cartaoConversa.appendChild(campoConversa.form)
-
-  function atualizaCampos() {
+  function atualizaCampo() {
     const nome = cena?.braco?.nome || 'Seiva'
+    const digitado = entrada.value
     const segredo = pareceSegredo(digitado)
     const ocupado = !!cena?.falando
-    for (const c of campos) {
-      attr(c.input, 'placeholder', `Pedir algo para ${comArtigo(nome)}`)
-      c.input.disabled = ocupado || !cena?.braco
-      c.botao.disabled = ocupado || !digitado.trim() || segredo || !cena?.braco
-      attr(c.botao, 'aria-label', `Enviar para ${comArtigo(nome)}`)
-      c.form.classList.toggle('segredo', segredo)
-      texto(
-        c.nota,
-        segredo
-          ? 'Isso parece uma senha ou chave e não vai ser enviado.'
-          : 'Não digite senhas nem chaves aqui. Segredos ficam no cofre.',
-      )
-    }
+    attr(entrada, 'placeholder', `Pedir algo para ${comArtigo(nome)}`)
+    entrada.disabled = ocupado || !cena?.braco
+    envia.disabled = ocupado || !digitado.trim() || segredo || !cena?.braco
+    attr(envia, 'aria-label', `Enviar para ${comArtigo(nome)}`)
+    campo.classList.toggle('segredo', segredo)
+    texto(
+      nota,
+      segredo
+        ? 'Isso parece uma senha ou chave e não vai ser enviado.'
+        : 'Não digite senhas nem chaves aqui. Segredos ficam no cofre.',
+    )
   }
 
   // ---- o pedido da vez ----
@@ -638,19 +618,17 @@
     vistaPede.inert = !(aberta && !naConversa)
     vistaConversa.inert = !(aberta && naConversa)
     topo.inert = !aberta
+    campo.inert = !aberta
 
     desenhaPedidos()
     desenhaConversa()
     // recolhido: o texto digitado não fica para depois
     if (vista === 'recolhido' && vistaAntes !== 'recolhido') {
-      digitado = ''
+      entrada.value = ''
       temTexto = false
-      for (const c of campos) {
-        c.input.value = ''
-        c.input.blur()
-      }
+      entrada.blur()
     }
-    atualizaCampos()
+    atualizaCampo()
     // o elemento pode ter acabado de mudar: o gesto vem no quadro seguinte
     const abriu = aberta && vistaAntes !== 'aberto'
     requestAnimationFrame(() => gestosDaCena(abriu))
