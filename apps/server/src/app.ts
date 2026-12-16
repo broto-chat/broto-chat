@@ -30,6 +30,7 @@ import {
   type EscolhaDeConta,
   escopoDoMotor,
   type GanchosGestao,
+  lerLaco,
   linhaDeAnexos,
   Motor,
   nomeDeHabilidade,
@@ -106,6 +107,7 @@ import {
   type Mudanca,
   marcadosNoTexto,
   montaCaixa,
+  montaLaco,
   montaOperacao,
   PERMISSOES,
   type Permissao,
@@ -125,6 +127,7 @@ import {
   podeReduzir,
   quandoGithub,
   quemRespondeSemMarca,
+  type RespostaLaco,
   type RespostaSaude,
   type Rotina,
   redige,
@@ -2881,6 +2884,54 @@ export function criaApp(d: Dependencias) {
       verificacoes: db.eventos(ws.id, 1000, { tipo: 'contrato.verificado', desde: agora - 30 * 86_400_000 }),
     })
     return c.json(painel)
+  })
+
+  // o laço de um projeto: entregas por semana, reversões, contrato e o que falta para juntar sozinho
+  const cacheLaco = new Map<string, { em: number; r: RespostaLaco }>()
+  w.get('/operacao/laco', async (c) => {
+    const ws = c.get('workspace')
+    const repo = c.req.query('repo') ?? ''
+    const agora = Date.now()
+    const eventos = db.eventos(ws.id, 1000, { tipo: 'contrato.verificado', desde: agora - 30 * 86_400_000 })
+    const doRepo = eventos.filter((e) => e.dados.repositorio === repo)
+    if (!doRepo.length) return c.json({ erro: 'projeto sem verificações neste time' }, 404)
+    const chave = `${ws.id}:${repo}`
+    const guardado = cacheLaco.get(chave)
+    if (guardado && agora - guardado.em < 5 * 60_000) return c.json(guardado.r)
+    const token = await apps.tokenGithubDoTime(ws.id).catch(() => null)
+    let r: RespostaLaco
+    if (!token) r = { ok: false, motivo: 'ligue o GitHub do time para ver as entregas deste projeto' }
+    else {
+      const lido = await lerLaco({
+        repositorio: repo,
+        token,
+        agora,
+        ...(d.buscaGithub
+          ? {
+              rede: {
+                fetch: (u, i) => (d.buscaGithub as typeof fetch)(u, i),
+                resolver: async () => ['140.82.112.6'],
+              },
+            }
+          : {}),
+      })
+      r = lido.ok
+        ? {
+            ok: true,
+            laco: montaLaco({
+              repositorio: repo,
+              principal: lido.principal,
+              contrato: lido.contrato,
+              commits: lido.commits,
+              verificacoes: doRepo.slice(0, 20).map((e) => e.dados.ok === true),
+              agora,
+            }),
+          }
+        : { ok: false, motivo: lido.motivo }
+    }
+    cacheLaco.set(chave, { em: agora, r })
+    if (cacheLaco.size > 200) cacheLaco.delete(cacheLaco.keys().next().value as string)
+    return c.json(r)
   })
 
   w.post('/caixa/vista', (c) => {

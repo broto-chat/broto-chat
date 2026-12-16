@@ -3,6 +3,7 @@
  * juntado sozinho: o contrato do ramo principal, o histórico dele e os arquivos do PR. O agente
  * mexe no clone (refs, origin, arquivos), mas não no que o GitHub devolve ao token do servidor.
  */
+import { type CommitDoLaco, ehReversao } from '@broto/tipos'
 import { type ContratoProjeto, validaContrato } from '@broto/tipos/contrato'
 import { buscaSegura, type OpcoesRede } from './destinoSeguro'
 
@@ -117,10 +118,83 @@ export async function lerRemoto(p: PedidoRemoto): Promise<ResultadoRemoto> {
       contrato,
       historico: {
         entregas: titulos.length,
-        reversoes: titulos.filter((t) => /^Revert\b|^reverte?\b/i.test(t)).length,
+        reversoes: titulos.filter(ehReversao).length,
       },
       pr: { numero, sha: pr.head.sha, base: pr.base.ref, arquivos },
     }
+  } catch (e) {
+    return { ok: false, motivo: `não consegui ler o GitHub (${e instanceof Error ? e.message : 'erro'})` }
+  }
+}
+
+const SEMANAS_LIDAS_MS = 56 * 86_400_000
+const MAX_PAGINAS_COMMITS = 5
+
+export type LeituraLaco =
+  | { ok: true; principal: string; contrato: ContratoProjeto | null; commits: CommitDoLaco[] }
+  | { ok: false; motivo: string }
+
+/** O ramo principal das últimas 8 semanas e o contrato dele, para o painel do laço. */
+export async function lerLaco(p: {
+  repositorio: string
+  token: string
+  agora?: number
+  rede?: Omit<OpcoesRede, 'confere'>
+}): Promise<LeituraLaco> {
+  const repo = p.repositorio
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { ok: false, motivo: `repositório inválido (${repo})` }
+  const cabecalhos = {
+    authorization: `Bearer ${p.token}`,
+    accept: 'application/vnd.github+json',
+    'user-agent': 'broto',
+    'x-github-api-version': '2022-11-28',
+  }
+  const pega = (caminho: string, accept?: string) =>
+    buscaSegura(
+      `${API}${caminho}`,
+      { headers: accept ? { ...cabecalhos, accept } : cabecalhos },
+      p.rede ?? {},
+    )
+  try {
+    const r = await pega(`/repos/${repo}`)
+    if (r.status === 404) return { ok: false, motivo: 'o GitHub do time não enxerga este repositório' }
+    if (!r.ok) return { ok: false, motivo: `o GitHub respondeu ${r.status}` }
+    const { default_branch: principal } = (await r.json()) as { default_branch?: string }
+    if (!principal) return { ok: false, motivo: 'o GitHub não disse qual é o ramo principal' }
+
+    let contrato: ContratoProjeto | null = null
+    const lido = await pega(
+      `/repos/${repo}/contents/broto.json?ref=${encodeURIComponent(principal)}`,
+      'application/vnd.github.raw+json',
+    )
+    if (lido.status === 200) {
+      try {
+        const v = validaContrato(JSON.parse(await lido.text()))
+        if (v.ok) contrato = v.contrato
+      } catch {
+        contrato = null
+      }
+    }
+
+    const desde = new Date((p.agora ?? Date.now()) - SEMANAS_LIDAS_MS).toISOString()
+    const commits: CommitDoLaco[] = []
+    for (let pagina = 1; pagina <= MAX_PAGINAS_COMMITS; pagina++) {
+      const c = await pega(
+        `/repos/${repo}/commits?sha=${encodeURIComponent(principal)}&since=${encodeURIComponent(desde)}&per_page=100&page=${pagina}`,
+      )
+      if (!c.ok) return { ok: false, motivo: `o GitHub respondeu ${c.status} ao ler os commits` }
+      const lote = (await c.json()) as {
+        parents?: unknown[]
+        commit: { message: string; committer?: { date?: string } }
+      }[]
+      for (const x of lote) {
+        if ((x.parents?.length ?? 1) >= 2) continue
+        const em = Date.parse(x.commit.committer?.date ?? '')
+        if (Number.isFinite(em)) commits.push({ em, titulo: x.commit.message.split('\n')[0] ?? '' })
+      }
+      if (lote.length < 100) break
+    }
+    return { ok: true, principal, contrato, commits }
   } catch (e) {
     return { ok: false, motivo: `não consegui ler o GitHub (${e instanceof Error ? e.message : 'erro'})` }
   }

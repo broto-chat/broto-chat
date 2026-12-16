@@ -41,6 +41,7 @@ import type {
   Proposta,
   Provedor,
   RegrasCerebro,
+  RespostaLaco,
   RespostaSaude,
   Rotina,
   SaudeServidor,
@@ -836,6 +837,8 @@ export const api = {
   apagaItemCofre: (ws: string, id: string) => pede('DELETE', w(ws, `/cofre/${id}`)),
   caixa: (ws: string) => pede<Caixa>('GET', w(ws, '/caixa')),
   operacao: (ws: string) => pede<PainelOperacao>('GET', w(ws, '/operacao')),
+  lacoDoProjeto: (ws: string, repo: string) =>
+    pede<RespostaLaco>('GET', w(ws, `/operacao/laco?repo=${encodeURIComponent(repo)}`)),
   caixaVista: (ws: string) => pede<Caixa>('POST', w(ws, '/caixa/vista')),
   caixaArquiva: (ws: string, chaves: string[]) => pede<Caixa>('POST', w(ws, '/caixa/arquiva'), { chaves }),
   resumo: (ws: string, dispositivo: string) =>

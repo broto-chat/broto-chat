@@ -6688,3 +6688,91 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 .time-secao > h3:first-of-type {
   margin-top: 4px;
 }
+
+/* o laço de um projeto, aberto a partir do painel de operação */
+.operacao-projetos li.operacao-projeto {
+  display: block;
+  padding: 0;
+}
+.operacao-projeto-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.operacao-projeto-linha:hover .operacao-repo {
+  text-decoration: underline;
+}
+.laco {
+  display: grid;
+  gap: 14px;
+  padding: 10px 0 14px;
+}
+.laco-vazio {
+  padding: 4px 0 12px;
+}
+.laco-numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+}
+.laco-numeros p {
+  margin: 0;
+}
+.laco-numeros strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.laco-semanas {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.laco-barras {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  height: 96px;
+  align-items: end;
+}
+.laco-semana {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+  gap: 4px;
+  text-align: center;
+}
+.laco-barra {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 2px;
+  border-radius: var(--raio-chip) var(--raio-chip) 0 0;
+  background: var(--acento);
+  overflow: hidden;
+}
+.laco-reversao {
+  display: block;
+  min-height: 2px;
+  background: var(--erro);
+}
+.laco-juntar p {
+  margin: 0;
+}
+.laco-falta {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.laco-passo {
+  font-size: 13px;
+}

@@ -113,7 +113,7 @@
       "id": "trabalho-operacao",
       "nome": "Operação",
       "rota": "/trabalho/operacao",
-      "oQue": "O time inteiro de uma vez: capacidade em uso, quem faz o quê, a fila em ordem e os contratos dos projetos."
+      "oQue": "O time inteiro de uma vez: capacidade em uso, quem faz o quê, a fila em ordem e os contratos dos projetos, cada um com o seu laço: entregas por semana, reversões e o que falta para juntar sozinho."
     },
     {
       "id": "biblioteca-arquivos",

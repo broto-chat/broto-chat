@@ -5,6 +5,7 @@ import { vai } from '../rota'
 import { ouveAvisos, useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Etiqueta, quando } from '../ui/base'
+import { LacoProjeto } from './LacoProjeto'
 
 const PRIORIDADE: Record<PrioridadeFila, string> = {
   conversa: 'pedido numa conversa',
@@ -24,6 +25,7 @@ const pct = (a: number, b: number) => `${b ? Math.round((a / b) * 100) : 0}%`
 export function Operacao() {
   const ws = useEstado((e) => e.ws) as string
   const [p, setP] = useState<PainelOperacao | null>(null)
+  const [aberto, setAberto] = useState<string | null>(null)
   useEffect(() => {
     let vivo = true
     const carrega = () =>
@@ -125,18 +127,26 @@ export function Operacao() {
         {p.projetos.length ? (
           <ul className="operacao-projetos">
             {p.projetos.map((r) => (
-              <li key={r.repositorio}>
-                <strong className="operacao-repo">{r.repositorio}</strong>
-                <span>
-                  {pct(r.passaram, r.verificacoes)} passaram
-                  <span className="discreto"> · {r.verificacoes} verificações</span>
-                </span>
-                <span className="discreto pequeno">
-                  {r.portoesQueFalham.length
-                    ? `mais falha: ${r.portoesQueFalham.map((x) => `${x.nome} (${x.vezes})`).join(', ')}`
-                    : 'nada falhando'}
-                </span>
-                <span className="discreto pequeno">{quando(r.ultimaEm)}</span>
+              <li key={r.repositorio} className="operacao-projeto">
+                <button
+                  type="button"
+                  className="operacao-projeto-linha"
+                  aria-expanded={aberto === r.repositorio}
+                  onClick={() => setAberto(aberto === r.repositorio ? null : r.repositorio)}
+                >
+                  <strong className="operacao-repo">{r.repositorio}</strong>
+                  <span>
+                    {pct(r.passaram, r.verificacoes)} passaram
+                    <span className="discreto"> · {r.verificacoes} verificações</span>
+                  </span>
+                  <span className="discreto pequeno">
+                    {r.portoesQueFalham.length
+                      ? `mais falha: ${r.portoesQueFalham.map((x) => `${x.nome} (${x.vezes})`).join(', ')}`
+                      : 'nada falhando'}
+                  </span>
+                  <span className="discreto pequeno">{quando(r.ultimaEm)}</span>
+                </button>
+                {aberto === r.repositorio && <LacoProjeto ws={ws} repositorio={r.repositorio} />}
               </li>
             ))}
           </ul>

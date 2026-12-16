@@ -61,6 +61,7 @@ export {
   type SituacaoDoTime,
 } from './motor'
 export { demo } from './provedores/demo'
+export { type LeituraLaco, lerLaco } from './remotoGithub'
 export {
   avisoDeHardware,
   type Capacidade,
