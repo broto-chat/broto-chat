@@ -28,7 +28,6 @@ final class GeometriaTests: XCTestCase {
     XCTAssertTrue(macComNotch.temNotch)
     let p = posicao(em: macComNotch)
     XCTAssertEqual(p.notch, CGRect(x: 662, y: 950, width: 188, height: 32))
-    XCTAssertTrue(p.temNotch)
     // uma orelha de 44 pt de cada lado, encostada no topo
     XCTAssertEqual(p.ilha, CGRect(x: 618, y: 950, width: 276, height: 32))
     // painel do tamanho do notch aberto, centrado no notch e colado no topo
@@ -47,25 +46,21 @@ final class GeometriaTests: XCTestCase {
     XCTAssertEqual(posicao(em: t).notch, CGRect(x: 400, y: 570, width: 200, height: 30))
   }
 
-  func testSemNotchViraPilulaCentradaNaBarra() {
+  func testSemNotchDesenhaUmNotchDaAlturaDaBarra() {
     XCTAssertFalse(macSemNotch.temNotch)
     let p = posicao(em: macSemNotch)
-    XCTAssertNil(p.notch)
-    XCTAssertFalse(p.temNotch)
-    XCTAssertEqual(p.ilha.midX, 720)
-    XCTAssertEqual(p.ilha.width, Medidas.larguraPilula)
-    // dentro da barra de menu (24 pt), com folga em cima e embaixo
-    XCTAssertEqual(p.ilha.maxY, 900 - Medidas.folgaPilula)
-    XCTAssertEqual(p.ilha.minY, 876 + Medidas.folgaPilula)
+    // o mesmo jeito do notch de verdade: largura padrão, centrado, encostado no topo, da altura da
+    // barra de menu (24 pt), com uma aba de cada lado
+    XCTAssertEqual(p.notch, CGRect(x: 720 - 92, y: 876, width: 184, height: 24))
+    XCTAssertEqual(p.ilha, CGRect(x: 720 - 92 - 44, y: 876, width: 272, height: 24))
     XCTAssertTrue(p.painel.contains(p.ilha))
   }
 
   func testMonitorExternoUsaAsCoordenadasDele() {
     let p = posicao(em: externo)
-    XCTAssertNil(p.notch)
-    XCTAssertEqual(p.ilha.midX, 1512 + 1280)
-    XCTAssertEqual(p.ilha.maxY, 1240 - Medidas.folgaPilula)
-    XCTAssertEqual(p.ilha.height, 25 - 2 * Medidas.folgaPilula)
+    XCTAssertEqual(p.notch.midX, 1512 + 1280)
+    XCTAssertEqual(p.ilha.maxY, 1240)
+    XCTAssertEqual(p.ilha.height, 25)
     XCTAssertEqual(p.painel.maxY, 1240)
     XCTAssertTrue(externo.quadro.contains(p.painel))
   }
@@ -75,7 +70,7 @@ final class GeometriaTests: XCTestCase {
       id: nil, quadro: CGRect(x: 0, y: 0, width: 1440, height: 900),
       visivel: CGRect(x: 0, y: 0, width: 1440, height: 900), topoSeguro: 0, auxEsquerda: nil, auxDireita: nil)
     XCTAssertEqual(alturaDaBarra(t, padrao: 24), 24)
-    XCTAssertEqual(posicao(em: t, alturaBarra: 24).ilha.height, 24 - 2 * Medidas.folgaPilula)
+    XCTAssertEqual(posicao(em: t, alturaBarra: 24).ilha.height, 24)
   }
 
   func testAreaSeguraSemAreasAuxiliaresEUmNotchDeLarguraPadrao() {
@@ -94,7 +89,7 @@ final class GeometriaTests: XCTestCase {
       auxEsquerda: CGRect(x: 0, y: 950, width: 0, height: 32),
       auxDireita: CGRect(x: 1512, y: 950, width: 0, height: 32))
     XCTAssertNil(t.vaoMedido)
-    XCTAssertEqual(posicao(em: t).notch?.width, Medidas.larguraNotchPadrao)
+    XCTAssertEqual(posicao(em: t).notch.width, Medidas.larguraNotchPadrao)
   }
 
   func testVaoDeLarguraZeroNaoViraATelaInteira() {
@@ -105,7 +100,7 @@ final class GeometriaTests: XCTestCase {
       auxDireita: CGRect(x: 756, y: 950, width: 756, height: 32))
     XCTAssertNil(t.vaoMedido)
     let p = posicao(em: t)
-    XCTAssertEqual(p.notch?.width, Medidas.larguraNotchPadrao)
+    XCTAssertEqual(p.notch.width, Medidas.larguraNotchPadrao)
     XCTAssertEqual(p.ilha.width, Medidas.larguraNotchPadrao + 2 * Medidas.abaRecolhida)
     XCTAssertEqual(p.painel.width, Medidas.larguraAberta)
   }
@@ -122,7 +117,7 @@ final class GeometriaTests: XCTestCase {
     XCTAssertTrue(t.quadro.contains(p.painel))
     XCTAssertTrue(t.quadro.contains(p.ilha))
     XCTAssertEqual(p.painel.minX, 0)
-    XCTAssertTrue(p.painel.contains(p.notch!))
+    XCTAssertTrue(p.painel.contains(p.notch))
   }
 
   func testTelaEstreitaComNotchNaoPoePainelNemIlhaParaFora() {
@@ -235,7 +230,7 @@ final class AreaDaVistaTests: XCTestCase {
     let v = areaDaVista(p, .aberto)
     XCTAssertEqual(v.width, 660)
     XCTAssertEqual(v.height, CGFloat(252))
-    XCTAssertEqual(v.midX, p.notch!.midX, accuracy: 0.5)
+    XCTAssertEqual(v.midX, p.notch.midX, accuracy: 0.5)
     XCTAssertEqual(v.maxY, p.painel.maxY)
   }
 
@@ -257,7 +252,7 @@ final class AreaDaVistaTests: XCTestCase {
   func testAvisoCrescePraBaixoCentradoNoNotchSemSairDoPainel() {
     let p = posicao(em: tela)
     let a = areaDaVista(p, .aviso)
-    XCTAssertEqual(a.midX, p.notch!.midX, accuracy: 0.5)
+    XCTAssertEqual(a.midX, p.notch.midX, accuracy: 0.5)
     XCTAssertEqual(a.maxY, p.painel.maxY)
     XCTAssertEqual(a.width, Medidas.larguraAviso)
     XCTAssertEqual(a.height, 38 + Medidas.alturaAvisoExtra)

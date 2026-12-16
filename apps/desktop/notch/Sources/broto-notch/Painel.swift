@@ -21,14 +21,11 @@ final class PainelNotch: NSPanel {
 /// `notch` (#000) quando ele existir em packages/tokens.
 let corDoNotch = NSColor.black
 
-/// Desenha a ilha recolhida: preta, como o notch. Com notch, os cantos de cima são retos (ela sai
-/// da borda da tela) e os de baixo, redondos; sem notch, uma pílula.
+/// Desenha a ilha recolhida: preta, como o notch. Os cantos de cima são retos (ela sai da borda da
+/// tela) e os de baixo, redondos, com ou sem notch de verdade.
 final class VistaIlha: NSView {
   var ilha: CGRect = .zero {
     didSet { if ilha != oldValue { needsDisplay = true } }
-  }
-  var temNotch = true {
-    didSet { if temNotch != oldValue { needsDisplay = true } }
   }
 
   override var isOpaque: Bool { false }
@@ -36,11 +33,7 @@ final class VistaIlha: NSView {
   override func draw(_ dirtyRect: NSRect) {
     guard !ilha.isEmpty else { return }
     corDoNotch.setFill()
-    if temNotch {
-      caminhoComCantosDeBaixo(ilha, raio: min(ilha.height / 3, 12)).fill()
-    } else {
-      NSBezierPath(roundedRect: ilha, xRadius: ilha.height / 2, yRadius: ilha.height / 2).fill()
-    }
+    caminhoComCantosDeBaixo(ilha, raio: min(ilha.height / 3, 12)).fill()
   }
 
   private func caminhoComCantosDeBaixo(_ r: CGRect, raio: CGFloat) -> NSBezierPath {
@@ -214,7 +207,6 @@ final class Notch {
       painel.setFrame(p.painel, display: false)
       // com a página, é ela que desenha; sem ela, a ilha preta
       vista.ilha = pagina == nil ? p.ilha.offsetBy(dx: -p.painel.minX, dy: -p.painel.minY) : .zero
-      vista.temNotch = p.temNotch
       empurra()
     }
     // a tela da barra de menu é a origem das coordenadas CG

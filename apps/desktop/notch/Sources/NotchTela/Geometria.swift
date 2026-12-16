@@ -56,12 +56,9 @@ public enum Medidas {
   public static let alturaAberta: CGFloat = 340
   /// recolhido: uma orelha de cada lado do notch, para o braço direito e o "pede você"
   public static let abaRecolhida: CGFloat = 44
-  /// notch sem as áreas auxiliares medidas: a largura dos MacBook com notch
+  /// notch sem as áreas auxiliares medidas, ou desenhado em tela sem notch: a largura dos MacBook
+  /// com notch
   public static let larguraNotchPadrao: CGFloat = 184
-  /// sem notch: a pílula no topo
-  public static let larguraPilula: CGFloat = 180
-  /// folga da pílula até a borda de cima e até a de baixo da barra de menu
-  public static let folgaPilula: CGFloat = 4
   /// barra de menu quando ela está escondida (some sozinha ou tela cheia)
   public static let alturaBarraPadrao: CGFloat = 24
 }
@@ -70,40 +67,29 @@ public enum Medidas {
 public struct Posicao: Equatable {
   /// o quadro do painel (NSPanel.setFrame)
   public let painel: CGRect
-  /// a ilha recolhida, o que aparece: o notch com uma aba de cada lado para o broto do time, ou a
-  /// pílula em tela sem notch. É também a área do mouse: dentro dela o painel recebe o clique;
-  /// fora, o clique atravessa para a janela de baixo.
+  /// a ilha recolhida, o que aparece: o notch com uma aba de cada lado para o broto do time. É
+  /// também a área do mouse: dentro dela o painel recebe o clique; fora, o clique atravessa para a
+  /// janela de baixo.
   public let ilha: CGRect
-  /// o notch de verdade, medido; nil em tela sem notch
-  public let notch: CGRect?
-
-  public var temNotch: Bool { notch != nil }
+  /// o notch: o de verdade, medido, ou, em tela sem notch, um desenhado da altura da barra de menu
+  public let notch: CGRect
 }
 
 /// Calcula onde fica o notch na tela.
 /// - Com notch: o notch é o vão entre as duas áreas auxiliares, da altura da área segura do topo.
-///   Sem as áreas medidas, a largura padrão, centrado. A ilha é ele com uma aba de 72 pt de cada
-///   lado, para o broto do time (passo 3).
-/// - Sem notch (Mac sem notch ou monitor externo): uma pílula centralizada dentro da barra de
-///   menu. A área do mouse não cresce além dela, para não roubar clique da janela de baixo.
+///   Sem as áreas medidas, a largura padrão, centrado.
+/// - Sem notch (Mac sem notch ou monitor externo): um notch desenhado, da largura padrão e da
+///   altura da barra de menu, centrado. A ilha tem o mesmo jeito nos dois casos.
+/// A ilha é o notch com uma aba de cada lado, para o broto do time (passo 3).
 public func posicao(em tela: DadosTela, alturaBarra: CGFloat = Medidas.alturaBarraPadrao) -> Posicao {
   let q = tela.quadro
-  if tela.temNotch {
-    let altura = tela.topoSeguro
-    let largura = min(Medidas.larguraNotchPadrao, q.width)
-    let vao = tela.vaoMedido ?? (q.midX - largura / 2, largura)
-    let notch = CGRect(x: vao.x, y: q.maxY - altura, width: vao.largura, height: altura)
-    let ilha = notch.insetBy(dx: -Medidas.abaRecolhida, dy: 0).intersection(q)
-    let painel = painelCentrado(em: notch.midX, quadro: q, largura: max(Medidas.larguraAberta, ilha.width))
-    return Posicao(painel: painel, ilha: ilha, notch: notch)
-  }
-  let barra = alturaDaBarra(tela, padrao: alturaBarra)
-  let alturaPilula = max(barra - 2 * Medidas.folgaPilula, 8)
-  let pilula = CGRect(
-    x: q.midX - Medidas.larguraPilula / 2, y: q.maxY - Medidas.folgaPilula - alturaPilula,
-    width: Medidas.larguraPilula, height: alturaPilula)
-  let painel = painelCentrado(em: q.midX, quadro: q, largura: Medidas.larguraAberta)
-  return Posicao(painel: painel, ilha: pilula, notch: nil)
+  let altura = tela.temNotch ? tela.topoSeguro : alturaDaBarra(tela, padrao: alturaBarra)
+  let largura = min(Medidas.larguraNotchPadrao, q.width)
+  let vao = (tela.temNotch ? tela.vaoMedido : nil) ?? (q.midX - largura / 2, largura)
+  let notch = CGRect(x: vao.x, y: q.maxY - altura, width: vao.largura, height: altura)
+  let ilha = notch.insetBy(dx: -Medidas.abaRecolhida, dy: 0).intersection(q)
+  let painel = painelCentrado(em: notch.midX, quadro: q, largura: max(Medidas.larguraAberta, ilha.width))
+  return Posicao(painel: painel, ilha: ilha, notch: notch)
 }
 
 /// A altura da barra de menu nesta tela. Escondida (some sozinha ou tela cheia), a padrão.
@@ -215,13 +201,13 @@ public func areaDaVista(_ p: Posicao, _ v: AreaVista, conteudo: ConteudoAberto =
   case .aberto:
     let largura = min(max(larguraDoAberto(conteudo), p.ilha.width), p.painel.width)
     let altura = min(alturaDoAberto(faixa: p.ilha.height, conteudo), p.painel.height)
-    let meio = p.notch?.midX ?? p.ilha.midX
+    let meio = p.notch.midX
     let x = min(max(meio - largura / 2, p.painel.minX), p.painel.maxX - largura)
     return CGRect(x: x, y: p.painel.maxY - altura, width: largura, height: altura)
   case .aviso:
     let largura = min(max(p.ilha.width, Medidas.larguraAviso), p.painel.width)
     let altura = min(p.ilha.height + Medidas.alturaAvisoExtra, p.painel.height)
-    let meio = p.notch?.midX ?? p.ilha.midX
+    let meio = p.notch.midX
     let x = min(max(meio - largura / 2, p.painel.minX), p.painel.maxX - largura)
     return CGRect(x: x, y: p.painel.maxY - altura, width: largura, height: altura)
   }
