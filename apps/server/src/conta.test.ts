@@ -92,6 +92,10 @@ describe('conta, convites e preferências', () => {
     expect(p.dados.nome).toBe('Rita L.')
     expect(p.dados.idioma).toBe('en')
     expect((await dona('PATCH', '/api/conta', { foto: 'data:text/html;base64,x' })).status).toBe(400)
+    expect((await dona('PATCH', '/api/conta', { foto: 'icone:estrela:bleu' })).dados.foto).toBe(
+      'icone:estrela:bleu',
+    )
+    expect((await dona('PATCH', '/api/conta', { foto: 'icone:<svg>:bleu' })).status).toBe(400)
   })
 
   test('sessões listam o navegador e um token pessoal entra pela API', async () => {

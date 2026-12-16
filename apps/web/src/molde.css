@@ -439,12 +439,30 @@ body {
   display: inline-grid;
   place-items: center;
   border-radius: 28%;
-  background: color-mix(in srgb, var(--cor-ws) 26%, var(--superficie));
-  border: 1px solid color-mix(in srgb, var(--cor-ws) 45%, transparent);
-  color: var(--texto);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1;
+  overflow: hidden;
+  object-fit: cover;
+}
+.marca-workspace .icone-perfil {
+  width: 100%;
+  height: 100%;
+}
+.marca-com-pedido {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+.marca-pede-logo {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--principal);
+  color: var(--sobre-principal);
+  box-shadow: 0 0 0 2px var(--fundo);
 }
 .menu-workspaces {
   z-index: 60;
@@ -6780,4 +6798,17 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
   align-self: flex-start;
   margin: 2px 0 0 4px;
   font-size: 12.5px;
+}
+.trilho-time:has(> .avatar-pessoa.foto) {
+  overflow: hidden;
+  padding: 0;
+}
+.trilho-time > .avatar-pessoa.foto {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.trilho-vivo.trilho-conta-pede {
+  top: -2px;
+  right: -2px;
 }

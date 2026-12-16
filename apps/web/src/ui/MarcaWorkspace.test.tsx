@@ -1,28 +1,26 @@
 import { describe, expect, test } from 'bun:test'
+import { simboloDoId } from '@broto/tipos'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { corDoWorkspace, MarcaWorkspace } from './MarcaWorkspace'
+import { MarcaWorkspace } from './MarcaWorkspace'
 
 describe('marca do workspace', () => {
-  test('a mesma cor para o mesmo id, e ids em sequência caem em cores diferentes', () => {
-    expect(corDoWorkspace('0mxo1wtgtmmgx8g')).toBe(corDoWorkspace('0mxo1wtgtmmgx8g'))
-    const cores = new Set(
-      ['0mxo1wtgtmmgx8g', '0mxo2380nwhpfg7', '0mxo23tgfnf8ta5', '0mxo3a1b2c3d4e5'].map(corDoWorkspace),
+  test('a logo vem antes do símbolo', () => {
+    const h = renderToStaticMarkup(
+      <MarcaWorkspace id="x" simbolo="icone:estrela:bleu" logo="data:image/png;base64,abc" />,
     )
-    expect(cores.size).toBeGreaterThanOrEqual(3)
+    expect(h).toContain('<img')
+    expect(h).not.toContain('agente-bleu')
   })
 
-  test('mostra as iniciais e a cor', () => {
-    const h = renderToStaticMarkup(<MarcaWorkspace id="x" nome="Estúdio Norte" />)
-    expect(h).toContain('EN')
-    expect(h).toContain('--cor-ws')
+  test('sem logo, o símbolo escolhido', () => {
+    expect(renderToStaticMarkup(<MarcaWorkspace id="x" simbolo="icone:estrela:bleu" />)).toContain(
+      '--cor-perfil:var(--agente-bleu)',
+    )
   })
 
-  test('a cor escolhida para o workspace vale; inválida, volta à do id', () => {
-    expect(renderToStaticMarkup(<MarcaWorkspace id="x" nome="A" cor="#7c5cff" />)).toContain(
-      '--cor-ws:#7c5cff',
-    )
-    expect(renderToStaticMarkup(<MarcaWorkspace id="x" nome="A" cor="red" />)).toContain(
-      `--cor-ws:${corDoWorkspace('x')}`,
-    )
+  test('sem símbolo, ou com o Broto, o tirado do id', () => {
+    const doId = `--cor-perfil:var(--agente-${simboloDoId('x').cor})`
+    expect(renderToStaticMarkup(<MarcaWorkspace id="x" />)).toContain(doId)
+    expect(renderToStaticMarkup(<MarcaWorkspace id="x" simbolo="icone:mascote:ouro" />)).toContain(doId)
   })
 })

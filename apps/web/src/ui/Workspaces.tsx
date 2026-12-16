@@ -7,7 +7,6 @@ import { Icone } from './Icone'
 import { MarcaWorkspace } from './MarcaWorkspace'
 import { Modal } from './Modal'
 
-// cores vivas e bem diferentes entre si: cinza, creme, tinta e marrom somem no escuro; âmbre parece ouro
 /**
  * No alto da lista: em qual time a pessoa está e a troca para os outros, sem passar pelas
  * configurações. "Novo workspace" cria e já entra nele.
@@ -20,6 +19,8 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
   if (!painel || !conta?.pessoa) return null
   const atual = painel.workspace
   const todos = conta.workspaces ?? []
+  // sem logo, quem pode mudar o workspace vê o pedido no quadradinho e no menu
+  const pedeLogo = !atual.ajustes.logo && painel.permissoes.includes('workspace.ajustes')
   const cargo = (c: string) => (c === 'dono' ? 'Dono' : c === 'admin' ? 'Admin' : 'Membro')
   return (
     <div className={`seletor-workspace ${compacto ? 'compacto' : ''}`}>
@@ -31,12 +32,19 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
         aria-label={`Workspace ${atual.nome}. Trocar de workspace`}
         onClick={() => setAberto((v) => !v)}
       >
-        <MarcaWorkspace
-          id={atual.id}
-          nome={atual.nome}
-          cor={atual.ajustes.cor}
-          tamanho={compacto ? 30 : 26}
-        />
+        <span className="marca-com-pedido">
+          <MarcaWorkspace
+            id={atual.id}
+            simbolo={atual.ajustes.simbolo}
+            logo={atual.ajustes.logo}
+            tamanho={compacto ? 30 : 26}
+          />
+          {pedeLogo && (
+            <span className="marca-pede-logo">
+              <Icone nome="mais" tamanho={10} />
+            </span>
+          )}
+        </span>
         {!compacto && (
           <>
             <span className="seletor-workspace-nome">{atual.nome}</span>
@@ -68,8 +76,8 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
               >
                 <MarcaWorkspace
                   id={w.id}
-                  nome={w.nome}
-                  cor={w.id === atual.id ? atual.ajustes.cor : w.ajustes?.cor}
+                  simbolo={(w.id === atual.id ? atual : w).ajustes?.simbolo}
+                  logo={(w.id === atual.id ? atual : w).ajustes?.logo}
                   tamanho={24}
                 />
                 <span className="menu-workspace-textos">
@@ -80,6 +88,18 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
               </button>
             ))}
             <hr />
+            {pedeLogo && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setAberto(false)
+                  vai(`/w/${atual.id}/ajustes/workspace`)
+                }}
+              >
+                <Icone nome="mais" tamanho={15} /> Adicionar logo
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"

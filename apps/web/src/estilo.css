@@ -6334,3 +6334,66 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ícone liso de perfil: a forma na cor do agente, o fundo na mesma cor bem mais clara */
+.icone-perfil {
+  display: block;
+  flex: none;
+  color: var(--cor-perfil);
+}
+.icone-perfil-fundo {
+  fill: color-mix(in srgb, var(--cor-perfil) 22%, var(--superficie));
+}
+.avatar-pessoa:has(> .icone-perfil) {
+  overflow: hidden;
+  background: none;
+}
+.trilho-time:has(> .icone-perfil) {
+  overflow: hidden;
+  padding: 0;
+  background: none;
+}
+.escolha-perfil {
+  display: grid;
+  gap: 16px;
+}
+.escolha-perfil-vista {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.escolha-perfil-vista .icone-perfil {
+  border-radius: 999px;
+}
+fieldset.escolha-formas,
+fieldset.escolha-cor {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.escolha-formas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 8px;
+}
+.escolha-forma {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+.escolha-forma .icone-perfil {
+  width: 100%;
+  height: 100%;
+}
+.escolha-forma.marcada {
+  border-color: var(--texto);
+}
+.escolha-forma:focus-visible {
+  outline: 2px solid var(--texto);
+  outline-offset: 2px;
+}

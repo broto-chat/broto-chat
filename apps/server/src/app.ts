@@ -137,6 +137,7 @@ import {
   SSO_PADRAO,
   saudeDo,
   setoresVisiveis,
+  simboloDeWorkspaceValido,
   somaUsoPorPessoa,
   TIPOS_DE_PASSO,
   TODAS_PERMISSOES,
@@ -1326,7 +1327,10 @@ export function criaApp(d: Dependencias) {
         foto: z
           .string()
           .max(400_000, 'a foto precisa ter menos de 300 KB')
-          .regex(/^data:image\/(png|jpeg|webp);base64,/, 'use uma imagem PNG, JPEG ou WebP')
+          .regex(
+            /^(data:image\/(png|jpeg|webp);base64,|icone:[a-z]{1,20}:[a-z]{1,20}$)/,
+            'use uma imagem PNG, JPEG ou WebP',
+          )
           .nullable()
           .optional(),
         idioma: z.enum(['pt-BR', 'en', 'es']).optional(),
@@ -2284,6 +2288,19 @@ export function criaApp(d: Dependencias) {
               .string()
               .regex(/^#[0-9a-fA-F]{6}$/)
               .transform((s) => s.toLowerCase())
+              .nullable(),
+            simbolo: z
+              .string()
+              .max(60)
+              .refine(
+                simboloDeWorkspaceValido,
+                'escolha uma forma e uma cor da lista (o Broto é só para pessoas)',
+              )
+              .nullable(),
+            logo: z
+              .string()
+              .max(200_000, 'a logo precisa ter menos de 150 KB')
+              .regex(/^data:image\/(png|jpeg|webp);base64,/, 'use uma imagem PNG, JPEG ou WebP')
               .nullable(),
             principalId: z.string().nullable(),
             maquinaPadraoId: z.string().nullable(),
