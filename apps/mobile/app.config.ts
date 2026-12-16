@@ -20,6 +20,7 @@ const config: ExpoConfig = {
     package: 'chat.broto.app',
     adaptiveIcon: {
       foregroundImage: './assets/icone-frente.png',
+      backgroundImage: './assets/icone-fundo.png',
       backgroundColor: escuro.moldura,
     },
     permissions: ['android.permission.CAMERA'],
@@ -31,7 +32,7 @@ const config: ExpoConfig = {
     ['expo-camera', { cameraPermission: 'A câmera lê o QR de Ajustes para entrar no seu broto.' }],
     [
       'expo-splash-screen',
-      { image: './assets/icone-frente.png', imageWidth: 160, backgroundColor: escuro.moldura },
+      { image: './assets/abertura.png', imageWidth: 160, backgroundColor: escuro.moldura },
     ],
   ],
   experiments: { typedRoutes: true },

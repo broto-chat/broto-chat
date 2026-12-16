@@ -125,3 +125,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0122](0122-segundo-plano-ate-tres-horas.md) | Trabalho em segundo plano pode levar até 3 horas por sessão do provedor; na conversa, o limite de sempre (aceito) |
 | [0123](0123-notch-so-do-braco-direito.md) | O notch do Mac é só do braço direito: um Broto, o "pede você" respondido ali (aprovação, pergunta, abrir), aviso só dele abaixo da câmera e conversa rápida (aceito) |
 | [0124](0124-notch-no-windows.md) | O notch no Windows é uma janela do app com a mesma página do Mac: ilha flutuante no topo, sem faixa do notch, ajudante dentro do app falando a mesma ponte (aceito) |
+| [0125](0125-icone-do-app-broto-espiando.md) | O ícone dos apps é o Broto espiando (Mac, Windows, Linux, iOS e Android); o Broto inteiro vira o logo do produto e a abertura do celular (aceito) |
