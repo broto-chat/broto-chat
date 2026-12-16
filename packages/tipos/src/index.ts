@@ -793,8 +793,10 @@ export interface Rotina {
   ultimoEstado: EstadoExecucao | null
   /** agenda (cron ou uma vez) ou webhook (um POST no endereço da rotina) */
   gatilho: 'agenda' | 'webhook'
-  /** segredo do endereço do webhook */
+  /** segredo do endereço do webhook: só vem uma vez, ao criar a rotina ou gerar uma nova URL; no banco fica o hash */
   token: string | null
+  /** a rotina por webhook tem endereço; o segredo em si não volta depois de criado */
+  temEndereco: boolean
   criadoEm: number
 }
 

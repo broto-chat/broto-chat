@@ -920,6 +920,7 @@ function criaRotina(d: Partial<Rotina> & Pick<Rotina, 'agenteId' | 'nome' | 'qua
     ultimoEstado: null,
     gatilho: 'agenda',
     token: null,
+    temEndereco: d.gatilho === 'webhook',
     criadoEm: agora(),
     ...d,
   }

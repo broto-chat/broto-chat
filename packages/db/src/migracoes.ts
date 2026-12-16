@@ -950,4 +950,9 @@ export const MIGRACOES: string[] = [
     PRIMARY KEY (mensagem_id, autor_tipo, autor_id, emoji)
   );
   `,
+  // o segredo do endereço do webhook passa a ficar só como hash (o texto antigo é trocado no começo)
+  `
+  ALTER TABLE rotinas ADD COLUMN token_hash TEXT;
+  CREATE UNIQUE INDEX rotinas_token_hash ON rotinas(token_hash) WHERE token_hash IS NOT NULL;
+  `,
 ]

@@ -426,6 +426,9 @@ const paraTarefa = (l: Linha): Tarefa => ({
   atualizadoEm: n(l.atualizado_em),
 })
 
+/** Hash do segredo do endereço do webhook: o banco nunca guarda o segredo em texto. */
+export const hashDoGatilho = (token: string) => createHash('sha256').update(token).digest('hex')
+
 const paraRotina = (l: Linha): Rotina => ({
   id: s(l.id),
   workspaceId: s(l.workspace_id),
@@ -439,7 +442,8 @@ const paraRotina = (l: Linha): Rotina => ({
   ultimaEm: ou(l.ultima_em),
   ultimoEstado: ou(l.ultimo_estado),
   gatilho: (s(l.gatilho) || 'agenda') as Rotina['gatilho'],
-  token: ou(l.token),
+  token: null,
+  temEndereco: ou(l.token_hash) !== null,
   criadoEm: n(l.criado_em),
 })
 
@@ -624,6 +628,7 @@ export class Banco {
     this.sql = new Database(caminho, { create: true, strict: true })
     this.sql.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
     this.migra()
+    this.guardaTokensDeGatilho()
     if (caminho !== ':memory:' && !caminho.startsWith('file:')) {
       // Só o dono lê o banco e seus arquivos auxiliares do WAL (#137).
       for (const sufixo of ['', '-wal', '-shm']) {
@@ -640,6 +645,20 @@ export class Banco {
         this.sql.exec(`PRAGMA user_version = ${i + 1}`)
       })()
     }
+  }
+
+  /** Troca o segredo do webhook que ainda está em texto pelo hash: a URL antiga segue valendo. */
+  private guardaTokensDeGatilho() {
+    const velhos = this.todos('SELECT id, token FROM rotinas WHERE token IS NOT NULL')
+    if (velhos.length === 0) return
+    this.sql.transaction(() => {
+      for (const l of velhos)
+        this.roda(
+          'UPDATE rotinas SET token_hash = ?, token = NULL WHERE id = ?',
+          hashDoGatilho(s(l.token)),
+          s(l.id),
+        )
+    })()
   }
 
   private um(q: string, ...p: unknown[]) {
@@ -3157,7 +3176,7 @@ export class Banco {
   ): Rotina {
     const id = novoId()
     this.roda(
-      `INSERT INTO rotinas (id, workspace_id, agente_id, nome, quando, instrucao, conversa_id, ativa, proxima_em, criado_em, gatilho, token)
+      `INSERT INTO rotinas (id, workspace_id, agente_id, nome, quando, instrucao, conversa_id, ativa, proxima_em, criado_em, gatilho, token_hash)
        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       id,
       d.workspaceId,
@@ -3169,13 +3188,25 @@ export class Banco {
       d.proximaEm ?? null,
       Date.now(),
       d.gatilho ?? 'agenda',
-      d.token ?? null,
+      d.token ? hashDoGatilho(d.token) : null,
     )
-    return this.rotina(id) as Rotina
+    // o segredo só volta aqui, uma vez: depois só existe o hash
+    return { ...(this.rotina(id) as Rotina), token: d.token ?? null }
+  }
+
+  /** Troca o segredo do endereço: o antigo deixa de valer. Devolve a rotina com o segredo novo, uma vez. */
+  trocaTokenDaRotina(id: Id, token: string): Rotina | null {
+    const r = this.um("SELECT id FROM rotinas WHERE id = ? AND gatilho = 'webhook'", id)
+    if (!r) return null
+    this.roda('UPDATE rotinas SET token_hash = ?, token = NULL WHERE id = ?', hashDoGatilho(token), id)
+    return { ...(this.rotina(id) as Rotina), token }
   }
 
   rotinaPorToken(token: string): Rotina | null {
-    const l = this.um("SELECT * FROM rotinas WHERE token = ? AND gatilho = 'webhook'", token)
+    const l = this.um(
+      "SELECT * FROM rotinas WHERE token_hash = ? AND gatilho = 'webhook'",
+      hashDoGatilho(token),
+    )
     return l ? paraRotina(l) : null
   }
 

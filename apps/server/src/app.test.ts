@@ -236,14 +236,46 @@ describe('api', () => {
       instrucao: 'Resuma o pedido recebido',
     })
     expect(r.status).toBe(201)
-    expect(r.dados.token).toBeTruthy()
+    expect(r.dados.url).toContain('/api/gatilho/')
+    expect(r.dados.token).toBeNull()
+    expect(r.dados.temEndereco).toBe(true)
     expect(r.dados.descricao).toBe('quando chamarem o endereço')
     expect((await pede('POST', '/api/gatilho/errado')).status).toBe(404)
-    const g = await app.app.request(`/api/gatilho/${r.dados.token}`, { method: 'POST', body: 'pedido #42' })
+    const g = await app.app.request(new URL(r.dados.url).pathname, { method: 'POST', body: 'pedido #42' })
     expect(g.status).toBe(202)
     await app.motor.ocioso()
     const ex = await pede('GET', `/api/w/${ws}/execucoes`)
     expect(ex.dados[0].pedido).toContain('pedido #42')
+  })
+
+  test('nova URL do webhook invalida a antiga e a lista nunca devolve o segredo (#1089)', async () => {
+    const seiva = (await pede('GET', `/api/w/${ws}`)).dados.agentes[0]
+    const r = await pede('POST', `/api/w/${ws}/rotinas`, {
+      agenteId: seiva.id,
+      nome: 'Outro pedido',
+      gatilho: 'webhook',
+      instrucao: 'Resuma',
+    })
+    const velho = (r.dados.url as string).split('/').pop() as string
+    const lista = await pede('GET', `/api/w/${ws}/rotinas`)
+    expect(JSON.stringify(lista.dados)).not.toContain(velho)
+    const t = await pede('POST', `/api/w/${ws}/rotinas/${r.dados.id}/nova-url`)
+    expect(t.status).toBe(200)
+    expect(t.dados.token).toBeNull()
+    expect(t.dados.url).not.toContain(velho)
+    expect(lista.dados.find((x: { id: string }) => x.id === r.dados.id).temEndereco).toBe(true)
+    expect((await app.app.request(`/api/gatilho/${velho}`, { method: 'POST', body: 'x' })).status).toBe(404)
+    expect((await app.app.request(new URL(t.dados.url).pathname, { method: 'POST', body: 'x' })).status).toBe(
+      202,
+    )
+    await app.motor.ocioso()
+    const agenda = await pede('POST', `/api/w/${ws}/rotinas`, {
+      agenteId: seiva.id,
+      nome: 'Diária',
+      quando: '0 9 * * *',
+      instrucao: 'x',
+    })
+    expect((await pede('POST', `/api/w/${ws}/rotinas/${agenda.dados.id}/nova-url`)).status).toBe(400)
   })
 
   test('link de retorno de uma vigia acorda o agente uma vez e depois some', async () => {

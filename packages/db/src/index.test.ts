@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { Banco, novoId } from './index'
+import { Banco, hashDoGatilho, novoId } from './index'
 import { MIGRACOES } from './migracoes'
 
 const prepara = () => {
@@ -278,5 +278,77 @@ describe('fila com prioridade', () => {
     ])
     const pessoa = db.criaExecucao({ workspaceId: w.id, agenteId: agP.id, conversaId: c.id, pedido: 'p' })
     expect([1, 2, 3].map(() => db.pegaDaFila('w', 60_000)?.id)).toEqual([pessoa.id, tarefa.id, rotina.id])
+  })
+})
+
+describe('segredo do endereço do webhook (#1089)', () => {
+  const rotina = (db: Banco, token: string) => {
+    const p = db.criaPessoa('hook@b.c', 'Ana', 'x')
+    const w = db.criaWorkspace('Time', p.id)
+    const a = db.criaAgente(w.id, {
+      nome: 'Seiva',
+      funcao: '',
+      cor: 'ouro',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: p.id,
+    })
+    return db.criaRotina({
+      workspaceId: w.id,
+      agenteId: a.id,
+      nome: 'Hook',
+      quando: 'webhook',
+      instrucao: 'x',
+      gatilho: 'webhook',
+      token,
+    })
+  }
+
+  test('o banco guarda só o hash e o segredo volta uma vez', () => {
+    const db = new Banco()
+    const r = rotina(db, 'segredo-um')
+    expect(r.token).toBe('segredo-um')
+    expect(db.rotina(r.id)?.token).toBeNull()
+    expect(db.rotinaPorToken('segredo-um')?.id).toBe(r.id)
+    const linha = db.sql.query('SELECT token, token_hash FROM rotinas WHERE id = ?').get(r.id) as {
+      token: string | null
+      token_hash: string
+    }
+    expect(linha.token).toBeNull()
+    expect(linha.token_hash).toBe(hashDoGatilho('segredo-um'))
+  })
+
+  test('token antigo em texto vira hash na abertura e a URL segue valendo', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const dir = mkdtempSync(join(tmpdir(), 'broto-hook-'))
+    try {
+      const caminho = join(dir, 'broto.db')
+      const a = new Banco(caminho)
+      const r = rotina(a, 'temporario')
+      a.sql.exec(`UPDATE rotinas SET token = 'url-antiga', token_hash = NULL WHERE id = '${r.id}'`)
+      a.sql.close()
+      const b = new Banco(caminho)
+      const linha = b.sql.query('SELECT token FROM rotinas WHERE id = ?').get(r.id) as {
+        token: string | null
+      }
+      expect(linha.token).toBeNull()
+      expect(b.rotinaPorToken('url-antiga')?.id).toBe(r.id)
+      expect(b.rotinaPorToken('temporario')).toBeNull()
+      b.sql.close()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('gerar nova URL invalida a antiga', () => {
+    const db = new Banco()
+    const r = rotina(db, 'velho')
+    const nova = db.trocaTokenDaRotina(r.id, 'novo')
+    expect(nova?.token).toBe('novo')
+    expect(db.rotinaPorToken('velho')).toBeNull()
+    expect(db.rotinaPorToken('novo')?.id).toBe(r.id)
   })
 })

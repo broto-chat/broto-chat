@@ -116,6 +116,7 @@ import {
   podeReduzir,
   quemRespondeSemMarca,
   type RespostaSaude,
+  type Rotina,
   redige,
   type Setor,
   SSO_PADRAO,
@@ -350,6 +351,9 @@ class ErroPedido extends Error {
 }
 
 const nome = z.string().trim().min(1).max(80)
+
+/** Rotina como a tela vê: sem o segredo do endereço (ele só vai em `url`, uma vez). */
+const semSegredo = (r: Rotina) => ({ ...r, token: null })
 
 const comDescricao = <T extends { quando: string; gatilho?: string }>(r: T) => ({
   ...r,
@@ -4571,8 +4575,11 @@ export function criaApp(d: Dependencias) {
       token: webhook ? tokenDeGatilho() : null,
       proximaEm: webhook ? null : proxima(b.quando, Date.now(), ws.ajustes.fuso),
     })
-    avisa(ws.id, { tipo: 'rotina', rotina: r })
-    return c.json(comDescricao(r), 201)
+    avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(r) })
+    return c.json(
+      { ...comDescricao(semSegredo(r)), url: r.token ? `${cfg.PUBLIC_URL}/api/gatilho/${r.token}` : null },
+      201,
+    )
   })
 
   w.patch('/rotinas/:id', async (c) => {
@@ -4600,6 +4607,17 @@ export function criaApp(d: Dependencias) {
     })
     if (nova) avisa(ws.id, { tipo: 'rotina', rotina: nova })
     return c.json(nova && comDescricao(nova))
+  })
+
+  w.post('/rotinas/:id/nova-url', (c) => {
+    const ws = c.get('workspace')
+    const r = doWs(db.rotina(c.req.param('id')), ws)
+    if (!visao(c).ve(r.agenteId)) throw new ErroPedido(404, 'Não encontrado.')
+    if (r.gatilho !== 'webhook') throw new ErroPedido(400, 'Só rotina por webhook tem endereço.')
+    const nova = db.trocaTokenDaRotina(r.id, tokenDeGatilho())
+    if (!nova) throw new ErroPedido(404, 'Não encontrado.')
+    avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(nova) })
+    return c.json({ ...comDescricao(semSegredo(nova)), url: `${cfg.PUBLIC_URL}/api/gatilho/${nova.token}` })
   })
 
   w.get('/rotinas/:id/execucoes', (c) => {
