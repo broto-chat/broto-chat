@@ -8,6 +8,7 @@ import {
   leEntradaNotch,
   leSaidaNotch,
   type MotivoErroNotch,
+  pareceSegredo,
   type ResultadoDecisaoNotch,
 } from '@broto/tipos'
 import {
@@ -36,7 +37,21 @@ const exemplos = JSON.parse(readFileSync(join(pastaNotch, 'protocolo', 'v1.json'
   versao: number
   entrada: Lado
   saida: Lado
+  segredos: { parecem: string[][]; naoParecem: string[] }
 }
+
+describe('a regra "parece segredo", com os exemplos do v1.json', () => {
+  for (const partes of exemplos.segredos.parecem) {
+    test(`bloqueia o exemplo que começa com ${partes[0]}`, () => {
+      expect(pareceSegredo(`me ajuda com isso ${partes.join('')} por favor`)).toBe(true)
+    })
+  }
+  for (const frase of exemplos.segredos.naoParecem) {
+    test(`deixa passar: ${frase}`, () => {
+      expect(pareceSegredo(frase)).toBe(false)
+    })
+  }
+})
 
 describe('protocolo do notch (exemplos compartilhados com o Swift)', () => {
   test('a versão dos exemplos é a do protocolo', () => {
@@ -268,6 +283,62 @@ describe('ponte do notch', () => {
     const antes = t.ultimo().escritas.length
     t.ponte.resultado('ok_2', 'feita')
     expect(t.ultimo().escritas.length).toBe(antes)
+  })
+
+  test('pergunta: responder volta com o índice, uma vez até a resposta; permitir só abre', () => {
+    const t = montaPonte()
+    t.ponte.liga()
+    t.ponte.envia({
+      v: 1,
+      tipo: 'pedidos',
+      lista: [
+        {
+          id: 'ms_1',
+          versao: 'sem-versao',
+          agente: 'Rafael',
+          texto: 'Qual modelo?',
+          risco: 'baixo',
+          tipo: 'pergunta',
+          opcoes: ['A', 'B'],
+        },
+      ],
+    })
+    t.ultimo().fala(PRONTO)
+    t.ultimo().fala('{"v":1,"tipo":"responder","id":"ms_1","opcao":5}\n')
+    t.ultimo().fala('{"v":1,"tipo":"responder","id":"ms_1","opcao":1}\n')
+    t.ultimo().fala('{"v":1,"tipo":"responder","id":"ms_1","opcao":0}\n')
+    t.ultimo().fala('{"v":1,"tipo":"permitir","id":"ms_1","versao":"sem-versao"}\n')
+    expect(t.acoes).toEqual([
+      { tipo: 'responder', id: 'ms_1', opcao: 1 },
+      { tipo: 'abrir', id: 'ms_1' },
+    ])
+    t.ponte.resultado('ms_1', 'mudou')
+    t.ultimo().fala('{"v":1,"tipo":"responder","id":"ms_1","opcao":0}\n')
+    expect(t.acoes.at(-1)).toEqual({ tipo: 'responder', id: 'ms_1', opcao: 0 })
+  })
+
+  test('falar: uma por vez, até a resposta voltar ao ajudante', () => {
+    const t = montaPonte()
+    t.ponte.liga()
+    t.ultimo().fala(PRONTO)
+    t.ultimo().fala('{"v":1,"tipo":"falar","n":1,"texto":"oi"}\n')
+    t.ultimo().fala('{"v":1,"tipo":"falar","n":2,"texto":"de novo"}\n')
+    expect(t.acoes).toEqual([{ tipo: 'falar', n: 1, texto: 'oi' }])
+    // o texto nunca vai ao registro
+    expect(t.registros.join(' ')).not.toContain('de novo')
+    t.ponte.envia({ v: 1, tipo: 'fala', n: 1, estado: 'enviando' })
+    t.ultimo().fala('{"v":1,"tipo":"falar","n":3,"texto":"ainda não"}\n')
+    expect(t.acoes).toHaveLength(1)
+    t.ponte.envia({ v: 1, tipo: 'fala', n: 1, estado: 'respondeu', texto: 'Anotado.' })
+    expect(t.ultimo().mensagens.at(-1)).toEqual({
+      v: 1,
+      tipo: 'fala',
+      n: 1,
+      estado: 'respondeu',
+      texto: 'Anotado.',
+    })
+    t.ultimo().fala('{"v":1,"tipo":"falar","n":4,"texto":"agora sim"}\n')
+    expect(t.acoes.at(-1)).toEqual({ tipo: 'falar', n: 4, texto: 'agora sim' })
   })
 
   test('pedido que saiu da lista não fica travado', () => {
@@ -559,6 +630,8 @@ describe('decisão do notch no servidor (#557, #504)', () => {
   const monta = (respostas: (ResultadoDecisaoNotch | Error)[]) => {
     const chamadas: { id: string; decisao: string; versao: string }[] = []
     const respondidas: [string, ResultadoDecisaoNotch][] = []
+    const respostasDadas: [string, number][] = []
+    const falas: [number, string][] = []
     const registros: string[] = []
     let recargas = 0
     const abertos: (string | null)[] = []
@@ -569,15 +642,49 @@ describe('decisão do notch no servidor (#557, #504)', () => {
         if (r instanceof Error) throw r
         return r
       },
-      responde: (id: string, r: ResultadoDecisaoNotch) => respondidas.push([id, r]),
+      responde: async (id: string, opcao: number) => {
+        respostasDadas.push([id, opcao])
+        const r = respostas.shift() ?? 'feita'
+        if (r instanceof Error) throw r
+        return r
+      },
+      fala: async (n: number, texto: string) => {
+        falas.push([n, texto])
+      },
+      resultado: (id: string, r: ResultadoDecisaoNotch) => respondidas.push([id, r]),
       recarrega: async () => {
         recargas++
       },
       abre: (id: string | null) => abertos.push(id),
       registra: (t: string) => registros.push(t),
     }
-    return { deps, chamadas, respondidas, registros, abertos, recargas: () => recargas }
+    return {
+      deps,
+      chamadas,
+      respondidas,
+      respostasDadas,
+      falas,
+      registros,
+      abertos,
+      recargas: () => recargas,
+    }
   }
+
+  test('responder uma pergunta vai ao servidor com a opção e devolve o resultado', async () => {
+    const t = monta(['feita'])
+    expect(await levaAcaoDoNotch({ tipo: 'responder', id: 'ms_1', opcao: 2 }, t.deps)).toBe('feita')
+    expect(t.respostasDadas).toEqual([['ms_1', 2]])
+    expect(t.chamadas).toEqual([])
+    expect(t.respondidas).toEqual([['ms_1', 'feita']])
+    expect(t.recargas()).toBe(1)
+  })
+
+  test('falar vai para quem manda ao braço direito, sem resultado de pedido', async () => {
+    const t = monta([])
+    expect(await levaAcaoDoNotch({ tipo: 'falar', n: 3, texto: 'Qual a mais urgente?' }, t.deps)).toBeNull()
+    expect(t.falas).toEqual([[3, 'Qual a mais urgente?']])
+    expect(t.respondidas).toEqual([])
+  })
 
   test('permitir e recusar vão ao servidor com a versão que a pessoa viu', async () => {
     const t = monta(['feita', 'feita'])

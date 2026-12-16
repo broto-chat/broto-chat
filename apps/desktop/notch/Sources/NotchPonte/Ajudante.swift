@@ -9,6 +9,17 @@ public enum AcaoPessoa: Equatable {
   case permitir(String)
   case recusar(String)
   case abrir(String?)
+  /// a opção escolhida numa pergunta
+  case responder(String, opcao: Int)
+}
+
+/// A aba do notch aberto: o que pede a pessoa ou a conversa com o braço direito.
+public enum Aba: String, Equatable { case pede, conversa }
+
+/// Uma fala da conversa com o braço direito. Só em memória: some quando o ajudante encerra.
+public struct Fala: Equatable {
+  public let daPessoa: Bool
+  public let texto: String
 }
 
 /// De onde veio a ação (#504). Decidir só por clique no notch, ou por tecla com o painel em foco:
@@ -28,6 +39,19 @@ public final class Ajudante {
   public private(set) var nivelReacoes: NivelReacoes = .todas
   public private(set) var ultimaReacao: (agente: String, reacao: TipoReacao, texto: String)?
   public private(set) var encerrado = false
+  /// o braço direito: o único Broto do notch
+  public private(set) var braco: Braco?
+  public private(set) var aba: Aba = .pede
+  /// a conversa desta sessão, só em memória e só as últimas
+  public private(set) var conversa: [Fala] = []
+  public static let falasNaTela = 6
+  /// o `n` do que a pessoa escreveu e ainda espera resposta: um por vez
+  public private(set) var falando: Int?
+  private var ultimoN = 0
+  /// o que houve com a última fala que não teve resposta (recusada ou erro), para a página dizer
+  public private(set) var ultimaFalha: EstadoFala?
+  /// a pessoa está no campo de texto: o notch não recolhe sozinho
+  public private(set) var digitando = false
   /// pedidos com uma decisão a caminho do servidor: o botão fica desligado até a resposta (#504)
   public private(set) var decidindo: Set<String> = []
   /// a última resposta do servidor, para o cartão dizer o que houve
@@ -35,6 +59,9 @@ public final class Ajudante {
 
   /// Pedido pendente segura o notch aberto: ele só recolhe quando não há nada esperando a pessoa.
   public var seguraAberto: Bool { !pedidos.isEmpty }
+
+  /// Escrevendo ou esperando a resposta do braço direito, o mouse que sai não recolhe o notch.
+  public var prendeAberto: Bool { abertoPelaPessoa && (digitando || falando != nil) }
 
   // Movimento (passo 5): a vista vem do painel; energia e movimento reduzido, do sistema.
   public private(set) var vista: Vista = .recolhido
@@ -88,8 +115,45 @@ public final class Ajudante {
   }
 
   private func atualizaVista() {
+    // recolhido, o campo some: o texto digitado não fica para depois
+    if !abertoPelaPessoa { digitando = false }
     mudaVista(vistaAtual)
     aoMudar?()
+  }
+
+  /// A página trocou de aba: muda o tamanho do aberto.
+  public func mudaAba(_ a: Aba) {
+    guard a != aba else { return }
+    aba = a
+    aoMudar?()
+  }
+
+  /// A pessoa entrou ou saiu do campo de texto.
+  public func mudaDigitando(_ d: Bool) {
+    guard d != digitando, !d || abertoPelaPessoa else { return }
+    digitando = d
+    aoMudar?()
+  }
+
+  /// O que a pessoa escreveu para o braço direito. Uma fala por vez; sem braço direito, nada.
+  /// A regra de segredo é do app, que confere antes de enviar; a página só avisa antes.
+  public func falar(_ texto: String) -> String? {
+    let t = texto.trimmingCharacters(in: .whitespaces)
+    guard falando == nil, braco != nil, !t.isEmpty, t.utf16.count <= LimitesNotch.falar,
+      t.utf16.allSatisfy({ $0 >= 0x20 && $0 != 0x7F })
+    else { return nil }
+    ultimoN = ultimoN >= LimitesNotch.n ? 1 : ultimoN + 1
+    falando = ultimoN
+    ultimaFalha = nil
+    anota(Fala(daPessoa: true, texto: t))
+    aba = .conversa
+    aoMudar?()
+    return escreve(.falar(n: ultimoN, texto: t))
+  }
+
+  private func anota(_ f: Fala) {
+    conversa.append(f)
+    if conversa.count > Ajudante.falasNaTela { conversa.removeFirst(conversa.count - Ajudante.falasNaTela) }
   }
 
   public func mudaVista(_ v: Vista) { mudaMovimento { vista = v } }
@@ -145,8 +209,24 @@ public final class Ajudante {
     case .prefs(let olhos, let nivel):
       olhosSeguem = olhos
       nivelReacoes = nivel
+    case .braco(let b):
+      braco = b
+    case .fala(let n, let estado, let texto):
+      guard n == falando else { return }
+      switch estado {
+      case .enviando:
+        return
+      case .respondeu:
+        if let texto { anota(Fala(daPessoa: false, texto: texto)) }
+      case .recusada, .erro:
+        // o texto recusado não fica na tela nem na memória
+        if let u = conversa.last, u.daPessoa { conversa.removeLast() }
+        ultimaFalha = estado
+      }
+      falando = nil
     case .encerrar:
       encerrado = true
+      conversa = []
     }
   }
 
@@ -156,8 +236,19 @@ public final class Ajudante {
   /// o app responder (`decisao`) e só por clique ou por tecla com o painel em foco (#504).
   public func acao(_ a: AcaoPessoa, origem: Origem = .clique) -> String? {
     switch a {
+    case .responder(let id, let opcao):
+      guard let p = pedidos.first(where: { $0.id == id }), p.tipo == .pergunta, opcao >= 0, opcao < p.opcoes.count
+      else { return nil }
+      if case .teclado(painelEmFoco: false) = origem { return nil }
+      if decidindo.contains(id) { return nil }
+      decidindo.insert(id)
+      aoMudar?()
+      return escreve(.responder(id: id, opcao: opcao))
     case .permitir(let id), .recusar(let id):
       guard let p = pedidos.first(where: { $0.id == id }) else { return nil }
+      // pergunta se responde; o resto que não é aprovação só abre o app
+      if p.tipo == .pergunta { return nil }
+      if p.tipo == .abrir { return escreve(.abrir(id: id)) }
       if case .teclado(painelEmFoco: false) = origem { return nil }
       if decidindo.contains(id) { return nil }
       if case .permitir = a, p.risco == .alto { return escreve(.abrir(id: id)) }
@@ -178,6 +269,6 @@ public final class Ajudante {
 
   /// O botão que o cartão mostra no lugar de Permitir.
   public func podePermitirNoNotch(_ id: String) -> Bool {
-    pedidos.first(where: { $0.id == id }).map { $0.risco != .alto } ?? false
+    pedidos.first(where: { $0.id == id }).map { $0.risco != .alto && $0.tipo == .aprovacao } ?? false
   }
 }

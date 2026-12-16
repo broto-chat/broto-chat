@@ -10,8 +10,8 @@
  *   que a pessoa viu. 409 vira `mudou`; qualquer outra falha, `erro`.
  */
 
-import type { Agente, Aprovacao, Execucao, Id } from '@broto/tipos'
-import { LIMITES_NOTCH, type PedidoNotch, type ResultadoDecisaoNotch } from '@broto/tipos'
+import type { Agente, Aprovacao, Conversa, Execucao, Id, ItemCaixa } from '@broto/tipos'
+import { CORES_AGENTE_NOTCH, LIMITES_NOTCH, type PedidoNotch, type ResultadoDecisaoNotch } from '@broto/tipos'
 
 /** Ferramentas que nunca se aprovam no notch, seja qual for o risco que o pedido trouxe. */
 const SO_NO_APP = /^(cofre_|rodar_comando$)/
@@ -30,6 +30,11 @@ export function linha(texto: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s
 }
 
+/** A cor do Broto, se o notch a conhece. */
+export function corDoNotch(cor: string | undefined | null): string | undefined {
+  return cor && (CORES_AGENTE_NOTCH as readonly string[]).includes(cor) ? cor : undefined
+}
+
 /** Só o app decide este pedido: o notch mostra "abrir o app" no lugar de Permitir. */
 export function soNoApp(ap: Pick<Aprovacao, 'risco' | 'irreversivel' | 'ferramenta' | 'versao'>): boolean {
   return (
@@ -44,7 +49,7 @@ export function soNoApp(ap: Pick<Aprovacao, 'risco' | 'irreversivel' | 'ferramen
  * O cartão do notch para um pedido pendente, ou null quando não cabe nele (id fora do formato da
  * ponte). Pedido sem versão segue no notch, mas só abre o app.
  */
-export function pedidoDoNotch(ap: Aprovacao, nomeDoAgente: string): PedidoNotch | null {
+export function pedidoDoNotch(ap: Aprovacao, nomeDoAgente: string, cor?: string): PedidoNotch | null {
   if (ap.estado !== 'pendente' || !ID.test(ap.id)) return null
   const texto = linha(ap.titulo, LIMITES_NOTCH.texto)
   const agente = linha(nomeDoAgente, LIMITES_NOTCH.nome)
@@ -57,7 +62,47 @@ export function pedidoDoNotch(ap: Aprovacao, nomeDoAgente: string): PedidoNotch 
     agente,
     texto,
     risco: alto ? 'alto' : ap.risco,
+    tipo: 'aprovacao',
+    ...(corDoNotch(cor) ? { cor: corDoNotch(cor) } : {}),
   }
+}
+
+/**
+ * O resto do que pede a pessoa, da mesma caixa do Início: a pergunta com opções vira
+ * `pergunta` (responde-se no notch); revisão, proposta, enquete e o resto viram `abrir`. A aprovação
+ * não entra aqui: vem da lista de aprovações, com a versão e o risco.
+ */
+export function pedidosDaCaixa(
+  itens: ItemCaixa[],
+  agentes: Map<Id, { nome: string; cor?: string }>,
+): PedidoNotch[] {
+  const lista: PedidoNotch[] = []
+  for (const i of itens) {
+    if (!i.pendente || i.tipo === 'aprovacao' || i.alvo.tela === 'aprovar') continue
+    const ag = i.agenteId ? agentes.get(i.agenteId) : undefined
+    const agente = linha(ag?.nome ?? i.autor, LIMITES_NOTCH.nome)
+    const texto = linha(i.titulo || i.texto, LIMITES_NOTCH.texto)
+    if (!agente || !texto) continue
+    const cor = corDoNotch(ag?.cor)
+    const base = { versao: VERSAO_AUSENTE, agente, texto, risco: 'baixo' as const, ...(cor ? { cor } : {}) }
+    const opcoes =
+      i.acao?.tipo === 'escolhas'
+        ? i.acao.opcoes.map((o) => linha(o, LIMITES_NOTCH.opcao)).filter(Boolean)
+        : []
+    if (
+      i.acao?.tipo === 'escolhas' &&
+      ID.test(i.acao.mensagemId) &&
+      opcoes.length > 0 &&
+      opcoes.length <= LIMITES_NOTCH.opcoes
+    )
+      lista.push({ ...base, id: i.acao.mensagemId, tipo: 'pergunta', opcoes })
+    else {
+      // a chave da caixa tem ":"; o id da ponte aceita, desde que caiba no formato
+      const id = i.chave.slice(0, 128)
+      if (ID.test(id)) lista.push({ ...base, id, tipo: 'abrir' })
+    }
+  }
+  return lista
 }
 
 /** O pedido de rede, para os testes trocarem por um falso. */
@@ -80,6 +125,10 @@ export interface FotoDoNotch {
   agentes: Pick<Agente, 'id' | 'nome' | 'pausado' | 'cor'>[]
   /** todos os pedidos pendentes que a pessoa vê, sem o corte do notch */
   pedidos: PedidoNotch[]
+  /** perguntas e o resto da caixa que pede a pessoa, por workspace */
+  daCaixa: Map<Id, PedidoNotch[]>
+  /** o braço direito: o principal do primeiro workspace que tem um */
+  braco: { workspaceId: Id; agenteId: Id } | null
   /** só as execuções em andamento (na fila, rodando, esperando) */
   execucoes: Execucao[]
 }
@@ -149,33 +198,119 @@ export class ServidorDoNotch {
     const rc = await this.busca(this.url('/conta'))
     if (rc.status !== 200) throw new Error(`conta ${rc.status}`)
     const conta = (await rc.json()) as ContaResposta
-    const foto: FotoDoNotch = { workspaces: [], agentes: [], pedidos: [], execucoes: [] }
+    const foto: FotoDoNotch = {
+      workspaces: [],
+      agentes: [],
+      pedidos: [],
+      execucoes: [],
+      daCaixa: new Map(),
+      braco: null,
+    }
     if (!conta.pessoa) return foto
     const ws = new Map<Id, Id>()
     for (const w of conta.workspaces ?? []) {
       const base = `/w/${encodeURIComponent(w.id)}`
-      const [ra, rg, re] = await Promise.all([
+      const [ra, rg, re, rw] = await Promise.all([
         this.busca(this.url(`${base}/aprovacoes?estado=pendente`)),
         this.busca(this.url(`${base}/agentes`)),
         this.busca(this.url(`${base}/execucoes?estados=na_fila,rodando,esperando`)),
+        this.busca(this.url(base)),
       ])
       if (ra.status !== 200 || rg.status !== 200 || re.status !== 200)
         throw new Error(`foto ${ra.status}/${rg.status}/${re.status}`)
       const aps = (await ra.json()) as Aprovacao[]
       const agentes = (await rg.json()) as Agente[]
-      const nomes = new Map(agentes.map((a) => [a.id, a.nome]))
+      const porId = new Map(agentes.map((a) => [a.id, a]))
       foto.workspaces.push(w.id)
       for (const a of agentes) foto.agentes.push({ id: a.id, nome: a.nome, pausado: a.pausado, cor: a.cor })
       for (const ap of aps) {
-        const p = pedidoDoNotch(ap, nomes.get(ap.agenteId) ?? 'Agente')
+        const ag = porId.get(ap.agenteId)
+        const p = pedidoDoNotch(ap, ag?.nome ?? 'Agente', ag?.cor)
         if (!p) continue
         foto.pedidos.push(p)
         ws.set(p.id, w.id)
       }
       foto.execucoes.push(...((await re.json()) as Execucao[]))
+      // o braço direito e a caixa são extras: sem eles o notch segue com as aprovações
+      if (!foto.braco && rw.status === 200) {
+        const principal = ((await rw.json()) as { workspace?: { ajustes?: { principalId?: Id | null } } })
+          .workspace?.ajustes?.principalId
+        const ag = principal ? porId.get(principal) : undefined
+        if (ag && !ag.arquivado) foto.braco = { workspaceId: w.id, agenteId: ag.id }
+      }
+      const extras = await this.daCaixa(w.id, porId)
+      if (extras) foto.daCaixa.set(w.id, extras)
     }
     this.wsDoPedido = ws
+    for (const [w, lista] of foto.daCaixa) for (const p of lista) this.wsDoPedido.set(p.id, w)
     return foto
+  }
+
+  /** As perguntas e o resto da caixa que pede a pessoa num workspace; null se não deu para ler. */
+  async daCaixa(ws: Id, agentes: Map<Id, { nome: string; cor?: string }>): Promise<PedidoNotch[] | null> {
+    let r: { status: number; json: () => Promise<unknown> }
+    try {
+      r = await this.busca(this.url(`/w/${encodeURIComponent(ws)}/caixa`))
+    } catch {
+      return null
+    }
+    if (r.status !== 200) return null
+    const caixa = (await r.json()) as { itens?: ItemCaixa[] }
+    const lista = pedidosDaCaixa(caixa.itens ?? [], agentes)
+    for (const p of lista) this.wsDoPedido.set(p.id, ws)
+    return lista
+  }
+
+  /** Responder uma pergunta pelo notch: a mesma rota do cartão de opções no app. */
+  async responde(id: Id, opcao: number): Promise<ResultadoDecisaoNotch> {
+    const ws = this.wsDoPedido.get(id)
+    if (!ws) return 'mudou'
+    let r: { status: number }
+    try {
+      r = await this.busca(
+        this.url(`/w/${encodeURIComponent(ws)}/mensagens/${encodeURIComponent(id)}/escolha`),
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ opcao }),
+        },
+      )
+    } catch {
+      return 'erro'
+    }
+    if (r.status >= 200 && r.status < 300) return 'feita'
+    if (r.status === 409 || r.status === 404) return 'mudou'
+    return 'erro'
+  }
+
+  /**
+   * Manda o que a pessoa escreveu no notch para a "Conversa rápida" com o braço direito:
+   * o servidor acha ou cria a conversa; a mensagem leva `onde: 'notch'`. Devolve a conversa, ou
+   * null se não deu (sessão, permissão, rede). O texto não vai a nenhum registro.
+   */
+  async fala(ws: Id, texto: string): Promise<Id | null> {
+    try {
+      const base = `/w/${encodeURIComponent(ws)}`
+      const rc = await this.busca(this.url(`${base}/conversa-rapida`), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      })
+      if (rc.status !== 200 && rc.status !== 201) return null
+      const conversa = (await rc.json()) as Pick<Conversa, 'id'>
+      if (!conversa?.id) return null
+      const rm = await this.busca(
+        this.url(`${base}/conversas/${encodeURIComponent(conversa.id)}/mensagens`),
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ texto, onde: 'notch' }),
+        },
+      )
+      return rm.status >= 200 && rm.status < 300 ? conversa.id : null
+    } catch {
+      return null
+    }
   }
 
   /** Permitir ou recusar pelo notch: a trilha registra `onde: 'notch'` e a versão vista. */

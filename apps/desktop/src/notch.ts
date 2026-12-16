@@ -3,8 +3,9 @@
  * só desenha o notch; fala com o app por stdin/stdout, um JSON por linha (`@broto/tipos`, notch).
  *
  * - O ajudante não recebe sessão, segredo nem variável de ambiente: só o que mostrar.
- * - Do ajudante, o app aceita só permitir, recusar ou abrir, e só para um pedido que ele mesmo
- *   mandou. Permitir um pedido de risco alto vira abrir o app.
+ * - Do ajudante, o app aceita só permitir, recusar, responder ou abrir, e só para um pedido que
+ *   ele mesmo mandou; e `falar`, o texto para o braço direito, um por vez. Permitir um
+ *   pedido de risco alto vira abrir o app.
  * - Permitir e recusar voltam com a versão do pedido que o notch mostrou. Versão diferente da
  *   que o app tem agora não decide nada: a ponte manda a lista atual de novo (#557).
  * - Uma decisão por pedido até o servidor responder (#504): o segundo clique é ignorado, e a
@@ -39,6 +40,8 @@ export const DE_PE_MS = 60_000
  */
 export type AcaoNotch =
   | { tipo: 'permitir' | 'recusar'; id: string; versao: string }
+  | { tipo: 'responder'; id: string; opcao: number }
+  | { tipo: 'falar'; n: number; texto: string }
   | { tipo: 'abrir'; id: string | null }
 
 export type EstadoPonte = 'desligada' | 'ligando' | 'pronta' | 'esperando' | 'desistiu'
@@ -109,7 +112,9 @@ export class PonteNotch {
   private ligadoEm = 0
   private cancelaEspera: (() => void) | null = null
   /** a última mensagem de cada tipo, reenviada quando o ajudante fica pronto */
-  private ultimas = new Map<'estado' | 'pedidos' | 'execucoes', EntradaNotch>()
+  private ultimas = new Map<'estado' | 'pedidos' | 'execucoes' | 'braco', EntradaNotch>()
+  /** o `n` da fala que ainda não teve resposta: o ajudante manda uma por vez */
+  private falando: number | null = null
   private pedidos = new Map<string, PedidoNotch>()
   /** pedidos com decisão a caminho do servidor: outra decisão no mesmo pedido é ignorada */
   private decidindo = new Set<string>()
@@ -160,7 +165,9 @@ export class PonteNotch {
       this.pedidos = new Map(m.lista.map((p) => [p.id, p]))
       for (const id of this.decidindo) if (!this.pedidos.has(id)) this.decidindo.delete(id)
     }
-    if (m.tipo === 'estado' || m.tipo === 'pedidos' || m.tipo === 'execucoes') this.ultimas.set(m.tipo, m)
+    if (m.tipo === 'estado' || m.tipo === 'pedidos' || m.tipo === 'execucoes' || m.tipo === 'braco')
+      this.ultimas.set(m.tipo, m)
+    if (m.tipo === 'fala' && m.n === this.falando && m.estado !== 'enviando') this.falando = null
     if (m.tipo === 'encerrar') return this.desliga()
     if (this.estadoAtual !== 'pronta') return
     this.escreve(m)
@@ -245,6 +252,8 @@ export class PonteNotch {
           return
         }
         this.estadoAtual = 'pronta'
+        // ajudante novo: nenhuma fala dele espera resposta
+        this.falando = null
         for (const u of this.ultimas.values()) this.escreve(u)
         return
       case 'erro':
@@ -258,6 +267,27 @@ export class PonteNotch {
         if (m.id !== null && !this.pedidos.has(m.id)) return this.ignora(m.tipo)
         this.deps.aoAgir({ tipo: 'abrir', id: m.id })
         return
+      case 'responder': {
+        const pedido = this.pedidos.get(m.id)
+        if (!pedido) return this.ignora(m.tipo)
+        if (pedido.tipo !== 'pergunta' || m.opcao >= (pedido.opcoes?.length ?? 0)) return this.ignora(m.tipo)
+        if (this.decidindo.has(m.id)) {
+          this.deps.registra('Notch: responder com outra resposta a caminho, ignorado')
+          return
+        }
+        this.decidindo.add(m.id)
+        this.deps.aoAgir({ tipo: 'responder', id: m.id, opcao: m.opcao })
+        return
+      }
+      case 'falar':
+        // uma fala por vez; o texto nunca vai ao registro
+        if (this.falando !== null) {
+          this.deps.registra('Notch: falar com outra fala a caminho, ignorado')
+          return
+        }
+        this.falando = m.n
+        this.deps.aoAgir({ tipo: 'falar', n: m.n, texto: m.texto })
+        return
       case 'permitir':
       case 'recusar': {
         const pedido = this.pedidos.get(m.id)
@@ -269,6 +299,8 @@ export class PonteNotch {
           if (atual) this.escreve(atual)
           return
         }
+        // o que não é aprovação não se permite nem se recusa daqui: abre o app
+        if ((pedido.tipo ?? 'aprovacao') !== 'aprovacao') return this.deps.aoAgir({ tipo: 'abrir', id: m.id })
         // risco alto não se aprova no notch: só abre o app
         if (m.tipo === 'permitir' && pedido.risco === 'alto')
           return this.deps.aoAgir({ tipo: 'abrir', id: m.id })
@@ -297,8 +329,12 @@ export interface DepsDecisao {
    * ou pedido já decidido) e `erro` em qualquer outra falha (sessão, permissão, rede).
    */
   decide: (id: string, decisao: 'aprovada' | 'recusada', versao: string) => Promise<ResultadoDecisaoNotch>
+  /** POST /mensagens/:id/escolha: a resposta de uma pergunta */
+  responde: (id: string, opcao: number) => Promise<ResultadoDecisaoNotch>
+  /** a fala para o braço direito: quem confere o segredo e manda é o assinante */
+  fala: (n: number, texto: string) => Promise<void>
   /** devolve ao ajudante o resultado (libera o botão do pedido) */
-  responde: (id: string, resultado: ResultadoDecisaoNotch) => void
+  resultado: (id: string, resultado: ResultadoDecisaoNotch) => void
   /** busca os pedidos pendentes de novo e manda a lista ao notch */
   recarrega: () => Promise<void>
   /** abre o app no pedido (ou na caixa, sem id) */
@@ -320,13 +356,24 @@ export async function levaAcaoDoNotch(
     deps.abre(acao.id)
     return null
   }
+  if (acao.tipo === 'falar') {
+    try {
+      await deps.fala(acao.n, acao.texto)
+    } catch {
+      deps.registra('Notch: a fala para o braço direito falhou')
+    }
+    return null
+  }
   let r: ResultadoDecisaoNotch
   try {
-    r = await deps.decide(acao.id, acao.tipo === 'permitir' ? 'aprovada' : 'recusada', acao.versao)
+    r =
+      acao.tipo === 'responder'
+        ? await deps.responde(acao.id, acao.opcao)
+        : await deps.decide(acao.id, acao.tipo === 'permitir' ? 'aprovada' : 'recusada', acao.versao)
   } catch {
     r = 'erro'
   }
-  deps.responde(acao.id, r)
+  deps.resultado(acao.id, r)
   if (r === 'mudou') deps.registra('Notch: o pedido mudou ou já foi decidido; recarregando')
   if (r === 'erro') {
     deps.registra('Notch: o servidor não aceitou a decisão; abrindo o app')

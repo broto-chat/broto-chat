@@ -33,7 +33,12 @@ Passo 2 de 6: a ponte e o painel no lugar certo, ainda sem o broto (passo 3).
   (apresentação, jogo), e volta quando ela sai. Lê só camada, dono e quadro das janelas, que não
   pedem a permissão de gravar a tela.
 - Com notch: mede o notch pelo vão entre `auxiliaryTopLeftArea` e `auxiliaryTopRightArea`, na
-  altura de `safeAreaInsets.top`. A ilha é o notch com uma aba de 72 pt de cada lado para o broto do time; painel do tamanho máximo do aberto, 520 × 360 (spec v4 da #503); o aberto de verdade tem a altura do conteúdo (faixa, cabeçalho de 32, cartões "Pede você" com até 2 pedidos de 44 e "Trabalhando" com 1 execução de 32, "+N no app" de 24 e as pílulas dos agentes com 4 ou mais) e, vazio, 360 × (faixa + 32 + 8 + 68 + 12). Recolhido: o Broto à esquerda e, à direita, a contagem em ouro e a grade 2x2 de carinhas na cor dos agentes. Sem as áreas auxiliares medidas, notch de 184 pt centrado.
+  altura de `safeAreaInsets.top`. A ilha é o notch com uma orelha de 44 pt de cada lado: o braço
+  direito à esquerda e o número do "pede você" à direita, em ouro (ADR 0123). Painel do tamanho
+  máximo do aberto, 660 × 340. O aberto tem 660 de largura e a altura da faixa + 4 + o cartão (200
+  na aba "pede você", 270 na conversa) + 10. O aviso tem 440 de largura e 52 pt abaixo da faixa:
+  a frase fica abaixo do notch, nunca atrás dele. Sem as áreas auxiliares medidas, notch de 184 pt
+  centrado.
 - Sem notch (Mac sem notch, monitor externo): uma pílula centralizada dentro da barra de menu.
 - Tela: a escolhida pela pessoa pelo UUID do monitor (o ajuste vem no passo 5), senão a com
   notch, senão a da barra de menu. Com o Mac fechado, vai para a da barra de menu.
@@ -50,11 +55,14 @@ As contas ficam em `Sources/NotchTela` (sem AppKit, com testes de cada caso); o 
 
 Processo filho com stdin/stdout, um JSON por linha, com a versão primeiro: `{"v":1,"tipo":...}`.
 
-- App → ajudante: `estado` (o time e o número de "pede você"), `pedidos` (texto e risco do
-  cartão), `execucoes` (passo atual), `reacao` (pedido, entrega ou falha), `decisao` (o que o
-  servidor fez com um permitir ou recusar: `feita`, `mudou` ou `erro`) e `encerrar`.
+- App → ajudante: `estado` (o time e o número de "pede você"), `braco` (nome, cor e quantos
+  trabalham), `pedidos` (texto, risco, `tipo`: aprovação, pergunta com `opcoes` ou abrir, e a cor
+  de quem pede), `execucoes` (passo atual), `reacao` (o aviso, sempre na voz do braço direito),
+  `decisao` (o que o servidor fez com um permitir, recusar ou responder: `feita`, `mudou` ou
+  `erro`), `fala` (a conversa rápida, ADR 0049) e `encerrar`.
 - Ajudante → app: `pronto` (as versões que fala, logo ao abrir), `permitir`, `recusar` e `abrir`
-  com o id do pedido, e `erro` quando recusa uma linha.
+  com o id do pedido, `responder` com o id e a opção, `falar` com o texto para o braço direito e
+  `erro` quando recusa uma linha.
 - Cada pedido traz a sua `versao` (#533). Permitir e recusar devolvem a versão que está na tela; se
   ela não é mais a atual, o app não decide e manda a lista de novo. Se o servidor responde 409, o
   app recarrega os pedidos (#557).
@@ -100,10 +108,15 @@ rede: a CSP começa em `default-src 'none'` e a navegação para fora da pasta �
 
 - **Cena:** `cenaJSON` (em `NotchPonte`) junta o estado do ajudante numa linha de JSON; a página só
   desenha. Pedido de risco alto vem sem Permitir, só "Abrir no app".
-- **Vistas:** recolhido (o Broto do time e o "pede você"), aviso (3 s depois de uma reação) e aberto
-  (mouse sobre o notch: pedidos e execuções). Aberto vence aviso; reação nova adia o fim do aviso.
+- **Vistas:** recolhido (o braço direito e o "pede você"), aviso (3 s depois de uma reação) e
+  aberto (mouse sobre o notch), com duas abas: "pede você" (um pedido por vez, a fila à direita e,
+  vazio, o campo para pedir algo) e a conversa. Aberto vence aviso; reação nova adia o fim do
+  aviso. Escrevendo ou esperando resposta, o notch não recolhe sozinho.
 - **Movimento:** parado, poucos quadros ou cheio, como em `Movimento.swift`.
-- **Cliques:** permitir, recusar e abrir voltam pela ponte, como no passo 4.
+- **Cliques e teclas:** permitir, recusar, responder e abrir voltam pela ponte, como no passo 4. Com
+  o painel em foco: 1 a 6 nas perguntas, Y e N nas aprovações, Enter para abrir e Esc para fechar.
+- **Teclado:** o painel só vira chave enquanto a pessoa está no campo de texto; ao sair, o foco
+  volta ao app de antes.
 
 Para ver na mão: `bun apps/desktop/scripts/notchWeb.ts /tmp/notch-web` e
 `swift run broto-notch --web /tmp/notch-web`, colando linhas de `protocolo/v1.json` no stdin.

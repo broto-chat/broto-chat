@@ -30,17 +30,29 @@ public func cenaJSON(_ a: Ajudante) -> String {
       return o
     },
     "pedidos": a.pedidos.map { p -> [String: Any] in
-      [
-        "id": p.id, "agente": p.agente, "texto": p.texto, "risco": p.risco.rawValue,
+      var o: [String: Any] = [
+        "id": p.id, "agente": p.agente, "texto": p.texto, "risco": p.risco.rawValue, "tipo": p.tipo.rawValue,
         // risco alto: sem Permitir, só "abrir no app" (ADR 0039)
         "podePermitir": a.podePermitirNoNotch(p.id), "podeDecidir": a.podeDecidir(p.id),
       ]
+      if !p.opcoes.isEmpty { o["opcoes"] = p.opcoes }
+      if let c = p.cor { o["cor"] = c }
+      return o
     },
+    "aba": a.aba.rawValue,
+    "conversa": a.conversa.map { f -> [String: Any] in ["eu": f.daPessoa, "texto": f.texto] },
+    "falando": a.falando != nil,
     "execucoes": a.execucoes.map { ["id": $0.id, "agente": $0.agente, "passo": $0.passo] },
   ]
   if a.avisoAtivo, let r = a.ultimaReacao {
     o["aviso"] = ["agente": r.agente, "reacao": r.reacao.rawValue, "texto": r.texto]
   }
+  if let b = a.braco {
+    var x: [String: Any] = ["nome": b.nome, "trabalhando": b.trabalhando]
+    if let c = b.cor { x["cor"] = c }
+    o["braco"] = x
+  }
+  if let f = a.ultimaFalha { o["falha"] = f.rawValue }
   if let u = a.ultimoResultado { o["resultado"] = ["id": u.id, "resultado": u.resultado.rawValue] }
   let d = (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data("{}".utf8)
   return String(decoding: d, as: UTF8.self)

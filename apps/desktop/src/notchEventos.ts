@@ -13,6 +13,11 @@
  *   reenviado se não mudou.
  * - Execuções: só o passo atual dos 3 agentes que mexeram mais recentemente.
  * - Reação só para o que acontece depois da foto: pedido novo, entrega e falha.
+ * - Só o braço direito fala no notch: a reação vira um aviso dele, no máximo um a cada
+ *   `AVISO_MIN_MS`. O que chega no meio espera e entra no próximo, o mais importante na frente.
+ * - O "pede você" é o mesmo do Início: as aprovações e, da caixa, as perguntas e o resto.
+ * - A conversa com o braço direito: o texto vai à "Conversa rápida" e a primeira
+ *   resposta dele volta ao notch. O texto nunca vai a registro nenhum.
  */
 
 import {
@@ -24,10 +29,12 @@ import {
   type ExecucaoNotch,
   type Id,
   LIMITES_NOTCH,
+  type Mensagem,
   type PedidoNotch,
+  pareceSegredo,
   type ReacaoNotch,
 } from '@broto/tipos'
-import { type FotoDoNotch, linha, pedidoDoNotch, type ServidorDoNotch } from './notchServidor'
+import { corDoNotch, type FotoDoNotch, linha, pedidoDoNotch, type ServidorDoNotch } from './notchServidor'
 
 export const JUNCAO_MS = 250
 export const ESPERAS_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as const
@@ -36,7 +43,14 @@ export const SEM_DADO_MS = 70_000
 /** a conexão que ficou de pé tanto tempo não conta como queda seguida */
 export const ESTAVEL_MS = 30_000
 export const EXECUCOES_MAX = 3
-export const REACOES_POR_JUNCAO = 3
+/** o braço direito fala no máximo uma vez a cada tanto: 50 agentes não viram 50 avisos */
+export const AVISO_MIN_MS = 45_000
+/** a caixa de um workspace é relida depois de uma rajada de mensagens, não a cada uma */
+export const CAIXA_MS = 1500
+/** sem resposta do braço direito neste tempo, o notch diz que não deu e oferece o app */
+export const FALA_MS = 180_000
+/** a ordem do que o aviso conta primeiro */
+const PESO_AVISO: Record<ReacaoNotch, number> = { pedido: 0, falha: 1, entrega: 2 }
 
 const ATIVAS = new Set(['na_fila', 'rodando', 'esperando'])
 
@@ -82,7 +96,12 @@ export class LeitorSse {
   }
 }
 
-type Marca = 'estado' | 'pedidos' | 'execucoes'
+type Marca = 'estado' | 'pedidos' | 'execucoes' | 'braco'
+
+interface Novidade {
+  reacao: ReacaoNotch
+  texto: string
+}
 
 export class AssinanteNotch {
   private ativo = false
@@ -98,9 +117,19 @@ export class AssinanteNotch {
   /** pedidos pendentes, na ordem em que chegaram */
   private pedidos = new Map<Id, PedidoNotch>()
   private execucoes = new Map<Id, Execucao>()
+  /** perguntas e o resto da caixa, por workspace */
+  private daCaixa = new Map<Id, PedidoNotch[]>()
+  private releCaixa = new Map<Id, () => void>()
+  private braco: { workspaceId: Id; agenteId: Id } | null = null
+  /** a "Conversa rápida" com o braço direito, quando a pessoa já falou por aqui */
+  private conversaRapida: Id | null = null
+  /** a fala que espera a primeira resposta do braço direito */
+  private falaPendente: { n: number; conversaId: Id; cancela: () => void } | null = null
 
   private sujo = new Set<Marca>()
-  private reacoes: EntradaNotch[] = []
+  private novidades: Novidade[] = []
+  private ultimoAviso = Number.NEGATIVE_INFINITY
+  private cancelaAviso: (() => void) | null = null
   private ultimoEnvio = new Map<Marca, string>()
   private ultimaJuncao = Number.NEGATIVE_INFINITY
 
@@ -121,6 +150,11 @@ export class AssinanteNotch {
     return this.ativo
   }
 
+  /** O servidor da foto de agora: o que sabe de que workspace é cada pedido mostrado. */
+  get servidorAtual(): ServidorDoNotch | null {
+    return this.ativo ? this.servidor : null
+  }
+
   liga() {
     if (this.ativo) return
     this.ativo = true
@@ -138,9 +172,50 @@ export class AssinanteNotch {
     this.agentes.clear()
     this.pedidos.clear()
     this.execucoes.clear()
+    this.daCaixa.clear()
+    for (const c of this.releCaixa.values()) c()
+    this.releCaixa.clear()
+    this.braco = null
+    this.conversaRapida = null
+    this.falaPendente?.cancela()
+    this.falaPendente = null
     this.sujo.clear()
-    this.reacoes = []
+    this.novidades = []
+    this.cancelaAviso?.()
+    this.cancelaAviso = null
     this.ultimoEnvio.clear()
+  }
+
+  /**
+   * O que a pessoa escreveu no notch para o braço direito. Texto que parece segredo
+   * não sai daqui. Uma fala por vez; o texto não fica guardado nem vai a registro.
+   */
+  async falar(n: number, texto: string) {
+    const responde = (estado: 'enviando' | 'recusada' | 'erro') =>
+      this.deps.envia({ v: 1, tipo: 'fala', n, estado })
+    if (pareceSegredo(texto)) return responde('recusada')
+    const braco = this.braco
+    const servidor = this.servidor
+    if (!this.ativo || !braco || !servidor || this.falaPendente) return responde('erro')
+    responde('enviando')
+    const g = this.geracao
+    const conversa = await servidor.fala(braco.workspaceId, texto)
+    if (!this.vale(g)) return
+    if (!conversa) return responde('erro')
+    this.conversaRapida = conversa
+    const cancela = this.espera(FALA_MS, () => {
+      if (this.falaPendente?.n !== n) return
+      this.falaPendente = null
+      responde('erro')
+    })
+    this.falaPendente = { n, conversaId: conversa, cancela }
+  }
+
+  /** Relê a caixa de todos os workspaces (depois de responder uma pergunta pelo notch). */
+  async recarrega() {
+    const servidor = this.servidor
+    if (!servidor || !this.ativo) return
+    for (const ws of [...this.daCaixa.keys()]) await this.leCaixa(servidor, ws)
   }
 
   /** O Mac acordou (ou a rede voltou): a conexão antiga não vale, refaz na hora. */
@@ -285,9 +360,55 @@ export class AssinanteNotch {
     )
     this.pedidos = new Map(f.pedidos.map((p) => [p.id, p]))
     this.execucoes = new Map(f.execucoes.filter((e) => ATIVAS.has(e.estado)).map((e) => [e.id, e]))
-    this.reacoes = []
-    for (const m of ['estado', 'pedidos', 'execucoes'] as const) this.sujo.add(m)
+    this.daCaixa = new Map(f.daCaixa)
+    this.braco = f.braco
+    this.novidades = []
+    for (const m of ['estado', 'pedidos', 'execucoes', 'braco'] as const) this.sujo.add(m)
     this.agenda()
+  }
+
+  /** Relê a caixa de um workspace logo depois de uma rajada de mensagens. */
+  private agendaCaixa(ws: Id) {
+    if (this.releCaixa.has(ws)) return
+    const servidor = this.servidor
+    if (!servidor) return
+    this.releCaixa.set(
+      ws,
+      this.espera(CAIXA_MS, () => {
+        this.releCaixa.delete(ws)
+        void this.leCaixa(servidor, ws)
+      }),
+    )
+  }
+
+  private async leCaixa(servidor: ServidorDoNotch, ws: Id) {
+    const g = this.geracao
+    const nomes = new Map([...this.agentes].map(([id, a]) => [id, { nome: a.nome, cor: a.cor }]))
+    const lista = await servidor.daCaixa(ws, nomes)
+    if (!this.vale(g) || !lista) return
+    const antes = new Set((this.daCaixa.get(ws) ?? []).map((p) => p.id))
+    this.daCaixa.set(ws, lista)
+    // pergunta nova: o braço direito avisa
+    for (const p of lista) if (!antes.has(p.id)) this.conta('pedido', `${p.agente} pergunta: ${p.texto}`)
+    this.sujo.add('pedidos').add('estado')
+    this.agenda()
+  }
+
+  /** Uma mensagem nova: a resposta que a fala espera, um recado do braço direito, ou só a caixa. */
+  private mensagem(ws: Id, conversaId: Id | undefined, m: Mensagem | undefined, nova: boolean) {
+    this.agendaCaixa(ws)
+    if (!nova || !m || !conversaId || m.autorTipo !== 'agente') return
+    const texto = linha(m.texto ?? '', LIMITES_NOTCH.fala)
+    if (!texto) return
+    const f = this.falaPendente
+    if (f && f.conversaId === conversaId) {
+      f.cancela()
+      this.falaPendente = null
+      this.deps.envia({ v: 1, tipo: 'fala', n: f.n, estado: 'respondeu', texto })
+      return
+    }
+    // o braço direito escreveu na conversa rápida sem ninguém esperar: vira aviso
+    if (conversaId === this.conversaRapida && m.autorId === this.braco?.agenteId) this.conta('entrega', texto)
   }
 
   private aviso(ws: Id, dado: string) {
@@ -317,6 +438,18 @@ export class AssinanteNotch {
         this.aprovacao(ws, ap)
         break
       }
+      case 'mensagem':
+      case 'mensagem-alterada':
+        this.mensagem(
+          ws,
+          a.conversaId as Id | undefined,
+          a.mensagem as Mensagem | undefined,
+          a.tipo === 'mensagem',
+        )
+        break
+      case 'proposta':
+        this.agendaCaixa(ws)
+        return
       default:
         return
     }
@@ -341,7 +474,10 @@ export class AssinanteNotch {
 
   private aprovacao(ws: Id, ap: Aprovacao) {
     const havia = this.pedidos.has(ap.id)
-    const p = ap.estado === 'pendente' ? pedidoDoNotch(ap, this.nome(ap.agenteId)) : null
+    const p =
+      ap.estado === 'pendente'
+        ? pedidoDoNotch(ap, this.nome(ap.agenteId), this.agentes.get(ap.agenteId)?.cor)
+        : null
     if (!p) {
       if (this.pedidos.delete(ap.id)) this.sujo.add('pedidos').add('estado')
       return
@@ -352,16 +488,83 @@ export class AssinanteNotch {
     if (!havia) this.reage(ap.agenteId, 'pedido', p.texto)
   }
 
+  /** Uma novidade de um agente: o braço direito conta, com o nome de quem fez. */
   private reage(agenteId: Id, reacao: ReacaoNotch, texto: string) {
+    const nome = this.nome(agenteId)
     const t = linha(texto, LIMITES_NOTCH.texto)
     if (!t) return
-    this.reacoes.push({
+    const frase =
+      reacao === 'pedido'
+        ? `${nome} pede você: ${t}`
+        : reacao === 'falha'
+          ? `${nome} travou: ${t}`
+          : `${nome} terminou: ${t}`
+    this.conta(reacao, frase)
+  }
+
+  private conta(reacao: ReacaoNotch, texto: string) {
+    this.novidades.push({ reacao, texto })
+    if (this.novidades.length > 50) this.novidades.shift()
+  }
+
+  /**
+   * O aviso do braço direito: no máximo um a cada `AVISO_MIN_MS`. Conta o mais importante (pede
+   * você, depois falha, depois entrega; entre iguais, o mais novo) e quantas novidades a mais.
+   */
+  private avisa() {
+    if (!this.novidades.length) return
+    const falta = AVISO_MIN_MS - (this.agora() - this.ultimoAviso)
+    if (falta > 0) {
+      this.cancelaAviso ??= this.espera(falta, () => {
+        this.cancelaAviso = null
+        this.agenda()
+      })
+      return
+    }
+    const lista = this.novidades
+    this.novidades = []
+    let escolhida = lista[0] as Novidade
+    for (const n of lista) if (PESO_AVISO[n.reacao] <= PESO_AVISO[escolhida.reacao]) escolhida = n
+    const mais = lista.length - 1
+    const texto = mais
+      ? `${escolhida.texto} (+${mais} ${mais === 1 ? 'novidade' : 'novidades'})`
+      : escolhida.texto
+    this.ultimoAviso = this.agora()
+    this.deps.envia({
       v: 1,
       tipo: 'reacao',
-      agente: linha(this.nome(agenteId), LIMITES_NOTCH.nome),
-      reacao,
-      texto: t,
+      agente: linha(this.nomeDoBraco(), LIMITES_NOTCH.nome),
+      reacao: escolhida.reacao,
+      texto: linha(texto, LIMITES_NOTCH.texto),
     })
+  }
+
+  private nomeDoBraco() {
+    return this.braco ? this.nome(this.braco.agenteId) : 'Seiva'
+  }
+
+  private montaBraco(): EntradaNotch | null {
+    const b = this.braco
+    const a = b ? this.agentes.get(b.agenteId) : undefined
+    const nome = a ? linha(a.nome, LIMITES_NOTCH.nome) : ''
+    if (!b || !nome) return null
+    const trabalhando = new Set<Id>()
+    for (const e of this.execucoes.values()) if (e.estado !== 'esperando') trabalhando.add(e.agenteId)
+    const cor = corDoNotch(a?.cor)
+    return {
+      v: 1,
+      tipo: 'braco',
+      nome,
+      ...(cor ? { cor } : {}),
+      trabalhando: Math.min(trabalhando.size, 9999),
+    }
+  }
+
+  /** O "pede você" inteiro: as aprovações e, da caixa, as perguntas e o resto. */
+  private todosPedidos(): PedidoNotch[] {
+    const lista = [...this.pedidos.values()]
+    for (const l of this.daCaixa.values()) lista.push(...l)
+    return lista
   }
 
   // ---- o que sai
@@ -380,17 +583,19 @@ export class AssinanteNotch {
     this.ultimaJuncao = this.agora()
     const sujo = this.sujo
     this.sujo = new Set()
+    if (sujo.has('braco') || sujo.has('estado')) {
+      const b = this.montaBraco()
+      if (b) this.manda('braco', b)
+    }
     if (sujo.has('estado')) this.manda('estado', this.montaEstado())
     if (sujo.has('pedidos'))
       this.manda('pedidos', {
         v: 1,
         tipo: 'pedidos',
-        lista: [...this.pedidos.values()].slice(0, LIMITES_NOTCH.pedidos),
+        lista: this.todosPedidos().slice(0, LIMITES_NOTCH.pedidos),
       })
     if (sujo.has('execucoes')) this.manda('execucoes', this.montaExecucoes())
-    // as mais novas, só algumas: uma rajada não vira uma fila de balões
-    for (const r of this.reacoes.slice(-REACOES_POR_JUNCAO)) this.deps.envia(r)
-    this.reacoes = []
+    this.avisa()
   }
 
   private manda(marca: Marca, m: EntradaNotch) {
@@ -420,7 +625,7 @@ export class AssinanteNotch {
       v: 1,
       tipo: 'estado',
       time: time.slice(0, LIMITES_NOTCH.time),
-      pedeVoce: Math.min(this.pedidos.size, 9999),
+      pedeVoce: Math.min(this.todosPedidos().length, 9999),
     }
   }
 

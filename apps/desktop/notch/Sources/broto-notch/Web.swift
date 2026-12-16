@@ -24,7 +24,14 @@ enum PedidoDaPagina {
   case permitir(String)
   case recusar(String)
   case abrir(String?)
+  case responder(String, opcao: Int)
   case fechar
+  /// a aba do aberto
+  case aba(Aba)
+  /// a pessoa entrou ou saiu do campo de texto
+  case foco(Bool)
+  /// o que a pessoa escreveu para o braço direito; o ajudante confere e o app decide
+  case falar(String)
 
   init?(_ corpo: Any) {
     guard let o = corpo as? [String: Any], let tipo = o["tipo"] as? String else { return nil }
@@ -33,7 +40,19 @@ enum PedidoDaPagina {
     case ("permitir", let id?): self = .permitir(id)
     case ("recusar", let id?): self = .recusar(id)
     case ("abrir", _): self = .abrir(id)
+    case ("responder", let id?):
+      guard let n = o["opcao"] as? NSNumber else { return nil }
+      self = .responder(id, opcao: n.intValue)
     case ("fechar", _): self = .fechar
+    case ("aba", _):
+      guard let s = o["aba"] as? String, let a = Aba(rawValue: s) else { return nil }
+      self = .aba(a)
+    case ("foco", _):
+      guard let b = o["sim"] as? Bool else { return nil }
+      self = .foco(b)
+    case ("falar", _):
+      guard let t = o["texto"] as? String else { return nil }
+      self = .falar(t)
     default: return nil
     }
   }

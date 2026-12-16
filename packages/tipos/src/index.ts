@@ -2077,6 +2077,7 @@ export * from './maquina'
 export * from './notch'
 export * from './operacao'
 export * from './rotinaGithub'
+export * from './segredo'
 export * from './skill'
 export * from './visibilidade'
 

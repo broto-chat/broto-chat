@@ -1,5 +1,5 @@
-/* A ilha do notch (ADR 0039, passo 3; movimento e estilo: ADR 0105). Cores só de tokens.css
-   (cópia de packages/tokens); o preto é o do hardware: a ilha tem de sumir no notch. */
+/* A ilha do notch: só o braço direito. Cores só de tokens.css (cópia de
+   packages/tokens); o preto é o do hardware: a ilha tem de sumir no notch. */
 html,
 body {
   margin: 0;
@@ -16,6 +16,20 @@ body {
   color: var(--notch-texto);
   -webkit-font-smoothing: antialiased;
 }
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+.seiva [hidden],
+.recorte > [hidden],
+.cartao [hidden],
+.vista > [hidden] {
+  display: none;
+}
 
 /* ---- molas: crescer passa um pouco e volta; encolher é direto e mais rápido ---- */
 :root {
@@ -23,13 +37,16 @@ body {
   --mola-tempo: 0.52s;
   --volta: cubic-bezier(0.45, 0, 0.2, 1);
   --volta-tempo: 0.34s;
+  --apagado: color-mix(in srgb, var(--notch-texto) 6%, transparent);
+  --pilula: color-mix(in srgb, var(--notch-texto) 13%, var(--notch-cartao));
+  --pilula-sobre: color-mix(in srgb, var(--notch-texto) 19%, var(--notch-cartao));
+  --campo: color-mix(in srgb, var(--notch-texto) 7%, var(--notch-cartao));
 }
 
 #ilha {
   position: absolute;
   top: 0;
   background: #000;
-  overflow: hidden;
   box-sizing: border-box;
   transition:
     left var(--mola-tempo) var(--mola),
@@ -44,738 +61,606 @@ body {
     height var(--volta-tempo) var(--volta),
     border-radius var(--volta-tempo) var(--volta);
 }
-#ilha.sem-movimento {
-  transition: none;
-}
-#ilha.com-notch {
+#ilha.comNotch {
   border-radius: 0 0 14px 14px;
+}
+#ilha.comNotch.aviso {
+  border-radius: 0 0 26px 26px;
+}
+#ilha.comNotch.aberto {
+  border-radius: 0 0 30px 30px;
 }
 #ilha.pilula {
   border-radius: 999px;
 }
-#ilha.cartao {
-  border-radius: 14px;
+#ilha.solta {
+  border-radius: 22px;
 }
-#ilha.aberta {
-  border-radius: 0 0 30px 30px;
-}
-#ilha.cartao.aberta {
-  border-radius: 30px;
+#ilha.solta.aberto {
+  border-radius: 26px;
 }
 
-/* as orelhas: a curva côncava de cada lado faz a ilha escorrer para a borda da tela */
-.orelha {
+/* as orelhas: a ilha escorre para dentro da borda da tela, só no notch */
+#ilha.comNotch::before,
+#ilha.comNotch::after {
+  content: "";
   position: absolute;
   top: 0;
   width: 14px;
   height: 14px;
   pointer-events: none;
-  transition: left var(--mola-tempo) var(--mola);
 }
-.orelha.encolhe {
-  transition: left var(--volta-tempo) var(--volta);
-}
-.orelha.sem-movimento {
-  transition: none;
-}
-.orelha[hidden] {
-  display: none;
-}
-.orelha.esquerda {
+#ilha.comNotch::before {
+  left: -14px;
   background: radial-gradient(circle at 0 100%, transparent 13.5px, #000 14px);
 }
-.orelha.direita {
+#ilha.comNotch::after {
+  right: -14px;
   background: radial-gradient(circle at 100% 100%, transparent 13.5px, #000 14px);
 }
 
-/* ---- o conteúdo: centrado no notch e no tamanho final, entra e sai em camadas ---- */
-.conteudo {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-}
-.conteudo.sai {
-  pointer-events: none;
-  animation: sai 0.16s var(--volta) forwards;
-}
-.conteudo.entra > :not(.faixa) {
-  animation: entra 0.3s var(--mola) 0.16s both;
-}
-.conteudo.entra > .cabecalho {
-  animation-delay: 0.3s;
-}
-@keyframes sai {
-  to {
-    opacity: 0;
-    filter: blur(8px);
-    transform: scale(0.97);
-  }
-}
-@keyframes entra {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-    transform: scale(0.97);
-  }
-}
-
-/* os atores: os Brotos, numa camada que desliza entre as vistas */
-.atores {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-.ator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: block;
-  pointer-events: auto;
-  transition:
-    transform var(--mola-tempo) var(--mola),
-    scale var(--mola-tempo) var(--mola),
-    opacity 0.2s linear;
-}
-#ilha.encolhe .ator {
-  transition:
-    transform var(--volta-tempo) var(--volta),
-    scale var(--volta-tempo) var(--volta),
-    opacity 0.16s linear;
-}
-#ilha.sem-movimento .ator {
-  transition: none;
-}
-.ator.nasce {
-  opacity: 0;
-}
-.ator.some {
-  opacity: 0;
-  pointer-events: none;
-}
-.vaga {
-  display: block;
-  flex: none;
-}
-
-/* o halo: a cor do estado atrás do Broto, bem difusa */
-.halo {
-  position: relative;
-}
-.halo::before {
-  content: "";
-  position: absolute;
-  inset: -45%;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--cor-halo) 55%, transparent),
-    transparent
-  );
-  filter: blur(6px);
-  opacity: var(--forca-halo, 0.45);
-  pointer-events: none;
-}
-.halo-esperando {
-  --cor-halo: var(--atencao);
-  --forca-halo: 0.6;
-}
-.halo-trabalhando {
-  --cor-halo: var(--acento);
-}
-.halo-dormindo {
-  --cor-halo: var(--notch-texto);
-  --forca-halo: 0.18;
-}
-
-.faixa {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-  flex: none;
-}
-.aba {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 10px;
-  min-width: 0;
-}
-.aba.direita {
-  justify-content: flex-end;
-}
-.vaoNotch {
-  flex: none;
-}
-.conta {
-  color: var(--atencao);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  animation: aparece 0.3s var(--mola) both;
-}
-.corpo {
-  padding: 0 10px 12px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: hidden;
-}
-.corpo.avisoCorpo {
-  position: relative;
-  flex: 1;
-  padding: 0 14px;
-  justify-content: center;
-}
-.corpo.duas {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 10px;
-}
-.colunaEsquerda {
-  width: 322px;
-  min-height: 98px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.colunaEsquerda > .cartao,
-.colunaEsquerda > button.maisNoApp {
-  flex: none;
-}
-.colunaEsquerda > .cartao.unico {
-  flex: 1;
-}
-.cartaoAgentes {
-  width: 288px;
-  min-width: 0;
-  flex: 0 1 288px;
-  height: 98px;
-  padding: 0 8px;
-  justify-content: center;
-}
-.cartao {
-  position: relative;
-  background: var(--notch-cartao);
-  border: 1px solid rgba(255, 255, 255, 0.035);
-  border-radius: 20px;
-  padding: 0 12px 8px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* o véu: a cor do que o cartão diz, subindo do pé dele */
-.veu {
-  --cor-veu: transparent;
-  --forca-veu: 45%;
-}
-.veu::after {
-  content: "";
+.recorte {
   position: absolute;
   inset: 0;
-  background: radial-gradient(
-    120% 90% at 50% 130%,
-    color-mix(in srgb, var(--cor-veu) var(--forca-veu), transparent),
-    transparent 70%
-  );
-  pointer-events: none;
-}
-.veu > * {
-  position: relative;
-  z-index: 1;
-}
-.veu-atencao {
-  --cor-veu: var(--atencao);
-  --forca-veu: 34%;
-}
-.veu-acento {
-  --cor-veu: var(--acento);
-  --forca-veu: 40%;
-}
-.veu-pronto {
-  --cor-veu: var(--pronto);
-  --forca-veu: 45%;
-}
-.veu-erro {
-  --cor-veu: var(--erro);
-  --forca-veu: 50%;
-}
-.veu-neutro {
-  --cor-veu: var(--notch-texto);
-  --forca-veu: 8%;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
-.tituloCartao {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  flex: none;
-  font-size: 11px;
-  color: var(--notch-fraco);
+/* ---- o braço direito: um ator só, que viaja e cresce ---- */
+.seiva {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 96px;
+  height: 96px;
+  transform-origin: 0 0;
+  z-index: 4;
+  transition: transform var(--mola-tempo) var(--mola);
 }
-.tituloConta {
-  color: var(--notch-suave);
-  font-variant-numeric: tabular-nums;
+#ilha.encolhe .seiva {
+  transition: transform var(--volta-tempo) var(--volta);
 }
-.cartao.pedeVoce .tituloConta {
-  color: var(--atencao);
-  font-weight: 600;
-}
-.vazioCartao {
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
-  height: 98px;
-  padding: 0 18px;
-}
-.vazioTextos {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.tudoEmDia {
-  color: var(--notch-texto);
-  font-size: 14px;
-  font-weight: 500;
-}
-.vazioSub {
-  color: var(--notch-fraco);
-  font-size: 11px;
-}
-.cabecalho {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 34px;
-  padding: 0 12px;
-  box-sizing: border-box;
-  flex: none;
-}
-.acoes {
-  display: flex;
-  gap: 4px;
-}
-button.icone,
-button.aba-inicio {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 24px;
+.botaoSeiva {
+  position: absolute;
+  inset: 0;
+  border: 0;
   padding: 0;
   background: transparent;
-  border: none;
-  color: var(--notch-suave);
-  border-radius: 999px;
 }
-button.icone:hover,
-button.aba-inicio:hover {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--notch-texto);
-}
-button.aba-inicio.ativa {
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--notch-texto);
-}
-.grade {
-  display: grid;
-  gap: 2px;
-}
-.carinha {
-  position: relative;
+broto-pet {
   display: block;
-  border-radius: 50%;
-  background: var(--cor-ag);
-  flex: none;
+  line-height: 0;
 }
-.faixa .carinha {
-  animation: aparece 0.32s var(--mola) calc(var(--i, 0) * 35ms + 0.12s) both;
-}
-/* olhos: dois pontos escuros; dormindo, dois riscos */
-.carinha::before,
-.carinha::after {
-  content: "";
+.brilho {
   position: absolute;
-  top: 38%;
-  width: 18%;
-  height: 18%;
+  inset: 6%;
   border-radius: 50%;
-  background: #141414;
-}
-.carinha::before {
-  left: 28%;
-}
-.carinha::after {
-  right: 28%;
-}
-.carinha.dormindo {
+  background: radial-gradient(circle, var(--cor-brilho, var(--broto)) 0%, transparent 62%);
   opacity: 0.55;
+  filter: blur(8px);
+  transition:
+    background 0.5s ease,
+    opacity 0.5s ease;
 }
-.carinha.dormindo::before,
-.carinha.dormindo::after {
-  height: 8%;
-  border-radius: 2px;
-  top: 46%;
+.seiva[data-tom="pergunta"],
+.seiva[data-tom="abrir"] {
+  --cor-brilho: var(--acento);
 }
-.carinha.esperando {
-  box-shadow: 0 0 0 1.5px var(--atencao);
-}
-.carinha.trabalhando {
-  animation: viva 1.6s ease-in-out infinite;
-}
-.pilulas {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-  overflow: hidden;
-}
-/* as pílulas na cor do agente: fundo e borda tingidos, o nome mais claro */
-.pilula {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px 0 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--cor-ag, var(--notch-fraco)) 13%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cor-ag, var(--notch-fraco)) 32%, transparent);
-  font-size: 11.5px;
-  white-space: nowrap;
-  min-width: 0;
-  box-sizing: border-box;
-  color: color-mix(in srgb, var(--cor-ag, var(--notch-suave)) 75%, var(--notch-texto));
-}
-.conteudo.entra .pilula {
-  animation: aparece 0.3s var(--mola) calc(var(--i, 0) * 35ms + 0.22s) both;
-}
-.pilulaNome {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pilula.dormindo {
-  opacity: 0.6;
-}
-.pilula.mais {
-  color: var(--notch-suave);
-}
-@keyframes aparece {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-.linha {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.linha .texto {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.nome {
-  color: var(--notch-suave);
-}
-.vazio {
-  color: var(--notch-fraco);
-}
-
-/* o aviso: uma marca na cor do que houve e o traço que conta os 3 s */
-.marca {
-  width: 7px;
-  height: 7px;
+.selo {
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  flex: none;
-  background: var(--notch-suave);
+  border: 2.5px solid #000;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #000;
+  background: var(--acento);
+  animation: entra 0.4s var(--mola) both;
 }
-.marca-pronto {
-  background: var(--pronto);
-}
-.marca-erro {
-  background: var(--erro);
-}
-.marca-atencao {
+.selo[data-tipo="aprovacao"] {
   background: var(--atencao);
 }
-.tempoAviso {
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 160px;
-  height: 2px;
-  margin-left: -80px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.35);
-  transform-origin: center;
-  animation-name: conta;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-@keyframes conta {
-  to {
-    transform: scaleX(0);
-  }
-}
 
-.pedido {
+/* ---- recolhido e aviso ---- */
+.conta {
+  position: absolute;
+  right: 12px;
+  top: calc((var(--faixa) - 18px) / 2);
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--atencao);
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 44px;
-  flex: none;
+  justify-content: center;
+  animation: entra 0.4s var(--mola) both;
 }
-.pedido .quem {
-  flex: 1;
+.aviso {
+  position: absolute;
+  left: 62px;
+  right: 18px;
+  top: calc(var(--faixa) + 6px);
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  animation: entra 0.4s var(--mola) 0.12s both;
 }
-.pedido .quem .topoPedido {
-  font-size: 11px;
-  line-height: 13px;
-  height: 13px;
-}
-/* o texto do pedido é o que a pessoa lê para decidir: duas linhas, sem cortar em 12 letras */
-.pedido .quem .texto {
-  flex: none;
+.avisoNome {
   font-size: 12px;
-  line-height: 15px;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+  color: var(--notch-suave);
 }
-.pedido .quem .texto.resultado {
-  color: var(--atencao);
-}
-/* Permitir e Recusar empilhados: sobra a largura para o texto */
-.pedido .acoesPedido {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex: none;
-  width: 76px;
-}
-.pedido .acoesPedido button {
-  height: 20px;
-  padding: 0 6px;
-  font-size: 11px;
-  line-height: 18px;
+.avisoTexto {
+  font-size: 13.5px;
+  line-height: 1.35;
   white-space: nowrap;
-  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* a execução: o ponto ao vivo e o fio do passo, que sobe a cada passo novo */
-.execucao {
+/* ---- aberto: a faixa do notch guarda as abas e o "trabalhando" ---- */
+.topo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--faixa);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+#ilha.aberto .topo {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s ease 0.3s;
+}
+.abas,
+.topoDireita {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.topoDireita {
+  gap: 12px;
+  font-size: 12px;
+  color: var(--notch-fraco);
+}
+.aba,
+.fecha {
+  width: 28px;
+  height: 28px;
+  max-height: calc(var(--faixa) - 4px);
+  max-width: calc(var(--faixa) - 4px);
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--notch-suave);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.aba.on {
+  background: var(--pilula);
+  color: var(--notch-texto);
+}
+.fecha {
+  width: 24px;
+  height: 24px;
+}
+
+/* as duas vistas trocam com desfoque: a velha sai rápido, a nova entra depois */
+.vista {
+  position: absolute;
+  top: calc(var(--faixa) + 4px);
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  opacity: 0;
+  filter: blur(8px);
+  transform: scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity 0.16s ease,
+    filter 0.16s ease,
+    transform 0.16s ease;
+}
+.vista.on {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 0.3s ease 0.16s,
+    filter 0.3s ease 0.16s,
+    transform 0.4s var(--mola) 0.12s;
+}
+
+.cartao {
+  position: absolute;
+  inset: 0;
+  background: var(--notch-cartao);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--apagado);
+}
+.cartao.comFila {
+  right: 44px;
+}
+/* o véu na cor do que o cartão pede, subindo do pé */
+.cartao::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 90% at 50% 130%,
+    color-mix(in srgb, var(--cor-veu, var(--broto)) 28%, transparent) 0%,
+    transparent 70%
+  );
+  transition: background 0.5s ease;
+}
+.cartao[data-tipo="pergunta"],
+.cartao[data-tipo="abrir"] {
+  --cor-veu: var(--acento);
+}
+.cartao[data-tipo="aprovacao"] {
+  --cor-veu: var(--atencao);
+}
+.cartao[data-tipo="vazio"],
+.cartao.conversa {
+  --cor-veu: color-mix(in srgb, var(--broto) 40%, transparent);
+}
+
+.atual,
+.vazio {
+  position: absolute;
+  left: 140px;
+  right: 24px;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  animation: entra 0.4s var(--mola) both;
+}
+.vazio {
+  gap: 6px;
+}
+.quem {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  flex: none;
-  min-width: 0;
-}
-.janelaPasso {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
-  mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
-}
-.passo {
-  position: absolute;
-  inset: 0;
-  line-height: 32px;
   font-size: 13px;
-  font-weight: 500;
+  color: var(--notch-suave);
+}
+.nomeQuem {
+  color: var(--notch-texto);
+  font-weight: 700;
+}
+.posicao {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.titulo {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.resultado {
+  font-size: 12.5px;
+  color: var(--atencao);
+}
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pilula {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--pilula);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.pilula > span:first-child {
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.passo.sai {
+.pilula:hover {
+  background: var(--pilula-sobre);
+}
+.pilula:active {
+  transform: scale(0.96);
+}
+.pilula.principal {
+  background: var(--notch-texto);
+  color: #000;
+}
+.pilula:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+.tecla {
+  min-width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid currentColor;
+  opacity: 0.55;
+  font-size: 11px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  padding: 0 3px;
+  box-sizing: border-box;
+  flex: none;
+}
+
+.fila {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+  overflow: hidden;
+}
+.mini {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  opacity: 0.5;
+  transition:
+    opacity 0.2s,
+    transform 0.3s var(--mola);
+}
+.mini:hover {
+  opacity: 1;
+  transform: scale(1.12);
+}
+.mini.on {
+  opacity: 1;
+}
+
+.tudoEmDia {
+  font-size: 19px;
+  font-weight: 700;
+}
+.subVazio {
+  font-size: 13.5px;
+  color: var(--notch-suave);
+}
+
+/* ---- o campo do braço direito ---- */
+.campo {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+.cartao.conversa .campo {
+  margin-top: 0;
+}
+.campo input {
+  height: 44px;
+  border-radius: 22px;
+  border: 1px solid var(--apagado);
+  background: var(--campo);
+  padding: 0 18px;
+  font-size: 14px;
+  outline: none;
+  min-width: 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.campo input::placeholder {
   color: var(--notch-fraco);
-  font-weight: 400;
-  animation: passoSai 0.45s cubic-bezier(0.3, 0.9, 0.3, 1) forwards;
 }
-.passo.entra {
-  animation: passoEntra 0.45s cubic-bezier(0.3, 0.9, 0.3, 1) both;
+.campo input:focus {
+  border-color: color-mix(in srgb, var(--notch-texto) 22%, transparent);
 }
-@keyframes passoSai {
-  to {
-    transform: translateY(-30px);
-    opacity: 0;
-  }
+.campo.segredo input {
+  border-color: var(--erro);
 }
-@keyframes passoEntra {
-  from {
-    transform: translateY(30px);
-  }
+.envia {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: 0;
+  background: var(--notch-texto);
+  color: #000;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
 }
-/* o passo de agora brilha: uma faixa clara atravessa o texto a cada 2,2 s */
-.brilho {
-  color: transparent;
-  background:
-    linear-gradient(
-      100deg,
-      var(--notch-suave) 0%,
-      var(--notch-suave) 35%,
-      var(--notch-texto) 50%,
-      var(--notch-suave) 65%,
-      var(--notch-suave) 100%
-    )
-    0 0 / 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: brilha 2.2s linear infinite;
+.envia:active {
+  transform: scale(0.94);
 }
-.passo.entra.brilho {
-  animation:
-    passoEntra 0.45s cubic-bezier(0.3, 0.9, 0.3, 1) both,
-    brilha 2.2s linear infinite;
+.envia:disabled {
+  opacity: 0.35;
+  cursor: default;
+  transform: none;
 }
-@keyframes brilha {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
+.nota {
+  grid-column: 1 / -1;
+  padding-left: 18px;
+  font-size: 11px;
+  color: var(--notch-fraco);
 }
-.ponto {
+.campo.segredo .nota {
+  color: var(--erro);
+}
+.soLeitor {
+  position: absolute;
+  left: -9999px;
+}
+
+/* ---- a conversa ---- */
+.cartao.conversa {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 10px 140px;
+  box-sizing: border-box;
+}
+.falas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  justify-content: flex-end;
+  scrollbar-width: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.falas::-webkit-scrollbar {
+  display: none;
+}
+.fala {
+  max-width: 82%;
+  padding: 8px 13px;
+  border-radius: 17px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  animation: entra 0.4s var(--mola) both;
+  overflow-wrap: anywhere;
+}
+.fala.dela {
+  align-self: flex-start;
+  background: var(--campo);
+}
+.fala.minha {
+  align-self: flex-end;
+  background: var(--notch-texto);
+  color: #000;
+}
+.fala.pensando {
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+}
+.fala.pensando span {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--pronto);
-  flex: none;
-  animation: viva 1.6s ease-in-out infinite;
+  background: var(--notch-suave);
+  animation: pensa 1.2s ease-in-out infinite;
 }
-@keyframes viva {
-  50% {
-    opacity: 0.35;
-  }
+.fala.pensando span:nth-child(2) {
+  animation-delay: 0.15s;
 }
-button.maisNoApp {
-  background: transparent;
-  border: none;
-  color: var(--notch-fraco);
-  height: 24px;
-  padding: 0 4px;
-  text-align: left;
-  flex: none;
+.fala.pensando span:nth-child(3) {
+  animation-delay: 0.3s;
 }
-
-.risco {
-  color: var(--risco);
-  font-size: 11px;
-}
-/* botões em pílula: claros no fundo escuro, afundam um pouco ao apertar */
-button {
-  font: inherit;
-  font-weight: 500;
-  color: var(--notch-texto);
-  background: rgba(255, 255, 255, 0.09);
-  border: none;
-  border-radius: 999px;
-  padding: 2px 10px;
-  cursor: pointer;
-  transition:
-    background 0.12s linear,
-    transform 0.12s var(--volta);
-}
-button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.15);
-}
-button:active:not(:disabled) {
-  transform: scale(0.94);
-}
-button.principal {
-  background: var(--notch-texto);
-  color: #0b0c0e;
-}
-button.principal:hover:not(:disabled) {
-  background: var(--principal);
-}
-button.maisNoApp:hover:not(:disabled) {
-  background: transparent;
+.avisoFala {
+  align-self: center;
+  font-size: 12px;
   color: var(--notch-suave);
 }
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-button:focus-visible {
-  outline: 2px solid var(--acento);
-  outline-offset: 1px;
-}
-.titulo {
-  color: var(--notch-fraco);
-  font-size: 11px;
-}
-.falha {
-  color: var(--erro);
-}
-.entrega {
-  color: var(--pronto);
-}
-.pedidoTag {
-  color: var(--atencao);
+.link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--notch-texto);
+  text-decoration: underline;
 }
 
-.topoPedido {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-  min-width: 0;
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
 }
-.colunaEsquerda button:not(.maisNoApp):not(.acoesPedido button) {
-  font-size: 12px;
-  padding: 2px 8px;
-  white-space: nowrap;
+@keyframes pensa {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
 }
 
-/* movimento reduzido do Mac ou economia de energia: nada desliza, nada brilha, nada pisca
-   (o id ganha de qualquer regra de classe acima) */
-#ilha.sem-movimento,
-#ilha.sem-movimento *,
-#ilha.sem-movimento *::before,
-#ilha.sem-movimento *::after,
-#ilha.sem-movimento ~ .orelha {
-  animation: none;
+/* sem movimento (economia de energia, movimento reduzido): nada desliza nem pisca */
+#ilha.semMovimento,
+#ilha.semMovimento .seiva,
+#ilha.semMovimento .vista,
+#ilha.semMovimento .topo {
   transition: none;
 }
-#ilha.sem-movimento .brilho {
-  color: var(--notch-texto);
-  background: none;
+#ilha.semMovimento .vista {
+  filter: none;
+  transform: none;
+}
+#ilha.semMovimento *,
+#ilha.semMovimento .selo,
+#ilha.semMovimento .conta {
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   #ilha,
-  #ilha *,
-  #ilha *::before,
-  #ilha *::after,
-  #ilha ~ .orelha {
-    animation: none;
+  .seiva,
+  .vista,
+  .vista.on,
+  .topo,
+  .pilula,
+  .envia {
     transition: none;
   }
-  #ilha .brilho {
-    color: var(--notch-texto);
-    background: none;
+  .vista {
+    filter: none;
+    transform: none;
+  }
+  #ilha * {
+    animation: none;
   }
 }

@@ -17,12 +17,23 @@ public enum LimitesNotch {
   public static let time = 32
   public static let pedidos = 50
   public static let execucoes = 20
+  /// pergunta no notch: até 6 opções, cada uma numa pílula
+  public static let opcoes = 6
+  public static let opcao = 80
+  /// o que a pessoa escreve para o braço direito e a resposta curta dele
+  public static let falar = 1000
+  public static let fala = 600
+  public static let n = 1_000_000
 }
 
 public enum EstadoBroto: String, Equatable { case trabalhando, esperando, dormindo }
 public enum Risco: String, Equatable { case baixo, medio, alto }
 public enum TipoReacao: String, Equatable { case pedido, entrega, falha }
 public enum NivelReacoes: String, Equatable { case todas, poucas, nenhuma }
+/// O que o pedido pede. Sem o campo, aprovação.
+public enum TipoPedido: String, Equatable { case aprovacao, pergunta, abrir }
+/// Onde está o que a pessoa escreveu para o braço direito.
+public enum EstadoFala: String, Equatable { case enviando, respondeu, recusada, erro }
 public enum MotivoErro: String, Equatable { case versaoDesconhecida = "versao_desconhecida", invalida, longa }
 
 /// As cores do Broto que o notch conhece (as de `CORES_BROTO`, em packages/tipos).
@@ -45,6 +56,19 @@ public struct Pedido: Equatable {
   public let texto: String
   /// risco alto não se aprova no notch: só abre o app
   public let risco: Risco
+  public var tipo: TipoPedido = .aprovacao
+  /// só na pergunta: as opções, na ordem do cartão
+  public var opcoes: [String] = []
+  /// a cor do Broto de quem pede
+  public var cor: String? = nil
+}
+
+/// O braço direito: o único Broto do notch.
+public struct Braco: Equatable {
+  public let nome: String
+  public var cor: String? = nil
+  /// quantos do time trabalham agora
+  public let trabalhando: Int
 }
 
 /// O que o servidor fez com a decisão que saiu do notch (#504).
@@ -73,6 +97,10 @@ public enum Entrada: Equatable {
   case decisao(id: String, resultado: ResultadoDecisao)
   /// o Broto da pessoa (#788): os olhos seguem o mouse? quanto ele reage?
   case prefs(olhosSeguem: Bool, reacoes: NivelReacoes)
+  /// quem é o braço direito e quantos trabalham
+  case braco(Braco)
+  /// o que houve com o que a pessoa escreveu; o texto só vem com a resposta
+  case fala(n: Int, estado: EstadoFala, texto: String?)
   case encerrar
 }
 
@@ -82,6 +110,10 @@ public enum Saida: Equatable {
   case permitir(id: String, versao: String)
   case recusar(id: String, versao: String)
   case abrir(id: String?)
+  /// a opção escolhida numa pergunta
+  case responder(id: String, opcao: Int)
+  /// o que a pessoa escreveu para o braço direito, sem destino: o app decide para onde vai
+  case falar(n: Int, texto: String)
   case erro(motivo: MotivoErro, recebida: Int?)
 }
 
@@ -166,13 +198,37 @@ private func agente(_ x: Any) -> Agente? {
   return Agente(id: id, nome: nome, estado: estado, cor: cor)
 }
 
+/// A cor, quando vem: só uma das do Broto.
+private func cor(_ o: Obj) -> (ok: Bool, cor: String?) {
+  guard let c = o["cor"] else { return (true, nil) }
+  guard let s = c as? String, coresDoAgente.contains(s) else { return (false, nil) }
+  return (true, s)
+}
+
 private func pedido(_ x: Any) -> Pedido? {
-  guard let o = x as? Obj, soCampos(o, ["id", "versao", "agente", "texto", "risco"]),
+  guard let o = x as? Obj,
+    soCampos(o, ["id", "versao", "agente", "texto", "risco", "tipo", "opcoes", "cor"]),
     let id = ehId(o["id"]), let versao = ehVersao(o["versao"]), let ag = texto(o["agente"], max: LimitesNotch.nome),
     let t = texto(o["texto"], max: LimitesNotch.texto),
     let r = o["risco"] as? String, let risco = Risco(rawValue: r)
   else { return nil }
-  return Pedido(id: id, versao: versao, agente: ag, texto: t, risco: risco)
+  let c = cor(o)
+  guard c.ok else { return nil }
+  var tipo = TipoPedido.aprovacao
+  if let tt = o["tipo"] {
+    guard let s = tt as? String, let v = TipoPedido(rawValue: s) else { return nil }
+    tipo = v
+  }
+  var opcoes: [String] = []
+  if tipo == .pergunta {
+    // a pergunta sempre tem opções
+    guard let l = lista(o["opcoes"], max: LimitesNotch.opcoes, { texto($0, max: LimitesNotch.opcao) }), !l.isEmpty
+    else { return nil }
+    opcoes = l
+  } else if o["opcoes"] != nil {
+    return nil
+  }
+  return Pedido(id: id, versao: versao, agente: ag, texto: t, risco: risco, tipo: tipo, opcoes: opcoes, cor: c.cor)
 }
 
 private func execucao(_ x: Any) -> Execucao? {
@@ -247,6 +303,26 @@ public func leEntrada(_ linha: String) -> Leitura<Entrada> {
     {
       m = .prefs(olhosSeguem: b, reacoes: nivel)
     } else { m = nil }
+  case "braco":
+    let c = cor(o)
+    if soCampos(o, ["v", "tipo", "nome", "cor", "trabalhando"]), let nome = texto(o["nome"], max: LimitesNotch.nome),
+      c.ok, let n = inteiro(o["trabalhando"], max: 9999)
+    {
+      m = .braco(Braco(nome: nome, cor: c.cor, trabalhando: n))
+    } else { m = nil }
+  case "fala":
+    if soCampos(o, ["v", "tipo", "n", "estado", "texto"]), let n = inteiro(o["n"], max: LimitesNotch.n), n > 0,
+      let e = o["estado"] as? String, let estado = EstadoFala(rawValue: e)
+    {
+      // o texto só vem com a resposta; nos outros estados, nem a mensagem do servidor
+      if estado == .respondeu {
+        if let t = texto(o["texto"], max: LimitesNotch.fala) {
+          m = .fala(n: n, estado: estado, texto: t)
+        } else { m = nil }
+      } else {
+        m = o["texto"] == nil ? .fala(n: n, estado: estado, texto: nil) : nil
+      }
+    } else { m = nil }
   case "encerrar":
     m = soCampos(o, ["v", "tipo"]) ? .encerrar : nil
   default:
@@ -283,6 +359,18 @@ public func leSaida(_ linha: String) -> Leitura<Saida> {
         m = .abrir(id: id)
       } else { m = nil }
     } else { m = nil }
+  case "responder":
+    if soCampos(o, ["v", "tipo", "id", "opcao"]), let id = ehId(o["id"]),
+      let opcao = inteiro(o["opcao"], max: LimitesNotch.opcoes - 1)
+    {
+      m = .responder(id: id, opcao: opcao)
+    } else { m = nil }
+  case "falar":
+    if soCampos(o, ["v", "tipo", "n", "texto"]), let n = inteiro(o["n"], max: LimitesNotch.n), n > 0,
+      let t = texto(o["texto"], max: LimitesNotch.falar)
+    {
+      m = .falar(n: n, texto: t)
+    } else { m = nil }
   case "erro":
     let recebida = o["recebida"]
     if soCampos(o, ["v", "tipo", "motivo", "recebida"]), let s = o["motivo"] as? String,
@@ -318,6 +406,10 @@ public func escreve(_ s: Saida) -> String {
     corpo = "\"tipo\":\"recusar\",\"id\":\(json(id)),\"versao\":\(json(versao))"
   case .abrir(let id):
     corpo = "\"tipo\":\"abrir\",\"id\":\(id.map(json) ?? "null")"
+  case .responder(let id, let opcao):
+    corpo = "\"tipo\":\"responder\",\"id\":\(json(id)),\"opcao\":\(opcao)"
+  case .falar(let n, let texto):
+    corpo = "\"tipo\":\"falar\",\"n\":\(n),\"texto\":\(json(texto))"
   case .erro(let motivo, let recebida):
     corpo = "\"tipo\":\"erro\",\"motivo\":\"\(motivo.rawValue)\"" + (recebida.map { ",\"recebida\":\($0)" } ?? "")
   }

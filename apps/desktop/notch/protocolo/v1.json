@@ -1,5 +1,5 @@
 {
-  "sobre": "Exemplos da ponte do notch, versão 1 (ADR 0039). O teste em TypeScript e o teste em Swift leem este arquivo: os dois lados aceitam as válidas e recusam as inválidas com o mesmo motivo.",
+  "sobre": "Exemplos da ponte do notch, versão 1. O teste em TypeScript e o teste em Swift leem este arquivo: os dois lados aceitam as válidas e recusam as inválidas com o mesmo motivo. `segredos` é lida pelo teste da regra \"parece segredo\": cada exemplo é montado juntando as partes, para o arquivo não ter nada com cara de chave de verdade.",
   "versao": 1,
   "entrada": {
     "validas": [
@@ -15,7 +15,14 @@
       "{\"v\":1,\"tipo\":\"reacao\",\"agente\":\"Lia\",\"reacao\":\"entrega\",\"texto\":\"Relatório pronto\"}",
       "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true,\"reacoes\":\"poucas\"}",
       "{\"v\":1,\"tipo\":\"encerrar\"}",
-      "{\"tipo\":\"encerrar\",\"v\":1}"
+      "{\"tipo\":\"encerrar\",\"v\":1}",
+      "{\"v\":1,\"tipo\":\"braco\",\"nome\":\"Seiva\",\"cor\":\"ouro\",\"trabalhando\":12}",
+      "{\"v\":1,\"tipo\":\"braco\",\"nome\":\"Seiva\",\"trabalhando\":0}",
+      "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual modelo de preço para a #422?\",\"risco\":\"baixo\",\"tipo\":\"pergunta\",\"opcoes\":[\"Aprovo como está\",\"Mude os valores\",\"Só lista de espera\"],\"cor\":\"encre\"},{\"id\":\"pr_1\",\"versao\":\"sem-versao\",\"agente\":\"Duda\",\"texto\":\"Telas novas: escopo visível\",\"risco\":\"baixo\",\"tipo\":\"abrir\"},{\"id\":\"ok_3\",\"versao\":\"abc\",\"agente\":\"Lia\",\"texto\":\"git push\",\"risco\":\"medio\",\"tipo\":\"aprovacao\",\"cor\":\"bleu\"}]}",
+      "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"enviando\"}",
+      "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\",\"texto\":\"Anotado. Passo para quem cuida disso.\"}",
+      "{\"v\":1,\"tipo\":\"fala\",\"n\":2,\"estado\":\"recusada\"}",
+      "{\"v\":1,\"tipo\":\"fala\",\"n\":3,\"estado\":\"erro\"}"
     ],
     "invalidas": [
       {
@@ -23,22 +30,60 @@
         "motivo": "versao_desconhecida",
         "recebida": 2
       },
-      { "linha": "{\"v\":0,\"tipo\":\"encerrar\"}", "motivo": "versao_desconhecida", "recebida": 0 },
-      { "linha": "{\"v\":2,\"tipo\":\"novidade\"}", "motivo": "versao_desconhecida", "recebida": 2 },
-      { "linha": "{\"v\":\"1\",\"tipo\":\"encerrar\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":true,\"tipo\":\"encerrar\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":1.5,\"tipo\":\"encerrar\"}", "motivo": "invalida" },
-      { "linha": "{\"tipo\":\"encerrar\"}", "motivo": "invalida" },
-      { "linha": "não é json", "motivo": "invalida" },
-      { "linha": "[1,2]", "motivo": "invalida" },
-      { "linha": "{\"v\":1}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"desconhecido\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"encerrar\",\"sessao\":\"abc\"}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":0,\"tipo\":\"encerrar\"}",
+        "motivo": "versao_desconhecida",
+        "recebida": 0
+      },
+      {
+        "linha": "{\"v\":2,\"tipo\":\"novidade\"}",
+        "motivo": "versao_desconhecida",
+        "recebida": 2
+      },
+      {
+        "linha": "{\"v\":\"1\",\"tipo\":\"encerrar\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":true,\"tipo\":\"encerrar\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1.5,\"tipo\":\"encerrar\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"tipo\":\"encerrar\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "não é json",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "[1,2]",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"desconhecido\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"encerrar\",\"sessao\":\"abc\"}",
+        "motivo": "invalida"
+      },
       {
         "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"ok_1\",\"resultado\":\"talvez\"}",
         "motivo": "invalida"
       },
-      { "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"ok_1\"}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"ok_1\"}",
+        "motivo": "invalida"
+      },
       {
         "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true,\"reacoes\":\"sempre\"}",
         "motivo": "invalida"
@@ -47,7 +92,10 @@
         "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":\"sim\",\"reacoes\":\"todas\"}",
         "motivo": "invalida"
       },
-      { "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"prefs\",\"olhosSeguem\":true}",
+        "motivo": "invalida"
+      },
       {
         "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"../x\",\"resultado\":\"feita\"}",
         "motivo": "invalida"
@@ -56,7 +104,10 @@
         "linha": "{\"v\":1,\"tipo\":\"decisao\",\"id\":\"ok_1\",\"resultado\":\"erro\",\"texto\":\"sessão expirou\"}",
         "motivo": "invalida"
       },
-      { "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[],\"pedeVoce\":-1}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[],\"pedeVoce\":-1}",
+        "motivo": "invalida"
+      },
       {
         "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[{\"id\":\"ag_1\",\"nome\":\"Lia\",\"estado\":\"voando\"}],\"pedeVoce\":0}",
         "motivo": "invalida"
@@ -97,7 +148,102 @@
         "linha": "{\"v\":1,\"tipo\":\"reacao\",\"agente\":\"Lia\",\"reacao\":\"festa\",\"texto\":\"oi\"}",
         "motivo": "invalida"
       },
-      { "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\"}", "motivo": "invalida" }
+      {
+        "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"braco\",\"nome\":\"\",\"trabalhando\":0}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"braco\",\"nome\":\"Seiva\",\"trabalhando\":-1}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"braco\",\"nome\":\"Seiva\",\"cor\":\"dourado\",\"trabalhando\":1}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"braco\",\"nome\":\"Seiva\",\"trabalhando\":1,\"workspace\":\"w1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"tipo\":\"pergunta\"}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"tipo\":\"pergunta\",\"opcoes\":[]}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"tipo\":\"pergunta\",\"opcoes\":[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"g\"]}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"tipo\":\"pergunta\",\"opcoes\":[\"duas\\nlinhas\"]}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"tipo\":\"aprovacao\",\"opcoes\":[\"Sim\"]}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"tipo\":\"enquete\"}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pedidos\",\"lista\":[{\"id\":\"ms_1\",\"versao\":\"sem-versao\",\"agente\":\"Rafael\",\"texto\":\"Qual?\",\"risco\":\"baixo\",\"cor\":\"azulzinho\"}]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\",\"texto\":\"\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"enviando\",\"texto\":\"oi\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"recusada\",\"texto\":\"parecia uma senha\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"pensando\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"estado\":\"erro\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":0,\"estado\":\"erro\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":\"1\",\"estado\":\"erro\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\",\"texto\":\"duas\\nlinhas\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"respondeu\",\"texto\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"erro\",\"conversa\":\"c1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"oi\"}",
+        "motivo": "invalida"
+      }
     ]
   },
   "saida": {
@@ -108,7 +254,10 @@
       "{\"v\":1,\"tipo\":\"abrir\",\"id\":\"ok_2\"}",
       "{\"v\":1,\"tipo\":\"abrir\",\"id\":null}",
       "{\"v\":1,\"tipo\":\"erro\",\"motivo\":\"versao_desconhecida\",\"recebida\":2}",
-      "{\"v\":1,\"tipo\":\"erro\",\"motivo\":\"invalida\"}"
+      "{\"v\":1,\"tipo\":\"erro\",\"motivo\":\"invalida\"}",
+      "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":0}",
+      "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":5}",
+      "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"Qual a mais urgente?\"}"
     ],
     "invalidas": [
       {
@@ -116,7 +265,10 @@
         "motivo": "versao_desconhecida",
         "recebida": 3
       },
-      { "linha": "{\"v\":1,\"tipo\":\"permitir\"}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"permitir\"}",
+        "motivo": "invalida"
+      },
       {
         "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"../x\",\"versao\":\"abcdef0123456789\"}",
         "motivo": "invalida"
@@ -125,18 +277,131 @@
         "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\",\"versao\":\"abcdef0123456789\",\"onde\":\"app\"}",
         "motivo": "invalida"
       },
-      { "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"recusar\",\"id\":\"ok_1\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\",\"versao\":\"\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"recusar\",\"id\":\"ok_1\",\"versao\":\"a b\"}", "motivo": "invalida" },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"recusar\",\"id\":\"ok_1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\",\"versao\":\"\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"recusar\",\"id\":\"ok_1\",\"versao\":\"a b\"}",
+        "motivo": "invalida"
+      },
       {
         "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\",\"versao\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
         "motivo": "invalida"
       },
-      { "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\",\"versao\":7}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"pronto\",\"versoes\":[]}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"erro\",\"motivo\":\"qualquer\"}", "motivo": "invalida" },
-      { "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[],\"pedeVoce\":0}", "motivo": "invalida" }
+      {
+        "linha": "{\"v\":1,\"tipo\":\"permitir\",\"id\":\"ok_1\",\"versao\":7}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"pronto\",\"versoes\":[]}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"erro\",\"motivo\":\"qualquer\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"estado\",\"time\":[],\"pedeVoce\":0}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":6}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":-1}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":\"Sim\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"responder\",\"id\":\"../x\",\"opcao\":0}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"texto\":\"oi\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":7}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"duas\\nlinhas\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"oi\",\"conversa\":\"c1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"oi\",\"agente\":\"ag_1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"oi\",\"workspace\":\"w1\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"erro\"}",
+        "motivo": "invalida"
+      }
+    ]
+  },
+  "segredos": {
+    "parecem": [
+      ["sk-ant-", "api03", "AbCdEfGh12345678"],
+      ["sk-", "proj", "AbCdEfGhIjKl12345678"],
+      ["gh", "p_", "AbCdEfGhIjKlMnOp1234"],
+      ["github_", "pat_", "11ABCDEFG0123456789abc"],
+      ["xox", "b-", "123456789012-abcdefgh"],
+      ["AK", "IA", "ABCDEFGHIJKL1234"],
+      ["AI", "za", "SyAbCdEfGhIjKlMnOpQrStUv"],
+      ["Authorization", ": ", "Basic xyz"],
+      ["Bear", "er ", "abcDEF123456ghi"],
+      ["-----BEGIN ", "RSA PRIVATE ", "KEY-----"],
+      ["eyJ", "hbGciOiJIUzI1NiJ9", ".", "eyJzdWIiOiIxMjMifQ", ".", "abcdEFGH1234"],
+      ["senha", ": ", "Abc12345"],
+      ["password", "=", "hunter22"],
+      ["token", ": ", "qwertyuiop"],
+      ["minha senha ", "é ", "banana123"],
+      ["4111 1111 ", "1111 1111"],
+      ["Abcdefgh", "12345678", "+Ijklmnop", "90123456"]
+    ],
+    "naoParecem": [
+      "Marca a reunião de amanhã às 9h",
+      "Qual a senha do wifi do escritório?",
+      "Abre https://exemplo.com/a/b",
+      "O pedido 1234 5678 chegou",
+      "Revisa o PR da #404 antes do QA",
+      "ag_0123456789abcdefghijklmnopqrstuv"
     ]
   }
 }

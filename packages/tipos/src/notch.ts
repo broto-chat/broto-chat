@@ -27,6 +27,15 @@ export const LIMITES_NOTCH = {
   time: 32,
   pedidos: 50,
   execucoes: 20,
+  /** opções de uma pergunta no notch: até 6, cada uma numa pílula */
+  opcoes: 6,
+  opcao: 80,
+  /** o que a pessoa escreve para o braço direito */
+  falar: 1000,
+  /** a resposta do braço direito no notch, já cortada; a inteira fica no app */
+  fala: 600,
+  /** o contador de `falar` */
+  n: 1_000_000,
 } as const
 
 export type EstadoBrotoNotch = 'trabalhando' | 'esperando' | 'dormindo'
@@ -58,6 +67,12 @@ export interface AgenteNotch {
   cor?: string
 }
 
+/**
+ * O que o pedido pede: `aprovacao` (permitir ou recusar, o padrão), `pergunta` (uma das
+ * `opcoes`) ou `abrir` (revisão, proposta, enquete: só se resolve no app).
+ */
+export type TipoPedidoNotch = 'aprovacao' | 'pergunta' | 'abrir'
+
 export interface PedidoNotch {
   id: string
   /**
@@ -71,7 +86,27 @@ export interface PedidoNotch {
   texto: string
   /** o mesmo risco do app; alto não se aprova no notch, só abre o app */
   risco: RiscoNotch
+  /** sem o campo, `aprovacao` */
+  tipo?: TipoPedidoNotch
+  /** só em `pergunta`: as opções, na ordem do cartão */
+  opcoes?: string[]
+  /** a cor do Broto de quem pede */
+  cor?: string
 }
+
+/** O braço direito: o único Broto do notch. */
+export interface BracoNotch {
+  nome: string
+  cor?: string
+  /** quantos agentes do time estão trabalhando agora */
+  trabalhando: number
+}
+
+/**
+ * Onde está o que a pessoa escreveu para o braço direito: `enviando`, `respondeu` (com o
+ * texto curto da resposta), `recusada` (parecia segredo e não saiu) ou `erro`.
+ */
+export type EstadoFalaNotch = 'enviando' | 'respondeu' | 'recusada' | 'erro'
 
 export interface ExecucaoNotch {
   id: string
@@ -94,6 +129,8 @@ export type EntradaNotch =
   | { v: 1; tipo: 'execucoes'; lista: ExecucaoNotch[] }
   | { v: 1; tipo: 'reacao'; agente: string; reacao: ReacaoNotch; texto: string }
   | { v: 1; tipo: 'decisao'; id: string; resultado: ResultadoDecisaoNotch }
+  | ({ v: 1; tipo: 'braco' } & BracoNotch)
+  | { v: 1; tipo: 'fala'; n: number; estado: EstadoFalaNotch; texto?: string }
   /** o Broto da pessoa (#788): vem do servidor, o notch só obedece */
   | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma' }
   | { v: 1; tipo: 'encerrar' }
@@ -104,6 +141,10 @@ export type SaidaNotch =
   | { v: 1; tipo: 'permitir'; id: string; versao: string }
   | { v: 1; tipo: 'recusar'; id: string; versao: string }
   | { v: 1; tipo: 'abrir'; id: string | null }
+  /** a resposta a uma pergunta: o índice da opção escolhida */
+  | { v: 1; tipo: 'responder'; id: string; opcao: number }
+  /** o que a pessoa escreveu para o braço direito; sem destino: quem decide para onde vai é o app */
+  | { v: 1; tipo: 'falar'; n: number; texto: string }
   | { v: 1; tipo: 'erro'; motivo: MotivoErroNotch; recebida?: number }
 
 export type MotivoErroNotch = 'versao_desconhecida' | 'invalida' | 'longa'
@@ -118,6 +159,8 @@ const ESTADOS: readonly string[] = ['trabalhando', 'esperando', 'dormindo']
 const RISCOS: readonly string[] = ['baixo', 'medio', 'alto']
 const REACOES: readonly string[] = ['pedido', 'entrega', 'falha']
 const RESULTADOS: readonly string[] = ['feita', 'mudou', 'erro']
+const TIPOS_PEDIDO: readonly string[] = ['aprovacao', 'pergunta', 'abrir']
+const ESTADOS_FALA: readonly string[] = ['enviando', 'respondeu', 'recusada', 'erro']
 
 type Obj = Record<string, unknown>
 
@@ -157,16 +200,31 @@ function ehAgente(x: unknown): x is AgenteNotch {
   )
 }
 
+const ehCor = (x: unknown) =>
+  x === undefined || (typeof x === 'string' && (CORES_AGENTE_NOTCH as readonly string[]).includes(x))
+
 function ehPedido(x: unknown): x is PedidoNotch {
+  if (
+    !ehObj(x) ||
+    !soCampos(x, ['id', 'versao', 'agente', 'texto', 'risco', 'tipo', 'opcoes', 'cor']) ||
+    !ehId(x.id) ||
+    !ehVersao(x.versao) ||
+    !ehTexto(x.agente, LIMITES_NOTCH.nome) ||
+    !ehTexto(x.texto, LIMITES_NOTCH.texto) ||
+    typeof x.risco !== 'string' ||
+    !RISCOS.includes(x.risco) ||
+    !ehCor(x.cor)
+  )
+    return false
+  const tipo = x.tipo ?? 'aprovacao'
+  if (typeof tipo !== 'string' || !TIPOS_PEDIDO.includes(tipo)) return false
+  // só a pergunta tem opções, e sempre tem
+  if (tipo !== 'pergunta') return x.opcoes === undefined
   return (
-    ehObj(x) &&
-    soCampos(x, ['id', 'versao', 'agente', 'texto', 'risco']) &&
-    ehId(x.id) &&
-    ehVersao(x.versao) &&
-    ehTexto(x.agente, LIMITES_NOTCH.nome) &&
-    ehTexto(x.texto, LIMITES_NOTCH.texto) &&
-    typeof x.risco === 'string' &&
-    RISCOS.includes(x.risco)
+    Array.isArray(x.opcoes) &&
+    x.opcoes.length > 0 &&
+    x.opcoes.length <= LIMITES_NOTCH.opcoes &&
+    x.opcoes.every((o) => ehTexto(o, LIMITES_NOTCH.opcao))
   )
 }
 
@@ -231,6 +289,23 @@ export function leEntradaNotch(linha: string): LeituraNotch<EntradaNotch> {
           typeof m.resultado === 'string' &&
           RESULTADOS.includes(m.resultado)
         )
+      case 'braco':
+        return (
+          soCampos(m, ['v', 'tipo', 'nome', 'cor', 'trabalhando']) &&
+          ehTexto(m.nome, LIMITES_NOTCH.nome) &&
+          ehCor(m.cor) &&
+          ehInteiro(m.trabalhando, 9999)
+        )
+      case 'fala':
+        return (
+          soCampos(m, ['v', 'tipo', 'n', 'estado', 'texto']) &&
+          ehInteiro(m.n, LIMITES_NOTCH.n) &&
+          (m.n as number) > 0 &&
+          typeof m.estado === 'string' &&
+          ESTADOS_FALA.includes(m.estado) &&
+          // o texto só vem com a resposta; nos outros estados, nem a mensagem do servidor
+          (m.estado === 'respondeu' ? ehTexto(m.texto, LIMITES_NOTCH.fala) : m.texto === undefined)
+        )
       case 'prefs':
         return (
           soCampos(m, ['v', 'tipo', 'olhosSeguem', 'reacoes']) &&
@@ -267,6 +342,19 @@ export function leSaidaNotch(linha: string): LeituraNotch<SaidaNotch> {
         return soCampos(m, ['v', 'tipo', 'id', 'versao']) && ehId(m.id) && ehVersao(m.versao)
       case 'abrir':
         return soCampos(m, ['v', 'tipo', 'id']) && (m.id === null || ehId(m.id))
+      case 'responder':
+        return (
+          soCampos(m, ['v', 'tipo', 'id', 'opcao']) &&
+          ehId(m.id) &&
+          ehInteiro(m.opcao, LIMITES_NOTCH.opcoes - 1)
+        )
+      case 'falar':
+        return (
+          soCampos(m, ['v', 'tipo', 'n', 'texto']) &&
+          ehInteiro(m.n, LIMITES_NOTCH.n) &&
+          (m.n as number) > 0 &&
+          ehTexto(m.texto, LIMITES_NOTCH.falar)
+        )
       case 'erro':
         return (
           soCampos(m, ['v', 'tipo', 'motivo', 'recebida']) &&

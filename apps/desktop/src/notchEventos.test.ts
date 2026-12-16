@@ -2,11 +2,13 @@ import { describe, expect, test } from 'bun:test'
 import { type EntradaNotch, escreveNotch, leEntradaNotch } from '@broto/tipos'
 import {
   AssinanteNotch,
+  AVISO_MIN_MS,
+  CAIXA_MS,
   ESPERAS_MS,
+  FALA_MS,
   JUNCAO_MS,
   LeitorSse,
   passoAtual,
-  REACOES_POR_JUNCAO,
   SEM_DADO_MS,
 } from './notchEventos'
 import { type Busca, ServidorDoNotch } from './notchServidor'
@@ -92,11 +94,15 @@ function monta(opcoes: { agentes?: string[] } = {}) {
     })),
     aprovacoes: [] as unknown[],
     execucoes: [] as unknown[],
+    principal: null as string | null,
+    caixa: [] as unknown[],
     falha: 0 as number,
   }
   const pedidosDeRede: string[] = []
-  const busca: Busca = async (url) => {
+  const corpos: string[] = []
+  const busca: Busca = async (url, init) => {
     pedidosDeRede.push(url)
+    if (init?.body) corpos.push(init.body)
     if (dados.falha) return { status: dados.falha, json: async () => ({}) }
     const caminho = url.replace(/^.*\/api/, '')
     const resp = (x: unknown) => ({ status: 200, json: async () => x })
@@ -105,6 +111,10 @@ function monta(opcoes: { agentes?: string[] } = {}) {
         pessoa: dados.pessoa ? { id: 'p1' } : null,
         workspaces: dados.workspaces.map((id) => ({ id })),
       })
+    if (caminho === '/w/w1') return resp({ workspace: { ajustes: { principalId: dados.principal } } })
+    if (caminho === '/w/w1/caixa') return resp({ itens: dados.caixa })
+    if (caminho === '/w/w1/conversa-rapida') return resp({ id: 'cr1' })
+    if (caminho === '/w/w1/conversas/cr1/mensagens') return { status: 201, json: async () => ({}) }
     if (caminho.includes('/aprovacoes')) return resp(dados.aprovacoes)
     if (caminho.includes('/agentes')) return resp(dados.agentes)
     if (caminho.includes('/execucoes')) return resp(dados.execucoes)
@@ -155,7 +165,7 @@ function monta(opcoes: { agentes?: string[] } = {}) {
   const aviso = (c: Conexao, x: unknown) => c.manda(`event: aviso\ndata: ${JSON.stringify(x)}\n\n`)
   const tipo = <T extends EntradaNotch['tipo']>(t: T) =>
     enviados.filter((m) => m.tipo === t) as Extract<EntradaNotch, { tipo: T }>[]
-  return { rel, dados, busca, pedidosDeRede, conexoes, enviados, registros, a, aviso, tipo }
+  return { rel, dados, busca, pedidosDeRede, corpos, conexoes, enviados, registros, a, aviso, tipo }
 }
 
 describe('LeitorSse', () => {
@@ -263,8 +273,15 @@ describe('assinatura do SSE no processo principal (#630)', () => {
     m.aviso(c, { tipo: 'aprovacao', aprovacao: aprovacao('ap9', 'ag2') })
     await m.rel.avanca(JUNCAO_MS)
     const r = m.enviados.filter((x) => x.tipo === 'reacao')
+    // quem avisa é o braço direito, com o nome de quem pede
     expect(r).toEqual([
-      { v: 1, tipo: 'reacao', agente: 'Agente 2', reacao: 'pedido', texto: 'Mandar o e-mail' },
+      {
+        v: 1,
+        tipo: 'reacao',
+        agente: 'Seiva',
+        reacao: 'pedido',
+        texto: 'Agente 2 pede você: Mandar o e-mail',
+      },
     ])
     const est = m.tipo('estado')
     expect(est[est.length - 1]?.pedeVoce).toBe(1)
@@ -291,13 +308,24 @@ describe('assinatura do SSE no processo principal (#630)', () => {
     m.aviso(c, { tipo: 'execucao', execucao: exec('e2', 'ag2', 'falhou', { erro: 'segredo do erro' }) })
     m.aviso(c, { tipo: 'execucao', execucao: exec('e7', 'ag3', 'pronta') })
     await m.rel.avanca(JUNCAO_MS)
-    const r = m.enviados.filter((x) => x.tipo === 'reacao')
-    expect(r.map((x) => (x.tipo === 'reacao' ? x.reacao : ''))).toEqual(['entrega', 'falha'])
-    expect(JSON.stringify(r)).not.toContain('segredo do erro')
+    const r = () => m.enviados.filter((x) => x.tipo === 'reacao')
+    // a primeira passa na hora; a outra espera o intervalo do braço direito
+    expect(r()).toEqual([
+      { v: 1, tipo: 'reacao', agente: 'Seiva', reacao: 'entrega', texto: 'Agente 1 terminou: Trabalho e1' },
+    ])
+    await m.rel.avanca(AVISO_MIN_MS)
+    expect(r().at(-1)).toEqual({
+      v: 1,
+      tipo: 'reacao',
+      agente: 'Seiva',
+      reacao: 'falha',
+      texto: 'Agente 2 travou: Trabalho e2',
+    })
+    expect(JSON.stringify(r())).not.toContain('segredo do erro')
     m.a.desliga()
   })
 
-  test('rajada de reações: só as mais novas passam', async () => {
+  test('rajada: um aviso só, e o próximo espera o intervalo do braço direito', async () => {
     const m = monta()
     m.a.liga()
     await esvazia()
@@ -305,11 +333,128 @@ describe('assinatura do SSE no processo principal (#630)', () => {
     const c = m.conexoes[0] as Conexao
     for (let i = 0; i < 8; i++) m.aviso(c, { tipo: 'aprovacao', aprovacao: aprovacao(`ap${i}`) })
     await m.rel.avanca(JUNCAO_MS)
-    // a primeira passa na hora; a rajada que sobra vira, no máximo, 3 balões, os mais novos
-    const r = m.enviados.filter((x) => x.tipo === 'reacao')
-    expect(r.length).toBeLessThanOrEqual(1 + REACOES_POR_JUNCAO)
-    expect(r.length).toBeLessThan(8)
+    const avisos = () => m.enviados.filter((x) => x.tipo === 'reacao')
+    // a primeira na hora; o resto espera e vira um aviso só, com a conta do que sobrou
+    expect(avisos()).toHaveLength(1)
+    await m.rel.avanca(AVISO_MIN_MS / 2)
+    expect(avisos()).toHaveLength(1)
+    await m.rel.avanca(AVISO_MIN_MS / 2)
+    expect(avisos()).toHaveLength(2)
+    expect(JSON.stringify(avisos()[1])).toContain('Mandar o e-mail (+6 novidades)')
+    await m.rel.avanca(AVISO_MIN_MS * 3)
+    expect(avisos()).toHaveLength(2)
     m.a.desliga()
+  })
+
+  test('o braço direito vai ao notch com quantos trabalham', async () => {
+    const m = monta()
+    m.dados.principal = 'ag3'
+    m.dados.execucoes = [
+      exec('e1', 'ag1', 'rodando'),
+      exec('e2', 'ag2', 'na_fila'),
+      exec('e3', 'ag4', 'esperando'),
+    ]
+    m.a.liga()
+    await esvazia()
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('braco').at(-1)).toEqual({ v: 1, tipo: 'braco', nome: 'Agente 3', trabalhando: 2 })
+    m.a.desliga()
+  })
+
+  test('perguntas da caixa entram no "pede você" e se relê a caixa depois das mensagens', async () => {
+    const m = monta()
+    const pergunta = {
+      chave: 'pg:m1',
+      tipo: 'pergunta',
+      titulo: 'Qual modelo de preço?',
+      texto: '',
+      em: 1,
+      agenteId: 'ag2',
+      autor: 'Agente 2',
+      alvo: { tela: 'conversa', conversaId: 'c1' },
+      pendente: true,
+      acao: { tipo: 'escolhas', mensagemId: 'm1', opcoes: ['A', 'B'] },
+    }
+    m.dados.caixa = [pergunta, { ...pergunta, chave: 'ap:x', tipo: 'aprovacao', acao: undefined }]
+    m.a.liga()
+    await esvazia()
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('pedidos').at(-1)?.lista).toEqual([
+      {
+        id: 'm1',
+        versao: 'sem-versao',
+        agente: 'Agente 2',
+        texto: 'Qual modelo de preço?',
+        risco: 'baixo',
+        tipo: 'pergunta',
+        opcoes: ['A', 'B'],
+      },
+    ])
+    expect(m.tipo('estado').at(-1)?.pedeVoce).toBe(1)
+    // respondida no app: a caixa relida tira a pergunta
+    m.dados.caixa = []
+    const c = m.conexoes[0] as Conexao
+    m.aviso(c, { tipo: 'mensagem-alterada', conversaId: 'c1', mensagem: { id: 'm1', autorTipo: 'agente' } })
+    await m.rel.avanca(CAIXA_MS + JUNCAO_MS)
+    expect(m.tipo('pedidos').at(-1)?.lista).toEqual([])
+    m.a.desliga()
+  })
+
+  test('falar: segredo não sai; o texto vai à conversa rápida e a resposta volta', async () => {
+    const m = monta()
+    m.dados.principal = 'ag1'
+    m.a.liga()
+    await esvazia()
+    await m.rel.avanca(JUNCAO_MS)
+    const chave = ['sk-', 'proj', 'AbCdEfGhIjKl12345678'].join('')
+    await m.a.falar(1, `usa a chave ${chave}`)
+    expect(m.tipo('fala')).toEqual([{ v: 1, tipo: 'fala', n: 1, estado: 'recusada' }])
+    expect(m.pedidosDeRede.some((u) => u.includes('conversa-rapida'))).toBe(false)
+    expect(m.registros.join(' ')).not.toContain(chave)
+
+    await m.a.falar(2, 'Qual a mais urgente?')
+    expect(m.tipo('fala').at(-1)).toEqual({ v: 1, tipo: 'fala', n: 2, estado: 'enviando' })
+    expect(m.corpos.at(-1)).toBe(JSON.stringify({ texto: 'Qual a mais urgente?', onde: 'notch' }))
+    const c = m.conexoes[0] as Conexao
+    // mensagem de outra conversa não é a resposta
+    m.aviso(c, {
+      tipo: 'mensagem',
+      conversaId: 'c9',
+      mensagem: { autorTipo: 'agente', autorId: 'ag1', texto: 'outra' },
+    })
+    m.aviso(c, {
+      tipo: 'mensagem',
+      conversaId: 'cr1',
+      mensagem: { autorTipo: 'agente', autorId: 'ag1', texto: 'O preço\nda #422.' },
+    })
+    await m.rel.avanca(JUNCAO_MS)
+    expect(m.tipo('fala').at(-1)).toEqual({
+      v: 1,
+      tipo: 'fala',
+      n: 2,
+      estado: 'respondeu',
+      texto: 'O preço da #422.',
+    })
+    expect(m.registros.join(' ')).not.toContain('mais urgente')
+    m.a.desliga()
+  })
+
+  test('falar sem resposta a tempo vira erro; sem braço direito, erro na hora', async () => {
+    const m = monta()
+    m.a.liga()
+    await esvazia()
+    await m.a.falar(1, 'oi')
+    expect(m.tipo('fala')).toEqual([{ v: 1, tipo: 'fala', n: 1, estado: 'erro' }])
+    m.a.desliga()
+
+    const m2 = monta()
+    m2.dados.principal = 'ag1'
+    m2.a.liga()
+    await esvazia()
+    await m2.a.falar(5, 'oi')
+    await m2.rel.avanca(FALA_MS)
+    expect(m2.tipo('fala').at(-1)).toEqual({ v: 1, tipo: 'fala', n: 5, estado: 'erro' })
+    m2.a.desliga()
   })
 
   test('conexão cai: espera 1 s, refaz a foto e abre de novo, sem reação velha', async () => {

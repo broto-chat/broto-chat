@@ -1,21 +1,14 @@
-// A página do notch: só desenha a cena que o ajudante manda e devolve cliques pela ponte do
-// WKWebView. Sem rede, sem armazenamento, sem segredo. Texto de gente entra por textContent,
-// nunca como HTML.
+// A página do notch: só o braço direito. Desenha a cena que o ajudante manda e devolve o
+// que a pessoa fez pela ponte do WKWebView. Sem rede, sem armazenamento, sem segredo. Texto de gente
+// entra por textContent, nunca como HTML.
 //
-// Como a ilha se mexe:
-// - a ilha cresce com mola (passa um pouco e volta) e encolhe sem passar, mais rápido;
-// - o conteúdo fica centrado no notch e no tamanho final, para não escorregar enquanto a ilha cresce;
-// - trocar de vista apaga o conteúdo velho (esmaece, desfoca, encolhe um pouco) e o novo entra
-//   logo depois que a ilha começou a crescer; o cabeçalho, por último;
-// - os Brotos são atores: ficam numa camada própria e deslizam de uma vista para a outra, sem
-//   remontar a cada cena (o do time vai da aba do notch para o cartão vazio, crescendo).
+// Os elementos nascem uma vez e só mudam de classe, posição e texto: o campo de texto não perde o
+// foco nem o que foi digitado quando uma cena nova chega.
 ;(() => {
-  const ilha = document.getElementById('ilha')
+  const raiz = document.getElementById('ilha')
   let cena = null
   let geo = null
   let relogio = null
-  let vistaAntes = null
-  let areaAntes = 0
 
   const el = (tag, cls, texto) => {
     const e = document.createElement(tag)
@@ -23,126 +16,403 @@
     if (texto !== undefined) e.textContent = texto
     return e
   }
-
   const manda = (msg) => {
     const p = window.webkit?.messageHandlers?.acao
     if (p) p.postMessage(msg)
   }
-
-  const ESTADOS = { trabalhando: 'trabalhando', esperando: 'esperando', dormindo: 'dormindo' }
   const semMovimento = () => !cena || cena.movimento.tipo === 'parado' || cena.reduz === true
+  const texto = (e, t) => {
+    if (e.textContent !== t) e.textContent = t
+  }
+  const attr = (e, k, v) => {
+    if (v === null || v === undefined) {
+      if (e.hasAttribute(k)) e.removeAttribute(k)
+    } else if (e.getAttribute(k) !== v) e.setAttribute(k, v)
+  }
+  const comArtigo = (nome) => (nome === 'Seiva' ? 'a Seiva' : nome)
 
-  // o chapéu da época, só no Broto do time: bruxa em outubro, gorro em dezembro até o Natal
-  function chapeuDaEpoca(d = new Date()) {
-    const m = d.getMonth() + 1
-    const dia = d.getDate()
-    if (m === 10 || (m === 11 && dia === 1)) return 'bruxa'
-    if (m === 12 && dia <= 26) return 'natal'
-    return ''
+  // A mesma regra "parece segredo" do app (packages/tipos, segredo.ts), só para avisar antes de
+  // enviar. Quem decide é o app, que confere de novo.
+  const SEGREDOS = [
+    /\bsk-ant-[A-Za-z0-9_-]{8,}/,
+    /\bsk-[A-Za-z0-9_-]{16,}/,
+    /\bgh[pousr]_[A-Za-z0-9]{16,}/,
+    /\bgithub_pat_[A-Za-z0-9_]{16,}/,
+    /\bxox[abprs]-[A-Za-z0-9-]{8,}/,
+    /\bAKIA[0-9A-Z]{12,}/,
+    /\bAIza[0-9A-Za-z_-]{20,}/,
+    /\b(authorization\s*:|bearer\s+[A-Za-z0-9._~+/=-]{8,})/i,
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+    /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/,
+    /\b(senha|password|passwd|token|chave|secret|api[ _-]?key)\s*[:=]\s*\S+/i,
+    /\b(minha senha|a senha|my password|the password)\s+(é|e|eh|is)\s+\S+/i,
+  ]
+  function pareceSegredo(t) {
+    if (SEGREDOS.some((r) => r.test(t))) return true
+    for (const m of t.matchAll(/\d[\d -]{11,}\d/g)) {
+      const d = m[0].replace(/[ -]/g, '')
+      if (d.length < 13 || d.length > 19) continue
+      let soma = 0
+      let dobra = false
+      for (let i = d.length - 1; i >= 0; i--) {
+        let n = d.charCodeAt(i) - 48
+        if (dobra) {
+          n *= 2
+          if (n > 9) n -= 9
+        }
+        soma += n
+        dobra = !dobra
+      }
+      if (soma % 10 === 0) return true
+    }
+    for (const m of t.matchAll(/[A-Za-z0-9_+/=-]{32,}/g)) {
+      const p = m[0]
+      if (/^(ag|ok|ex)_/.test(p)) continue
+      const classes =
+        Number(/[A-Z]/.test(p)) + Number(/[a-z]/.test(p)) + Number(/\d/.test(p)) + Number(/[_+/=-]/.test(p))
+      if (classes >= 3) return true
+    }
+    return false
   }
 
-  // ---- os atores: os <broto-pet>, numa camada que não é refeita a cada cena ----
-  const camada = el('div', 'atores')
-  const atores = new Map()
+  // ---- ícones de traço, desenhados aqui (nada de arquivo de fora) ----
+  const SVG = 'http://www.w3.org/2000/svg'
+  function icone(formas, tam = 15, cheio = false) {
+    const s = document.createElementNS(SVG, 'svg')
+    s.setAttribute('viewBox', '0 0 24 24')
+    s.setAttribute('width', String(tam))
+    s.setAttribute('height', String(tam))
+    s.setAttribute('aria-hidden', 'true')
+    s.setAttribute('fill', cheio ? 'currentColor' : 'none')
+    if (!cheio) {
+      s.setAttribute('stroke', 'currentColor')
+      s.setAttribute('stroke-width', '2')
+      s.setAttribute('stroke-linecap', 'round')
+      s.setAttribute('stroke-linejoin', 'round')
+    }
+    for (const d of formas) {
+      const p = document.createElementNS(SVG, 'path')
+      p.setAttribute('d', d)
+      s.appendChild(p)
+    }
+    return s
+  }
+  const CAIXA = ['M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z', 'M4 13h4.5l1 2h5l1-2H20']
+  const BALAO = [
+    'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.6 3.7A.9.9 0 0 1 4 19V5.5z',
+  ]
+  const SOBE = ['M6 15l6-6 6 6']
+  const ENVIA = ['M12 19V5M6 11l6-6 6 6']
 
-  function criaBroto(papel) {
+  function broto(cor, tam, papel) {
     const b = document.createElement('broto-pet')
-    // 'global' é o Broto do time; 'pedido' é o do cartão. Cada papel tem a sua agenda.
-    b.dataset.papel = papel
+    b.setAttribute('color', cor || 'ouro')
+    b.setAttribute('size', String(tam))
+    b.setAttribute('state', 'idle')
     b.setAttribute('semente', `notch-${papel}`)
-    b.addEventListener('click', (e) => vivo.clique(e, b))
-    b.addEventListener('pointerenter', () => vivo.entra(b))
-    b.addEventListener('pointerleave', () => vivo.sai(b))
+    b.dataset.papel = papel
     return b
   }
 
-  function atualizaBroto(b, v, mov) {
-    const muda = (k, val) => {
-      if (val === null) {
-        if (b.hasAttribute(k)) b.removeAttribute(k)
-      } else if (b.getAttribute(k) !== val) b.setAttribute(k, val)
+  // ---- a ilha: nasce uma vez ----
+  const recorte = el('div', 'recorte')
+  raiz.appendChild(recorte)
+
+  // o braço direito: um ator só, que viaja da orelha do notch para o cartão
+  const seiva = el('div', 'seiva')
+  const brilho = el('div', 'brilho')
+  const botaoSeiva = el('button', 'botaoSeiva')
+  botaoSeiva.type = 'button'
+  const petSeiva = broto('ouro', 96, 'braco')
+  botaoSeiva.appendChild(petSeiva)
+  const selo = el('span', 'selo')
+  seiva.append(brilho, botaoSeiva, selo)
+  recorte.appendChild(seiva)
+
+  const conta = el('span', 'conta')
+  recorte.appendChild(conta)
+
+  const aviso = el('div', 'aviso')
+  const avisoNome = el('span', 'avisoNome')
+  const avisoTexto = el('span', 'avisoTexto')
+  aviso.append(avisoNome, avisoTexto)
+  recorte.appendChild(aviso)
+
+  // a faixa do aberto: as duas abas à esquerda do notch, "trabalhando" e fechar à direita
+  const topo = el('div', 'topo')
+  const abas = el('div', 'abas')
+  const abaPede = el('button', 'aba')
+  abaPede.type = 'button'
+  abaPede.setAttribute('aria-label', 'Pede você')
+  abaPede.appendChild(icone(CAIXA))
+  const abaConversa = el('button', 'aba')
+  abaConversa.type = 'button'
+  abaConversa.appendChild(icone(BALAO, 15, true))
+  abas.append(abaPede, abaConversa)
+  const direita = el('div', 'topoDireita')
+  const trabalhando = el('span', 'trabalhando')
+  const fecha = el('button', 'fecha')
+  fecha.type = 'button'
+  fecha.setAttribute('aria-label', 'Fechar')
+  fecha.appendChild(icone(SOBE, 14))
+  direita.append(trabalhando, fecha)
+  topo.append(abas, direita)
+  recorte.appendChild(topo)
+
+  // a aba "pede você": o pedido da vez, a fila de quem pede e o "tudo em dia"
+  const vistaPede = el('div', 'vista')
+  const cartaoPede = el('div', 'cartao')
+  const atual = el('div', 'atual')
+  const linhaQuem = el('div', 'quem')
+  const petQuem = broto('gris', 20, 'quem')
+  const nomeQuem = el('span', 'nomeQuem')
+  const tipoQuem = el('span', 'tipoQuem')
+  const posicao = el('span', 'posicao')
+  linhaQuem.append(petQuem, nomeQuem, tipoQuem, posicao)
+  const titulo = el('div', 'titulo')
+  const resultado = el('div', 'resultado')
+  const botoes = el('div', 'botoes')
+  atual.append(linhaQuem, titulo, resultado, botoes)
+  const vazio = el('div', 'vazio')
+  vazio.append(el('div', 'tudoEmDia', 'Tudo em dia.'))
+  const subVazio = el('div', 'subVazio')
+  vazio.appendChild(subVazio)
+  cartaoPede.append(atual, vazio)
+  const fila = el('div', 'fila')
+  vistaPede.append(cartaoPede, fila)
+  recorte.appendChild(vistaPede)
+
+  // a aba da conversa: as falas desta sessão e o campo
+  const vistaConversa = el('div', 'vista')
+  const cartaoConversa = el('div', 'cartao conversa')
+  const falas = el('div', 'falas')
+  cartaoConversa.appendChild(falas)
+  vistaConversa.appendChild(cartaoConversa)
+  recorte.appendChild(vistaConversa)
+
+  // o campo de texto: o mesmo texto nos dois lugares (o "tudo em dia" e a conversa)
+  let digitado = ''
+  const campos = []
+  function campo(id, rotulo) {
+    const f = el('form', 'campo')
+    const l = el('label', 'soLeitor', rotulo)
+    l.htmlFor = id
+    const i = el('input')
+    i.id = id
+    i.type = 'text'
+    i.autocomplete = 'off'
+    i.spellcheck = false
+    i.maxLength = 1000
+    const b = el('button', 'envia')
+    b.type = 'submit'
+    b.appendChild(icone(ENVIA, 16))
+    const nota = el('div', 'nota')
+    f.append(l, i, b, nota)
+    i.addEventListener('pointerdown', () => manda({ tipo: 'foco', sim: true }))
+    i.addEventListener('focus', () => manda({ tipo: 'foco', sim: true }))
+    i.addEventListener('blur', () => {
+      // trocar de um campo para o outro não larga o teclado
+      requestAnimationFrame(() => {
+        if (!campos.some((c) => c.input === document.activeElement)) manda({ tipo: 'foco', sim: false })
+      })
+    })
+    i.addEventListener('input', () => {
+      digitado = i.value
+      for (const c of campos) if (c.input !== i) c.input.value = digitado
+      atualizaCampos()
+    })
+    f.addEventListener('submit', (e) => {
+      e.preventDefault()
+      const t = digitado.trim()
+      if (!t || pareceSegredo(t) || cena?.falando || !cena?.braco) return
+      manda({ tipo: 'falar', texto: t })
+      digitado = ''
+      for (const c of campos) c.input.value = ''
+      atualizaCampos()
+    })
+    const c = { form: f, input: i, botao: b, nota }
+    campos.push(c)
+    return c
+  }
+  const campoVazio = campo('pedirVazio', 'Pedir algo para o braço direito')
+  const campoConversa = campo('pedirConversa', 'Mensagem para o braço direito')
+  vazio.appendChild(campoVazio.form)
+  cartaoConversa.appendChild(campoConversa.form)
+
+  function atualizaCampos() {
+    const nome = cena?.braco?.nome || 'Seiva'
+    const segredo = pareceSegredo(digitado)
+    const ocupado = !!cena?.falando
+    for (const c of campos) {
+      attr(c.input, 'placeholder', `Pedir algo para ${comArtigo(nome)}`)
+      c.input.disabled = ocupado || !cena?.braco
+      c.botao.disabled = ocupado || !digitado.trim() || segredo || !cena?.braco
+      attr(c.botao, 'aria-label', `Enviar para ${comArtigo(nome)}`)
+      c.form.classList.toggle('segredo', segredo)
+      texto(
+        c.nota,
+        segredo
+          ? 'Isso parece uma senha ou chave e não vai ser enviado.'
+          : 'Não digite senhas nem chaves aqui. Segredos ficam no cofre.',
+      )
     }
-    muda('state', ESTADOS[v.estado] || 'idle')
-    muda('size', String(v.tamanho))
-    const chapeu = v.papel === 'global' ? chapeuDaEpoca() : ''
-    muda('acessorio', chapeu || null)
-    if (mov.tipo !== 'cheio') {
-      if (!b.hasAttribute('frozen')) b.setAttribute('frozen', '0')
-    } else muda('frozen', null)
-    b.dataset.parado = mov.tipo === 'parado' ? '1' : ''
-    b.dataset.quadros = mov.tipo === 'quadros' ? '1' : ''
   }
 
-  // o lugar de um Broto no conteúdo: o ator vem para cá
-  function vaga(chave, papel, estado, tamanho, halo) {
-    const v = el('span', `vaga${halo ? ` halo halo-${ESTADOS[estado] || 'dormindo'}` : ''}`)
-    v.style.width = `${tamanho}px`
-    v.style.height = `${tamanho}px`
-    Object.assign(v.dataset, { chave, papel, estado, tamanho: String(tamanho) })
-    return v
+  // ---- o pedido da vez ----
+  let atualId = null
+  let comemorandoAte = 0
+  const ROTULO_TIPO = { aprovacao: 'pede aprovação', pergunta: 'pergunta', abrir: 'pede revisão' }
+  const SELO = { aprovacao: '!', pergunta: '?', abrir: '✓' }
+  const RESULTADO = { mudou: 'O pedido mudou. Confira de novo.', erro: 'Não deu daqui; abrindo no app.' }
+
+  function pilula(a) {
+    const b = el('button', `pilula${a.principal ? ' principal' : ''}`)
+    b.type = 'button'
+    b.appendChild(el('span', '', a.rotulo))
+    if (a.tecla) b.appendChild(el('span', 'tecla', a.tecla))
+    b.disabled = !!a.desligado
+    b.onclick = a.faz
+    return b
   }
 
-  // posição de um elemento dentro do conteúdo, sem as transformações das animações
-  function dentroDe(e, raiz) {
-    let x = 0
-    let y = 0
-    let n = e
-    while (n && n !== raiz) {
-      x += n.offsetLeft
-      y += n.offsetTop
-      n = n.offsetParent
+  // as ações de cada pedido, com as teclas que valem com o painel em foco
+  function acoesDe(p) {
+    const tipo = p.tipo || 'aprovacao'
+    const abre = {
+      rotulo: 'Abrir no app',
+      tecla: '↵',
+      principal: true,
+      faz: () => manda({ tipo: 'abrir', id: p.id }),
     }
-    return { x, y }
+    const recusa = {
+      rotulo: 'Recusar',
+      tecla: 'N',
+      faz: () => manda({ tipo: 'recusar', id: p.id }),
+      desligado: !p.podeDecidir,
+    }
+    if (tipo === 'pergunta')
+      return (p.opcoes || []).map((o, k) => ({
+        rotulo: o,
+        tecla: String(k + 1),
+        faz: () => manda({ tipo: 'responder', id: p.id, opcao: k }),
+        desligado: !p.podeDecidir,
+      }))
+    if (tipo === 'abrir') return [abre]
+    if (!p.podePermitir) return [abre, recusa]
+    return [
+      recusa,
+      {
+        rotulo: 'Aprovar',
+        tecla: 'Y',
+        principal: true,
+        faz: () => manda({ tipo: 'permitir', id: p.id }),
+        desligado: !p.podeDecidir,
+      },
+    ]
   }
 
-  function poeAtores(conteudo, largura, mov) {
-    const vistos = new Set()
-    for (const v of conteudo.querySelectorAll('.vaga')) {
-      const t = Number(v.dataset.tamanho)
-      const p = dentroDe(v, conteudo)
-      // a camada fica no centro da ilha: x a partir do meio
-      const x = p.x - largura / 2
-      const y = p.y
-      let a = atores.get(v.dataset.chave)
-      const novo = !a
-      if (novo) {
-        a = { el: criaBroto(v.dataset.papel), t }
-        a.el.classList.add('ator', 'nasce')
-        atores.set(v.dataset.chave, a)
-        camada.appendChild(a.el)
+  function pedidoDaVez() {
+    const lista = cena?.pedidos || []
+    return lista.find((p) => p.id === atualId) || lista[0] || null
+  }
+
+  let assinaturaPedido = ''
+  function desenhaPedidos() {
+    const lista = cena.pedidos || []
+    const p = pedidoDaVez()
+    atualId = p ? p.id : null
+    vazio.hidden = !!p
+    atual.hidden = !p
+    cartaoPede.classList.toggle('comFila', lista.length > 0)
+    fila.hidden = lista.length === 0
+    texto(
+      subVazio,
+      `Nada esperando por você. Quer pedir algo para ${comArtigo(cena.braco?.nome || 'Seiva')}?`,
+    )
+    cartaoPede.dataset.tipo = p ? p.tipo || 'aprovacao' : 'vazio'
+    if (p) {
+      attr(petQuem, 'color', p.cor || 'gris')
+      texto(nomeQuem, p.agente)
+      texto(tipoQuem, ROTULO_TIPO[p.tipo || 'aprovacao'])
+      texto(posicao, lista.length > 1 ? `${lista.indexOf(p) + 1} de ${lista.length}` : '')
+      texto(titulo, p.texto)
+      titulo.title = p.texto
+      const r = cena.resultado && cena.resultado.id === p.id ? RESULTADO[cena.resultado.resultado] || '' : ''
+      texto(resultado, r)
+      resultado.hidden = !r
+      // os botões só são refeitos quando o pedido ou o que dá para fazer muda
+      const assinatura = JSON.stringify([p.id, p.tipo, p.opcoes, p.podePermitir, p.podeDecidir])
+      if (assinatura !== assinaturaPedido) {
+        assinaturaPedido = assinatura
+        botoes.replaceChildren(...acoesDe(p).map(pilula))
       }
-      const antes = a.t
-      atualizaBroto(a.el, { ...v.dataset, tamanho: t }, mov)
-      a.el.style.width = `${t}px`
-      a.el.style.height = `${t}px`
-      a.el.style.transform = `translate(${x}px, ${y}px)`
-      // mudou de tamanho: começa do tamanho velho e cresce junto com o deslize (só a caixa do ator;
-      // o corpo do Broto é do motor do mascote)
-      if (!novo && antes !== t && !semMovimento()) {
-        const caixa = a.el
-        caixa.style.transition = 'none'
-        caixa.style.scale = String(antes / t)
-        caixa.getBoundingClientRect()
-        caixa.style.transition = ''
-        caixa.style.scale = '1'
-      }
-      if (novo) {
-        const nasce = a.el
-        requestAnimationFrame(() => requestAnimationFrame(() => nasce.classList.remove('nasce')))
-      }
-      a.t = t
-      vistos.add(v.dataset.chave)
+    } else assinaturaPedido = ''
+    // a fila: um Broto pequeno por pedido, na cor de quem pede; o da vez aceso
+    const visiveis = lista.slice(0, 7)
+    const chaves = visiveis.map((x) => x.id).join('|')
+    if (fila.dataset.chaves !== chaves) {
+      fila.dataset.chaves = chaves
+      fila.replaceChildren(
+        ...visiveis.map((x) => {
+          const b = el('button', 'mini')
+          b.type = 'button'
+          b.dataset.id = x.id
+          b.setAttribute('aria-label', `${x.agente}: ${x.texto}`)
+          b.appendChild(broto(x.cor || 'gris', 26, `fila-${x.agente}`))
+          b.onclick = () => {
+            atualId = x.id
+            desenha()
+          }
+          return b
+        }),
+      )
     }
-    for (const [k, a] of atores) {
-      if (vistos.has(k)) continue
-      atores.delete(k)
-      a.el.classList.add('some')
-      setTimeout(() => a.el.remove(), semMovimento() ? 0 : 180)
-    }
+    for (const b of fila.children) b.classList.toggle('on', b.dataset.id === atualId)
   }
 
-  // poucos quadros por segundo: o broto congela num instante que avança no ritmo pedido
+  // ---- a conversa ----
+  function desenhaConversa() {
+    const lista = cena.conversa || []
+    const nome = cena.braco?.nome || 'Seiva'
+    const chave = JSON.stringify([lista, cena.falando, cena.falha, nome])
+    if (falas.dataset.chave === chave) return
+    falas.dataset.chave = chave
+    const linhas = []
+    if (!lista.length && !cena.falando)
+      linhas.push(el('div', 'fala dela', `Oi. Aqui é ${comArtigo(nome)}. Do que você precisa?`))
+    for (const f of lista) linhas.push(el('div', `fala ${f.eu ? 'minha' : 'dela'}`, f.texto))
+    if (cena.falando) {
+      const d = el('div', 'fala dela pensando')
+      d.setAttribute('aria-label', `${nome} está respondendo`)
+      d.append(el('span'), el('span'), el('span'))
+      linhas.push(d)
+    }
+    if (cena.falha === 'recusada')
+      linhas.push(el('div', 'avisoFala', 'Isso parecia uma senha ou chave e não foi enviado.'))
+    if (cena.falha === 'erro') {
+      const d = el('div', 'avisoFala')
+      d.append(el('span', '', 'Não deu para enviar daqui. '))
+      const b = el('button', 'link', 'Abrir no app')
+      b.type = 'button'
+      b.onclick = () => manda({ tipo: 'abrir', id: null })
+      d.appendChild(b)
+      linhas.push(d)
+    }
+    falas.replaceChildren(...linhas)
+    falas.scrollTop = falas.scrollHeight
+  }
+
+  // ---- movimento: poucos quadros por segundo congelam o Broto num instante que avança ----
+  let movimentoAntes = ''
   function ritmo(mov) {
+    const chave = JSON.stringify(mov)
+    if (chave === movimentoAntes && raiz.querySelectorAll('broto-pet:not([data-visto])').length === 0) return
+    movimentoAntes = chave
+    for (const b of raiz.querySelectorAll('broto-pet')) {
+      b.dataset.visto = '1'
+      if (mov.tipo === 'cheio') attr(b, 'frozen', null)
+      else if (!b.hasAttribute('frozen')) b.setAttribute('frozen', '0')
+    }
     if (relogio) {
       clearInterval(relogio)
       relogio = null
@@ -151,499 +421,204 @@
     const inicio = performance.now()
     relogio = setInterval(
       () => {
-        const t = (performance.now() - inicio) / 1000
-        for (const b of ilha.querySelectorAll('broto-pet[data-quadros="1"]'))
-          b.setAttribute('frozen', String(t))
+        const t = ((performance.now() - inicio) / 1000).toFixed(2)
+        for (const b of raiz.querySelectorAll('broto-pet')) b.setAttribute('frozen', t)
       },
       Math.max(50, Math.round(1000 / (mov.fps || 4))),
     )
   }
 
-  const SVG = 'http://www.w3.org/2000/svg'
-
-  // ícones de traço, desenhados aqui (nada de arquivo de fora)
-  function icone(forma) {
-    const s = document.createElementNS(SVG, 'svg')
-    s.setAttribute('viewBox', '0 0 16 16')
-    s.setAttribute('width', '14')
-    s.setAttribute('height', '14')
-    s.setAttribute('fill', 'none')
-    s.setAttribute('stroke', 'currentColor')
-    s.setAttribute('stroke-width', '1.6')
-    s.setAttribute('stroke-linecap', 'round')
-    s.setAttribute('stroke-linejoin', 'round')
-    s.setAttribute('aria-hidden', 'true')
-    const p = document.createElementNS(SVG, 'path')
-    p.setAttribute('d', forma)
-    s.appendChild(p)
-    return s
-  }
-  const ICONE_INICIO = 'M2.5 7.5 8 3l5.5 4.5M4 6.8V13h8V6.8'
-  const ICONE_ABRIR = 'M6 3h7v7M13 3 5.5 10.5M11 13H3V5'
-  const ICONE_FECHAR = 'M4 4l8 8M12 4l-8 8'
-
-  // a carinha do agente: círculo na cor suave dele (tokens), olhos que fecham se ele dorme
-  function carinha(a, tam) {
-    const c = el('span', `carinha ${ESTADOS[a.estado] || 'dormindo'}`)
-    c.style.width = `${tam}px`
-    c.style.height = `${tam}px`
-    c.style.setProperty('--cor-ag', a.cor ? `var(--agente-${a.cor})` : 'var(--notch-fraco)')
-    c.title = a.nome
-    return c
-  }
-
-  // o estado do time numa palavra só: quem pede você vence, depois quem trabalha
-  function estadoGeral(c) {
-    if (c.pedeVoce > 0 || c.time.some((a) => a.estado === 'esperando')) return 'esperando'
-    if (c.time.some((a) => a.estado === 'trabalhando')) return 'trabalhando'
-    return 'dormindo'
-  }
-
-  function faixa(c, g, aberto) {
-    const f = el('div', 'faixa')
-    const altura = g.ilha ? g.ilha.h : g.notch ? g.notch.h : 24
-    f.style.height = `${altura}px`
-    const esq = el('div', 'aba')
-    // aberto: a faixa só guarda o lugar do notch; o Broto do time desce para o cartão
-    if (!aberto) esq.appendChild(vaga('global', 'global', estadoGeral(c), Math.min(20, altura - 6)))
-    f.appendChild(esq)
-    if (g.notch) {
-      const vao = el('div', 'vaoNotch')
-      vao.style.width = `${g.notch.w}px`
-      f.appendChild(vao)
-    }
-    const dir = el('div', 'aba direita')
-    if (!aberto) {
-      if (c.pedeVoce > 0) {
-        const n = el('span', 'conta', String(c.pedeVoce))
-        n.setAttribute('aria-label', c.pedeVoce === 1 ? '1 pede você' : `${c.pedeVoce} pedem você`)
-        dir.appendChild(n)
+  // ---- o olhar segue o mouse (a pessoa pode desligar) ----
+  const ALCANCE_PT = 320
+  let mouse = null
+  let repouso = false
+  function olha() {
+    const livre = repouso || !mouse || cena?.prefs?.olhosSeguem === false || cena?.vista === 'recolhido'
+    for (const b of raiz.querySelectorAll('broto-pet')) {
+      if (livre) {
+        attr(b, 'look', null)
+        continue
       }
-      // grade 2x2 com até 4 agentes; o tamanho acompanha a altura da faixa
-      const tam = Math.max(7, Math.min(12, Math.floor((altura - 6) / 2)))
-      const grade = el('span', 'grade')
-      grade.style.gridTemplateColumns = `repeat(2, ${tam}px)`
-      c.time.slice(0, 4).forEach((a, i) => {
-        const k = carinha(a, tam)
-        k.style.setProperty('--i', String(i))
-        grade.appendChild(k)
-      })
-      if (c.time.length > 0) dir.appendChild(grade)
-    }
-    f.appendChild(dir)
-    return f
-  }
-
-  // cabeçalho do aberto (34 pt): aba Início em ícone, ↗ abrir no app e × recolher
-  function cabecalho() {
-    const h = el('div', 'cabecalho')
-    const inicio = el('button', 'aba-inicio ativa')
-    inicio.setAttribute('aria-label', 'Início')
-    inicio.setAttribute('aria-current', 'page')
-    inicio.appendChild(icone(ICONE_INICIO))
-    h.appendChild(inicio)
-    const dir = el('div', 'acoes')
-    const abre = el('button', 'icone')
-    abre.setAttribute('aria-label', 'Abrir no app')
-    abre.appendChild(icone(ICONE_ABRIR))
-    abre.onclick = () => manda({ tipo: 'abrir', id: null })
-    const fecha = el('button', 'icone')
-    fecha.setAttribute('aria-label', 'Fechar')
-    fecha.appendChild(icone(ICONE_FECHAR))
-    fecha.onclick = () => manda({ tipo: 'fechar' })
-    dir.appendChild(abre)
-    dir.appendChild(fecha)
-    h.appendChild(dir)
-    return h
-  }
-
-  // ---- o aviso: 3 s com a cor do que aconteceu e um traço que conta o tempo ----
-  const DURACAO_AVISO_MS = 3000
-  const avisoVisto = new Map()
-  const COR_DO_AVISO = { entrega: 'pronto', falha: 'erro', pedido: 'atencao' }
-
-  function aviso(c) {
-    const a = c.aviso
-    const tipo = COR_DO_AVISO[a.reacao] || 'neutro'
-    const corpo = el('div', `corpo avisoCorpo veu veu-${tipo}`)
-    const l = el('div', 'linha')
-    l.appendChild(el('span', `marca marca-${tipo}`))
-    l.appendChild(el('span', 'nome', a.agente))
-    const classe = a.reacao === 'falha' ? 'falha' : a.reacao === 'entrega' ? 'entrega' : 'pedidoTag'
-    const t = el('span', `texto ${classe}`, a.texto)
-    t.title = a.texto
-    l.appendChild(t)
-    corpo.appendChild(l)
-    // o traço some no tempo do aviso; uma cena nova no meio não o recomeça
-    const chave = `${a.agente}|${a.reacao}|${a.texto}`
-    if (!avisoVisto.has(chave)) {
-      if (avisoVisto.size > 50) avisoVisto.clear()
-      avisoVisto.set(chave, performance.now())
-    }
-    const tempo = el('span', 'tempoAviso')
-    tempo.style.animationDuration = `${DURACAO_AVISO_MS}ms`
-    tempo.style.animationDelay = `-${Math.round(performance.now() - avisoVisto.get(chave))}ms`
-    corpo.appendChild(tempo)
-    return corpo
-  }
-
-  // O aberto: cabeçalho de 34 pt e o corpo em duas colunas de cartões de raio 20 (322 + 288 de
-  // largura, 640 no total). "Pede você" com até 2 pedidos de 44 pt (Broto 28 px), "Trabalhando"
-  // com 1 execução de 32 pt e ponto ao vivo, o "+N no app" em linha própria e as pílulas dos
-  // agentes no cartão da direita. A altura vem do Swift, por contagem: aqui só se desenha, e o
-  // que passa do limite vira o "+N".
-  const MAX_PEDIDOS = 2
-  const MAX_EXECUCOES = 1
-  const CABECALHO = 34
-  const MAX_PILULAS = 6
-
-  function cartao(titulo, conta, cls) {
-    const c = el('section', `cartao ${cls || ''}`)
-    const t = el('div', 'tituloCartao')
-    t.appendChild(el('span', 'tituloTexto', titulo))
-    if (conta !== undefined) t.appendChild(el('span', 'tituloConta', String(conta)))
-    c.appendChild(t)
-    return c
-  }
-
-  function vazio(c) {
-    const k = el('section', 'cartao vazioCartao veu veu-neutro')
-    // o mesmo ator da aba do notch: o Broto do time desce para cá
-    k.appendChild(vaga('global', 'global', estadoGeral(c), 40, true))
-    const t = el('div', 'vazioTextos')
-    t.appendChild(el('span', 'tudoEmDia', 'Tudo em dia'))
-    t.appendChild(el('span', 'vazioSub', 'Ninguém espera você'))
-    k.appendChild(t)
-    return k
-  }
-
-  // o que o servidor fez com o último permitir ou recusar daqui
-  const RESULTADO = { mudou: 'O pedido mudou. Confira de novo.', erro: 'Não deu daqui; abrindo no app.' }
-
-  function pedido(p, c) {
-    const l = el('div', 'pedido')
-    l.appendChild(vaga(`pedido:${p.id}`, 'pedido', 'esperando', 28, true))
-    const t = el('div', 'quem')
-    const topo = el('span', 'topoPedido')
-    topo.appendChild(el('span', 'nome', p.agente))
-    if (p.risco === 'alto') topo.appendChild(el('span', 'risco', 'risco alto'))
-    t.appendChild(topo)
-    const r = c.resultado && c.resultado.id === p.id ? RESULTADO[c.resultado.resultado] : ''
-    const tx = el('span', `texto${r ? ' resultado' : ''}`, r || p.texto)
-    tx.title = p.texto
-    t.appendChild(tx)
-    l.appendChild(t)
-    // risco alto não tem Permitir no notch: só abrir no app
-    const acoes = el('div', 'acoesPedido')
-    if (p.podePermitir) {
-      const ok = el('button', 'principal', 'Permitir')
-      ok.disabled = !p.podeDecidir
-      ok.onclick = () => manda({ tipo: 'permitir', id: p.id })
-      acoes.appendChild(ok)
-    } else {
-      const ab = el('button', 'principal', 'Abrir no app')
-      ab.onclick = () => manda({ tipo: 'abrir', id: p.id })
-      acoes.appendChild(ab)
-    }
-    const no = el('button', '', 'Recusar')
-    no.disabled = !p.podeDecidir
-    no.onclick = () => manda({ tipo: 'recusar', id: p.id })
-    acoes.appendChild(no)
-    l.appendChild(acoes)
-    return l
-  }
-
-  // ---- o fio da execução: o passo novo sobe e empurra o velho para cima ----
-  const passoVisto = new Map()
-
-  function execucao(x) {
-    const l = el('div', 'execucao')
-    l.appendChild(el('span', 'ponto'))
-    l.appendChild(el('span', 'nome', x.agente))
-    const janela = el('span', 'janelaPasso')
-    const atual = el('span', 'passo brilho', x.passo)
-    atual.title = x.passo
-    const antes = passoVisto.get(x.id)
-    if (antes && antes !== x.passo && !semMovimento()) {
-      janela.appendChild(el('span', 'passo sai', antes))
-      atual.classList.add('entra')
-    }
-    janela.appendChild(atual)
-    l.appendChild(janela)
-    passoVisto.set(x.id, x.passo)
-    if (passoVisto.size > 100) passoVisto.delete(passoVisto.keys().next().value)
-    return l
-  }
-
-  // o cartão da direita (288 × 98): os agentes em pílulas, duas colunas, até seis
-  function cartaoAgentes(time) {
-    const k = el('section', 'cartao cartaoAgentes')
-    const grade = el('div', 'pilulas')
-    const cabem = time.length > MAX_PILULAS ? MAX_PILULAS - 1 : time.length
-    time.slice(0, cabem).forEach((a, i) => {
-      const p = el('span', `pilula ${ESTADOS[a.estado] || 'dormindo'}`)
-      p.style.setProperty('--i', String(i))
-      p.style.setProperty('--cor-ag', a.cor ? `var(--agente-${a.cor})` : 'var(--notch-fraco)')
-      p.appendChild(carinha(a, 10))
-      p.appendChild(el('span', 'pilulaNome', a.nome))
-      grade.appendChild(p)
-    })
-    if (time.length > cabem) {
-      const m = el('span', 'pilula mais', `+${time.length - cabem}`)
-      m.style.setProperty('--i', String(cabem))
-      grade.appendChild(m)
-    }
-    k.appendChild(grade)
-    return k
-  }
-
-  function aberto(c) {
-    const corpo = el('div', 'corpo duas')
-    const esq = el('div', 'colunaEsquerda')
-    if (c.pedidos.length === 0 && c.execucoes.length === 0) {
-      esq.appendChild(vazio(c))
-    } else {
-      if (c.pedidos.length > 0) {
-        const k = cartao('Pede você', c.pedidos.length, 'pedeVoce veu veu-atencao')
-        for (const p of c.pedidos.slice(0, MAX_PEDIDOS)) k.appendChild(pedido(p, c))
-        esq.appendChild(k)
-      }
-      if (c.execucoes.length > 0) {
-        const k = cartao('Trabalhando', c.execucoes.length, 'veu veu-acento')
-        for (const x of c.execucoes.slice(0, MAX_EXECUCOES)) k.appendChild(execucao(x))
-        esq.appendChild(k)
-      }
-      const mais =
-        Math.max(0, c.pedidos.length - MAX_PEDIDOS) + Math.max(0, c.execucoes.length - MAX_EXECUCOES)
-      if (mais > 0) {
-        const m = el('button', 'maisNoApp', `+${mais} no app`)
-        m.onclick = () => manda({ tipo: 'abrir', id: null })
-        esq.appendChild(m)
-      }
-      // com um cartão só, ele ocupa a coluna inteira (98 pt no mínimo)
-      const cartoes = esq.querySelectorAll('.cartao')
-      if (cartoes.length === 1 && esq.children.length === 1) cartoes[0].classList.add('unico')
-      // o clique fora dos botões leva ao app
-      esq.onclick = (e) => {
-        if (!(e.target instanceof HTMLButtonElement)) manda({ tipo: 'abrir', id: null })
-      }
-    }
-    corpo.appendChild(esq)
-    corpo.appendChild(cartaoAgentes(c.time))
-    return corpo
-  }
-
-  // ---- O Broto do notch: o mesmo <broto-pet> e os mesmos gestos do broto-chat-mascot ----
-  // O motor do mascote já respira, pisca, olha em volta e tem a agenda própria (semente). Aqui só
-  // se escolhe para onde ele olha (o mouse fora da página vem do Swift) e qual gesto do catálogo
-  // tocar quando algo acontece. Nada de animação própria no corpo dele.
-  const vivo = (() => {
-    // a distância (pt) em que o olhar chega ao limite; recolhido e mouse parado: olhar livre
-    const ALCANCE_PT = 320
-    const PARADO_MS = 5000
-    // cliques seguidos no Broto: ele fica bravo
-    const BRAVO_CLIQUES = 3
-    const BRAVO_JANELA_MS = 1700
-    // o ponteiro parado em cima do Broto: ele fica tímido
-    const CARINHO_MS = 1900
-    // o aviso que chega vira um gesto do catálogo
-    const GESTO_DO_AVISO = { pedido: 'percebe-alerta', entrega: 'orgulhoso', falha: 'murcha' }
-    // o time mudou de humor: o Broto do time conta
-    const GESTO_DA_MUDANCA = {
-      'dormindo>trabalhando': 'espreguica',
-      'trabalhando>dormindo': 'pulinho',
-      'esperando>trabalhando': 'concorda',
-    }
-    // com movimento reduzido só ficam os gestos de olhar e de plataforma
-    const CALMOS = new Set(['percebe-alerta', 'espera-resposta', 'varre-sala', 'piscada-dupla'])
-    const e = {
-      mouse: null,
-      mexeuEm: 0,
-      repouso: false,
-      vistos: new Set(),
-      vistaAntes: '',
-      humor: '',
-      cliques: [],
-      carinho: null,
-    }
-    const brotos = (papel) => Array.from(ilha.querySelectorAll(`broto-pet[data-papel="${papel}"]`))
-    const reduzido = () => !!cena && cena.reduz === true
-    // as reações do Broto da pessoa: todas, poucas (só os avisos) ou nenhuma
-    const nivel = () => cena?.prefs?.reacoes || 'todas'
-    const olhosSeguem = () => cena?.prefs?.olhosSeguem !== false
-
-    function toca(papel, gesto, deAviso) {
-      if (e.repouso || (reduzido() && !CALMOS.has(gesto))) return
-      if (nivel() === 'nenhuma' || (nivel() === 'poucas' && !deAviso)) return
-      // o elemento pode ter acabado de nascer: espera ele montar
-      setTimeout(() => {
-        for (const b of brotos(papel)) if (typeof b.reage === 'function') b.reage(gesto)
-      }, 80)
-    }
-
-    function olha() {
-      const livre =
-        !olhosSeguem() ||
-        !e.mouse ||
-        (cena && cena.vista === 'recolhido' && Date.now() - e.mexeuEm > PARADO_MS)
-      for (const b of ilha.querySelectorAll('broto-pet')) {
-        if (livre) {
-          if (b.hasAttribute('look')) b.removeAttribute('look')
-          continue
-        }
-        const r = b.getBoundingClientRect()
-        const lim = (v) => Math.max(-1, Math.min(1, v))
-        const x = lim((e.mouse.x - (r.left + r.width / 2)) / ALCANCE_PT)
-        const y = lim((e.mouse.y - (r.top + r.height / 2)) / ALCANCE_PT)
-        const v = `${x.toFixed(2)},${y.toFixed(2)}`
-        if (b.getAttribute('look') !== v) b.setAttribute('look', v)
-      }
-    }
-
-    function novaCena() {
-      const a = cena.aviso
-      if (a) {
-        const chave = `${a.agente}|${a.reacao}|${a.texto}`
-        if (!e.vistos.has(chave)) {
-          if (e.vistos.size > 200) e.vistos.clear()
-          e.vistos.add(chave)
-          const g = GESTO_DO_AVISO[a.reacao]
-          if (g) toca('global', g, true)
-        }
-      }
-      const humor = estadoGeral(cena)
-      const g = GESTO_DA_MUDANCA[`${e.humor}>${humor}`]
-      if (g && !a) toca('global', g)
-      e.humor = humor
-      // abriu a ilha: o Broto do time pisca; quem pede espera a resposta
-      if (cena.vista === 'aberto' && e.vistaAntes !== 'aberto') {
-        // no cartão vazio ele olha a sala; com pedidos, quem pede espera a resposta
-        if (cena.pedidos.length === 0 && cena.execucoes.length === 0) toca('global', 'varre-sala')
-        toca('pedido', 'espera-resposta', true)
-      }
-      e.vistaAntes = cena.vista
-      olha()
-    }
-
-    // clique no corpo conta; fora do corpo o clique segue para a ilha
-    function clique(ev, b) {
       const r = b.getBoundingClientRect()
-      const dx = ev.clientX - (r.left + r.width / 2)
-      const dy = ev.clientY - (r.top + r.height / 2)
-      if (Math.hypot(dx, dy) > r.width * 0.3) return
-      ev.stopPropagation()
-      const t = Date.now()
-      e.cliques = [...e.cliques.filter((x) => t - x < BRAVO_JANELA_MS), t]
-      const pode = nivel() === 'todas' && !e.repouso && typeof b.reage === 'function'
-      if (e.cliques.length >= BRAVO_CLIQUES) {
-        e.cliques = []
-        if (pode && !reduzido()) b.reage('bravo')
-      } else if (e.cliques.length === 1 && pode) b.reage('piscada-dupla')
+      const lim = (v) => Math.max(-1, Math.min(1, v))
+      const x = lim((mouse.x - (r.left + r.width / 2)) / ALCANCE_PT)
+      const y = lim((mouse.y - (r.top + r.height / 2)) / ALCANCE_PT)
+      attr(b, 'look', `${x.toFixed(2)},${y.toFixed(2)}`)
     }
-
-    function entra(b) {
-      clearTimeout(e.carinho)
-      e.carinho = setTimeout(() => {
-        if (nivel() === 'todas' && !reduzido() && !e.repouso && typeof b.reage === 'function')
-          b.reage('timido')
-      }, CARINHO_MS)
-    }
-    function sai() {
-      clearTimeout(e.carinho)
-    }
-
-    // o mouse parado devolve o olhar ao motor
-    setInterval(olha, 1000)
-    // o olhar também segue o mouse dentro da página (o Swift manda o resto, fora dela)
-    document.addEventListener('mousemove', (ev) => vivo.mouse(ev.clientX, ev.clientY))
-    return {
-      novaCena,
-      clique,
-      entra,
-      sai,
-      toca,
-      mouse(x, y) {
-        e.mouse = { x, y }
-        e.mexeuEm = Date.now()
-        olha()
-      },
-      repouso(r) {
-        const antes = e.repouso
-        e.repouso = !!r
-        for (const b of ilha.querySelectorAll('broto-pet')) if (e.repouso) b.setAttribute('frozen', '0')
-        if (antes && !e.repouso) desenha()
-      },
-    }
-  })()
-
-  // ---- as orelhas: duas curvas que fazem a ilha escorrer para dentro da borda da tela ----
-  const ORELHA = 14
-  const orelhas = [el('div', 'orelha esquerda'), el('div', 'orelha direita')]
-  for (const o of orelhas) document.body.appendChild(o)
-
-  function poeOrelhas(forma, area, aberta) {
-    // só no notch, e só com espaço dos dois lados da ilha
-    const mostra = forma === 'com-notch' && area.x >= ORELHA && !aberta
-    for (const o of orelhas) o.hidden = !mostra
-    if (!mostra) return
-    orelhas[0].style.left = `${area.x - ORELHA}px`
-    orelhas[1].style.left = `${area.x + area.w}px`
   }
+  document.addEventListener('mousemove', (e) => {
+    mouse = { x: e.clientX, y: e.clientY }
+    olha()
+  })
+
+  // ---- teclado: só chega aqui com o painel em foco ----
+  document.addEventListener('keydown', (e) => {
+    if (cena?.vista !== 'aberto') return
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      manda({ tipo: 'fechar' })
+      return
+    }
+    if (e.target instanceof HTMLInputElement || cena.aba === 'conversa') return
+    const p = pedidoDaVez()
+    if (!p) return
+    const tecla = e.key === 'Enter' ? '↵' : e.key.toUpperCase()
+    const a = acoesDe(p).find((x) => x.tecla === tecla && !x.desligado)
+    if (a) {
+      e.preventDefault()
+      a.faz()
+    }
+  })
+
+  // ---- gestos: só do catálogo do mascote, e a pessoa escolhe quantos ----
+  const GESTO_DO_AVISO = { pedido: 'percebe-alerta', entrega: 'orgulhoso', falha: 'murcha' }
+  // com movimento reduzido só ficam os gestos de olhar
+  const CALMOS = new Set(['percebe-alerta', 'espera-resposta', 'varre-sala', 'piscada-dupla'])
+  function gesto(b, nome, deAviso) {
+    const nivel = cena?.prefs?.reacoes || 'todas'
+    if (repouso || nivel === 'nenhuma' || (nivel === 'poucas' && !deAviso)) return
+    if ((semMovimento() || cena?.reduz) && !CALMOS.has(nome)) return
+    if (typeof b.reage === 'function') b.reage(nome)
+  }
+  let avisoVisto = ''
+  function gestosDaCena(abriu) {
+    const a = cena.aviso
+    const chave = a ? `${a.reacao}|${a.texto}` : ''
+    if (cena.vista === 'aviso' && a && chave !== avisoVisto) gesto(petSeiva, GESTO_DO_AVISO[a.reacao], true)
+    avisoVisto = chave
+    if (!abriu) return
+    // abriu: sem nada pedindo, ele olha a sala; com pedido, quem pede espera a resposta
+    if (!(cena.pedidos || []).length) gesto(petSeiva, 'varre-sala')
+    else gesto(petQuem, 'espera-resposta', true)
+  }
+  // um clique no corpo: piscada dupla; três seguidos: bravo
+  let cliques = []
+  botaoSeiva.addEventListener('click', () => {
+    const t = Date.now()
+    cliques = [...cliques.filter((x) => t - x < 1700), t]
+    if (cliques.length >= 3) {
+      cliques = []
+      gesto(petSeiva, 'bravo')
+    } else if (cliques.length === 1) gesto(petSeiva, 'piscada-dupla')
+  })
+
+  abaPede.onclick = () => manda({ tipo: 'aba', aba: 'pede' })
+  abaConversa.onclick = () => manda({ tipo: 'aba', aba: 'conversa' })
+  fecha.onclick = () => manda({ tipo: 'fechar' })
+
+  // ---- a cena ----
+  let vistaAntes = null
+  let pedidosAntes = new Set()
+  let areaAntes = 0
 
   function desenha() {
     if (!cena || !geo) return
-    const { area, temNotch } = geo
-    const aberta = cena.vista === 'aberto'
-    // só o recolhido é pílula; aviso e aberto são cartões de cantos de 14 pt
-    const forma = !temNotch && cena.vista === 'recolhido' ? 'pilula' : temNotch ? 'com-notch' : 'cartao'
+    const { area } = geo
+    const temNotch = !!geo.temNotch
+    const vista = cena.vista
+    const aberta = vista === 'aberto'
+    const faixa = geo.ilha ? geo.ilha.h : 32
+    const naConversa = cena.aba === 'conversa'
+    const lista = cena.pedidos || []
+    const nome = cena.braco?.nome || 'Seiva'
+
+    // comemora quando um pedido decidido daqui sai da lista
+    const agora = new Set(lista.map((p) => p.id))
+    const r = cena.resultado
+    if (r?.resultado === 'feita' && pedidosAntes.has(r.id) && !agora.has(r.id))
+      comemorandoAte = Date.now() + 1400
+    pedidosAntes = agora
+    const feliz = Date.now() < comemorandoAte
+
     // crescer é com mola; encolher, direto e mais rápido
     const tamanho = area.w * area.h
     const rumo = tamanho >= areaAntes ? 'cresce' : 'encolhe'
     areaAntes = tamanho
-    for (const o of orelhas)
-      o.className = `orelha ${o.classList.contains('esquerda') ? 'esquerda' : 'direita'} ${rumo}${semMovimento() ? ' sem-movimento' : ''}`
-    ilha.className = `${forma}${aberta ? ' aberta' : ''}${semMovimento() ? ' sem-movimento' : ''} ${rumo}`
-    ilha.style.left = `${area.x}px`
-    ilha.style.width = `${area.w}px`
-    ilha.style.height = `${area.h}px`
-    poeOrelhas(forma, area, aberta)
+    const forma = temNotch ? 'comNotch' : vista === 'recolhido' ? 'pilula' : 'solta'
+    raiz.className = `${forma} ${vista} ${rumo}${semMovimento() ? ' semMovimento' : ''}`
+    raiz.style.left = `${area.x}px`
+    raiz.style.width = `${area.w}px`
+    raiz.style.height = `${area.h}px`
+    raiz.style.setProperty('--faixa', `${faixa}px`)
 
-    // o conteúdo novo, centrado e já no tamanho final
-    const conteudo = el('div', 'conteudo')
-    conteudo.style.width = `${area.w}px`
-    conteudo.style.height = `${area.h}px`
-    conteudo.style.marginLeft = `${-area.w / 2}px`
-    conteudo.appendChild(faixa(cena, geo, aberta))
-    if (cena.vista === 'aviso' && cena.aviso) conteudo.appendChild(aviso(cena))
+    // o braço direito: na orelha esquerda, abaixo do notch no aviso, no cartão quando abre
+    let x
+    let y
+    let lado
     if (aberta) {
-      const corpo = aberto(cena)
-      const alta = geo.ilha ? geo.ilha.h : geo.notch ? geo.notch.h : 24
-      conteudo.appendChild(cabecalho())
-      corpo.style.height = `${Math.max(0, area.h - alta - CABECALHO)}px`
-      conteudo.appendChild(corpo)
+      const cartao = area.h - faixa - 4 - 10
+      x = 44
+      y = faixa + 4 + Math.max(0, (cartao - 96) / 2)
+      lado = 96
+    } else if (vista === 'aviso') {
+      lado = 34
+      x = 16
+      y = faixa + (area.h - faixa - lado) / 2
+    } else {
+      lado = Math.max(14, Math.min(24, faixa - 8))
+      x = temNotch ? 12 : 8
+      y = (faixa - lado) / 2
+    }
+    seiva.style.transform = `translate(${x}px, ${y}px) scale(${lado / 96})`
+    const p = pedidoDaVez()
+    const tipo = p ? p.tipo || 'aprovacao' : ''
+    const atento = aberta && !naConversa && !!p
+    attr(petSeiva, 'color', cena.braco?.cor || 'ouro')
+    attr(petSeiva, 'state', feliz ? 'respondeu' : 'idle')
+    attr(petSeiva, 'expression', feliz ? 'heureux' : atento ? 'attentif' : 'neutre')
+    botaoSeiva.setAttribute('aria-label', aberta ? nome : `Abrir o notch de ${nome}`)
+    seiva.dataset.tom = feliz ? 'feliz' : atento ? tipo : 'calmo'
+    selo.hidden = !atento || feliz
+    texto(selo, p ? SELO[tipo] : '')
+    selo.dataset.tipo = tipo
+
+    // recolhido: o número do "pede você" na orelha direita
+    conta.hidden = !(vista === 'recolhido' && cena.pedeVoce > 0)
+    texto(conta, String(cena.pedeVoce || 0))
+    conta.setAttribute('aria-label', cena.pedeVoce === 1 ? '1 pede você' : `${cena.pedeVoce} pedem você`)
+
+    // aviso: só o braço direito fala, logo abaixo do notch
+    aviso.hidden = !(vista === 'aviso' && cena.aviso)
+    if (cena.aviso) {
+      texto(avisoNome, nome)
+      texto(avisoTexto, cena.aviso.texto)
+      avisoTexto.title = cena.aviso.texto
+      aviso.dataset.reacao = cena.aviso.reacao
     }
 
-    const trocou = vistaAntes !== null && vistaAntes !== cena.vista
-    vistaAntes = cena.vista
-    const velhos = Array.from(ilha.querySelectorAll(':scope > .conteudo'))
-    if (trocou && !semMovimento()) {
-      // o velho sai (160 ms) e o novo entra depois que a ilha começou a crescer
-      for (const v of velhos) {
-        v.classList.remove('entra')
-        v.classList.add('sai')
-        v.setAttribute('aria-hidden', 'true')
-        v.inert = true
-        setTimeout(() => v.remove(), 200)
+    // aberto: abas, "trabalhando" e as duas vistas
+    abaPede.classList.toggle('on', !naConversa)
+    abaConversa.classList.toggle('on', naConversa)
+    abaPede.setAttribute('aria-pressed', String(!naConversa))
+    abaConversa.setAttribute('aria-pressed', String(naConversa))
+    abaConversa.setAttribute('aria-label', `Conversa com ${comArtigo(nome)}`)
+    const n = cena.braco?.trabalhando || 0
+    texto(trabalhando, n ? `${n} trabalhando` : '')
+    vistaPede.classList.toggle('on', aberta && !naConversa)
+    vistaConversa.classList.toggle('on', aberta && naConversa)
+    vistaPede.inert = !(aberta && !naConversa)
+    vistaConversa.inert = !(aberta && naConversa)
+    topo.inert = !aberta
+
+    desenhaPedidos()
+    desenhaConversa()
+    // recolhido: o texto digitado não fica para depois
+    if (vista === 'recolhido' && vistaAntes !== 'recolhido') {
+      digitado = ''
+      for (const c of campos) {
+        c.input.value = ''
+        c.input.blur()
       }
-      conteudo.classList.add('entra')
-    } else {
-      for (const v of velhos) v.remove()
     }
-    if (camada.parentNode !== ilha) ilha.appendChild(camada)
-    ilha.insertBefore(conteudo, camada)
-    poeAtores(conteudo, area.w, cena.movimento)
+    atualizaCampos()
+    // abriu na conversa: o campo já está à mão
+    if (aberta && vistaAntes !== 'aberto' && naConversa) campoConversa.input.focus({ preventScroll: true })
+    // o elemento pode ter acabado de mudar: o gesto vem no quadro seguinte
+    const abriu = aberta && vistaAntes !== 'aberto'
+    requestAnimationFrame(() => gestosDaCena(abriu))
+    vistaAntes = vista
     ritmo(cena.movimento)
-    vivo.novaCena()
+    olha()
   }
 
   // o que o ajudante chama
@@ -655,15 +630,21 @@
     },
     // o Swift manda o mouse (pontos do painel, y para baixo) a 30 quadros por segundo no máximo
     mouse(x, y) {
-      vivo.mouse(x, y)
+      mouse = { x, y }
+      olha()
     },
     // tela em repouso ou bloqueada: o Broto para
     repouso(r) {
-      vivo.repouso(r)
+      repouso = !!r
+      if (repouso) for (const b of raiz.querySelectorAll('broto-pet')) b.setAttribute('frozen', '0')
+      else if (cena) {
+        movimentoAntes = ''
+        ritmo(cena.movimento)
+      }
     },
-    // um gesto do catálogo do mascote no Broto do time (o app pode pedir)
+    // um gesto do catálogo do mascote no braço direito (o app pode pedir)
     reage(gesto) {
-      vivo.toca('global', gesto, true)
+      if (typeof petSeiva.reage === 'function' && cena?.prefs?.reacoes !== 'nenhuma') petSeiva.reage(gesto)
     },
   }
 })()

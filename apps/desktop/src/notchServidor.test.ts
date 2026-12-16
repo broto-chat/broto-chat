@@ -39,6 +39,7 @@ describe('cartão do notch a partir do pedido (#504)', () => {
       agente: 'Lia',
       texto: 'Mandar o e-mail para a Ana',
       risco: 'baixo',
+      tipo: 'aprovacao',
     })
     const linha = escreveNotch({ v: 1, tipo: 'pedidos', lista: [p] })
     expect(linha).not.toContain('nunca-no-notch')

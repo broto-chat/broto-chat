@@ -39,14 +39,14 @@ test('a página do notch não abre rede nem guarda nada, e não põe texto de fo
   expect(html).toContain("default-src 'none'")
   expect(html).toContain("base-uri 'none'")
   expect(html).toContain("form-action 'none'")
-  // o aberto mostra até 2 pedidos e 1 execução; o resto vira "+N no app" em linha própria
-  expect(js).toContain('MAX_PEDIDOS = 2')
-  expect(js).toContain('no app`')
+  // só o braço direito: o pedido da vez, a pergunta respondida aqui, a conversa e o fechar
   expect(js).toContain('Tudo em dia')
-  expect(js).toContain('Ninguém espera você')
-  // pílulas dos agentes no cartão da direita; o × e o ↗ do cabeçalho voltam ao ajudante
-  expect(js).toContain('MAX_PILULAS = 6')
+  expect(js).toContain("tipo: 'responder'")
+  expect(js).toContain("tipo: 'falar'")
   expect(js).toContain("tipo: 'fechar'")
+  // o aviso do cofre fica sempre embaixo do campo, e texto com cara de segredo não sai
+  expect(js).toContain('Segredos ficam no cofre.')
+  expect(js).toContain('pareceSegredo(t)')
   expect(html).not.toMatch(/connect-src[^"]*https?:/)
   // o único endereço permitido é o nome do espaço SVG (um identificador, não uma conexão)
   for (const t of [html, js, css])

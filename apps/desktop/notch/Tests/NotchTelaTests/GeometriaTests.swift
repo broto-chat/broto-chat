@@ -29,8 +29,8 @@ final class GeometriaTests: XCTestCase {
     let p = posicao(em: macComNotch)
     XCTAssertEqual(p.notch, CGRect(x: 662, y: 950, width: 188, height: 32))
     XCTAssertTrue(p.temNotch)
-    // uma aba de 72 pt de cada lado, encostada no topo
-    XCTAssertEqual(p.ilha, CGRect(x: 590, y: 950, width: 332, height: 32))
+    // uma orelha de 44 pt de cada lado, encostada no topo
+    XCTAssertEqual(p.ilha, CGRect(x: 618, y: 950, width: 276, height: 32))
     // painel do tamanho do notch aberto, centrado no notch e colado no topo
     XCTAssertEqual(p.painel.midX, 756)
     XCTAssertEqual(p.painel.maxY, 982)
@@ -139,7 +139,7 @@ final class GeometriaTests: XCTestCase {
 
   func testPainelAbertoNaMedidaDaSpec() {
     let p = posicao(em: macComNotch)
-    XCTAssertEqual(p.painel.size, CGSize(width: 640, height: 360))
+    XCTAssertEqual(p.painel.size, CGSize(width: 660, height: 340))
   }
 
   func testTelaEstreitaNaoPoePainelParaFora() {
@@ -231,39 +231,25 @@ final class AreaDaVistaTests: XCTestCase {
   func testRecolhidoEAIlhaEAbertoEOPainel() {
     let p = posicao(em: tela)
     XCTAssertEqual(areaDaVista(p, .recolhido), p.ilha)
-    // aberto sem conteúdo: 640 × (faixa + cabeçalho 34 + cartões de 98 + 12)
+    // aba "pede você": 660 × (faixa 38 + folga 4 + cartão 200 + 10)
     let v = areaDaVista(p, .aberto)
-    XCTAssertEqual(v.width, 640)
-    XCTAssertEqual(v.height, CGFloat(182))
+    XCTAssertEqual(v.width, 660)
+    XCTAssertEqual(v.height, CGFloat(252))
     XCTAssertEqual(v.midX, p.notch!.midX, accuracy: 0.5)
     XCTAssertEqual(v.maxY, p.painel.maxY)
   }
 
-  func testAbertoCresceComOConteudoEFicaNoPainel() {
+  func testAConversaEMaisAltaEFicaNoPainel() {
     let p = posicao(em: tela)
-    // cartão Pede você (24 + 2 × 44 + 8), cartão Trabalhando (24 + 32 + 8), "+N" (24), 2 gaps de 8 = 224
-    let c = ConteudoAberto(pedidos: 3, execucoes: 2)
-    XCTAssertEqual(c.mais, 2)
-    let a = areaDaVista(p, .aberto, conteudo: c)
-    XCTAssertEqual(a.width, 640)
-    XCTAssertEqual(a.height, CGFloat(308))
+    let a = areaDaVista(p, .aberto, conteudo: ConteudoAberto(conversa: true))
+    XCTAssertEqual(a.width, 660)
+    XCTAssertEqual(a.height, CGFloat(322))
     XCTAssertTrue(p.painel.contains(a))
-    // sem sobra, sem a linha "+N"
-    let s = ConteudoAberto(pedidos: 1, execucoes: 1)
-    XCTAssertEqual(alturaDoAberto(faixa: 38, s), CGFloat(232))
-    // só execução: o cartão da esquerda nunca fica abaixo dos 98 pt do cartão dos agentes
-    XCTAssertEqual(alturaDoAberto(faixa: 38, ConteudoAberto(pedidos: 0, execucoes: 1)), CGFloat(182))
-  }
-
-  func testPilulasMoramNoCartaoDaDireitaEnaoMudamAAltura() {
-    let tres = ConteudoAberto(pedidos: 0, execucoes: 1, agentes: 3)
-    let nove = ConteudoAberto(pedidos: 0, execucoes: 1, agentes: 9)
-    XCTAssertEqual(alturaDoAberto(faixa: 38, nove), alturaDoAberto(faixa: 38, tres))
   }
 
   func testOMaiorAbertoCabeNoPainelEmQualquerFaixa() {
     for faixa in [20.0, 24, 38, 44] {
-      let h = alturaDoAberto(faixa: CGFloat(faixa), ConteudoAberto(pedidos: 9, execucoes: 9, agentes: 20))
+      let h = alturaDoAberto(faixa: CGFloat(faixa), ConteudoAberto(conversa: true))
       XCTAssertLessThanOrEqual(h, Medidas.alturaAberta)
     }
   }

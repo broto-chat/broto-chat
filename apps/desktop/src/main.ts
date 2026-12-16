@@ -66,7 +66,7 @@ import {
 } from './computador'
 import { cifra, config, salva } from './config'
 import { agendaCopias, copiaAgora, copias, pastaDasCopias, restaura } from './copias'
-import { criaPonteNotch, notchLigado, type PonteNotch, perguntaTemNotch } from './notch'
+import { criaPonteNotch, levaAcaoDoNotch, notchLigado, type PonteNotch, perguntaTemNotch } from './notch'
 import { AssinanteNotch } from './notchEventos'
 import { ServidorDoNotch } from './notchServidor'
 import {
@@ -807,8 +807,23 @@ function aplicaNotch() {
   }
   ponteNotch ??= criaPonteNotch(ajudanteNotch, {
     registra: (texto) => console.warn(`[notch] ${texto}`),
-    // aprovar e recusar pelo notch chegam no passo 4; até lá, qualquer ação abre o app
-    aoAgir: () => abreJanela(),
+    // o que a pessoa fez no notch vai ao servidor com a sessão do app
+    aoAgir: (acao) =>
+      void levaAcaoDoNotch(acao, {
+        decide: async (id, decisao, versao) =>
+          (await assinanteNotch?.servidorAtual?.decide(id, decisao, versao)) ?? 'erro',
+        responde: async (id, opcao) => (await assinanteNotch?.servidorAtual?.responde(id, opcao)) ?? 'erro',
+        fala: async (n, texto) => {
+          if (assinanteNotch) await assinanteNotch.falar(n, texto)
+          else ponteNotch?.envia({ v: 1, tipo: 'fala', n, estado: 'erro' })
+        },
+        resultado: (id, r) => ponteNotch?.resultado(id, r),
+        recarrega: async () => {
+          await assinanteNotch?.recarrega()
+        },
+        abre: () => abreJanela(),
+        registra: (texto) => console.warn(`[notch] ${texto}`),
+      }),
   })
   if (ponteNotch && (ponteNotch.estado === 'desligada' || ponteNotch.estado === 'desistiu')) {
     ponteNotch.liga()

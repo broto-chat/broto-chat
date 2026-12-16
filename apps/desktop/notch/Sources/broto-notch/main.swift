@@ -56,9 +56,12 @@ var avisoAgendado = 0
 ajudante.aoMudar = {
   let cena = cenaJSON(ajudante)
   let area = areaDe(ajudante.vistaAtual)
-  let conteudo = ConteudoAberto(
-    pedidos: ajudante.pedidos.count, execucoes: ajudante.execucoes.count, agentes: ajudante.time.count)
-  DispatchQueue.main.async { notch.aplica(cena: cena, vista: area, conteudo: conteudo) }
+  let conteudo = ConteudoAberto(conversa: ajudante.aba == .conversa)
+  let teclado = ajudante.digitando
+  DispatchQueue.main.async {
+    notch.aplica(cena: cena, vista: area, conteudo: conteudo)
+    notch.aceitaTeclado(teclado)
+  }
   // o aviso dura 3 s; reação mais nova adia, e o tempo velho não tira
   if ajudante.avisoAtivo, ajudante.avisoSeq != avisoAgendado {
     avisoAgendado = ajudante.avisoSeq
@@ -69,20 +72,27 @@ ajudante.aoMudar = {
 // entrar na área do notch abre; sair fecha
 // Entrar abre na hora. Sair recolhe 0,6 s depois (voltar nesse tempo cancela), e aberto recolhe
 // sozinho em 15 s. Cada entrada ou saída vale uma ficha: o tempo velho não fecha o aberto novo.
+// Escrevendo ou esperando a resposta do braço direito, nada disso recolhe: só o × ou o Esc.
 var fichaAberto = 0
+func recolheSeLivre(_ ficha: Int, depois: Double) {
+  fila.asyncAfter(deadline: .now() + depois) {
+    guard ficha == fichaAberto else { return }
+    if ajudante.prendeAberto {
+      recolheSeLivre(ficha, depois: depois)
+    } else {
+      ajudante.mudaAberto(false)
+    }
+  }
+}
 notch.aoMouse = { dentro in
   fila.async {
     fichaAberto += 1
     let ficha = fichaAberto
     if dentro {
       ajudante.mudaAberto(true)
-      fila.asyncAfter(deadline: .now() + Ajudante.fechaSozinhoApos) {
-        if ficha == fichaAberto { ajudante.mudaAberto(false) }
-      }
+      recolheSeLivre(ficha, depois: Ajudante.fechaSozinhoApos)
     } else {
-      fila.asyncAfter(deadline: .now() + Ajudante.esperaDaSaida) {
-        if ficha == fichaAberto { ajudante.mudaAberto(false) }
-      }
+      recolheSeLivre(ficha, depois: Ajudante.esperaDaSaida)
     }
   }
 }
@@ -94,10 +104,21 @@ notch.aoAgir = { pedido in
     case .permitir(let id): a = .permitir(id)
     case .recusar(let id): a = .recusar(id)
     case .abrir(let id): a = .abrir(id)
+    case .responder(let id, let opcao): a = .responder(id, opcao: opcao)
     case .fechar:
       // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
       fichaAberto += 1
+      ajudante.mudaDigitando(false)
       ajudante.mudaAberto(false)
+      return
+    case .aba(let aba):
+      ajudante.mudaAba(aba)
+      return
+    case .foco(let sim):
+      ajudante.mudaDigitando(sim)
+      return
+    case .falar(let texto):
+      if let linha = ajudante.falar(texto) { manda(linha) }
       return
     }
     if let linha = ajudante.acao(a, origem: .clique) { manda(linha) }

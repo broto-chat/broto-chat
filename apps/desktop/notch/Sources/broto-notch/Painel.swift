@@ -5,9 +5,12 @@
 import AppKit
 import NotchTela
 
-/// O painel não vira janela principal nem chave: o foco fica no app em que a pessoa está.
+/// O painel não vira janela principal. Só vira chave quando a pessoa entra no campo de texto do
+/// braço direito: o painel não ativa o app, então o foco volta para onde estava assim
+/// que a pessoa sai do campo ou o notch recolhe.
 final class PainelNotch: NSPanel {
-  override var canBecomeKey: Bool { false }
+  var aceitaTeclado = false
+  override var canBecomeKey: Bool { aceitaTeclado }
   override var canBecomeMain: Bool { false }
 
   /// Sem isto o AppKit empurra o painel para baixo da barra de menu.
@@ -215,6 +218,20 @@ final class Notch {
       painel.orderFrontRegardless()
     }
     acompanhaMouse()
+  }
+
+  /// O campo de texto pede o teclado: o painel vira chave só enquanto a pessoa escreve.
+  func aceitaTeclado(_ sim: Bool) {
+    guard sim != painel.aceitaTeclado else { return }
+    painel.aceitaTeclado = sim
+    if sim {
+      painel.makeKey()
+    } else if painel.isKeyWindow {
+      // sair e voltar à frente devolve o teclado ao app de antes; sem chave, ele não a pega de novo
+      _ = painel.makeFirstResponder(nil)
+      painel.orderOut(nil)
+      painel.orderFrontRegardless()
+    }
   }
 
   /// A cena nova do ajudante e a vista dela. Na linha principal.
