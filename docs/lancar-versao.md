@@ -21,14 +21,17 @@ tudo e publica a release. Para conferir uma release depois de publicada, veja
    ```
 
 A tag criada antes do merge aponta para um commit com a versão antiga, e o primeiro passo do
-pipeline recusa ("a tag bate com a versão do app"). Para refazer, apague a tag e crie de novo
-depois do merge:
-
-```sh
-git push origin :refs/tags/v0.2.18 && git tag -d v0.2.18
-```
+pipeline recusa ("a tag bate com a versão do app"). A tag não pode ser apagada: suba a versão
+seguinte.
 
 Mais de três tags enviadas de uma vez não disparam o pipeline; envie uma por vez.
+
+Só admin cria tag `v*`, e uma tag de versão não pode ser apagada nem movida
+([seguranca-do-repositorio.md](seguranca-do-repositorio.md)). Se o pipeline recusar a tag, ou o
+lançamento sair errado, suba a versão seguinte (PR da versão de novo, com a próxima `v*`).
+
+4. **Aprove o job do Mac** na página do run (Review deployments › `lancamento-mac`). Sem a
+   aprovação, o Mac não sai e a release continua em rascunho até o Mac falhar ou ser aprovado.
 
 ## O que o pipeline faz
 
@@ -37,8 +40,9 @@ Mais de três tags enviadas de uma vez não disparam o pipeline; envie uma por v
 | `servidor-e-pc` | Servidor para VPS (x64 e arm64), app de Windows e Linux (`.zip`), instalador do Windows (`-setup.exe`), `.deb`, SBOM. Sobe o servidor do próprio pacote e confere `/api/health`. | Sempre |
 | `imagem` | Imagem Docker `ghcr.io/broto-chat/broto-chat` (amd64 e arm64), com a versão e `latest`. | Sempre; só publica em tag |
 | `mac` | App de Mac (`.zip` e `.dmg`, Apple Silicon e Intel), com o ajudante do notch. Com os segredos da Apple, assinado e notarizado (ADR 0043); sem eles, ad-hoc. | Sempre; pode falhar sem travar o resto |
-| `publica` | Cria a release com os arquivos, o `SHA256SUMS` e as notas: primeiro "Instalar" (`scripts/notasDeInstalacao.ts`), depois as notas que o GitHub gera. | Em tag, depois de `servidor-e-pc` |
-| `publica-mac` | Põe os arquivos do Mac na release e refaz o `SHA256SUMS`. | Em tag, se o `mac` deu certo |
+| `publica` | Cria a release em rascunho com os arquivos, o `SHA256SUMS`, o atestado de procedência de cada arquivo e as notas: primeiro "Instalar" (`scripts/notasDeInstalacao.ts`), depois as notas que o GitHub gera. | Em tag, depois de `servidor-e-pc` |
+| `publica-mac` | Põe os arquivos do Mac na release, com atestado, e refaz o `SHA256SUMS`. | Em tag, se o `mac` deu certo |
+| `finaliza` | Publica o rascunho. Depois disso a release é imutável. | Em tag, depois do `publica-mac` dar certo ou ficar de fora |
 
 Os `.zip` são os que o app baixa para se atualizar sozinho; os instaladores (`.dmg`,
 `-setup.exe`, `.deb`) são o que a pessoa baixa na primeira vez (ADR 0129).
@@ -49,7 +53,10 @@ Teste de fumaça sem publicar: aba Actions › lançamento › **Run workflow**.
 
 | Sintoma | Causa e o que fazer |
 |---|---|
-| `servidor-e-pc` para em "a tag bate com a versão do app" | A tag foi criada antes do merge da versão. Apague e crie de novo (acima). |
+| `servidor-e-pc` para em "a tag bate com a versão do app" | A tag foi criada antes do merge da versão. A tag não pode ser apagada: suba a versão seguinte. |
+| `mac` fica em "Waiting" | Espera a aprovação no ambiente `lancamento-mac` (passo 4). |
+| A release ficou em rascunho | O `publica-mac` falhou no meio. Veja o log; para publicar sem o Mac, rode `gh release edit <tag> --draft=false` depois de conferir o `SHA256SUMS` do rascunho. |
+| Um workflow nem começa ("not allowed to be used") | Uma action fora da lista do repositório. Veja "Pôr uma action nova" em [seguranca-do-repositorio.md](seguranca-do-repositorio.md). |
 | `imagem` falha com `permission_denied: read_package` | O pacote `broto-chat` no GitHub não dá escrita a este repositório. Na página do pacote › Package settings › Manage Actions access, adicione `broto-chat/broto-chat` com o papel Write e rode de novo. |
 | `imagem` falha ao baixar o BuildKit ("authentication required") | O Docker Hub recusou o download anônimo. Rode o job de novo. O builder já baixa as imagens pelo espelho `mirror.gcr.io`, o que evita a maioria dessas recusas. |
 | `mac` fica na fila sem começar | Fila das máquinas de Mac do GitHub. Espere ou cancele e rode de novo. Se não sair, confira em Settings › Actions da organização se as máquinas do GitHub estão liberadas. |

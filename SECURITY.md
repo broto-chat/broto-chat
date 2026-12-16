@@ -33,3 +33,6 @@ ataques que exigem acesso físico ao computador da pessoa.
 - Dependências são atualizadas toda semana (Dependabot) e o código passa por análise
   automática (CodeQL).
 - Mudança que toca autenticação, cofre, sessões ou permissões tem revisão de segurança.
+- A `main` só muda por pull request com o CI verde, versão publicada não pode ser trocada e cada
+  arquivo de um lançamento traz um atestado de procedência. O detalhe está em
+  [docs/seguranca-do-repositorio.md](docs/seguranca-do-repositorio.md).

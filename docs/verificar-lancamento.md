@@ -19,6 +19,20 @@ shasum -a 256 --check --ignore-missing SHA256SUMS
 
 Cada arquivo tem que sair `OK`. Qualquer `FAILED` quer dizer: não instale.
 
+## Conferir de onde veio (atestado de procedência)
+
+Cada arquivo da release e a imagem Docker têm um atestado do GitHub, assinado com Sigstore, que
+diz de qual repositório, workflow e commit ele saiu. Com o [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify broto.chat-0.2.20-windows-x64-setup.exe --repo broto-chat/broto-chat
+gh attestation verify oci://ghcr.io/broto-chat/broto-chat:0.2.20 --repo broto-chat/broto-chat
+```
+
+Tem que sair `Verification succeeded!`. Um arquivo sem atestado, ou com atestado de outro
+repositório, não saiu do nosso lançamento: não instale. Os lançamentos feitos antes do ADR 0132
+não têm atestado.
+
 ## Conferir a assinatura do SHA256SUMS
 
 Quando o lançamento traz `SHA256SUMS.minisig` (ADR 0072), a soma foi assinada com a chave do projeto.
