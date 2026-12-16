@@ -44,6 +44,11 @@ export async function entraComBilhete(base: string, bilhete: string, aparelho: s
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ bilhete, app: true, aparelho }),
+  }).catch(() => {
+    throw new ErroDaApi(
+      0,
+      `Não alcancei ${new URL(base).host}. Confira se o broto está ligado e se o endereço abre no navegador do celular.`,
+    )
   })
   const e = await le<Partial<Entrada>>(r)
   if (!e.sessao || !e.pessoa || !e.workspaces)

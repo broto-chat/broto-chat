@@ -155,22 +155,55 @@ const copiado = (b) => {
     b.textContent = antes
   }, 1400)
 }
+// o jeito de chegar ao servidor decide o comando: sem domínio nem Tailscale, só um túnel SSH alcança
+let jeito = 'dominio'
+let pronto = { comando: '', instrucoes: '' }
+const atualizaComando = async () => {
+  $('#campo-dominio').hidden = jeito !== 'dominio'
+  for (const b of document.querySelectorAll('#jeitos button'))
+    b.setAttribute('aria-pressed', String(b.dataset.jeito === jeito))
+  const r = await app.comando(jeito, $('#dominio').value)
+  $('#antes').textContent = r.antes ?? ''
+  $('#depois').textContent = r.depois ?? ''
+  const falta = 'erro' in r
+  pronto = falta ? { comando: '', instrucoes: '' } : { comando: r.comando, instrucoes: r.instrucoes }
+  $('#comando').textContent = falta ? 'Escreva o domínio acima para montar o comando.' : r.comando
+  $('#copia-comando').disabled = falta
+  $('#copia-instrucoes').disabled = falta
+  const mostraErro = falta && $('#dominio').value.trim() !== ''
+  $('#erro-dominio').hidden = !mostraErro
+  $('#erro-dominio').textContent = mostraErro ? r.erro : ''
+}
+const montaJeitos = (jeitos) => {
+  const caixa = $('#jeitos')
+  caixa.replaceChildren()
+  for (const j of jeitos) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'jeito'
+    b.dataset.jeito = j.id
+    const nome = document.createElement('strong')
+    nome.textContent = j.nome
+    const resumo = document.createElement('small')
+    resumo.textContent = j.resumo
+    b.append(nome, resumo)
+    b.addEventListener('click', () => {
+      jeito = j.id
+      atualizaComando()
+      if (jeito === 'dominio') $('#dominio').focus()
+    })
+    caixa.append(b)
+  }
+}
+$('#dominio').addEventListener('input', () => atualizaComando())
 $('#copia-comando').addEventListener('click', (e) => {
-  app.copia(info.comando)
+  if (!pronto.comando) return
+  app.copia(pronto.comando)
   copiado(e.currentTarget)
 })
 $('#copia-instrucoes').addEventListener('click', (e) => {
-  app.copia(
-    [
-      'Para instalar o broto.chat num servidor Linux (uma VPS, por exemplo):',
-      '',
-      '1. Entre no servidor por SSH.',
-      `2. Rode: ${info.comando}`,
-      '3. No fim aparece um endereço. Mande para mim: eu entro por ele no app do broto.chat, em "Num servidor".',
-      '',
-      'Para entrar pelo Tailscale (sem abrir portas), rode com --tailscale no fim.',
-    ].join('\n'),
-  )
+  if (!pronto.instrucoes) return
+  app.copia(pronto.instrucoes)
   copiado(e.currentTarget)
 })
 
@@ -187,7 +220,8 @@ $('#tenta-anterior').addEventListener('click', async (e) => {
 // ---- começo: a abertura e depois o cartão
 ;(async () => {
   info = await app.info()
-  $('#comando').textContent = info.comando
+  montaJeitos(info.jeitos ?? [])
+  atualizaComando()
   const achados = await app.procura().catch(() => [])
   const aqui = achados.find((a) => a.aqui)
   if (aqui) {

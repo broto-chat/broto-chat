@@ -110,13 +110,25 @@
         <p class="sobretitulo">Num servidor</p>
         <h2>Instalar num servidor ou VPS</h2>
         <p class="suave">Uma vez só. Depois ele fica ligado sozinho, mesmo com este app fechado.</p>
+        <fieldset class="grupo-jeitos">
+          <legend class="rotulo">Como você e o time vão chegar ao broto?</legend>
+          <div class="jeitos" id="jeitos"></div>
+        </fieldset>
+        <div id="campo-dominio">
+          <label class="rotulo" for="dominio">Domínio</label>
+          <input id="dominio" class="campo" placeholder="broto.suaempresa.com" autocomplete="off" spellcheck="false" />
+        </div>
         <ol class="numerada">
+          <li>
+            <strong id="antes"></strong>
+          </li>
           <li>
             <strong>No servidor (Linux), abra o terminal ou entre por SSH e cole:</strong>
             <div class="comando"><code id="comando"></code><button type="button" class="botao pequeno" id="copia-comando">Copiar</button></div>
+            <p class="erro" id="erro-dominio" hidden></p>
           </li>
           <li>
-            <strong>No fim aparece um endereço. Use-o aqui em "Num servidor".</strong>
+            <strong id="depois"></strong>
             <span class="suave">Não apareceu? <button type="button" class="link" id="ir-servidor">Entrar pelo endereço</button></span>
           </li>
         </ol>

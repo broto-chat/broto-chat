@@ -6,6 +6,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 contextBridge.exposeInMainWorld('brotoInicio', {
   plataforma: process.platform,
   info: () => ipcRenderer.invoke('broto:inicio:info'),
+  comando: (jeito: string, dominio: string) => ipcRenderer.invoke('broto:inicio:comando', jeito, dominio),
   usaAqui: () => ipcRenderer.invoke('broto:inicio:local'),
   entra: (endereco: string) => ipcRenderer.invoke('broto:inicio:entra', endereco),
   nuvem: () => ipcRenderer.invoke('broto:inicio:nuvem'),

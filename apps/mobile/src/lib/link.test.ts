@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { leLinkDePareamento } from './link'
+import { leLinkDePareamento, motivoDoLink } from './link'
 
 const B = `pc_${'a'.repeat(43)}`
 
@@ -24,5 +24,12 @@ describe('link de pareamento', () => {
     expect(leLinkDePareamento(`https://ex.com/entrar#bilhete=${B}`)).toBeNull()
     expect(leLinkDePareamento('https://ex.com/parear#bilhete=curto')).toBeNull()
     expect(leLinkDePareamento(`javascript:alert(1)//parear#bilhete=${B}`)).toBeNull()
+  })
+
+  test('diz por que o link não serve', () => {
+    expect(motivoDoLink('olá')).toContain('não é o link do QR')
+    expect(motivoDoLink(`http://203.0.113.9:47821/parear#bilhete=${B}`)).toContain('HTTPS')
+    expect(motivoDoLink('https://broto.exemplo.com')).toContain('endereço do broto')
+    expect(motivoDoLink('https://broto.exemplo.com/parear#bilhete=curto')).toContain('Gere outro')
   })
 })

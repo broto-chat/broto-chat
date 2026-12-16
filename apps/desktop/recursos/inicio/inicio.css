@@ -579,3 +579,46 @@ h2 {
     color: var(--atencao);
   }
 }
+
+.jeitos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.jeito {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--linha);
+  background: var(--campo);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+.jeito small {
+  font-size: 11.5px;
+  color: var(--texto-suave);
+  line-height: 1.35;
+}
+.jeito[aria-pressed="true"] {
+  border-color: var(--broto);
+  box-shadow: inset 0 0 0 1px var(--broto);
+}
+.jeito:focus-visible {
+  outline: 2px solid var(--broto);
+  outline-offset: 2px;
+}
+#campo-dominio[hidden] {
+  display: none;
+}
+.grupo-jeitos {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.grupo-jeitos legend {
+  padding: 0;
+}

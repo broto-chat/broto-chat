@@ -11,7 +11,15 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
-import type { AjustesApp, AlcanceApp, EstadoComputador } from '@broto/tipos'
+import {
+  type AjustesApp,
+  type AlcanceApp,
+  comandoDeInstalar,
+  type EstadoComputador,
+  INSTALAR_SERVIDOR,
+  instrucoesDeInstalar,
+  JEITOS_DE_ACESSO,
+} from '@broto/tipos'
 import { avisoDeVersao } from '@broto/tipos/versoes'
 import {
   app,
@@ -80,7 +88,6 @@ import {
 const NOME = 'broto.chat'
 /** a nuvem do broto.chat (enquanto não abre, a opção avisa e oferece as outras) */
 const NUVEM = process.env.BROTO_NUVEM ?? 'https://nuvem.broto.chat'
-const INSTALAR = 'curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh'
 const mac = process.platform === 'darwin'
 
 app.setName(NOME)
@@ -464,11 +471,18 @@ ipcMain.handle('broto:inicio:info', async () => ({
   versao: app.getVersion(),
   nome: hostname().replace(/\.local$/, ''),
   plataforma: process.platform,
-  comando: INSTALAR,
+  comando: INSTALAR_SERVIDOR,
+  jeitos: JEITOS_DE_ACESSO,
   erro: erroDoInicio,
   anterior: config().endereco,
   temDados: existsSync(join(dados, 'broto.db')),
 }))
+
+ipcMain.handle('broto:inicio:comando', (_e, jeito: unknown, dominio: unknown) => {
+  const j = JEITOS_DE_ACESSO.find((x) => x.id === jeito)?.id ?? 'dominio'
+  const d = typeof dominio === 'string' ? dominio.slice(0, 300) : ''
+  return { ...comandoDeInstalar(j, d), instrucoes: instrucoesDeInstalar(j, d) }
+})
 
 ipcMain.handle('broto:inicio:local', async () => {
   try {

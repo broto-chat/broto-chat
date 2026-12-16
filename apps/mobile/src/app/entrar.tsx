@@ -4,7 +4,7 @@ import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { leLinkDePareamento } from '@/lib/link'
+import { leLinkDePareamento, motivoDoLink } from '@/lib/link'
 import { entra } from '@/lib/sessao'
 import { Botao } from '@/ui/Botao'
 import { Broto } from '@/ui/Broto'
@@ -26,7 +26,7 @@ export default function Entrar() {
     if (lendo.current) return
     const p = leLinkDePareamento(texto)
     if (!p) {
-      setErro('Este não é o QR do broto. No computador, abra Ajustes e depois Celular.')
+      setErro(motivoDoLink(texto))
       return
     }
     lendo.current = true
@@ -54,7 +54,7 @@ export default function Entrar() {
               broto
             </Texto>
             <Texto estilo="corpo" tom="textoSuave" style={{ textAlign: 'center', maxWidth: 320 }}>
-              Seu time de agentes no bolso. Entre com o QR que aparece no computador.
+              Seu time de agentes no bolso. Entre com o QR do seu broto, no computador ou na VPS.
             </Texto>
           </View>
 
@@ -71,7 +71,10 @@ export default function Entrar() {
           ) : (
             <View style={[estilos.passos, { backgroundColor: cores.superficie }]}>
               {[
-                ['desktop-outline', 'No computador, abra o broto.'],
+                [
+                  'desktop-outline',
+                  'Abra o seu broto: no app do computador ou no navegador, pelo endereço da VPS.',
+                ],
                 ['settings-outline', 'Vá em Ajustes e depois Celular.'],
                 ['qr-code-outline', 'Aponte a câmera para o QR.'],
               ].map(([icone, texto], i) => (
