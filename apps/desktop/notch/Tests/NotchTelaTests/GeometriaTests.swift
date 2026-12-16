@@ -226,25 +226,17 @@ final class AreaDaVistaTests: XCTestCase {
   func testRecolhidoEAIlhaEAbertoEOPainel() {
     let p = posicao(em: tela)
     XCTAssertEqual(areaDaVista(p, .recolhido), p.ilha)
-    // aba "pede você": 660 × (faixa 38 + folga 4 + cartão 200 + 10)
+    // as duas abas: 660 × (faixa 38 + folga 4 + cartão 200 + campo 70 + 10)
     let v = areaDaVista(p, .aberto)
     XCTAssertEqual(v.width, 660)
-    XCTAssertEqual(v.height, CGFloat(252))
+    XCTAssertEqual(v.height, CGFloat(322))
     XCTAssertEqual(v.midX, p.notch.midX, accuracy: 0.5)
     XCTAssertEqual(v.maxY, p.painel.maxY)
   }
 
-  func testAConversaEMaisAltaEFicaNoPainel() {
-    let p = posicao(em: tela)
-    let a = areaDaVista(p, .aberto, conteudo: ConteudoAberto(conversa: true))
-    XCTAssertEqual(a.width, 660)
-    XCTAssertEqual(a.height, CGFloat(322))
-    XCTAssertTrue(p.painel.contains(a))
-  }
-
-  func testOMaiorAbertoCabeNoPainelEmQualquerFaixa() {
+  func testOAbertoCabeNoPainelEmQualquerFaixa() {
     for faixa in [20.0, 24, 38, 44] {
-      let h = alturaDoAberto(faixa: CGFloat(faixa), ConteudoAberto(conversa: true))
+      let h = alturaDoAberto(faixa: CGFloat(faixa))
       XCTAssertLessThanOrEqual(h, Medidas.alturaAberta)
     }
   }

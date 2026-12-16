@@ -41,6 +41,8 @@ button {
   --pilula: color-mix(in srgb, var(--notch-texto) 13%, var(--notch-cartao));
   --pilula-sobre: color-mix(in srgb, var(--notch-texto) 19%, var(--notch-cartao));
   --campo: color-mix(in srgb, var(--notch-texto) 7%, var(--notch-cartao));
+  /* o campo de pedir embaixo das abas: 8 de folga, o campo, o aviso do cofre */
+  --campo-alto: 70px;
 }
 
 #ilha {
@@ -118,10 +120,11 @@ button {
 #ilha.flutua .conta {
   top: 7px;
 }
+/* sem faixa em cima, as abas e o fechar ficam à esquerda do campo de pedir */
 .comandos {
   position: absolute;
-  left: 32px;
-  bottom: 20px;
+  left: 18px;
+  bottom: 36px;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -314,7 +317,7 @@ broto-pet {
   top: calc(var(--faixa) + 4px);
   left: 10px;
   right: 10px;
-  bottom: 10px;
+  bottom: calc(10px + var(--campo-alto));
   opacity: 0;
   filter: blur(8px);
   transform: scale(0.97);
@@ -509,15 +512,26 @@ broto-pet {
   color: var(--notch-suave);
 }
 
-/* ---- o campo do braço direito ---- */
+/* ---- o campo do braço direito: embaixo das duas abas, só com o notch aberto ---- */
 .campo {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px 8px;
-  margin-top: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
 }
-.cartao.conversa .campo {
-  margin-top: 0;
+#ilha.aberto .campo {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.3s ease 0.3s;
+}
+#ilha.flutua .campo {
+  left: 122px;
 }
 .campo input {
   height: 44px;
@@ -580,8 +594,7 @@ broto-pet {
 .cartao.conversa {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px 10px 140px;
+  padding: 12px 16px 12px 140px;
   box-sizing: border-box;
 }
 .falas {
@@ -677,6 +690,7 @@ broto-pet {
 #ilha.semMovimento .seiva,
 #ilha.semMovimento .vista,
 #ilha.semMovimento .topo,
+#ilha.semMovimento .campo,
 #ilha.semMovimento .comandos {
   transition: none;
 }
@@ -695,6 +709,7 @@ broto-pet {
   .vista,
   .vista.on,
   .topo,
+  .campo,
   .pilula,
   .envia {
     transition: none;

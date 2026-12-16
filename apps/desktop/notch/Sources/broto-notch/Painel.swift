@@ -65,7 +65,6 @@ final class Notch {
   private var pagina: PaginaDoNotch?
   private(set) var posicaoAtual: Posicao?
   private var areaVista: AreaVista = .recolhido
-  private var conteudo = ConteudoAberto()
   private var ultimaCena: String?
   /// o mouse entrou na área do notch (abre) ou saiu dela (fecha); roda na linha principal
   var aoMouse: ((Bool) -> Void)?
@@ -237,10 +236,9 @@ final class Notch {
   }
 
   /// A cena nova do ajudante e a vista dela. Na linha principal.
-  func aplica(cena: String, vista nova: AreaVista, conteudo novo: ConteudoAberto) {
+  func aplica(cena: String, vista nova: AreaVista) {
     ultimaCena = cena
     areaVista = nova
-    conteudo = novo
     empurra()
     acompanhaMouse()
   }
@@ -248,7 +246,7 @@ final class Notch {
   /// Manda a cena e a geometria da vista de agora para a página.
   private func empurra() {
     guard let p = posicaoAtual, let cena = ultimaCena else { return }
-    pagina?.envia(cena: cena, geo: geoJSON(p, area: areaDaVista(p, areaVista, conteudo: conteudo)))
+    pagina?.envia(cena: cena, geo: geoJSON(p, area: areaDaVista(p, areaVista)))
   }
 
   /// no máximo 30 mouses por segundo vão para a página (os olhos do Broto, #788)
@@ -265,7 +263,7 @@ final class Notch {
   private func acompanhaMouse() {
     mandaMouse()
     guard let p = posicaoAtual, painel.isVisible else { return }
-    let dentro = areaDaVista(p, areaVista, conteudo: conteudo).contains(NSEvent.mouseLocation)
+    let dentro = areaDaVista(p, areaVista).contains(NSEvent.mouseLocation)
     if painel.ignoresMouseEvents == dentro { painel.ignoresMouseEvents = !dentro }
     // aberto, vale a área aberta; recolhido ou aviso, entrar na área abre
     if dentro != mouseDentro {
