@@ -105,6 +105,12 @@ const NOTAS: Record<string, string[]> = {
     'Menos barulho: um pedido de ok por vez dizendo o quê, e a tarefa não volta sozinha em laço quando o agente espera alguém.',
     'Horas sempre no seu fuso, o pedido de ajuda na tela não expira, e o limite da conta de IA retoma sozinho.',
   ],
+  '0.2.21': [
+    'Ditado em qualquer conversa, com o motor de voz escolhido por workspace.',
+    'O campo de pedir fica sempre embaixo do notch aberto, e a conversa some ao trocar de workspace.',
+    'Time na mesma máquina sem derrubá-la: instalar, montar e testar esperam a vez, e o disco é conferido antes.',
+    'Com a conta de IA no limite ou a máquina fora, o trabalho espera e retoma sozinho, sem repetir avisos.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
