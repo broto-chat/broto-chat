@@ -61,7 +61,7 @@ public enum Medidas {
   /// sem notch: a pílula no topo
   public static let larguraPilula: CGFloat = 180
   /// folga da pílula até a borda de cima e até a de baixo da barra de menu
-  public static let folgaPilula: CGFloat = 2
+  public static let folgaPilula: CGFloat = 4
   /// barra de menu quando ela está escondida (some sozinha ou tela cheia)
   public static let alturaBarraPadrao: CGFloat = 24
 }
