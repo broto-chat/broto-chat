@@ -16,6 +16,7 @@ import { app } from 'electron'
 import { confereAssinatura } from './assinaturaApp'
 import { registra } from './computador'
 import { config, salva } from './config'
+import { podeSeTrocar } from './trocaPasta'
 import { confereSoma } from './verifica'
 import { aceitaDeNovo, desfeitaDepoisDeTentar, recusa, recusasValendo, valeInstalar } from './versoes'
 
@@ -102,6 +103,10 @@ function ondeEstou() {
 
 export async function instala(l: Lancamento) {
   if (!app.isPackaged) throw new Error('em desenvolvimento não há o que atualizar')
+  if (!podeSeTrocar(ondeEstou()))
+    throw new Error(
+      `o app foi instalado pelo sistema: baixe o instalador da ${l.versao} em github.com/${REPO}/releases`,
+    )
   registra({ tipo: 'atualizacao', texto: `Baixando a versão ${l.versao}` })
   const tmp = join(tmpdir(), `broto-atualizacao-${l.versao}`)
   rmSync(tmp, { recursive: true, force: true })

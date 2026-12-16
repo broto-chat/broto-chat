@@ -91,11 +91,16 @@ async function notariza({ arch, app, zip }: AppDoMac, chave: string[]) {
   console.log(`  ${arch}: notarizado, grampeado e zip refeito`)
 }
 
-if (import.meta.main) {
+/** Os argumentos da chave da API da Apple para o notarytool, do ambiente do job; null sem ela. */
+export function chaveDaNotarizacao(): string[] | null {
   const { ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID } = process.env
-  if (!ASC_KEY_P8 || !ASC_KEY_ID || !ASC_ISSUER_ID || !existsSync(ASC_KEY_P8))
-    throw new Error('faltam ASC_KEY_P8, ASC_KEY_ID ou ASC_ISSUER_ID para a notarização')
-  const chave = ['--key', ASC_KEY_P8, '--key-id', ASC_KEY_ID, '--issuer', ASC_ISSUER_ID]
+  if (!ASC_KEY_P8 || !ASC_KEY_ID || !ASC_ISSUER_ID || !existsSync(ASC_KEY_P8)) return null
+  return ['--key', ASC_KEY_P8, '--key-id', ASC_KEY_ID, '--issuer', ASC_ISSUER_ID]
+}
+
+if (import.meta.main) {
+  const chave = chaveDaNotarizacao()
+  if (!chave) throw new Error('faltam ASC_KEY_P8, ASC_KEY_ID ou ASC_ISSUER_ID para a notarização')
   const raiz = join(import.meta.dir, '..')
   const versao = (await Bun.file(join(raiz, 'package.json')).json()).version as string
   const apps = appsDoMac(join(raiz, 'build'), versao)

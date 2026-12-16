@@ -42,34 +42,41 @@ pedido de liberação) e o arquivo `segredo.keychain` vira `segredo.keychain.mig
 
 ## Instalar
 
-O app ainda não tem assinatura da Apple nem da Microsoft.
+Cada lançamento tem um instalador por sistema, e as notas do lançamento trazem os passos. O app
+ainda não tem assinatura da Apple nem da Microsoft, então a primeira abertura pede uma confirmação.
+Depois disso, ele abre direto e se atualiza sozinho.
 
-**Mac** (Apple Silicon; no Intel baixe o zip `x64`). Primeiro abrir, passo a passo:
+**Mac**: `broto.chat-<versão>-mac-arm64.dmg` (Apple Silicon) ou `-mac-x64.dmg` (Intel).
 
-1. Baixe `broto.chat-<versão>-mac-arm64.zip` e confira o `SHA256SUMS` da release
-   (`shasum -a 256 broto.chat-*.zip`).
-2. Descompacte com um duplo clique no zip (ou, no Terminal, `ditto -x -k broto.chat-*.zip .`).
-   Não use `unzip`: ele pode quebrar a assinatura do app.
-3. Arraste `broto.chat.app` para a pasta Aplicativos.
-4. Como o app ainda não é notarizado, o macOS bloqueia a primeira abertura. Tire a quarentena e abra:
+1. Abra o `.dmg` e arraste o broto.chat para Aplicativos.
+2. Abra o app. O macOS avisa que não pôde verificar o app: clique em **Concluído**.
+3. Logo depois, em **Ajustes do Sistema › Privacidade e Segurança**, clique em **Abrir Mesmo
+   Assim** e confirme com o Touch ID ou a senha.
+
+Se o botão não aparecer, ou se o macOS disser que o app está danificado:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/broto.chat.app
-open /Applications/broto.chat.app
 ```
-
-5. Na tela de boas-vindas escolha "Neste computador". O servidor sobe sozinho; se a janela ficar em
-   branco por mais de um minuto, aceite o pedido de acesso ao Chaveiro (Keychain) se aparecer.
-6. Conferência opcional: `curl -s http://127.0.0.1:47821/api/health` traz o campo `publico`.
 
 Sem a assinatura da Apple, o macOS pode pedir de novo as permissões (Gravação de tela,
 Acessibilidade) depois de cada atualização.
 
-**Windows**: descompacte e abra `broto.chat.exe`. O SmartScreen avisa na primeira vez ("Mais
-informações › Executar assim mesmo").
+**Windows**: `broto.chat-<versão>-windows-x64-setup.exe`. Se o navegador perguntar, escolha
+**Manter**; no aviso "O Windows protegeu o computador", **Mais informações › Executar assim
+mesmo**. Instala só para você, sem pedir administrador, em `%LOCALAPPDATA%\Programs\broto.chat`,
+com atalho no menu Iniciar e na área de trabalho. Para tirar: Configurações › Aplicativos ›
+broto.chat › Desinstalar (os dados em `%APPDATA%\broto.chat` ficam).
 
-**Linux**: descompacte e abra `broto.chat`. Para os agentes usarem a tela: sessão X11 e
-`sudo apt install xdotool imagemagick`.
+**Linux** (Debian, Ubuntu e derivados): `sudo apt install ./broto.chat-<versão>-linux-amd64.deb`.
+Instalado pelo `.deb`, o app avisa da versão nova e a atualização é instalar o `.deb` novo. Para
+os agentes usarem a tela: sessão X11 e `sudo apt install xdotool imagemagick`.
+
+Os `.zip` de cada sistema são os que o app baixa para se atualizar. Para conferir qualquer
+download, use o `SHA256SUMS` da release ([como conferir](../../docs/verificar-lancamento.md)).
+
+Na tela de boas-vindas, escolha "Neste computador" e o servidor sobe sozinho. Conferência
+opcional: `curl -s http://127.0.0.1:47821/api/health` traz o campo `publico`.
 
 ## Empacotar
 
@@ -78,6 +85,9 @@ De qualquer sistema, na raiz do repositório:
 ```sh
 bun run app:mac            # build/broto.chat-<versão>-mac-arm64.zip  (ARCH=x64 para Intel)
 bun run app:windows        # build/broto.chat-<versão>-windows-x64.zip
+bun run --cwd apps/desktop scripts/instaladores.ts windows   # o -setup.exe (precisa do makensis)
+bun run --cwd apps/desktop scripts/instaladores.ts mac       # os .dmg (no Mac, depois dos dois zips)
+bun run --cwd apps/desktop scripts/instaladores.ts linux     # o .deb
 bun run app:linux          # build/broto.chat-<versão>-linux-x64.zip
 bun run app:servidor       # build/broto-servidor-linux-x64.tar.gz (o que o instalar.sh baixa)
 ```
