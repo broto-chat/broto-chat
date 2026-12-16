@@ -75,6 +75,7 @@ import {
 } from './contratoProjeto'
 import { buscaSegura, conferirDestino, type OpcoesRede, resolverDoSistema } from './destinoSeguro'
 import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
+import { comDiscoConferido, comPipefail, ehPesado, freio, stashBarrado } from './freio'
 import type { GanchosGestao } from './gestao'
 import type { DefinicaoFerramenta } from './historico'
 import type { MaquinasDoMotor, NovoEvento } from './motor'
@@ -221,7 +222,13 @@ export function ambienteLocal(
   const ferramentas = join(pasta, '.ferramentas')
   return {
     ...seguro,
-    PATH: [join(ferramentas, 'bin'), join(ferramentas, 'node_modules', '.bin'), seguro.PATH]
+    // as do agente primeiro; depois as do time, instaladas uma vez só na pasta compartilhada
+    PATH: [
+      join(ferramentas, 'bin'),
+      join(ferramentas, 'node_modules', '.bin'),
+      join(pasta, 'compartilhada', '.ferramentas', 'bin'),
+      seguro.PATH,
+    ]
       .filter(Boolean)
       .join(delimiter),
     NPM_CONFIG_PREFIX: ferramentas,
@@ -285,12 +292,57 @@ export async function rodaNoAgente(
   ctx: Contexto,
   comando: string,
   op: { segredos?: string[]; segundos?: number } = {},
-): Promise<{
+): Promise<ResultadoComando> {
+  if (!ehPesado(comando)) return rodaSemFreio(ctx, comando, op, preparaComando(ctx, comando, false))
+  // pesado (instalar, montar, testar, clonar): espera uma vaga na máquina e confere o disco antes
+  const chave = ctx.maquina?.id ?? 'local'
+  const id = `cmd:${crypto.randomUUID()}`
+  // a espera cabe no limite da ferramenta (10 min), com folga para o comando rodar
+  const vaga = await freio.espera(chave, id, ctx.agente.nome, comando, {
+    sinal: ctx.sinal,
+    maxMs: 5 * 60_000,
+  })
+  if (!vaga) {
+    const base = ctx.comandos ?? LIMITES_COMANDO
+    return {
+      codigo: 75,
+      saida: `[broto] a máquina está ocupada com comandos pesados (${freio.quemUsa(chave).join('; ') || 'outros agentes'}) e a vaga não abriu em 5 minutos. Nada rodou. Tente de novo mais tarde, ou siga com o que não precisa instalar, montar nem testar.`,
+      estouro: null,
+      lim: { ...base, segundos: op.segundos ?? base.segundos },
+    }
+  }
+  try {
+    return await rodaSemFreio(ctx, comando, op, preparaComando(ctx, comando, true))
+  } finally {
+    freio.libera(id)
+  }
+}
+
+/**
+ * O comando como a máquina roda: em Linux e Mac, o disco conferido antes do que é pesado e o
+ * pipefail (a máquina já põe o dela no bash). No Windows vai como veio: é PowerShell.
+ */
+function preparaComando(ctx: Contexto, comando: string, pesado: boolean) {
+  const so = ctx.maquina ? (ctx.db.maquina(ctx.maquina.id)?.sistema?.so ?? '') : process.platform
+  if (/^win/i.test(so)) return comando
+  const conferido = pesado ? comDiscoConferido(comando) : comando
+  return ctx.maquina ? conferido : comPipefail(conferido)
+}
+
+interface ResultadoComando {
   codigo: number
   saida: string
   estouro: 'tempo' | 'saida' | null
   lim: { segundos: number; maxSaidaKb: number }
-}> {
+}
+
+/** O comando como a pessoa e o rastro veem é `comando`; o que a máquina roda é `executado`. */
+async function rodaSemFreio(
+  ctx: Contexto,
+  comando: string,
+  op: { segredos?: string[]; segundos?: number },
+  executado: string,
+): Promise<ResultadoComando> {
   const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, {
     comando,
     segredos: op.segredos ?? [],
@@ -330,7 +382,7 @@ export async function rodaNoAgente(
       {
         tipo: 'exec',
         agente: ctx.agente.id,
-        comando,
+        comando: executado,
         env,
         segundos: lim.segundos,
         maxSaidaKb: lim.maxSaidaKb,
@@ -353,7 +405,7 @@ export async function rodaNoAgente(
   }
   await mkdir(ctx.pasta, { recursive: true })
   const r = await rodaComLimites(
-    ['sh', '-c', comando],
+    ['sh', '-c', executado],
     {
       cwd: ctx.pasta,
       env: ambienteLocal(ctx.pasta, process.env, env),
@@ -572,6 +624,16 @@ export function daTarefa(db: Pick<Banco, 'tarefa'>, tarefaId: Id | null | undefi
   return t
     ? ` Isto é da tarefa #${t.numero} (${t.titulo}): para marcar item, registrar progresso ou anexar prova, mande tarefa: ${t.numero}.`
     : ''
+}
+
+/** Os números de ADR que aparecem numa lista de caminhos (docs/adr/0123-assunto.md). */
+export function numerosDeAdr(saida: string) {
+  const n: number[] = []
+  for (const linha of saida.split('\n')) {
+    const nome = linha.trim().split('/').at(-1) ?? ''
+    if (nome.endsWith('.md') && /^\d{4}-/.test(nome)) n.push(Number(nome.slice(0, 4)))
+  }
+  return n
 }
 
 /** O fuso do workspace, para toda hora que volta ao agente. */
@@ -869,6 +931,8 @@ export const FERRAMENTAS: Ferramenta[] = [
     deFora: () => 'saída de comando',
     async executa(ctx, a) {
       const comando = texto(a.comando)
+      const semStash = stashBarrado(comando)
+      if (semStash) throw new Error(semStash)
       const bloqueio = await portaoAntesDoPr(ctx, 'rodar_comando', a)
       if (bloqueio) return bloqueio
       const r = await rodaNoAgente(ctx, comando, {
@@ -876,6 +940,58 @@ export const FERRAMENTAS: Ferramenta[] = [
       })
       const corpo = r.saida.slice(0, LIMITE) || '(sem saída)'
       return `${r.estouro ? `${avisoDeEstouro(r.estouro, r.lim)}\n` : ''}código de saída ${r.codigo}\n${corpo}${dicaDeProgramaFaltando(r.codigo, r.saida)}`
+    },
+  },
+  {
+    nome: 'reservar_adr',
+    grupo: 'comandos',
+    nivel: 'escrever',
+    descricao:
+      'Reserva o número do próximo ADR de um repositório, para você e por 7 dias: olha docs/adr na main, nos PRs abertos e as reservas dos colegas. ' +
+      'Use antes de criar o arquivo do ADR; nunca chute o próximo número, porque vários agentes escolhiam o mesmo ao mesmo tempo.',
+    parametros: obj(
+      {
+        pasta: str('a pasta do repositório dentro da sua; padrão: a sua pasta'),
+        assunto: str('o assunto do ADR, curto'),
+      },
+      ['assunto'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Reservar o número do ADR: ${texto(a.assunto).slice(0, 60)}`,
+    async executa(ctx, a) {
+      const pasta = texto(a.pasta) || '.'
+      const r = await rodaNoAgente(
+        ctx,
+        `cd ${aspas(pasta)} && echo "REPO $(git remote get-url origin 2>/dev/null)" && git fetch -q origin 2>/dev/null; ` +
+          'for ref in origin/HEAD origin/main origin/master HEAD; do git ls-tree --name-only "$ref" docs/adr/ 2>/dev/null && break; done; ' +
+          "gh pr list --state open --limit 50 --json files --jq '.[].files[].path' 2>/dev/null; true",
+      )
+      const repo =
+        /^REPO (.*)$/m
+          .exec(r.saida)?.[1]
+          ?.trim()
+          .replace(/\.git$/, '') || pasta
+      const usados = numerosDeAdr(r.saida)
+      if (!usados.length && r.codigo !== 0)
+        throw new Error(`não consegui ler docs/adr em ${pasta}: ${r.saida.slice(-300)}`)
+      // as reservas dos colegas, lidas e gravadas sem esperar nada no meio: dois pedidos juntos
+      // nunca saem com o mesmo número
+      const semana = Date.now() - 7 * 24 * 3_600_000
+      const reservados = ctx.db
+        .eventos(ctx.agente.workspaceId, 2000, { desde: semana, tipo: 'adr.reservado' })
+        .filter((ev) => ev.dados?.repo === repo)
+        .map((ev) => Number(ev.dados?.numero) || 0)
+      const numero = Math.max(0, ...usados, ...reservados) + 1
+      const id = String(numero).padStart(4, '0')
+      ctx.db.registra({
+        workspaceId: ctx.agente.workspaceId,
+        tipo: 'adr.reservado',
+        atorTipo: 'agente',
+        atorId: ctx.agente.id,
+        resumo: `${ctx.agente.nome} reservou o ADR ${id} (${texto(a.assunto).slice(0, 80)})`,
+        dados: { repo, numero, assunto: texto(a.assunto).slice(0, 200), execucaoId: ctx.execucao.id },
+      })
+      return `Use o ADR ${id}: está reservado para você por 7 dias. O maior em uso era ${String(Math.max(0, ...usados)).padStart(4, '0')}${reservados.length ? `, e os colegas já reservaram até ${String(Math.max(...reservados)).padStart(4, '0')}` : ''}.`
     },
   },
   {
@@ -1222,6 +1338,23 @@ export const FERRAMENTAS: Ferramenta[] = [
     async executa(ctx, a) {
       const comando = texto(a.comando).trim()
       if (!comando) throw new Error('falta o comando')
+      const semStash = stashBarrado(comando)
+      if (semStash) throw new Error(semStash)
+      // pesado em segundo plano também ocupa uma vaga da máquina, até o processo terminar
+      const pesado = ehPesado(comando)
+      const chave = ctx.maquina?.id ?? 'local'
+      const reserva = `proc:${crypto.randomUUID()}`
+      if (
+        pesado &&
+        !(await freio.espera(chave, reserva, ctx.agente.nome, comando, {
+          sinal: ctx.sinal,
+          maxMs: 5 * 60_000,
+        }))
+      )
+        throw new Error(
+          `a máquina está ocupada com comandos pesados (${freio.quemUsa(chave).join('; ') || 'outros agentes'}) e a vaga não abriu em 5 minutos. Nada foi iniciado: tente de novo mais tarde.`,
+        )
+      const executado = preparaComando(ctx, comando, pesado)
       const { env, segredosUsados, esconde } = await ambienteDoComando(ctx, a)
       const nome = texto(a.nome).trim().slice(0, 80) || undefined
       // o que a saída pode conter de secreto, para mascarar depois de um reinício também
@@ -1230,30 +1363,36 @@ export const FERRAMENTAS: Ferramenta[] = [
         ...(segredosUsados.includes('GitHub do time') ? { github: true } : {}),
       }
       let p: Processo
-      if (ctx.maquina) {
-        const m = ctx.maquina
-        if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
-        p = await m.central.pede<Processo>(m.id, {
-          tipo: 'processo',
-          agente: ctx.agente.id,
-          acao: 'iniciar',
-          comando,
-          env,
-          ...(nome ? { nome } : {}),
-          ...marcas,
-        })
-      } else {
-        if (!ctx.processos) throw new Error('processos em segundo plano não estão disponíveis aqui')
-        await mkdir(ctx.pasta, { recursive: true })
-        p = ctx.processos.inicia({
-          agente: ctx.agente.id,
-          pasta: ctx.pasta,
-          comando,
-          ...(nome ? { nome } : {}),
-          ...marcas,
-          env: ambienteLocal(ctx.pasta, process.env, env),
-        })
+      try {
+        if (ctx.maquina) {
+          const m = ctx.maquina
+          if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+          p = await m.central.pede<Processo>(m.id, {
+            tipo: 'processo',
+            agente: ctx.agente.id,
+            acao: 'iniciar',
+            comando: executado,
+            env,
+            ...(nome ? { nome } : {}),
+            ...marcas,
+          })
+        } else {
+          if (!ctx.processos) throw new Error('processos em segundo plano não estão disponíveis aqui')
+          await mkdir(ctx.pasta, { recursive: true })
+          p = ctx.processos.inicia({
+            agente: ctx.agente.id,
+            pasta: ctx.pasta,
+            comando: executado,
+            ...(nome ? { nome } : {}),
+            ...marcas,
+            env: ambienteLocal(ctx.pasta, process.env, env),
+          })
+        }
+      } catch (erro) {
+        freio.libera(reserva)
+        throw erro
       }
+      if (pesado) freio.troca(reserva, p.id)
       ocultosDoProcesso.set(p.id, esconde)
       ctx.db.registra({
         workspaceId: ctx.agente.workspaceId,
@@ -1355,6 +1494,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         if (!ctx.processos) throw new Error('esse processo não existe')
         return ctx.processos.para(ctx.agente.id, ctx.pasta, id)
       })
+      freio.libera(id)
       // parado de propósito: ninguém precisa ser acordado por isso
       for (const v of ctx.db.vigiasDoAgente(ctx.agente.id))
         if (v.tipo === 'processo' && v.alvo.processo === id)

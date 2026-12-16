@@ -130,6 +130,7 @@ import {
   SAIDA_RETIDA,
   type Saida,
 } from './ferramentas'
+import { freio } from './freio'
 import { FREIOS_PADRAO, Freios, type PoliticaFreios } from './freios'
 import type { GanchosGestao } from './gestao'
 import { ErroHabilidade, type HabilidadeDaExecucao, habilidadeDaExecucao } from './habilidadeDaExecucao'
@@ -184,6 +185,8 @@ export interface OpcoesMotor {
   chave: (workspaceId: Id, nome: string) => string | undefined
   /** contas de IA do workspace (ADR 0028, 0029): escolha, troca no limite e marca */
   contas?: OpcoesContas | undefined
+  /** trabalhos em segundo plano rodando juntos por workspace; os outros esperam a vez (padrão 2) */
+  segundoPlanoPorWorkspace?: number
   ollamaUrl: string
   claudeBin: string
   openaiBase?: string | undefined
@@ -296,7 +299,7 @@ export function oQueAMaquinaTem(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
       ? 'É o computador de uma pessoa: instale só o que o trabalho pede, dentro da sua pasta, e pergunte antes de mexer no sistema.'
       : 'Você pode instalar o que o trabalho pedir: dependências do projeto (npm, pnpm, yarn, bun, pip num venv: python3 -m venv .venv), ' +
         `ferramentas globais com npm i -g (ficam na sua pasta)${aptDo(programas)}. ` +
-        'Clone e rode projetos na sua pasta, sem pedir licença para isso.',
+        'Clone e rode projetos na sua pasta, sem pedir licença para isso. Programa que o time todo usa (bun, gh): veja antes em compartilhada/.ferramentas/bin, que está no PATH, e se faltar instale lá uma vez só.',
     'Servidor de desenvolvimento, build ou testes demorados: use processo_iniciar e siga a conversa; você é avisado quando terminar.',
   ]
   return partes.join(' ')
@@ -318,7 +321,7 @@ export function oQueOServidorTem(tem: (programa: string) => boolean = (p) => Boo
   const falta = PROGRAMAS_DO_SERVIDOR.filter((p) => !ja.includes(p))
   return [
     `Seus comandos rodam no servidor do broto, na sua pasta${ja.length ? `, e ele já tem ${ja.join(', ')}` : ''}.${falta.length ? ` Não tem ${falta.join(', ')}.` : ''}`,
-    'Falta um programa? Instale sem pedir licença, na sua pasta: npm i -g <pacote> cai em .ferramentas/, e um binário baixado do site oficial vai em .ferramentas/bin (o gh vem de github.com/cli/cli/releases, linux_amd64 ou linux_arm64 conforme uname -m); as duas pastas já estão no PATH. Dependências do projeto com npm, pnpm, yarn ou bun, e Python num venv (python3 -m venv .venv). Clone e rode projetos na sua pasta.',
+    'Falta um programa? Instale sem pedir licença, na sua pasta: npm i -g <pacote> cai em .ferramentas/, e um binário baixado do site oficial vai em .ferramentas/bin (o gh vem de github.com/cli/cli/releases, linux_amd64 ou linux_arm64 conforme uname -m); as duas pastas já estão no PATH. Programa que o time todo usa (bun, gh): veja antes em compartilhada/.ferramentas/bin, que também está no PATH, e se faltar instale lá uma vez só, para ninguém instalar de novo. Dependências do projeto com npm, pnpm, yarn ou bun, e Python num venv (python3 -m venv .venv). Clone e rode projetos na sua pasta.',
     'Servidor de desenvolvimento, build ou testes demorados: use processo_iniciar e siga a conversa; você é avisado quando terminar.',
   ].join(' ')
 }
@@ -1161,7 +1164,11 @@ export class Motor {
         ? 'Trabalho de mais que alguns passos (investigar, montar ou consertar um projeto, revisar muita coisa): use trabalhar_em_segundo_plano, diga numa linha o que vai fazer e termine a sua vez; o relatório chega na conversa quando acabar.'
         : '',
       agente.acessos.comandos === 'escrever'
-        ? 'Para mudar código de um repositório, prepare a sua cópia com preparar_copia (um ramo e uma pasta só seus, para vários agentes trabalharem no mesmo repositório sem conflito) e remova com remover_copia depois do PR. Em repositório com broto.json (o contrato do projeto): rode verificar_projeto antes de dizer que terminou e antes de abrir PR; o PR só sai com o contrato passando, e você corrige a causa em vez de contornar. Correção que a pessoa fizer e que vale sempre vira regra no broto.json (padrão, arquivos e como corrigir), não nota de memória. Não crie markdown, comentário nem nota que ninguém pediu. Chame cada tela pelo nome do mapa de funções, se o projeto tiver.'
+        ? 'Para mudar código de um repositório, prepare a sua cópia com preparar_copia (um ramo e uma pasta só seus, para vários agentes trabalharem no mesmo repositório sem conflito) e remova com remover_copia depois do PR. Em repositório com broto.json (o contrato do projeto): rode verificar_projeto antes de dizer que terminou e antes de abrir PR; o PR só sai com o contrato passando, e você corrige a causa em vez de contornar. Correção que a pessoa fizer e que vale sempre vira regra no broto.json (padrão, arquivos e como corrigir), não nota de memória. Número de ADR você pega com reservar_adr, nunca chutando o próximo: vários agentes escolhiam o mesmo número ao mesmo tempo. Teste que falha também na main não é seu: antes de investigar uma falha, leia compartilhada/falhas-conhecidas.md; se ela não estiver lá, confira uma vez na main e anote o teste, o motivo e a data, para ninguém investigar de novo. Não crie markdown, comentário nem nota que ninguém pediu. Chame cada tela pelo nome do mapa de funções, se o projeto tiver.'
+        : '',
+      this.incidenteDoTime(agente, ws),
+      agente.acessos.tarefas === 'escrever'
+        ? 'Tarefa que chegou sozinha (importada, ou que volta para você): antes de começar, confira em #tarefas se a triagem mais recente do PM não deu esse trabalho a outro colega ou mudou a ordem. Se deu, pare e diga isso numa linha, em vez de fazer em paralelo.'
         : '',
       'Num canal, @Nome na sua resposta chama o colega: ele lê e responde ali mesmo. Para o trabalho andar, termine chamando quem faz o próximo passo (o dev, a QA, o PM). Se disser que volta depois, marque com agendar_retorno; se não marcar, o broto marca por você.',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
@@ -1209,6 +1216,20 @@ export class Motor {
     if (agente.acessos.comandos === 'escrever') return ''
     const quem = agente.responsavelId ? this.db.pessoa(agente.responsavelId)?.nome : null
     return `Você não roda comandos de terminal: o seu acesso "comandos" está ${agente.acessos.comandos ?? 'nenhum'}. Sem ele não dá para clonar, instalar, rodar testes, abrir zip nem usar git e gh. Se o trabalho precisar disso, diga exatamente isto e quem libera: ${quem ?? 'quem cuida de você'}, em Time › ${agente.nome} › Acessos, ligando "comandos". Não diga que a ferramenta sumiu, não tente pelo navegador e, se um colega tiver o acesso, passe a parte de terminal para ele.`
+  }
+
+  /**
+   * Quando a máquina, o GitHub ou a conta de IA param para todos, é um incidente só. No primeiro
+   * uso, sete agentes pediram a mesma coisa à pessoa, cada um do seu jeito, e escreveram "continua
+   * parado" a cada dez minutos (broto.chat, 16/12/2026).
+   */
+  private incidenteDoTime(agente: Agente, ws: Workspace) {
+    const principal = ws.ajustes.principalId ? this.db.agente(ws.ajustes.principalId) : null
+    const quemFala =
+      principal && principal.id !== agente.id
+        ? `Se for algo que só a pessoa resolve (uma chave do GitHub, religar o computador, a conta de IA), avise o @${principal.nome} uma vez, com o erro exato; quem fala com a pessoa é ele.`
+        : 'Você é quem fala com a pessoa: junte o que os colegas relatam num aviso só, com o erro exato e o que ela precisa fazer, e não repita.'
+    return `Máquina fora, GitHub recusando ou conta de IA no limite para o time todo é um incidente só. O broto mostra a máquina e o disco em Início › Problemas e retoma sozinho o trabalho automático quando a máquina ou a conta voltam. Não marque retornos para conferir de novo, não escreva "continua parado" e não conte o mesmo bloqueio duas vezes: diga numa linha onde parou e termine. ${quemFala}`
   }
 
   private gestaoDe(agente: Agente, ws: Workspace) {
@@ -1564,6 +1585,56 @@ export class Motor {
   }
 
   /** Uma execução, do começo (ou da volta de uma aprovação) até a resposta. */
+  /**
+   * Antes de pensar, o que impede de começar agora (broto.chat, 16/12/2026: 14 agentes, uma
+   * máquina e uma conta de IA). A execução volta para a fila com hora marcada e roda sozinha:
+   * - a conta de IA está no limite com hora de volta: espera até lá; quem pediu lê um aviso só;
+   * - trabalho automático (retorno, tarefa, segundo plano) com a máquina fora: espera ela voltar,
+   *   calado, em vez de cada agente tentar, falhar e escrever "continua parado";
+   * - segundo plano demais no workspace ao mesmo tempo: os outros entram aos poucos.
+   */
+  private adiaSePreciso(e: Execucao, agente: Agente, ws: Workspace) {
+    const t = agora()
+    const adia = (ate: number, porque: string) => {
+      const x = this.db.atualizaExecucao(e.id, { estado: 'na_fila', tentarEm: ate, erro: porque })
+      if (x) this.avisa(ws.id, { tipo: 'execucao', execucao: x })
+      this.estado(ws.id, agente.id, 'esperando', porque)
+      return true
+    }
+    const conta = this.o.contas?.contaPara(agente, new Set())
+    if (
+      conta &&
+      (conta.tipo === 'esgotadas' || conta.tipo === 'fixa') &&
+      conta.voltaEm &&
+      conta.voltaEm > t
+    ) {
+      const quando = quandoNoFuso(conta.voltaEm + 60_000, ws.ajustes.fuso)
+      const aviso = `O limite de uso da conta de IA acabou. Retomo sozinho ${quando.includes('às') ? quando : `às ${quando}`}, de onde parei.`
+      // quem pediu fica sabendo uma vez; retorno e colega esperam calados
+      if (e.conversaId && !this.semPessoa(e)) {
+        const ultima = this.db
+          .mensagens(e.conversaId, e.threadId ? { threadId: e.threadId } : { limite: 1 })
+          .at(-1)
+        if (!ultima?.texto.startsWith('O limite de uso da conta de IA')) this.posta(e, agente, aviso, [])
+      }
+      return adia(conta.voltaEm + 60_000, `Esperando a conta de IA voltar (${quando})`)
+    }
+    const automatica = Boolean(e.rotinaId) || e.segundoPlano || (Boolean(e.tarefaId) && this.semPessoa(e))
+    if (automatica && agente.maquinaId && this.o.maquinas && !this.o.maquinas.ligada(agente.maquinaId))
+      return adia(t + 2 * 60_000, 'Esperando a máquina voltar')
+    if (e.segundoPlano) {
+      const max = this.o.segundoPlanoPorWorkspace ?? 2
+      const rodando = [...this.emCurso.keys()].filter((id) => {
+        if (id === e.id) return false
+        const x = this.db.execucao(id)
+        return x?.segundoPlano && x.workspaceId === ws.id
+      }).length
+      if (rodando >= max)
+        return adia(t + 30_000, 'Esperando a vez: outros trabalhos em segundo plano estão rodando')
+    }
+    return false
+  }
+
   async roda(e: Execucao, sinal?: AbortSignal) {
     const db = this.db
     const doBanco = db.agente(e.agenteId)
@@ -1582,6 +1653,8 @@ export class Motor {
       if (e.conversaId) this.posta(e, agente, '', [{ tipo: 'erro', texto: barrado }])
       return
     }
+    // ainda não dá para começar: espera na fila, sem gastar chamada de IA nem postar de novo
+    if (e.passos.length === 0 && this.adiaSePreciso(e, agente, ws)) return
     const pasta = pastaDoAgente(this.o.dataDir, agente.id)
     await mkdir(pasta, { recursive: true })
     if (!agente.maquinaId) ligaCompartilhada(join(this.o.dataDir, 'compartilhadas', ws.id), pasta)
@@ -3080,6 +3153,7 @@ export class Motor {
         })
       } else p = this.processos.ve(v.agenteId, pastaDoAgente(this.o.dataDir, v.agenteId), id, 30)
     } catch {
+      freio.libera(id)
       // o processo sumiu do estado da máquina: avisa que não dá para saber como terminou
       this.disparaVigia(
         v,
@@ -3089,6 +3163,8 @@ export class Motor {
       return
     }
     if (p.estado === 'rodando') return void proxima()
+    // terminou: a vaga de comando pesado da máquina fica livre para o próximo
+    freio.libera(id)
     // a saída pode trazer uma chave do cofre que o processo recebeu: vai mascarada ou não vai
     const agente = this.db.agente(v.agenteId)
     const apps = this.o.apps
