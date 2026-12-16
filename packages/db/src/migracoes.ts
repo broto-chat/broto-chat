@@ -1026,4 +1026,8 @@ export const MIGRACOES: string[] = [
   CREATE INDEX conexao_usos_conexao ON conexao_usos (conexao_id, em DESC);
   CREATE INDEX conexao_usos_ws ON conexao_usos (workspace_id, em);
   `,
+  // a máquina que caiu sem fechar a conexão (sono, rede, energia) aparece como dormindo, não fora
+  `
+  ALTER TABLE maquinas ADD COLUMN saiu_sem_aviso INTEGER NOT NULL DEFAULT 0;
+  `,
 ]

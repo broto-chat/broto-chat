@@ -1112,6 +1112,7 @@ function criaMaquinaDemo(nome: string, tipo: Maquina['tipo'], ligada: boolean, c
         }
       : null,
     ultimoSinal: ligada ? agora() : null,
+    saiuSemAviso: false,
     erro: null,
     nuvem: null,
     criadoEm,

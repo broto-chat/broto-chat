@@ -110,3 +110,26 @@ test('pasta compartilhada no servidor: o mesmo lugar para os agentes do time', (
   writeFileSync(join(a, 'compartilhada', 'dados.csv'), 'x')
   expect(readFileSync(join(b, 'compartilhada', 'dados.csv'), 'utf8')).toBe('x')
 })
+
+describe('máquina fora do ar', () => {
+  test('a ferramenta espera a máquina e, sem ela, falha com o motivo sem mandar a ordem', async () => {
+    const c = cena(false)
+    const motivo = 'O computador do agente está fora do ar desde 09:12. Tentei por 2 minutos.'
+    const esperas: string[] = []
+    Object.assign(c.ctx.maquina.central, {
+      async espera(id: string) {
+        esperas.push(id)
+        throw new Error(motivo)
+      },
+    })
+    await expect(roda('listar_arquivos', c.ctx, {})).rejects.toThrow(motivo)
+    expect(esperas).toEqual(['m1'])
+    expect(c.ordens).toEqual([])
+  })
+
+  test('a máquina que volta durante a espera recebe a ordem', async () => {
+    const c = cena(false)
+    Object.assign(c.ctx.maquina.central, { espera: async () => {} })
+    expect(await roda('listar_arquivos', c.ctx, {})).toBe('projeto/')
+  })
+})

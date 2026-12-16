@@ -746,6 +746,7 @@ export function criaApp(d: Dependencias) {
     enderecoInterno: () => cfg.ENDERECO_INTERNO ?? `http://localhost:${cfg.PORT}`,
     dataDir: cfg.DATA_DIR,
     programaMaquina: cfg.MAQUINA_BIN,
+    esperaMs: cfg.MAQUINA_ESPERA_S * 1000,
     // assumir a tela é poder fazer tudo o que o agente faz nela: só quem decide os pedidos dele
     // ou quem gerencia as máquinas (ADR 0059)
     podeAssumir: (wsId, pessoaId, agenteId) => quemDecideAgente(wsId, pessoaId, agenteId, true),

@@ -255,6 +255,8 @@ export interface MaquinasDoMotor {
   ligada(maquinaId: Id): boolean
   pede<T = unknown>(maquinaId: Id, ordem: Ordem, ms?: number): Promise<T>
   assumidaPor(maquinaId: Id, agenteId: Id): Id | null
+  /** espera a máquina estar no ar; passou do tempo, falha com o motivo */
+  espera?(maquinaId: Id): Promise<void>
 }
 
 const agora = () => Date.now()

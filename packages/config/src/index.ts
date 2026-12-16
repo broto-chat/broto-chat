@@ -53,6 +53,8 @@ export const esquema = z.object({
   BROTO_SECRET_NOVO: z.string().min(32).optional(),
   /** o programa da máquina já compilado (app de computador, VPS): liga as máquinas "neste servidor" */
   MAQUINA_BIN: z.string().optional(),
+  /** quanto um trabalho espera o computador do agente voltar antes de falhar, em segundos (padrão 120) */
+  MAQUINA_ESPERA_S: z.coerce.number().int().min(0).max(1800).default(120),
   /** pasta do front já compilado, servida pelo servidor em produção */
   WEB_DIR: z.string().optional(),
   /** chaves de provedores usadas quando o workspace não cadastrou as suas */

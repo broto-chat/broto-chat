@@ -940,7 +940,10 @@ export interface Maquina {
     /** o que a máquina já tem para o agente: "node 22.11", "pnpm", "sudo apt" (ADR 0082) */
     programas?: string[]
   } | null
+  /** a última vez que a máquina deu sinal de vida */
   ultimoSinal: number | null
+  /** a última conexão caiu sem fechar (rede, sono, energia): ajuda a separar dormindo de fora */
+  saiuSemAviso: boolean
   erro: string | null
   /** tipo nuvem: onde a VPS foi criada */
   nuvem: NuvemDaMaquina | null
@@ -2188,6 +2191,7 @@ export * from './lacoProjeto'
 export * from './leituraDeApp'
 export * from './logSeguro'
 export * from './maquina'
+export * from './maquinaNoAr'
 export * from './notch'
 export * from './operacao'
 export * from './papeis'

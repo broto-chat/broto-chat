@@ -377,7 +377,7 @@ async function rodaSemFreio(
     })
   if (ctx.maquina) {
     const m = ctx.maquina
-    if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+    await noAr(m)
     const t0 = Date.now()
     const r = await m.central.pede<RespostaExec>(
       m.id,
@@ -811,6 +811,12 @@ export function descreveProcesso(
   return 'perdido (a máquina reiniciou ou o processo sumiu)'
 }
 
+/** Espera o computador do agente estar no ar; passou do tempo, falha com o motivo para a conversa. */
+async function noAr(m: { id: Id; central: MaquinasDoMotor }) {
+  if (m.central.espera) return m.central.espera(m.id)
+  if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+}
+
 /** Pede à máquina do agente ou faz na pasta do servidor. */
 async function pedeProcesso<T>(
   ctx: Contexto,
@@ -819,7 +825,7 @@ async function pedeProcesso<T>(
 ): Promise<T> {
   if (!ctx.maquina) return local()
   const m = ctx.maquina
-  if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+  await noAr(m)
   return m.central.pede<T>(m.id, { tipo: 'processo', agente: ctx.agente.id, ...acao })
 }
 
@@ -848,8 +854,8 @@ export function arquivosDe(ctx: Contexto) {
   }
   const m = ctx.maquina
   if (!m) return local
-  const pede = <T>(ordem: { acao: string; caminho: string; base64?: string }) => {
-    if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+  const pede = async <T>(ordem: { acao: string; caminho: string; base64?: string }) => {
+    await noAr(m)
     dentro(ctx.pasta, ordem.caminho)
     return m.central.pede<T>(m.id, { tipo: 'arquivo', agente: ctx.agente.id, ...ordem } as Ordem, 60_000)
   }
@@ -1417,7 +1423,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       try {
         if (ctx.maquina) {
           const m = ctx.maquina
-          if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+          await noAr(m)
           p = await m.central.pede<Processo>(m.id, {
             tipo: 'processo',
             agente: ctx.agente.id,
@@ -3025,10 +3031,10 @@ export const ferramenta = (nome: string) => FERRAMENTAS.find((f) => f.nome === n
 const conv = (ctx: Contexto) => (ctx.execucao.conversaId ? { conversa: ctx.execucao.conversaId } : {})
 
 /** A máquina do agente, ligada e livre (ninguém assumiu a tela). */
-function maquinaLivre(ctx: Contexto) {
+async function maquinaLivre(ctx: Contexto) {
   const m = ctx.maquina
   if (!m) throw new Error('você não tem uma máquina; peça para ligarem uma no seu perfil')
-  if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
+  await noAr(m)
   const quem = m.central.assumidaPor(m.id, ctx.agente.id)
   if (quem) {
     const nome = ctx.db.pessoa(quem)?.nome ?? 'uma pessoa'
@@ -3039,7 +3045,7 @@ function maquinaLivre(ctx: Contexto) {
 
 /** Uma foto da tela, para o modelo ver o resultado do que fez. */
 async function foto(ctx: Contexto, texto: string): Promise<Saida> {
-  const m = maquinaLivre(ctx)
+  const m = await maquinaLivre(ctx)
   const e = SEGREDOS_USADOS.get(ctx.agente.id)
   if (e) {
     // a página pode estar mostrando uma senha do cofre (ex.: "mostrar senha"): confere antes de tirar a foto
@@ -3143,7 +3149,7 @@ FERRAMENTAS.push(
     risco: () => 'baixo',
     titulo: (a) => `Clicar em ${Math.round(Number(a.x))}, ${Math.round(Number(a.y))}`,
     async executa(ctx, a) {
-      const m = maquinaLivre(ctx)
+      const m = await maquinaLivre(ctx)
       const acao = a.duplo ? 'duplo' : a.botao === 'direito' ? 'direito' : 'clicar'
       await m.central.pede(m.id, {
         tipo: 'mouse',
@@ -3165,7 +3171,7 @@ FERRAMENTAS.push(
     risco: () => 'baixo',
     titulo: (a) => `Digitar "${texto(a.texto).slice(0, 40)}"`,
     async executa(ctx, a) {
-      const m = maquinaLivre(ctx)
+      const m = await maquinaLivre(ctx)
       await m.central.pede(m.id, {
         tipo: 'teclado',
         agente: ctx.agente.id,
@@ -3185,7 +3191,7 @@ FERRAMENTAS.push(
     risco: () => 'baixo',
     titulo: (a) => `Apertar ${texto(a.teclas)}`,
     async executa(ctx, a) {
-      const m = maquinaLivre(ctx)
+      const m = await maquinaLivre(ctx)
       await m.central.pede(m.id, {
         tipo: 'teclado',
         agente: ctx.agente.id,
@@ -3212,7 +3218,7 @@ FERRAMENTAS.push(
     risco: () => 'baixo',
     titulo: (a) => `Rolar para ${texto(a.direcao, 'baixo')}`,
     async executa(ctx, a) {
-      const m = maquinaLivre(ctx)
+      const m = await maquinaLivre(ctx)
       await m.central.pede(m.id, {
         tipo: 'mouse',
         agente: ctx.agente.id,
@@ -3238,7 +3244,7 @@ FERRAMENTAS.push(
         .replace(/^https?:\/\//, '')
         .slice(0, 60)} no navegador`,
     async executa(ctx, a) {
-      const m = maquinaLivre(ctx)
+      const m = await maquinaLivre(ctx)
       const url = texto(a.url)
       if (!/^https?:\/\//.test(url)) throw new Error('o endereço precisa começar com http:// ou https://')
       confereSite(ctx.agente, url)
@@ -3315,7 +3321,7 @@ type AcaoPagina =
   | { acao: 'preencher'; alvo: string; texto: string; enviar?: boolean; campo?: 'senha' | 'usuario' }
 
 async function naPagina(ctx: Contexto, a: AcaoPagina) {
-  const m = maquinaLivre(ctx)
+  const m = await maquinaLivre(ctx)
   try {
     const r = await m.central.pede<RespostaPagina>(
       m.id,
@@ -3603,7 +3609,7 @@ FERRAMENTAS.push(
         // com senha, só texto: uma foto poderia mostrar o valor se a página o exibir
         return tipo === 'senha' ? resposta : comFoto(ctx, resposta)
       }
-      const m = maquinaLivre(ctx)
+      const m = await maquinaLivre(ctx)
       await m.central.pede(m.id, { tipo: 'teclado', agente: ctx.agente.id, ...conv(ctx), texto: valor })
       return foto(ctx, `Digitei ${qual} de "${it.nome}".`)
     },
@@ -3682,7 +3688,7 @@ FERRAMENTAS.push({
   risco: () => 'baixo',
   titulo: () => 'Reiniciar o navegador',
   async executa(ctx) {
-    const m = maquinaLivre(ctx)
+    const m = await maquinaLivre(ctx)
     await m.central.pede(m.id, { tipo: 'navegador-fecha', agente: ctx.agente.id }, 20_000)
     return 'Navegador fechado. Abra de novo com navegador_abrir; os logins continuam.'
   },

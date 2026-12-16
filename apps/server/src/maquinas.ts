@@ -13,7 +13,13 @@ import type {
   RespostaMiniatura,
   RespostaTela,
 } from '@broto/tipos'
-import { ambienteSeguro } from '@broto/tipos'
+import {
+  ambienteSeguro,
+  caiuSemAviso,
+  motivoMaquinaFora,
+  type SituacaoMaquina,
+  situacaoDaMaquina,
+} from '@broto/tipos'
 import type { Server, ServerWebSocket, Subprocess } from 'bun'
 import { COOKIE } from './auth'
 
@@ -87,7 +93,14 @@ export interface OpcoesMaquinas {
   aoDevolver?: (d: { workspaceId: Id; maquinaId: Id; agenteId: Id; pessoaId: Id }) => void
   /** o Origin de quem abre a tela pelo navegador é do próprio broto? (sem ele, tudo passa) */
   origemPermitida?: (origem: string, host: string | null) => boolean
+  /** quanto um trabalho espera a máquina fora do ar voltar antes de falhar (padrão 2 minutos) */
+  esperaMs?: number
 }
+
+/** De quanto em quanto tempo o servidor cutuca as máquinas ligadas para saber que seguem vivas. */
+const BATIDA_MS = 30_000
+/** O sinal de vida vai ao banco no máximo uma vez neste intervalo por máquina. */
+const GRAVA_SINAL_MS = 60_000
 
 /**
  * A central das máquinas: guarda quem está ligado, manda ordens e espera a resposta, e liga quem
@@ -106,11 +119,68 @@ export class CentralMaquinas {
   private assumidas = new Map<string, Id>()
   private filhas = new Map<Id, Subprocess>()
   private seq = 0
+  /** a última vez que cada máquina deu sinal de vida (mensagem ou pong) */
+  private vistas = new Map<Id, number>()
+  private sinalGravadoEm = new Map<Id, number>()
+  /** trabalhos esperando a máquina voltar */
+  private esperando = new Map<Id, Set<() => void>>()
+  private batidas: Timer | undefined
 
   constructor(private o: OpcoesMaquinas) {}
 
   ligada(id: Id) {
     return this.ligadas.has(id)
+  }
+
+  /** Ligada, dormindo ou fora, e a última vez que deu sinal de vida. */
+  situacao(maquinaId: Id): { situacao: SituacaoMaquina; vistaEm: number | null } {
+    const m = this.o.db.maquina(maquinaId)
+    const vistaEm = this.vistas.get(maquinaId) ?? m?.ultimoSinal ?? null
+    const conectada = this.ligadas.has(maquinaId)
+    return {
+      situacao: situacaoDaMaquina({ conectada, vistaEm, saiuSemAviso: m?.saiuSemAviso ?? false }, Date.now()),
+      vistaEm,
+    }
+  }
+
+  /**
+   * Espera a máquina estar no ar para um trabalho. Ligada, segue na hora. Calada, cutuca e espera
+   * a resposta; fora, espera ela voltar. Passou do tempo, falha com o motivo para a conversa.
+   */
+  async espera(maquinaId: Id): Promise<void> {
+    if (this.situacao(maquinaId).situacao === 'ligada') return
+    const inicio = Date.now()
+    const voltou = await new Promise<boolean>((fim) => {
+      const lista = this.esperando.get(maquinaId) ?? new Set<() => void>()
+      this.esperando.set(maquinaId, lista)
+      const relogio = setTimeout(() => {
+        lista.delete(pronto)
+        fim(false)
+      }, this.o.esperaMs ?? 120_000)
+      const pronto = () => {
+        clearTimeout(relogio)
+        lista.delete(pronto)
+        fim(true)
+      }
+      lista.add(pronto)
+      this.ligadas.get(maquinaId)?.ws.ping()
+    })
+    if (voltou) return
+    const { situacao, vistaEm } = this.situacao(maquinaId)
+    const m = this.o.db.maquina(maquinaId)
+    const fuso = (m && this.o.db.workspace(m.workspaceId)?.ajustes.fuso) || 'America/Sao_Paulo'
+    const agora = Date.now()
+    throw new Error(motivoMaquinaFora({ situacao, vistaEm, esperouMs: agora - inicio, agora, fuso }))
+  }
+
+  /** A máquina deu sinal de vida: anota e solta quem esperava por ela. */
+  private sinal(maquinaId: Id) {
+    const agora = Date.now()
+    this.vistas.set(maquinaId, agora)
+    for (const pronto of [...(this.esperando.get(maquinaId) ?? [])]) pronto()
+    if (agora - (this.sinalGravadoEm.get(maquinaId) ?? 0) < GRAVA_SINAL_MS) return
+    this.sinalGravadoEm.set(maquinaId, agora)
+    this.o.db.atualizaMaquina(maquinaId, { ultimoSinal: agora })
   }
 
   /** As últimas ordens de cada máquina (em memória), para o registro e o "o que fez na tela". */
@@ -291,6 +361,12 @@ export class CentralMaquinas {
         const antiga = this.ligadas.get(d.maquinaId)
         if (antiga) antiga.ws.close(4000, 'outra conexão desta máquina')
         this.ligadas.set(d.maquinaId, { ws, pendentes: new Map() })
+        if (!this.batidas) {
+          this.batidas = setInterval(() => {
+            for (const l of this.ligadas.values()) l.ws.ping()
+          }, BATIDA_MS)
+          this.batidas.unref()
+        }
         return
       }
       const s = this.sessoes.get(d.sessao)
@@ -337,17 +413,29 @@ export class CentralMaquinas {
       if (outro) outro.send(msg)
       else if (d.tipo === 'tela-pessoa') s.fila.push(msg)
     },
-    close: (ws: ServerWebSocket<Dados>) => {
+    pong: (ws: ServerWebSocket<Dados>) => {
+      const d = ws.data
+      if (d.tipo === 'canal' && this.ligadas.get(d.maquinaId)?.ws === ws) this.sinal(d.maquinaId)
+    },
+    close: (ws: ServerWebSocket<Dados>, codigo?: number) => {
       const d = ws.data
       if (d.tipo === 'canal') {
         const l = this.ligadas.get(d.maquinaId)
         if (l?.ws !== ws) return
         this.ligadas.delete(d.maquinaId)
+        if (this.ligadas.size === 0) {
+          clearInterval(this.batidas)
+          this.batidas = undefined
+        }
         for (const p of l.pendentes.values()) {
           clearTimeout(p.relogio)
           p.falha(new Error('a máquina desligou no meio do trabalho'))
         }
-        const m = this.o.db.atualizaMaquina(d.maquinaId, { estado: 'desligada', ultimoSinal: Date.now() })
+        const m = this.o.db.atualizaMaquina(d.maquinaId, {
+          estado: 'desligada',
+          ultimoSinal: this.vistas.get(d.maquinaId) ?? Date.now(),
+          saiuSemAviso: caiuSemAviso(codigo),
+        })
         if (m) {
           this.o.avisa(m.workspaceId, { tipo: 'maquina', maquina: m })
           this.o.db.registra({
@@ -409,11 +497,13 @@ export class CentralMaquinas {
     } catch {
       return
     }
+    if (this.ligadas.has(maquinaId)) this.sinal(maquinaId)
     if (m.t === 'ola') {
       const mq = this.o.db.atualizaMaquina(maquinaId, {
         estado: 'ligada',
         sistema: m.sistema,
         ultimoSinal: Date.now(),
+        saiuSemAviso: false,
         erro: null,
       })
       if (mq) {
