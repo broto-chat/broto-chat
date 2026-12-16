@@ -33,6 +33,9 @@ nenhum. E o broto local, no computador da pessoa, não recebe webhook: o GitHub 
 5. **O servidor só fala com api.github.com**, com o token do GitHub do time (conexão oficial ou app
    do broto), e o repositório passa por uma regra estreita. Quando a leitura falha (repositório
    privado sem GitHub conectado, limite do GitHub), a rotina mostra o motivo na lista.
+6. **O agente da rotina precisa de ao menos leitura numa conexão oficial do GitHub.** O token é do
+   time, mas o conteúdo vai ao agente; sem esse acesso, o leitor não lê o repositório da rotina e o
+   webhook não a dispara.
 
 ## Consequências
 

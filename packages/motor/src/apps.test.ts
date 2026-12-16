@@ -599,4 +599,19 @@ describe('credencial do git (ADR 0062)', () => {
       await apps.credencialGit({ ...agente, acessos: { [chaveApp(falso.id)]: 'escrever' } } as never),
     ).toBeNull()
   })
+
+  test('o agente só recebe o que o servidor lê do GitHub se tem ao menos leitura na conexão', () => {
+    const { db, apps, agente } = prepara(chamaUmaVez('x', {}))
+    const c = nova(db, agente.workspaceId)
+    const com = (acesso?: 'nenhum' | 'ler' | 'escrever') =>
+      ({ ...agente, acessos: acesso ? { [chaveApp(c.id)]: acesso } : {} }) as never
+    expect(apps.agenteLeGithub(com())).toBe(false)
+    expect(apps.agenteLeGithub(com('nenhum'))).toBe(false)
+    expect(apps.agenteLeGithub(com('ler'))).toBe(true)
+    expect(apps.agenteLeGithub(com('escrever'))).toBe(true)
+    const falso = nova(db, agente.workspaceId, { slug: 'gh2', url: 'https://mal.exemplo/mcp/' })
+    expect(apps.agenteLeGithub({ ...agente, acessos: { [chaveApp(falso.id)]: 'escrever' } } as never)).toBe(
+      false,
+    )
+  })
 })

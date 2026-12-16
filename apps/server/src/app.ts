@@ -7286,9 +7286,13 @@ export function criaApp(d: Dependencias) {
   // ---- rotinas do GitHub: o webhook e o leitor de eventos entregam aqui
 
   /** Um fato do GitHub dispara as rotinas que o escutam. A chave segura a repetição entre as vias. */
+  const agenteLeGithub = (r: Rotina) => {
+    const a = db.agente(r.agenteId)
+    return !!a && !a.arquivado && apps.agenteLeGithub(a)
+  }
   const entregaGithub = (ws: Id, e: EventoGithub) => {
     for (const r of db.rotinas(ws)) {
-      if (!r.ativa || r.gatilho !== 'github') continue
+      if (!r.ativa || r.gatilho !== 'github' || !agenteLeGithub(r)) continue
       const f = leQuandoGithub(r.quando)
       if (!f || !casaComRotina(f, e)) continue
       motor.disparaRotina(r, e.resumo, e.chave, true, `${r.nome} · ${e.chave}`)
@@ -7300,7 +7304,7 @@ export function criaApp(d: Dependencias) {
       const m = new Map<string, Set<string>>()
       for (const r of db.rotinasGithubAtivas()) {
         const f = leQuandoGithub(r.quando)
-        if (!f?.repo) continue
+        if (!f?.repo || !agenteLeGithub(r)) continue
         m.set(r.workspaceId, (m.get(r.workspaceId) ?? new Set()).add(f.repo))
       }
       return m
