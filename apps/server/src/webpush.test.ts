@@ -286,4 +286,47 @@ describe('rotas', () => {
     expect((await pede('DELETE', '/api/push/app', { token })).status).toBe(200)
     expect(banco.pushDe(ana.id)).toHaveLength(0)
   })
+
+  test('o aviso de ação que não volta só leva ao cartão, sem nada para aprovar no aviso', async () => {
+    const token = 'ExponentPushToken[dddddddddddddddddddddd]'
+    await pede('POST', '/api/push/app', { token })
+    const ana = banco.pessoaPorEmail('ana@push.test')
+    const [ag] = banco.agentes(ws)
+    if (!ag || !ana) throw new Error('sem agente')
+    const pref = banco.preferencias(ws, ana.id)
+    banco.definePreferencias(ws, ana.id, {
+      ...pref,
+      notificacoes: { ...pref.notificacoes, tipos: { ...pref.notificacoes.tipos, aprovacoes: true } },
+    })
+    const ex = banco.criaExecucao({ workspaceId: ws, agenteId: ag.id, pedido: 'p', titulo: 't' })
+    const ap = banco.criaAprovacao({
+      workspaceId: ws,
+      execucaoId: ex.id,
+      agenteId: ag.id,
+      conversaId: null,
+      ferramenta: 'enviar_email',
+      argumentos: {},
+      titulo: 'Enviar e-mail ao cliente',
+      resumo: '',
+      risco: 'alto',
+      motivo: 'Ação que não volta',
+      liberavel: false,
+      irreversivel: true,
+      chamadaId: 'irrev-1',
+    })
+    pedidos.length = 0
+    statusDoPush = 200
+    criado.avisa(ws, { tipo: 'aprovacao', aprovacao: ap })
+    await Bun.sleep(50)
+    const aviso = JSON.parse(String(pedidos[0]?.init.body))[0] as Record<string, unknown>
+    // abre o cartão na Caixa e não carrega nenhuma ação de aprovar
+    expect(aviso.data).toEqual({ url: `/w/${ws}/caixa` })
+    expect(aviso.title).toContain('pede seu ok')
+    for (const chave of ['categoryId', 'actions', 'buttons', 'aprovar'])
+      expect(Object.keys(aviso)).not.toContain(chave)
+    expect(String(aviso.body)).not.toContain('/api/')
+    // nada foi decidido só por ter chegado o aviso
+    expect(banco.aprovacao(ap.id)?.estado).toBe('pendente')
+    await pede('DELETE', '/api/push/app', { token })
+  })
 })
