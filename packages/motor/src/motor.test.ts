@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
-import type { Aviso } from '@broto/tipos'
+import { type Aviso, horaNoFuso } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
 import { classificaSaidaDeCli, ErroDeConta } from './erroDeConta'
 import { dentro, ferramenta } from './ferramentas'
@@ -813,8 +813,14 @@ describe('resiliência', () => {
     )
     const e = x.pede('oi')
     await x.motor.ocioso()
+    // uma falha sem motivo tenta de novo uma vez (ADR 0131); a segunda falha fica
+    expect(x.db.execucao(e.id)?.estado).toBe('na_fila')
+    expect(x.db.execucao(e.id)?.tentativas).toBe(1)
+    x.db.atualizaExecucao(e.id, { tentarEm: Date.now() - 1 })
+    x.motor.enfileira()
+    await x.motor.ocioso()
     expect(x.db.execucao(e.id)?.estado).toBe('falhou')
-    expect(registrados).toHaveLength(1)
+    expect(registrados).toHaveLength(2)
     expect(registrados[0]).toMatchObject({
       ws: x.w.id,
       tipo: 'provedor.falha_do_provedor',
@@ -823,6 +829,55 @@ describe('resiliência', () => {
     expect(registrados[0]?.mensagem).toContain('unknown option --effort')
     expect(registrados[0]?.mensagem).not.toContain('abc123456789')
     expect(JSON.stringify(x.db.mensagens(x.conversa.id))).not.toContain('unknown option')
+  })
+
+  test('limite da conta: espera na fila até a hora de volta e retoma sozinho, com a hora no fuso', async () => {
+    let n = 0
+    // o limite volta numa hora conhecida, daqui a duas horas
+    const volta = Date.now() + 2 * 3_600_000
+    const x = prepara({
+      async responde() {
+        n++
+        if (n === 1) throw new ErroDeConta('limite_esgotado', 'Claude Code', 'usage limit', volta)
+        return { texto: 'Voltei.', chamadas: [], uso: { entrada: 1, saida: 1 } }
+      },
+    })
+    const e = x.pede('oi')
+    await x.motor.ocioso()
+    const espera = x.db.execucao(e.id)
+    expect(espera?.estado).toBe('na_fila')
+    expect(espera?.tentarEm).toBeGreaterThanOrEqual(volta)
+    const aviso = x.db.mensagens(x.conversa.id).at(-1)
+    expect(aviso?.autorTipo).toBe('agente')
+    expect(aviso?.texto).toContain('Retomo sozinho')
+    expect(aviso?.texto).toContain(horaNoFuso(volta + 60_000, x.w.ajustes.fuso))
+    x.db.atualizaExecucao(e.id, { tentarEm: Date.now() - 1 })
+    x.motor.enfileira()
+    await x.motor.ocioso()
+    expect(x.db.execucao(e.id)?.estado).toBe('pronta')
+    expect(x.db.mensagens(x.conversa.id).at(-1)?.texto).toBe('Voltei.')
+  })
+
+  test('limite sem hora conhecida: tenta de novo em meia hora, no máximo três vezes', async () => {
+    const x = prepara({
+      async responde() {
+        throw new ErroDeConta('limite_esgotado', 'Claude Code', 'usage limit')
+      },
+    })
+    const e = x.pede('oi')
+    for (let i = 0; i < 3; i++) {
+      await x.motor.ocioso()
+      const ex = x.db.execucao(e.id)
+      expect(ex?.estado).toBe('na_fila')
+      expect(ex?.tentarEm ?? 0).toBeGreaterThan(Date.now() + 29 * 60_000)
+      x.db.atualizaExecucao(e.id, { tentarEm: Date.now() - 1 })
+      x.motor.enfileira()
+    }
+    await x.motor.ocioso()
+    expect(x.db.execucao(e.id)?.estado).toBe('falhou')
+    // o aviso de que retoma sai uma vez só, não a cada tentativa
+    const avisos = x.db.mensagens(x.conversa.id).filter((m) => m.texto.includes('Retomo sozinho'))
+    expect(avisos).toHaveLength(1)
   })
 
   test('conta nunca conectada: falha na hora com o código sem_conta', async () => {

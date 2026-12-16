@@ -15,12 +15,14 @@ import {
   type Agente,
   type AlvoMudanca,
   type Aviso,
+  acessosDoPapel,
   type CargoTime,
   CORES_BROTO,
   type Conexao,
   type Conversa,
   type Convite,
   chaveApp,
+  dataHoraNoFuso,
   descreveItem,
   type Id,
   type ItemGestao,
@@ -356,7 +358,8 @@ function aplicaNoBanco(
         provedor: d.provedor ?? cerebro?.provedor ?? 'demo',
         modelo: d.modelo ?? cerebro?.modelo ?? 'demo',
         ...(d.esforco ? { esforco: d.esforco } : {}),
-        acessos: { ...ACESSOS_PADRAO, ...(d.acessos ?? {}) },
+        // quem programa ou testa já nasce com o terminal; o que veio pedido vence
+        acessos: { ...ACESSOS_PADRAO, ...acessosDoPapel(d.funcao ?? '', d.acessos ?? {}) },
         responsavelId: d.responsavelId ?? autor.emNomeDe,
         criadoPor: autor.emNomeDe,
         setorId:
@@ -735,7 +738,7 @@ export function desfaz(
       emNomeDe: pessoaId,
       execucaoId: null,
       propostaId: null,
-      motivo: `desfez a mudança de ${new Date(m.criadoEm).toLocaleString('pt-BR')}`,
+      motivo: `desfez a mudança de ${dataHoraNoFuso(m.criadoEm, ws.ajustes.fuso)}`,
       antes,
       depois: dep,
     })

@@ -2,19 +2,22 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs'
 import { copyFile, mkdir, readFile, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import type { Banco } from '@broto/db'
 import {
   type Agente,
   type Aprovacao,
   type Aviso,
   acessoEfetivo,
+  agoraPorExtenso,
   type Conversa,
+  caminhoEntregaRecebida,
   caminhoRecebido,
   custo,
   custoParaLimite,
   DELEGACAO_ABERTA,
   type Delegacao,
+  dataHoraNoFuso,
   decide,
   descreveErro,
   type EventoEntrada,
@@ -45,6 +48,7 @@ import {
   type Provedor as ProvedorId,
   profundidadeDaChave,
   prometeuVoltar,
+  quandoNoFuso,
   quaseIgual,
   type Rotina,
   redige,
@@ -105,7 +109,7 @@ import {
   SISTEMA_CURADORIA,
 } from './curadoria'
 import type { OpcoesRede } from './destinoSeguro'
-import { ErroDeConta, logaBruto } from './erroDeConta'
+import { ErroDeConta, logaBruto, mensagemDoErro } from './erroDeConta'
 import { aplicaReducoes } from './escopo'
 import {
   acaoDe,
@@ -113,12 +117,14 @@ import {
   camadasDe,
   caminhoDoAnexo,
   DA_MAQUINA,
+  daTarefa,
   descreveProcesso,
   disponiveis,
   type Ferramenta,
   mascaraDoProcesso,
   type PedidoDelegacao,
   pastaDoAgente,
+  pedeUmaPessoa,
   portaoAntesDoPr,
   redeDoAgente,
   SAIDA_RETIDA,
@@ -294,6 +300,27 @@ export function oQueAMaquinaTem(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
     'Servidor de desenvolvimento, build ou testes demorados: use processo_iniciar e siga a conversa; você é avisado quando terminar.',
   ]
   return partes.join(' ')
+}
+
+const PROGRAMAS_DO_SERVIDOR = ['git', 'gh', 'node', 'npm', 'bun', 'python3', 'curl', 'tar']
+/** O que o servidor tem, conferido de novo a cada 10 minutos: um gh instalado depois aparece. */
+let programasDoServidor: { lista: string[]; em: number } | null = null
+
+/**
+ * Sem máquina própria, os comandos rodam no servidor, na pasta do agente. O agente ouve o que
+ * já tem lá e que pode instalar o resto na própria pasta, sem perguntar: antes, ele
+ * parava para pedir licença para instalar o gh.
+ */
+export function oQueOServidorTem(tem: (programa: string) => boolean = (p) => Boolean(Bun.which(p))) {
+  if (!programasDoServidor || Date.now() - programasDoServidor.em > 10 * 60_000)
+    programasDoServidor = { lista: PROGRAMAS_DO_SERVIDOR.filter(tem), em: Date.now() }
+  const ja = programasDoServidor.lista
+  const falta = PROGRAMAS_DO_SERVIDOR.filter((p) => !ja.includes(p))
+  return [
+    `Seus comandos rodam no servidor do broto, na sua pasta${ja.length ? `, e ele já tem ${ja.join(', ')}` : ''}.${falta.length ? ` Não tem ${falta.join(', ')}.` : ''}`,
+    'Falta um programa? Instale sem pedir licença, na sua pasta: npm i -g <pacote> cai em .ferramentas/, e um binário baixado do site oficial vai em .ferramentas/bin (o gh vem de github.com/cli/cli/releases, linux_amd64 ou linux_arm64 conforme uname -m); as duas pastas já estão no PATH. Dependências do projeto com npm, pnpm, yarn ou bun, e Python num venv (python3 -m venv .venv). Clone e rode projetos na sua pasta.',
+    'Servidor de desenvolvimento, build ou testes demorados: use processo_iniciar e siga a conversa; você é avisado quando terminar.',
+  ].join(' ')
 }
 
 /**
@@ -1123,7 +1150,12 @@ export class Motor {
       agente.maquinaId
         ? `${comoEOComputador(this.db.maquina(agente.maquinaId))} Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar; cofre_digitar põe o usuário ou a senha direto no campo da página com campo_da_pagina; rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.`
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
-      agente.maquinaId ? oQueAMaquinaTem(this.db.maquina(agente.maquinaId)) : '',
+      agente.maquinaId
+        ? oQueAMaquinaTem(this.db.maquina(agente.maquinaId))
+        : agente.acessos.comandos === 'escrever'
+          ? oQueOServidorTem()
+          : '',
+      this.semTerminal(agente),
       `Na sua pasta, compartilhada/ é a mesma para todos os agentes ${agente.maquinaId ? 'deste computador' : 'do time'}: procure lá antes de clonar um repositório ou baixar algo grande, e ponha lá o que os outros vão usar (repositórios, dados, ferramentas). Nunca ponha lá senhas, chaves, .env ou logins.`,
       agente.acessos.tarefas === 'escrever'
         ? 'Trabalho de mais que alguns passos (investigar, montar ou consertar um projeto, revisar muita coisa): use trabalhar_em_segundo_plano, diga numa linha o que vai fazer e termine a sua vez; o relatório chega na conversa quando acabar.'
@@ -1163,8 +1195,20 @@ export class Motor {
           c.estado === 'ligada' && (c.app === 'github' || c.autenticacao === 'github-app') && appOficial(c),
       )
     return ligado
-      ? 'O GitHub ligado ao time também vale no terminal: quem escreve no app GitHub e roda comandos clona, faz commit, push e abre PR com git e gh, inclusive em repositório privado, sem chave no cofre. Nunca peça uma chave do GitHub para isso.'
+      ? 'O GitHub ligado ao time também vale no terminal: quem escreve no app GitHub e roda comandos clona, faz commit, push e abre PR com git e gh, inclusive em repositório privado, sem chave no cofre. Nunca peça uma chave do GitHub para isso. ' +
+          'Para ler código, PR, diff, checks ou o log de uma Action, use git e gh pelo rodar_comando (git clone, gh pr view, gh pr diff, gh pr checks, gh run view --log-failed, gh api); sem comandos, use o app GitHub. ' +
+          'Nunca abra o GitHub no navegador nem peça a alguém para entrar na conta do GitHub na sua tela: repositório privado aparece como "não encontrado" ali, e o login do time já está no git, no gh e no app.'
       : ''
+  }
+
+  /**
+   * Sem o acesso de comandos, o agente diz isso com todas as letras e quem libera, em vez de
+   * "a ferramenta sumiu" ou de tentar o terminal pelo navegador (MASP, 16/12/2026).
+   */
+  private semTerminal(agente: Agente) {
+    if (agente.acessos.comandos === 'escrever') return ''
+    const quem = agente.responsavelId ? this.db.pessoa(agente.responsavelId)?.nome : null
+    return `Você não roda comandos de terminal: o seu acesso "comandos" está ${agente.acessos.comandos ?? 'nenhum'}. Sem ele não dá para clonar, instalar, rodar testes, abrir zip nem usar git e gh. Se o trabalho precisar disso, diga exatamente isto e quem libera: ${quem ?? 'quem cuida de você'}, em Time › ${agente.nome} › Acessos, ligando "comandos". Não diga que a ferramenta sumiu, não tente pelo navegador e, se um colega tiver o acesso, passe a parte de terminal para ele.`
   }
 
   private gestaoDe(agente: Agente, ws: Workspace) {
@@ -1179,6 +1223,7 @@ export class Motor {
       `Nome de agente é curto e de gente, fácil de chamar com @ (como ${sugereNomes(this.db.agentes(ws.id).map((a) => a.nome)).join(', ')}). O que ele faz vai na função, nunca no nome: nada de "Dev SIM 1". Para dois agentes iguais, dois nomes diferentes.`,
       'Leia antes de mudar. Mude só o que foi pedido e diga o motivo. Várias mudanças de uma vez, reorganizações ou algo que a pessoa pode não querer: use propor_mudancas e deixe ela decidir.',
       'Tudo vai para o histórico de mudanças e pode ser desfeito.',
+      'Depois de mudar acessos ou instruções de vários agentes, confira com ver_time e conte só o que as ferramentas confirmaram: nunca diga que mudou para quatro quando a ferramenta mudou um.',
     ].join(' ')
   }
 
@@ -1287,7 +1332,7 @@ export class Motor {
   private linhasDa(conversaId: Id, threadId: Id | null): LinhaConversa[] {
     const msgs = this.db.mensagens(conversaId, threadId ? { threadId } : { limite: 300 })
     return msgs
-      .filter((m) => m.texto || m.partes.some((p) => p.tipo === 'anexo'))
+      .filter((m) => m.texto || m.partes.some((p) => p.tipo === 'anexo' || p.tipo === 'entrega'))
       .map((m) => ({
         id: m.id,
         em: m.criadoEm,
@@ -1307,6 +1352,10 @@ export class Motor {
     if (!ws) return
     for (const m of msgs)
       for (const p of m.partes) {
+        if (p.tipo === 'entrega') {
+          await this.trazEntrega(p, pasta, maquinaId, e.agenteId)
+          continue
+        }
         if (p.tipo !== 'anexo') continue
         const relativo = caminhoRecebido(p)
         const destino = join(pasta, relativo)
@@ -1324,6 +1373,41 @@ export class Motor {
           }
         if (maquinaId) await this.levaParaAMaquina(maquinaId, e.agenteId, relativo, destino)
       }
+  }
+
+  /**
+   * O que um colega entregou na conversa (zip, vídeo, planilha) também vai para recebidos/ de
+   * quem lê, como os anexos de pessoas. Antes, a QA lia "Entrega: gravação" e o arquivo não
+   * chegava ao computador dela. Só da pasta do autor, e até 100 MB.
+   */
+  private async trazEntrega(
+    p: Extract<Parte, { tipo: 'entrega' }>,
+    pasta: string,
+    maquinaId: Id | null,
+    agenteId: Id,
+  ) {
+    const ent = this.db.entrega(p.entregaId)
+    if (!ent) return
+    const raiz = resolve(pastaDoAgente(this.o.dataDir, ent.agenteId))
+    const origem = resolve(raiz, ent.caminho)
+    if (origem !== raiz && !origem.startsWith(`${raiz}${sep}`)) return
+    const relativo = caminhoEntregaRecebida(p)
+    const destino = join(pasta, relativo)
+    const ja = await stat(destino).then(
+      () => true,
+      () => false,
+    )
+    if (!ja)
+      try {
+        const info = await stat(origem)
+        if (!info.isFile() || info.size > 100 * 1024 * 1024) return
+        await mkdir(dirname(destino), { recursive: true })
+        await copyFile(origem, destino)
+      } catch {
+        // apagado da pasta do autor: a linha da entrega continua, e o agente vê que não chegou
+        return
+      }
+    if (maquinaId) await this.levaParaAMaquina(maquinaId, agenteId, relativo, destino)
   }
 
   /**
@@ -1359,7 +1443,7 @@ export class Motor {
    * sistema fica estável entre execuções, e assim o prefixo cabe no cache do provedor.
    */
   private primeiroTurno(e: Execucao, agente: Agente, ws: Workspace, orcamento?: number): Turno {
-    const agoraTexto = `Agora: ${new Date().toLocaleString('pt-BR', { timeZone: ws.ajustes.fuso, dateStyle: 'full', timeStyle: 'short' })}.`
+    const agoraTexto = `Agora: ${agoraPorExtenso(Date.now(), ws.ajustes.fuso)}, no fuso ${ws.ajustes.fuso}. Diga horários sempre neste fuso.`
     let contexto =
       ws.ajustes.principalId === agente.id
         ? `${agoraTexto}\n${this.novidades(ws, agente)}\n\n`
@@ -1407,7 +1491,7 @@ export class Motor {
           .slice(-5)
           .map(
             (r) =>
-              `- ${new Date(r.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}: ${r.texto}`,
+              `- ${dataHoraNoFuso(r.em, this.db.workspace(t.workspaceId)?.ajustes.fuso ?? '')}: ${r.texto}`,
           )
           .join('\n')}`
       : ''
@@ -1879,9 +1963,7 @@ export class Motor {
               })
               if (f.impressao) this.impressaoDoPedido.set(ap.id, f.impressao)
               this.avisa(ws.id, { tipo: 'aprovacao', aprovacao: ap })
-              this.posta(e, agente, 'Preciso do seu ok para continuar.', [
-                { tipo: 'aprovacao', aprovacaoId: ap.id },
-              ])
+              this.postaPedido(e, agente, ap.id, f.titulo(argumentos))
               this.estado(ws.id, agente.id, 'esperando', f.titulo(argumentos))
               const decisao = await this.esperaDecisao(ap.id, sinal)
               this.estado(ws.id, agente.id, 'trabalhando', f.titulo(argumentos))
@@ -1889,7 +1971,9 @@ export class Motor {
                 return {
                   texto:
                     decisao === 'expirou'
-                      ? 'Ninguém decidiu em 30 minutos. Diga à pessoa que a ação ficou esperando o ok dela.'
+                      ? f.pedePessoa
+                        ? 'Ninguém assumiu ainda. O pedido continua aberto na conversa: quando a pessoa fizer, você é chamado de volta aqui e segue de onde parou. Termine a sua vez dizendo, numa linha, o que espera dela; não peça de novo.'
+                        : 'Ninguém decidiu em 30 minutos. O pedido continua aberto: se a pessoa decidir depois, você é chamado de volta. Diga numa linha que a ação ficou esperando o ok dela.'
                       : 'A pessoa recusou esta ação. Não tente de novo; diga o que ficou faltando.',
                   erro: true,
                 }
@@ -2078,7 +2162,12 @@ export class Motor {
             this.avisa(ws.id, { tipo: 'aprovacao', aprovacao: ap })
             passos = [...passos, { texto: f.titulo(c.argumentos), estado: 'esperando', em: agora() }]
           }
-          const texto = r.texto || 'Preciso do seu ok para continuar.'
+          const texto =
+            r.texto ||
+            textoDoPedido(
+              novas.length,
+              acha(pendentes.at(-1)?.c.nome ?? '')?.titulo(pendentes.at(-1)?.c.argumentos ?? {}) ?? '',
+            )
           this.posta(e, agente, texto, [...partes.splice(0), ...novas])
           const esperou = salva({ estado: 'esperando' })
           if (esperou) this.marcaDelegacao(esperou, 'precisa_info')
@@ -2111,6 +2200,33 @@ export class Motor {
           `${erro.provedor} de ${agente.nome}`,
         )
       }
+      // limite da conta com hora de volta (ou meia hora): a execução espera na fila e retoma
+      // sozinha, em vez de alguém precisar mandar "tente de novo". Uma falha sem
+      // motivo do provedor tenta de novo uma vez.
+      if (
+        erro instanceof ErroDeConta &&
+        ((erro.codigo === 'limite_esgotado' && e.tentativas < MAX_TENTATIVAS) ||
+          (erro.codigo === 'falha_do_provedor' && e.tentativas < 1))
+      ) {
+        const limite = erro.codigo === 'limite_esgotado'
+        const volta = limite
+          ? Math.max(erro.voltaEm ?? agora() + 30 * 60_000, agora()) + 60_000
+          : agora() + 30_000
+        const quando = quandoNoFuso(volta, ws.ajustes.fuso)
+        const aviso = limite
+          ? `O limite de uso da conta de IA (${erro.provedor}) acabou. Retomo sozinho ${quando.includes('às') ? quando : `às ${quando}`}, de onde parei.`
+          : `O ${erro.provedor} parou no meio. Tento de novo em 30 s, de onde parei.`
+        passos = [...passos, { texto: aviso, estado: 'esperando', em: agora() }]
+        salva({ estado: 'na_fila', erro: aviso, tentativas: e.tentativas + 1, tentarEm: volta })
+        if (limite && e.tentativas === 0) this.posta(e, agente, aviso, partes.splice(0))
+        this.estado(
+          ws.id,
+          agente.id,
+          'trabalhando',
+          limite ? `Esperando o limite voltar (${quando})` : 'Tentando de novo em instantes',
+        )
+        return
+      }
       if (!(erro instanceof ErroDeConta) && TEMPORARIO.test(msgBruta) && e.tentativas < MAX_TENTATIVAS) {
         const espera = Math.min(15_000 * 2 ** e.tentativas, 300_000) + Math.floor(Math.random() * 3000)
         passos = [
@@ -2131,7 +2247,7 @@ export class Motor {
         erro instanceof ErroDeConta
           ? {
               tipo: 'erro',
-              texto: msg,
+              texto: mensagemDoErro(erro.codigo, erro.provedor, erro.voltaEm, ws.ajustes.fuso),
               codigo: erro.codigo,
               ...(erro.voltaEm ? { voltaEm: erro.voltaEm } : {}),
             }
@@ -2197,6 +2313,34 @@ export class Motor {
         dados: { execucaoId: e.id, ferramenta: c.nome },
       })
     return v
+  }
+
+  /**
+   * Pedido de ok que chega pela ponte do Claude Code, um de cada vez: a mensagem diz o quê, e os
+   * seguidos da mesma execução entram na mensagem anterior enquanto ninguém escreveu depois dela.
+   * Antes, cada um virava "Preciso do seu ok para continuar." (sete seguidas numa resposta).
+   */
+  private postaPedido(e: Execucao, agente: Agente, aprovacaoId: Id, titulo: string) {
+    if (!e.conversaId) return
+    const ultima = this.db
+      .mensagens(e.conversaId, e.threadId ? { threadId: e.threadId } : { limite: 1 })
+      .at(-1)
+    const juntaNela =
+      ultima &&
+      ultima.execucaoId === e.id &&
+      ultima.autorTipo === 'agente' &&
+      ultima.autorId === agente.id &&
+      ultima.partes.length > 0 &&
+      ultima.partes.every((p) => p.tipo === 'aprovacao')
+    if (ultima && juntaNela) {
+      const partes: Parte[] = [...ultima.partes, { tipo: 'aprovacao', aprovacaoId }]
+      const m = this.db.atualizaMensagem(ultima.id, { texto: textoDoPedido(partes.length, titulo), partes })
+      if (m) {
+        this.avisa(e.workspaceId, { tipo: 'mensagem-alterada', conversaId: e.conversaId, mensagem: m })
+        return
+      }
+    }
+    this.posta(e, agente, textoDoPedido(1, titulo), [{ tipo: 'aprovacao', aprovacaoId }])
   }
 
   private posta(e: Execucao, agente: Agente, texto: string, partes: Parte[]) {
@@ -2334,10 +2478,11 @@ export class Motor {
       agenteId: agente.id,
       nome: `Retorno: ${trecho.slice(0, 60)}`,
       quando: 'uma vez',
-      instrucao: `Você tinha dito: "${trecho}". Confira como está agora e conte o que mudou. Se ainda depende de alguém, diga de quem e do quê, uma vez só.`,
+      instrucao: `Você tinha dito: "${trecho}". Confira como está agora e conte o que mudou. Se ainda depende de alguém, diga de quem e do quê, uma vez só.${daTarefa(this.db, e.tarefaId)}`,
       conversaId: e.conversaId,
       proximaEm: agora() + minutos * 60_000,
     })
+    this.comVolta.add(e.id)
     this.avisa(e.workspaceId, { tipo: 'rotina', rotina: r })
     this.db.registra({
       workspaceId: e.workspaceId,
@@ -2379,6 +2524,19 @@ export class Motor {
     }
   }
 
+  /** O que a tarefa tinha (itens feitos, diário, provas) quando o agente voltou sozinho a ela. */
+  private readonly marcaDaVolta = new Map<Id, string>()
+
+  /**
+   * A execução terminou esperando alguém: marcou a própria volta (ou o broto marcou pela
+   * promessa), tem pedido de ok aberto ou um colega para responder.
+   */
+  private esperaAlguem(e: Execucao) {
+    if (this.comVolta.has(e.id)) return true
+    if (this.db.aprovacoesDaExecucao(e.id).some((a) => a.estado === 'pendente')) return true
+    return this.db.delegacoesDaOrigem(e.id).some((d) => DELEGACAO_ABERTA.includes(d.estado))
+  }
+
   /**
    * Fim de uma sessão numa tarefa: com item aberto no plano, o agente volta sozinho (um evento
    * na caixa dele), até o limite de voltas; a verba do mês segue barrando como sempre. Sem item
@@ -2411,7 +2569,30 @@ export class Motor {
       }
       return
     }
+    // esperando alguém (um retorno marcado, um pedido de ok, um colega): a volta vem de lá, não
+    // daqui. Voltar na hora gerava oito mensagens iguais num minuto e jogava a tarefa em revisão
+    // sem nada feito (MASP, 14 e 15/12/2026)
+    const espera = this.esperaAlguem(e)
+    const marca = `${t.plano.filter((i) => i.feito).length}|${t.progresso.length}|${t.provas.length}`
+    const parado = this.marcaDaVolta.get(t.id) === marca
+    // sem plano e esperando alguém também fica em andamento: "pronta para revisão" sem nada feito
+    // enganava quem olhava a caixa
+    if ((abertos.length || !t.plano.length) && (espera || (parado && abertos.length))) {
+      this.marcaDaVolta.delete(t.id)
+      const x = this.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+      if (x) this.avisa(e.workspaceId, { tipo: 'tarefa', tarefa: x })
+      if (parado && !espera) {
+        const c = this.db.comentaTarefa(t.id, {
+          autorTipo: 'agente',
+          autorId: agente.id,
+          texto: `Voltei sozinho e não avancei (nenhum item, diário ou prova novos), então parei de voltar até alguém me chamar. Última resposta: ${resposta.replace(/\s+/g, ' ').slice(0, 400) || '(vazia)'}`,
+        })
+        if (c) this.avisa(e.workspaceId, { tipo: 'tarefa', tarefa: c })
+      }
+      return
+    }
     if (t.continuar && abertos.length && t.voltas < MAX_VOLTAS_TAREFA && !agente.pausado) {
+      this.marcaDaVolta.set(t.id, marca)
       const x = this.db.atualizaTarefa(t.id, { voltas: t.voltas + 1, estado: 'fazendo' })
       if (x) this.avisa(e.workspaceId, { tipo: 'tarefa', tarefa: x })
       const proximo = abertos[0] as ItemPlano
@@ -3119,6 +3300,8 @@ export class Motor {
       const ws = this.db.workspace(ap.workspaceId)
       const min = ws?.ajustes.autonomia.expiraEm
       if (!min || t - ap.criadoEm < min * 60_000) continue
+      // "assuma a minha tela" espera a pessoa chegar: quando ela fizer, o agente acorda
+      if (pedeUmaPessoa(ap.ferramenta)) continue
       this.expira(ap.id, t)
     }
   }
@@ -3221,10 +3404,27 @@ export function indiceDaMemoria(textos: string[]) {
   return { mostra, fora: textos.length - mostra.length }
 }
 
+/** O texto de um pedido de ok: diz o quê, em vez de só "preciso do seu ok". */
+export function textoDoPedido(quantos: number, titulo: string) {
+  // corta espaço e ponto do fim sem regex: "[\\s.]+$" fica lento num título cheio de espaços
+  let fim = Math.min(titulo.length, 400)
+  while (fim > 0 && /[\s.]/.test(titulo[fim - 1] as string)) fim--
+  const oQue = titulo.slice(0, Math.min(fim, 160))
+  if (!oQue)
+    return quantos > 1 ? `Preciso do seu ok em ${quantos} pedidos.` : 'Preciso do seu ok para continuar.'
+  return quantos > 1
+    ? `Preciso do seu ok em ${quantos} pedidos. O último: ${oQue}.`
+    : `Preciso do seu ok: ${oQue}.`
+}
+
 /** A linha que diz ao agente onde estão os anexos de uma mensagem, na pasta dele. */
 export function linhaDeAnexos(partes: Parte[]) {
   const as = partes.filter((p): p is Extract<Parte, { tipo: 'anexo' }> => p.tipo === 'anexo')
-  if (!as.length) return ''
+  const entregas = partes
+    .filter((p): p is Extract<Parte, { tipo: 'entrega' }> => p.tipo === 'entrega')
+    .map((p) => `${caminhoEntregaRecebida(p)} (${p.titulo})`)
+  const linhaEntregas = entregas.length ? `[Entregas na sua pasta: ${entregas.join('; ')}]` : ''
+  if (!as.length) return linhaEntregas
   const um = (a: (typeof as)[number]) => {
     const base = `${caminhoRecebido(a)} (${a.mime}, ${tamanhoLegivel(a.tamanho)})`
     if (!a.voz) return base
@@ -3234,5 +3434,5 @@ export function linhaDeAnexos(partes: Parte[]) {
       ? `${base}, mensagem de voz de ${seg}s; o texto da mensagem é o que foi dito`
       : `${base}, mensagem de voz de ${seg}s sem transcrição: diga que não conseguiu ouvir e peça por escrito`
   }
-  return `[Anexos na sua pasta: ${as.map(um).join('; ')}]`
+  return [`[Anexos na sua pasta: ${as.map(um).join('; ')}]`, linhaEntregas].filter(Boolean).join('\n')
 }

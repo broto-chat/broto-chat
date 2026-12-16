@@ -9,6 +9,7 @@
  *   lê as conversas, decide aprovações e propostas. Cada pedido passa pela própria API, com as
  *   permissões da pessoa: o conector nunca pode mais do que ela na tela.
  */
+import { dataHoraNoFuso, horaNoFuso } from '@broto/tipos'
 import type { Context } from 'hono'
 
 export interface FerramentaMcp {
@@ -197,7 +198,10 @@ export function catalogoDaPessoa(api: Api, nomeDaPessoa: string): CatalogoMcp {
     return r.dados as T
   }
   const workspace = async (ref: unknown) => {
-    const conta = await pega<{ workspaces: { id: string; nome: string }[] }>('GET', '/api/conta')
+    const conta = await pega<{ workspaces: { id: string; nome: string; ajustes?: { fuso?: string } }[] }>(
+      'GET',
+      '/api/conta',
+    )
     const r = String(ref ?? '')
       .trim()
       .toLowerCase()
@@ -222,7 +226,7 @@ export function catalogoDaPessoa(api: Api, nomeDaPessoa: string): CatalogoMcp {
       )
     return a
   }
-  const descreve = (m: MensagemApi, nomes: Map<string, string>) => {
+  const descreve = (m: MensagemApi, nomes: Map<string, string>, fuso = '') => {
     const quem =
       m.autorTipo === 'pessoa'
         ? (nomes.get(m.autorId ?? '') ?? 'pessoa')
@@ -241,7 +245,7 @@ export function catalogoDaPessoa(api: Api, nomeDaPessoa: string): CatalogoMcp {
       )
       .filter(Boolean)
       .join(' ')
-    return `${new Date(m.criadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} ${quem}: ${m.texto}${extras ? ` ${extras}` : ''}`
+    return `${horaNoFuso(m.criadoEm, fuso)} ${quem}: ${m.texto}${extras ? ` ${extras}` : ''}`
   }
   const nomesDo = async (ws: string) => {
     const p = await pega<{ agentes: AgenteApi[]; membros: { id: string; nome: string }[] }>(
@@ -335,7 +339,7 @@ export function catalogoDaPessoa(api: Api, nomeDaPessoa: string): CatalogoMcp {
           const agora = (await pega<AgenteApi[]>('GET', `/api/w/${w.id}/agentes`)).find((x) => x.id === ag.id)
           const parado = !agora || ['parado', 'esperando', 'falhou', 'dormindo'].includes(agora.estado)
           if (ms.length && parado && Date.now() - ultimaMudanca > 2000)
-            return ms.map((m) => descreve(m, nomes)).join('\n')
+            return ms.map((m) => descreve(m, nomes, w.ajustes?.fuso)).join('\n')
         }
         return `${ag.nome} ainda está trabalhando. Leia depois com ler_conversa.`
       },
@@ -353,7 +357,7 @@ export function catalogoDaPessoa(api: Api, nomeDaPessoa: string): CatalogoMcp {
         return (
           ms
             .slice(-Math.min(80, Number(a.limite) || 20))
-            .map((m) => descreve(m, nomes))
+            .map((m) => descreve(m, nomes, w.ajustes?.fuso))
             .join('\n') || 'Conversa vazia.'
         )
       },
@@ -407,7 +411,7 @@ export function catalogoDaPessoa(api: Api, nomeDaPessoa: string): CatalogoMcp {
           ms
             .map(
               (m) =>
-                `- ${new Date(m.criadoEm).toLocaleString('pt-BR')}: ${m.acao} ${m.alvoTipo} ${m.alvoNome}${m.motivo ? ` (${m.motivo})` : ''}`,
+                `- ${dataHoraNoFuso(m.criadoEm, w.ajustes?.fuso ?? '')}: ${m.acao} ${m.alvoTipo} ${m.alvoNome}${m.motivo ? ` (${m.motivo})` : ''}`,
             )
             .join('\n') || 'Nenhuma mudança.'
         )

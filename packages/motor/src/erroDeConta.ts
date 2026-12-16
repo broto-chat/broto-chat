@@ -1,4 +1,4 @@
-import { descreveErro, redige } from '@broto/tipos'
+import { descreveErro, horaNoFuso, quandoNoFuso, redige } from '@broto/tipos'
 
 /**
  * Erros de conta de IA com código e dados. O que chega ao chat é só a mensagem curta em
@@ -31,9 +31,10 @@ export class ErroDeConta extends Error {
   }
 }
 
-function hora(ms: number): string {
+/** A hora da volta no fuso do workspace; sem fuso, a do servidor (UTC), como antes. */
+function hora(ms: number, fuso?: string): string {
   try {
-    return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(ms))
+    return fuso ? quandoNoFuso(ms, fuso) : horaNoFuso(ms, 'UTC')
   } catch {
     return ''
   }
@@ -43,7 +44,12 @@ function hora(ms: number): string {
  * Texto curto em português, sem JSON e sem saída do CLI. Evita as palavras do reenvio
  * automático do motor: esses erros não passam sozinhos em segundos.
  */
-export function mensagemDoErro(codigo: CodigoErroConta, provedor: string, voltaEm?: number): string {
+export function mensagemDoErro(
+  codigo: CodigoErroConta,
+  provedor: string,
+  voltaEm?: number,
+  fuso?: string,
+): string {
   switch (codigo) {
     case 'sem_conta':
       return `Nenhuma conta de IA (${provedor}) conectada. Conecte uma em Configurações › Contas de IA.`
@@ -54,9 +60,9 @@ export function mensagemDoErro(codigo: CodigoErroConta, provedor: string, voltaE
     case 'credito_esgotado':
       return `O crédito da conta de IA (${provedor}) acabou. Adicione crédito ou troque a conta em Configurações › Contas de IA.`
     case 'limite_esgotado': {
-      const h = voltaEm ? hora(voltaEm) : ''
+      const h = voltaEm ? hora(voltaEm, fuso) : ''
       return h
-        ? `O limite de uso da conta de IA (${provedor}) acabou. Volta por volta das ${h}.`
+        ? `O limite de uso da conta de IA (${provedor}) acabou. Volta ${h.includes('às') ? h : `por volta das ${h}`}.`
         : `O limite de uso da conta de IA (${provedor}) acabou. Espere um pouco ou troque a conta.`
     }
     default:

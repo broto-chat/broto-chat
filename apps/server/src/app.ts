@@ -92,6 +92,7 @@ import {
   GRUPOS_FERRAMENTAS,
   gerenciaAgente,
   HABILIDADES_PRONTAS,
+  horaNoFuso,
   type Id,
   INICIADORES,
   INICIADORES_SEM_OLHAR,
@@ -840,11 +841,7 @@ export function criaApp(d: Dependencias) {
   const emSilencio = (p: Preferencias, fuso: string) => {
     const sil = p.notificacoes.silencio
     if (!sil) return false
-    const agora = new Date().toLocaleTimeString('en-GB', {
-      timeZone: fuso,
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+    const agora = horaNoFuso(Date.now(), fuso)
     return sil.de <= sil.ate ? agora >= sil.de && agora < sil.ate : agora >= sil.de || agora < sil.ate
   }
 

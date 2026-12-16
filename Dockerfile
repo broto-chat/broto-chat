@@ -10,6 +10,10 @@ COPY --from=build /app /app
 ENV NODE_ENV=production WEB_DIR=/app/apps/web/dist PORT=3000 DATA_DIR=/dados
 # Sem root (#461): o usuário `bun` (uid 1000, já na imagem base) é dono só de /dados. O código em /app
 # fica do root, só leitura para ele. Criar e dar dono antes do VOLUME faz o volume novo nascer dele.
+# git, gh e Node para os comandos dos agentes: clonar, abrir PR e rodar os projetos (ADR 0062, 0131)
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git gh nodejs npm ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /dados && chown bun:bun /dados
 VOLUME /dados
 USER bun
