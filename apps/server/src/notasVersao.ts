@@ -95,6 +95,10 @@ const NOTAS: Record<string, string[]> = {
     'Instaladores: .dmg no Mac, instalador no Windows e .deb no Linux.',
   ],
   '0.2.18': ['No Mac sem notch, o notch aparece desenhado no topo da tela, no lugar da pílula.'],
+  '0.2.19': [
+    'Sua conta ganha ícones lisos de perfil: escolha a forma e a cor. O padrão é o Broto dourado.',
+    'O workspace mostra a logo do time ou um símbolo próprio, no lugar das iniciais.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
