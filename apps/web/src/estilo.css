@@ -2635,6 +2635,21 @@ kbd {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.url-uma-vez {
+  display: grid;
+  gap: 8px;
+}
+.url-completa {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-controle);
+  background: var(--superficie);
+  font-family: var(--fonte-codigo);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 
 /* ---- apps (conexões por MCP) */
 .icone-app {

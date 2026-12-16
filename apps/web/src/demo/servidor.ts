@@ -930,6 +930,8 @@ function criaRotina(d: Partial<Rotina> & Pick<Rotina, 'agenteId' | 'nome' | 'qua
   return r
 }
 
+const semSegredo = (r: Rotina): Rotina => ({ ...r, token: null })
+
 const comDescricao = (r: Rotina) => ({
   ...r,
   descricao:
@@ -4888,13 +4890,21 @@ function trata(p: Pedido): [number, unknown] {
             instrucao: String(b.instrucao ?? ''),
             conversaId: (b.conversaId as string | null) ?? null,
           })
-          avisa({ tipo: 'rotina', rotina: r })
-          return [201, comDescricao(r)]
+          const url = r.token ? `http://localhost:3000/api/gatilho/${r.token}` : null
+          avisa({ tipo: 'rotina', rotina: semSegredo(r) })
+          return [201, { ...comDescricao(semSegredo(r)), url }]
         }
-        return [200, rotinas.map(comDescricao)]
+        return [200, rotinas.map((x) => comDescricao(semSegredo(x)))]
       }
       const r = exige(rotinas.find((x) => x.id === r3))
       if (r4 === 'execucoes') return [200, execucoes.filter((e) => e.rotinaId === r.id).slice(0, 30)]
+      if (r4 === 'nova-url') {
+        if (r.gatilho !== 'webhook') throw new ErroPedido(400, 'Só rotina por webhook tem endereço.')
+        const token = Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) =>
+          (x % 36).toString(36),
+        ).join('')
+        return [200, { ...comDescricao(semSegredo(r)), url: `http://localhost:3000/api/gatilho/${token}` }]
+      }
       if (r4 === 'rodar') {
         disparaRotina(r, true)
         return [200, { ok: true }]
@@ -4910,8 +4920,8 @@ function trata(p: Pedido): [number, unknown] {
         if ((b.quando || b.ativa) && r.quando !== 'uma vez' && r.gatilho === 'agenda')
           r.proximaEm = proxima(r.quando, agora(), ws.ajustes.fuso)
         if (b.ativa === false) r.proximaEm = r.quando === 'uma vez' ? r.proximaEm : null
-        avisa({ tipo: 'rotina', rotina: r })
-        return [200, comDescricao(r)]
+        avisa({ tipo: 'rotina', rotina: semSegredo(r) })
+        return [200, comDescricao(semSegredo(r))]
       }
       break
     }

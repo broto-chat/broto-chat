@@ -16,7 +16,7 @@ export function Modal({
   titulo: string
   texto?: string
   fecha: () => void
-  children: ReactNode
+  children?: ReactNode
   rodape?: ReactNode
   largura?: 'estreito' | 'medio' | 'largo'
 }) {
@@ -76,7 +76,7 @@ export function Modal({
           </div>
           <BotaoIcone icone="x" rotulo="Fechar" onClick={fecha} />
         </header>
-        <div className="modal-corpo">{children}</div>
+        {children && <div className="modal-corpo">{children}</div>}
         {rodape && <footer className="modal-rodape">{rodape}</footer>}
       </dialog>
     </div>

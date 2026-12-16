@@ -613,7 +613,9 @@ export const api = {
       instrucao: string
       conversaId?: string | null
     },
-  ) => pede<RotinaD>('POST', w(ws, '/rotinas'), d),
+  ) => pede<RotinaD & { url?: string | null }>('POST', w(ws, '/rotinas'), d),
+  novaUrlRotina: (ws: string, id: string) =>
+    pede<RotinaD & { url: string }>('POST', w(ws, `/rotinas/${id}/nova-url`)),
   mudaRotina: (ws: string, id: string, d: Partial<Rotina>) =>
     pede<RotinaD>('PATCH', w(ws, `/rotinas/${id}`), d),
   rodaRotina: (ws: string, id: string) => pede('POST', w(ws, `/rotinas/${id}/rodar`)),
@@ -853,7 +855,6 @@ export const api = {
   ) => pede<Conexao>('PATCH', w(ws, `/conexoes/${id}`), d),
   testaConexao: (ws: string, id: string) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/testar`)),
   apagaConexao: (ws: string, id: string) => pede('DELETE', w(ws, `/conexoes/${id}`)),
-  urlGatilho: (token: string) => `${location.origin}/api/gatilho/${token}`,
 
   // equipe
   criaSetor: (

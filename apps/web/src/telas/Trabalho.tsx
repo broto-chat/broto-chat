@@ -8,6 +8,7 @@ import { Broto } from '../ui/Broto'
 import { Botao, Campo, Etiqueta, hora, Interruptor, quando, Segmentado, Vazio } from '../ui/base'
 import { DataEscolha, Escolha, HoraEscolha, Numero } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
+import { Modal } from '../ui/Modal'
 import { opcoesAgentes } from '../ui/opcoes'
 import { PaginaComAbas } from '../ui/Pagina'
 import { Provas } from '../ui/Provas'
@@ -619,11 +620,12 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
   const [repo, setRepo] = useState('')
   const [instrucao, setInstrucao] = useState('')
   const [erro, setErro] = useState('')
+  const [url, setUrl] = useState<string | null>(null)
   const cria = async (e: FormEvent) => {
     e.preventDefault()
     setErro('')
     try {
-      await api.criaRotina(ws, {
+      const criada = await api.criaRotina(ws, {
         agenteId: agente,
         nome,
         gatilho,
@@ -631,11 +633,13 @@ export function NovaRotina({ agenteId, fecha }: { agenteId?: string; fecha: () =
         ...(gatilho === 'agenda' ? { quando } : {}),
         ...(gatilho === 'github' ? { evento, repo } : {}),
       })
-      fecha()
+      if (criada.url) setUrl(criada.url)
+      else fecha()
     } catch (x) {
       setErro((x as Error).message)
     }
   }
+  if (url) return <UrlUmaVez url={url} fecha={fecha} />
   return (
     <form className="nova-rotina" onSubmit={cria}>
       <div className="grade-2">
@@ -757,7 +761,7 @@ function Rotinas() {
             {r.ativa && r.proximaEm ? ` · próxima ${quando(r.proximaEm)}` : ''}
             {r.ultimaEm ? ` · última ${quando(r.ultimaEm)}` : ''}
           </span>
-          {r.gatilho === 'webhook' && r.token && <EnderecoWebhook token={r.token} />}
+          {r.gatilho === 'webhook' && r.temEndereco && <EnderecoWebhook rotina={r} />}
           {r.aviso && <span className="item-sub aviso-rotina">Não está lendo o GitHub: {r.aviso}</span>}
         </span>
         {/* só o que precisa de atenção ganha selo: a última vez que falhou */}
@@ -1026,28 +1030,105 @@ function SemanaRotinas({ rotinas, fuso }: { rotinas: RotinaD[]; fuso: string }) 
   )
 }
 
-function EnderecoWebhook({ token }: { token: string }) {
+function CopiaUrl({ url, aoCopiar }: { url: string; aoCopiar?: () => void }) {
   const [copiado, setCopiado] = useState(false)
-  const url = api.urlGatilho(token)
+  return (
+    <Botao
+      pequeno
+      icone={copiado ? 'ok' : 'copiar'}
+      onClick={() =>
+        navigator.clipboard
+          ?.writeText(url)
+          .then(() => {
+            setCopiado(true)
+            aoCopiar?.()
+            setTimeout(() => setCopiado(false), 1500)
+          })
+          .catch(() => {})
+      }
+    >
+      {copiado ? 'Copiado' : 'Copiar URL'}
+    </Botao>
+  )
+}
+
+/** A URL do webhook só existe nesta resposta: no banco fica o hash. */
+function UrlUmaVez({ url, fecha, aviso }: { url: string; fecha: () => void; aviso?: string }) {
+  const [copiou, setCopiou] = useState(false)
+  const [duvida, setDuvida] = useState(false)
+  return (
+    <div className="url-uma-vez" role="status">
+      <div className="linha">
+        <p className="campo-rotulo">Copie a URL agora</p>
+        <Etiqueta papel="atencao" icone="aviso">
+          Só aparece agora
+        </Etiqueta>
+      </div>
+      <code className="url-completa">{url}</code>
+      {aviso && <p className="discreto pequeno">{aviso}</p>}
+      <p className="discreto pequeno">Ela não aparece de novo. Se perder, gere uma nova URL.</p>
+      {duvida && !copiou && (
+        <p className="discreto pequeno">Você ainda não copiou. Clique de novo para fechar.</p>
+      )}
+      <div className="linha">
+        <CopiaUrl url={url} aoCopiar={() => setCopiou(true)} />
+        <span className="espaco" />
+        <Botao
+          tipo="principal"
+          icone="ok"
+          onClick={() => {
+            if (!copiou && !duvida) setDuvida(true)
+            else fecha()
+          }}
+        >
+          Já copiei
+        </Botao>
+      </div>
+    </div>
+  )
+}
+
+function EnderecoWebhook({ rotina }: { rotina: RotinaD }) {
+  const ws = useEstado((e) => e.ws) as string
+  const [confirma, setConfirma] = useState(false)
+  const [url, setUrl] = useState<string | null>(null)
+  const [erro, setErro] = useState('')
+  const gera = async () => {
+    setErro('')
+    setConfirma(false)
+    try {
+      setUrl((await api.novaUrlRotina(ws, rotina.id)).url)
+    } catch (x) {
+      setErro(`${(x as Error).message} A URL atual continua valendo.`)
+    }
+  }
+  if (url)
+    return <UrlUmaVez url={url} aviso="O endereço antigo já parou de funcionar." fecha={() => setUrl(null)} />
   return (
     <span className="webhook">
       <Icone nome="link" tamanho={13} />
-      <code title={url}>POST {url.replace(token, `${token.slice(0, 6)}…`)}</code>
-      <button
-        type="button"
-        className="link-botao pequeno"
-        onClick={() =>
-          navigator.clipboard
-            ?.writeText(url)
-            .then(() => {
-              setCopiado(true)
-              setTimeout(() => setCopiado(false), 1500)
-            })
-            .catch(() => {})
-        }
-      >
-        {copiado ? 'Copiado' : 'Copiar endereço'}
+      <span>Endereço secreto guardado. Não aparece de novo.</span>
+      <button type="button" className="link-botao pequeno" onClick={() => setConfirma(true)}>
+        Gerar nova URL
       </button>
+      {erro && <span className="erro-texto">{erro}</span>}
+      {confirma && (
+        <Modal
+          titulo="Gerar nova URL?"
+          texto="A URL atual para de funcionar na hora. Quem a usa precisa trocar."
+          fecha={() => setConfirma(false)}
+          rodape={
+            <>
+              <Botao tipo="fantasma" onClick={() => setConfirma(false)}>
+                Cancelar
+              </Botao>
+              <Botao tipo="principal" onClick={gera}>
+                Gerar nova URL
+              </Botao>
+            </>
+          }
+        />
+      )}
     </span>
   )
 }
