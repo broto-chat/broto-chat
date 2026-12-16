@@ -61,6 +61,13 @@ const NOTAS: Record<string, string[]> = {
     'O notch ganhou movimento: a ilha abre com mola, os Brotos deslizam entre as vistas e cada cartão tem a sua cor.',
     'Conta Claude no limite agora diz quando volta e passa para a próxima conta; vídeos e zips entregues abrem certo.',
   ],
+  '0.2.12': [
+    'App de celular para iPhone e Android: conversas ao vivo, Caixa com aprovar, agentes, tarefas e avisos, com o Broto igual ao do computador.',
+    'Traga o seu time de outro gerenciador ou os agentes do Claude Code, em Configurações › Trazer e levar o time.',
+    'Rotinas disparadas por eventos do GitHub, e mensagem agendada para sair no horário que você escolher.',
+    'Laço do projeto no painel Operação: o que entrou, o que voltou e quanto demorou, por repositório.',
+    'Exporte a conversa em Markdown, e o app do computador ganhou ícone novo.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
