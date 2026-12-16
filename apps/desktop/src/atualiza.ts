@@ -19,7 +19,7 @@ import { config, salva } from './config'
 import { confereSoma } from './verifica'
 import { aceitaDeNovo, desfeitaDepoisDeTentar, recusa, recusasValendo, valeInstalar } from './versoes'
 
-export const REPO = 'enrick-dev/broto-chat'
+export const REPO = 'broto-chat/broto-chat'
 const plataforma = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux'
 const marca = () => join(app.getPath('userData'), 'atualizacao.json')
 

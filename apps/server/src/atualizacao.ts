@@ -21,7 +21,7 @@ import { comparaVersao } from './saude'
 
 export type { EstadoAtualizacao, ModoInstalacao }
 
-export const REPO = 'enrick-dev/broto-chat'
+export const REPO = 'broto-chat/broto-chat'
 /** O atualizador instalado pelo instalar.sh; sem ele, a tela mostra o comando. */
 export const UNIDADE_ATUALIZADOR = '/etc/systemd/system/broto-chat-atualiza.path'
 export const COMANDO_VPS = `curl -fsSL https://raw.githubusercontent.com/${REPO}/main/instalar.sh | sudo sh -s -- --atualizar`

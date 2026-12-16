@@ -6,7 +6,7 @@
  */
 
 export const INSTALAR_SERVIDOR =
-  'curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh'
+  'curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh'
 
 export type JeitoDeAcesso = 'dominio' | 'tailscale' | 'tunel'
 

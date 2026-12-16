@@ -1,5 +1,5 @@
 /** Instalação guiada do servidor (#483): monta o comando do instalador da VPS (docs/vps.md). */
-const INSTALADOR = 'curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh'
+const INSTALADOR = 'curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh'
 
 export type ModoInstalacao = 'dominio' | 'tailscale'
 

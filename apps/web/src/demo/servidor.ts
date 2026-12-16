@@ -1846,12 +1846,12 @@ function planeja(e: Execucao, a: Agente): Plano {
         aprova: {
           ferramenta: `${gh.slug}__create_issue`,
           titulo: `${gh.nome}: Criar issue`,
-          resumo: `repo: enrick-dev/broto-chat\ntítulo: ${titulo}`,
+          resumo: `repo: broto-chat/broto-chat\ntítulo: ${titulo}`,
           risco: 'medio',
-          argumentos: { repo: 'enrick-dev/broto-chat', title: titulo },
+          argumentos: { repo: 'broto-chat/broto-chat', title: titulo },
         },
         conclui: () => ({
-          texto: `Abri a issue **#58 ${titulo}** no enrick-dev/broto-chat e marquei com o rótulo \`beta\`.`,
+          texto: `Abri a issue **#58 ${titulo}** no broto-chat/broto-chat e marquei com o rótulo \`beta\`.`,
         }),
       }
     }
@@ -1859,7 +1859,7 @@ function planeja(e: Execucao, a: Agente): Plano {
       passos: [`${gh.nome}: Buscar issues`, `${gh.nome}: Ler pull request`],
       conclui: () => ({
         texto:
-          'No **enrick-dev/broto-chat** agora:\n\n- **#57** Composer some atrás do teclado no iPhone · fechada ontem pelo PR #61\n- **#55** Arrastar e soltar no quadro · PR #63 aberto, testes passando\n- **#52** Convites por e-mail · sem dono\n\nO PR #63 está pronto para revisão. Quer que eu comente nele?',
+          'No **broto-chat/broto-chat** agora:\n\n- **#57** Composer some atrás do teclado no iPhone · fechada ontem pelo PR #61\n- **#55** Arrastar e soltar no quadro · PR #63 aberto, testes passando\n- **#52** Convites por e-mail · sem dono\n\nO PR #63 está pronto para revisão. Quer que eu comente nele?',
       }),
     }
   }
@@ -3721,7 +3721,7 @@ const atualizacaoDemo = {
     versao: '0.3.0',
     notas:
       '## Novidades\n- Integrações: apps de fora escrevem nos canais\n- Agentes conversam e perguntam com opções\n- Contas Claude por login, com rodízio',
-    endereco: 'https://github.com/enrick-dev/broto-chat/releases',
+    endereco: 'https://github.com/broto-chat/broto-chat/releases',
     publicadaEm: null,
   },
   procurouEm: Date.now() - 40 * 60_000,

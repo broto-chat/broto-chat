@@ -7,7 +7,7 @@ clique, ou sozinha de madrugada.
 ## Instalar
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sh
+curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sh
 ```
 
 Sem opção nenhuma, o servidor escuta só em `127.0.0.1` e nenhuma porta é aberta. No fim o instalador
@@ -82,7 +82,7 @@ Para desligar, use o interruptor em Configurações › Servidor.
 ### Pelo terminal
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/enrick-dev/broto-chat/main/instalar.sh | sudo sh -s -- --atualizar
+curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sudo sh -s -- --atualizar
 ```
 
 É o mesmo que o botão faz. Para voltar a uma versão específica, some `--versao 0.2.0`.
