@@ -12,13 +12,24 @@ texto. A interface em volta é neutra (grafite), para o Broto e o que precisa de
 ### Como chegamos aqui
 
 1. O mascote passou por uma pelúcia de feltro, um gato de voxel e um ícone de vidro azul.
-2. Em dezembro de 2026 virou a flor de vidro de seis pétalas. É a forma definitiva; roupas e
-   acessórios ficaram de fora.
+2. Em dezembro de 2026 virou a flor de vidro de seis pétalas. É a forma definitiva. Roupas
+   ficaram de fora; chapéus entraram como modelos 3D que acompanham cada gesto e olhar sem cobrir
+   os olhos. No broto.chat, hoje, o gorro de Natal e o chapéu de bruxa (`CHAPEUS_BROTO`).
 3. O ouro venceu porque o Broto amarelo lembra uma estrelinha. Houve a ideia de renomear com tema
    de astronomia; o nome Broto ficou.
 4. A marca nasceu de um estudo de identidade para um produto de "funcionário de IA com computador
    próprio" (ver [pesquisa/concorrentes.md](pesquisa/concorrentes.md)). O nome e o mascote são
    marcas e ficam fora da licença do código ([NOTICE](../NOTICE)).
+
+### Ícone e logo
+
+- **Ícone dos apps** (Mac, Windows, Linux, iOS e Android): o Broto espiando, inclinado, saindo de
+  baixo da placa grafite (ADR 0125). Fontes em `apps/desktop/recursos/` e `apps/mobile/assets/`.
+- **Logo com o nome:** o Broto espiando ao lado de "broto.chat" em Inter peso 500, com "chat" em
+  cinza e o ponto em forma de Broto, em ouro (ADR 0127). Duas versões em
+  [marca/](marca/): `broto-chat-escuro.svg` (para fundo escuro) e `broto-chat-claro.svg` (para
+  fundo claro, com o ouro mais fundo).
+- **Logo sem nome:** o Broto inteiro, de frente, sobre a placa ou solto.
 
 ## O mascote no produto
 

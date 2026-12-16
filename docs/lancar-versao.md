@@ -1,0 +1,64 @@
+# Lançar uma versão
+
+Uma versão sai de uma tag `v*` na `main`. O pipeline `.github/workflows/lancamento.yml` empacota
+tudo e publica a release. Para conferir uma release depois de publicada, veja
+[verificar-lancamento.md](verificar-lancamento.md).
+
+## Passo a passo
+
+1. **PR da versão**, a partir da `main` atualizada, mudando:
+   - `version` no `package.json` da raiz e no `apps/desktop/package.json` (os dois iguais);
+   - a linha do workspace `@broto/desktop` no `bun.lock`;
+   - uma entrada nova em `apps/server/src/notasVersao.ts`, com até três frases curtas que a pessoa
+     lê depois de atualizar (sem travessão).
+2. **Merge do PR.**
+3. **Só depois do merge, a tag**, no commit em que a versão já mudou:
+
+   ```sh
+   git checkout main && git pull --ff-only
+   grep '"version"' package.json        # tem que mostrar a versão nova
+   git tag v0.2.18 && git push origin v0.2.18
+   ```
+
+A tag criada antes do merge aponta para um commit com a versão antiga, e o primeiro passo do
+pipeline recusa ("a tag bate com a versão do app"). Para refazer, apague a tag e crie de novo
+depois do merge:
+
+```sh
+git push origin :refs/tags/v0.2.18 && git tag -d v0.2.18
+```
+
+Mais de três tags enviadas de uma vez não disparam o pipeline; envie uma por vez.
+
+## O que o pipeline faz
+
+| Job | O que sai | Quando |
+|---|---|---|
+| `servidor-e-pc` | Servidor para VPS (x64 e arm64), app de Windows e Linux (`.zip`), instalador do Windows (`-setup.exe`), `.deb`, SBOM. Sobe o servidor do próprio pacote e confere `/api/health`. | Sempre |
+| `imagem` | Imagem Docker `ghcr.io/broto-chat/broto-chat` (amd64 e arm64), com a versão e `latest`. | Sempre; só publica em tag |
+| `mac` | App de Mac (`.zip` e `.dmg`, Apple Silicon e Intel), com o ajudante do notch. Com os segredos da Apple, assinado e notarizado (ADR 0043); sem eles, ad-hoc. | Sempre; pode falhar sem travar o resto |
+| `publica` | Cria a release com os arquivos, o `SHA256SUMS` e as notas: primeiro "Instalar" (`scripts/notasDeInstalacao.ts`), depois as notas que o GitHub gera. | Em tag, depois de `servidor-e-pc` |
+| `publica-mac` | Põe os arquivos do Mac na release e refaz o `SHA256SUMS`. | Em tag, se o `mac` deu certo |
+
+Os `.zip` são os que o app baixa para se atualizar sozinho; os instaladores (`.dmg`,
+`-setup.exe`, `.deb`) são o que a pessoa baixa na primeira vez (ADR 0129).
+
+Teste de fumaça sem publicar: aba Actions › lançamento › **Run workflow**.
+
+## Quando algo falha
+
+| Sintoma | Causa e o que fazer |
+|---|---|
+| `servidor-e-pc` para em "a tag bate com a versão do app" | A tag foi criada antes do merge da versão. Apague e crie de novo (acima). |
+| `imagem` falha com `permission_denied: read_package` | O pacote `broto-chat` no GitHub não dá escrita a este repositório. Na página do pacote › Package settings › Manage Actions access, adicione `broto-chat/broto-chat` com o papel Write e rode de novo. |
+| `imagem` falha ao baixar o BuildKit ("authentication required") | O Docker Hub recusou o download anônimo. Rode o job de novo. O builder já baixa as imagens pelo espelho `mirror.gcr.io`, o que evita a maioria dessas recusas. |
+| `mac` fica na fila sem começar | Fila das máquinas de Mac do GitHub. Espere ou cancele e rode de novo. Se não sair, confira em Settings › Actions da organização se as máquinas do GitHub estão liberadas. |
+| `mac` falha em "assinatura da Apple ligada?" | Há `MAC_TEAM_ID` sem os segredos da Apple: numa tag, o Mac não sai ad-hoc por engano. Ponha os segredos no ambiente `lancamento-mac` ou tire a variável. |
+
+## Depois de publicar
+
+- O app de computador e os servidores `vps` acham a versão nova sozinhos: avisam e instalam de
+  madrugada, se nenhum agente estiver trabalhando.
+- Instalações de antes da 0.2.15 ainda procuram o repositório antigo e precisam de uma
+  atualização à mão, uma vez: no Mac e no Windows, baixando o instalador; numa VPS, com
+  `curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sudo sh -s -- --atualizar`.

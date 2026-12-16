@@ -42,6 +42,11 @@ Os três últimos precisam passar antes de abrir o pull request.
 - Quem mantém o projeto revisa e faz o merge. Não faça merge do próprio pull request.
 - Ao abrir o primeiro pull request, você concorda com o [acordo de contribuição](CLA.md).
 
+## Lançar uma versão
+
+Quem mantém o projeto lança: PR da versão, merge e só então a tag `v*`. O passo a passo, o que
+o pipeline publica e o que fazer quando algo falha estão em [docs/lancar-versao.md](docs/lancar-versao.md).
+
 ## Texto e design
 
 Português, curto, direto, sem travessão. Cores e fontes só de `packages/tokens`. Veja

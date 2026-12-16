@@ -173,7 +173,7 @@
       "id": "ajustes-apps",
       "nome": "Apps",
       "rota": "/ajustes/apps",
-      "oQue": "Conectar GitHub, Google, Slack e outros."
+      "oQue": "Loja de apps e servidores MCP: conectar várias contas, reconectar, cabeçalhos e quem usa cada um."
     },
     {
       "id": "ajustes-maquinas",
@@ -228,6 +228,18 @@
       "nome": "Workspace",
       "rota": "/ajustes/workspace",
       "oQue": "Nome, cor e marca do espaço."
+    },
+    {
+      "id": "ajustes-computador",
+      "nome": "Este computador",
+      "rota": "/ajustes/computador",
+      "oQue": "No app de computador: permissões, quem usa o computador, cópias, atualização e o notch."
+    },
+    {
+      "id": "ajustes-servidor",
+      "nome": "Servidor",
+      "rota": "/ajustes/servidor",
+      "oQue": "Saúde do servidor: versão, cópia, HTTPS e disco, com o que fazer em cada problema."
     },
     {
       "id": "uso",
