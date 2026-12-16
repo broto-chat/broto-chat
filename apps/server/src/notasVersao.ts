@@ -89,6 +89,11 @@ const NOTAS: Record<string, string[]> = {
     'O notch mostra o workspace aberto no app e avisa na hora quando o braço direito não consegue responder.',
     'O notch aparece em todas as telas, e nos ajustes você escolhe em quais.',
   ],
+  '0.2.17': [
+    'Apps: conecte outra conta do mesmo app, reconecte sem perder quem usa e mande cabeçalhos extras.',
+    'Datadog na loja de apps, e o token do GitHub com o botão Criar token.',
+    'Instaladores: .dmg no Mac, instalador no Windows e .deb no Linux.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
