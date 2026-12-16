@@ -18,6 +18,7 @@ import {
 } from './equipe'
 import { type Mudanca, type Proposta, sugereNomes } from './gestao'
 import type { Escopo } from './visibilidade'
+import type { MotorVoz } from './voz'
 
 export type Id = string
 
@@ -131,6 +132,8 @@ export interface AjustesWorkspace {
   simbolo?: string | null
   /** a logo do time (data URL pequena); quando há, aparece no lugar do símbolo */
   logo?: string | null
+  /** quem transforma a fala em texto; sem valor, o automático (segredos VOZ_* ou a conta OpenAI) */
+  voz?: MotorVoz | null
 }
 
 /** SSO por OIDC (Google Workspace, Microsoft Entra, Okta…). O segredo fica cifrado, fora daqui. */
@@ -2161,6 +2164,7 @@ export * from './rotinaGithub'
 export * from './segredo'
 export * from './skill'
 export * from './visibilidade'
+export * from './voz'
 
 /** Versão nova do servidor (ADR 0058): o que a tela de Servidor e a faixa de aviso mostram. */
 export type ModoInstalacao = 'vps' | 'docker' | 'nenhum'

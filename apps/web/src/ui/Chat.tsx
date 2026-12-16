@@ -4,6 +4,7 @@ import {
   type Aprovacao,
   EMOJIS_DE_REACAO,
   type Execucao,
+  LIMITE_DITADO_MS,
   type Mensagem as Msg,
   type Parte,
   type Passo,
@@ -17,10 +18,12 @@ import { recarrega, useEstado } from '../store'
 import { aprovo, cuidaDe } from '../telas/equipe/comum'
 import { FormAjudaTela } from './AjudaNaTela'
 import { BotaoAprovar, type ComoAprovou } from './BotaoAprovar'
+import { motivoSemVoz, ouve, SEM_SOM } from './BotaoDitar'
 import { acorda, Broto, reage } from './Broto'
 import { hora, iniciais } from './base'
 import { CartaoAprovacao, lembraPendente } from './CartaoAprovacao'
 import { CartaoDelegacao } from './Delegacao'
+import { insereDitado } from './ditado'
 import { ErroConta } from './ErroConta'
 import { DataEscolha, diaIso, Escolha } from './Escolha'
 import { CartaoProposta } from './Gestao'
@@ -806,7 +809,11 @@ export function CampoMensagem({
   agenda,
 }: {
   para: string
-  envia: (t: string, anexos?: string[], voz?: { anexo: string; duracaoMs: number }) => Promise<void>
+  envia: (
+    t: string,
+    anexos?: string[],
+    voz?: { anexo: string; duracaoMs: number; transcricao?: string },
+  ) => Promise<void>
   /** enviar depois: o servidor manda no horário, como a pessoa; sem isto, o campo não agenda */
   agenda?: ((t: string, quando: number) => Promise<void>) | undefined
   /** sobe um arquivo para a conversa (ADR 0068); sem isto, o campo não anexa */
@@ -851,13 +858,70 @@ export function CampoMensagem({
     }
   }
   const prontos = pendentes.filter((p) => p.estado === 'pronto' && p.id).map((p) => p.id as string)
-  // mensagem de voz (ADR 0077): grava, sobe como anexo e manda; o servidor transcreve
+  // a fala vira texto: o microfone dita no campo; a mensagem de voz, com o áudio, fica no +
+  const ws = useEstado((e) => e.ws)
   const gravador = useGravador()
+  const [gravandoPara, setGravandoPara] = useState<'ditado' | 'voz'>('ditado')
+  const [transcrevendo, setTranscrevendo] = useState(false)
+  // onde o cursor estava ao começar a ditar: o texto entra ali
+  const selecao = useRef<[number, number] | null>(null)
+  const grava = async (para: 'ditado' | 'voz') => {
+    setErro('')
+    if (!ws) return
+    if (para === 'ditado') {
+      // antes de abrir o microfone: sem motor de voz, falar não adianta
+      const motivo = await motivoSemVoz(ws)
+      if (motivo) {
+        setErro(motivo)
+        return
+      }
+      const el = ref.current
+      selecao.current = el ? [el.selectionStart, el.selectionEnd] : null
+    }
+    setGravandoPara(para)
+    await gravador
+      .comeca(para === 'ditado' ? LIMITE_DITADO_MS : undefined)
+      .catch((e) => setErro((e as Error).message))
+  }
+  const terminaDitado = async () => {
+    const g = await gravador.para()
+    if (!g) {
+      setErro(SEM_SOM)
+      return
+    }
+    if (g.duracaoMs < 700) {
+      setErro('Áudio curto demais. Fale de novo.')
+      return
+    }
+    setTranscrevendo(true)
+    try {
+      const dito = ws ? await ouve(ws, g.audio, g.duracaoMs) : ''
+      if (!dito.trim()) {
+        setErro('Não deu para entender. Fale de novo, mais perto do microfone.')
+        return
+      }
+      const [inicio, fim] = selecao.current ?? [texto.length, texto.length]
+      const r = insereDitado(texto, dito, inicio, fim)
+      setTexto(r.texto)
+      requestAnimationFrame(() => {
+        ref.current?.focus()
+        ref.current?.setSelectionRange(r.cursor, r.cursor)
+      })
+    } catch (e) {
+      setErro((e as Error).message)
+    } finally {
+      setTranscrevendo(false)
+    }
+  }
+  // mensagem de voz: sobe o áudio e, junto, transcreve pelo ditado; sem ditado, o servidor tenta
   const mandaVoz = async () => {
     if (!anexa) return
     setErro('')
     const g = await gravador.para()
-    if (!g) return
+    if (!g) {
+      setErro(SEM_SOM)
+      return
+    }
     if (g.duracaoMs < 700) {
       setErro('Áudio curto demais. Grave de novo.')
       return
@@ -865,15 +929,21 @@ export function CampoMensagem({
     setEnviando(true)
     try {
       const ext = g.audio.type.includes('mp4') ? 'm4a' : g.audio.type.includes('ogg') ? 'ogg' : 'webm'
-      const a = await anexa(new File([g.audio], `voz.${ext}`, { type: g.audio.type.split(';')[0] }))
-      await envia('', [a.id], { anexo: a.id, duracaoMs: g.duracaoMs })
+      const [a, dito] = await Promise.all([
+        anexa(new File([g.audio], `voz.${ext}`, { type: g.audio.type.split(';')[0] })),
+        ws ? ouve(ws, g.audio, g.duracaoMs).catch(() => '') : '',
+      ])
+      await envia('', [a.id], {
+        anexo: a.id,
+        duracaoMs: g.duracaoMs,
+        ...(dito.trim() ? { transcricao: dito.trim() } : {}),
+      })
     } catch (e) {
       setErro((e as Error).message)
     } finally {
       setEnviando(false)
     }
   }
-  const podeGravar = Boolean(anexa) && !texto.trim() && !pendentes.length
   const subindo = pendentes.some((p) => p.estado === 'subindo')
   // o Broto do agente acompanha o campo (#420); o texto só é lido aqui, nada vai para log
   const agenteId = agente?.id
@@ -1112,21 +1182,40 @@ export function CampoMensagem({
                   <Icone nome="arquivo" tamanho={15} /> Anexar arquivos
                 </button>
               )}
+              {anexa && !texto.trim() && !pendentes.length && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMais(false)
+                    grava('voz')
+                  }}
+                >
+                  <Icone nome="mic" tamanho={15} /> Mensagem de voz
+                </button>
+              )}
             </div>
           )}
         </div>
         {gravador.gravando && (
           <div className="gravando" role="status" aria-live="polite">
             <span className="ponto-gravando" aria-hidden="true" />
-            <span>Gravando {relogio(gravador.decorrido)}</span>
+            <span>
+              {gravandoPara === 'ditado' ? 'Ouvindo' : 'Gravando'} {relogio(gravador.decorrido)}
+            </span>
             <span className="espaco" />
             <button type="button" className="gravando-cancelar" onClick={gravador.cancela}>
               Cancelar
             </button>
           </div>
         )}
+        {transcrevendo && (
+          <div className="gravando" role="status" aria-live="polite">
+            <span className="girando pequeno" aria-hidden="true" />
+            <span>Transcrevendo…</span>
+          </div>
+        )}
         <textarea
-          hidden={gravador.gravando}
+          hidden={gravador.gravando || transcrevendo}
           ref={ref}
           rows={1}
           value={texto}
@@ -1154,22 +1243,35 @@ export function CampoMensagem({
           aria-controls={sugestoes.length > 0 || skills.length > 0 ? 'sugestoes-campo' : undefined}
           aria-activedescendant={sugestoes.length > 0 || skills.length > 0 ? `sugestao-${sel}` : undefined}
         />
-        {gravador.gravando ? (
-          <button type="button" className="campo-enviar" aria-label="Enviar áudio" onClick={mandaVoz}>
-            <Icone nome="enviar" tamanho={16} />
-          </button>
-        ) : podeGravar && !(trabalhando && parar) ? (
+        {!gravador.gravando && !transcrevendo && ws && (
           <button
             type="button"
             className="campo-enviar microfone"
-            aria-label="Gravar mensagem de voz"
-            title="Gravar mensagem de voz"
+            aria-label="Ditar"
+            title="Ditar: fale e o texto entra no campo"
             disabled={enviando}
-            onClick={() => gravador.comeca().catch((e) => setErro((e as Error).message))}
+            onClick={() => grava('ditado')}
           >
             <Icone nome="mic" tamanho={16} />
           </button>
-        ) : trabalhando && !texto.trim() && !pendentes.length && parar ? (
+        )}
+        {gravador.gravando ? (
+          gravandoPara === 'ditado' ? (
+            <button
+              type="button"
+              className="campo-enviar"
+              aria-label="Terminar e transcrever"
+              title="Terminar e transcrever"
+              onClick={terminaDitado}
+            >
+              <Icone nome="ok" tamanho={16} />
+            </button>
+          ) : (
+            <button type="button" className="campo-enviar" aria-label="Enviar áudio" onClick={mandaVoz}>
+              <Icone nome="enviar" tamanho={16} />
+            </button>
+          )
+        ) : transcrevendo ? null : trabalhando && !texto.trim() && !pendentes.length && parar ? (
           <button
             type="button"
             className="campo-enviar parar"

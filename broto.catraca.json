@@ -17,6 +17,7 @@
     "packages/motor/src/ferramentas.ts": 2,
     "packages/motor/src/provedores/claudeCode.ts": 2
   },
+  "hora-no-fuso": {},
   "cor-so-por-token": {
     "apps/web/src/demo/instala.ts": 13,
     "apps/web/src/entrada.css": 3,
@@ -106,7 +107,7 @@
     "apps/maquina/src/arquivos.ts": 1,
     "apps/maquina/src/baixados.ts": 1,
     "apps/maquina/src/retratos.ts": 1,
-    "apps/server/src/app.ts": 37,
+    "apps/server/src/app.ts": 36,
     "apps/server/src/atualizacao.ts": 1,
     "apps/server/src/eventos.ts": 1,
     "apps/server/src/githubApp.ts": 2,
@@ -134,7 +135,7 @@
     "apps/web/src/telas/servidor/Atualizacao.tsx": 1,
     "apps/web/src/telas/servidor/atualizacaoTexto.ts": 1,
     "apps/web/src/ui/AjudaNaTela.tsx": 1,
-    "apps/web/src/ui/Chat.tsx": 4,
+    "apps/web/src/ui/Chat.tsx": 3,
     "apps/web/src/ui/PreviaLink.tsx": 1,
     "apps/web/src/ui/acentoWorkspace.ts": 1,
     "apps/web/src/ui/gravador.ts": 1,
