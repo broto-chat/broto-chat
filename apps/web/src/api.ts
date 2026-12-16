@@ -400,6 +400,21 @@ export const api = {
   salvaPreferencias: (ws: string, p: Preferencias) => pede<Preferencias>('PUT', w(ws, '/preferencias'), p),
   /** O Broto da pessoa (#789, ADR 0048): vale em todos os workspaces, app e notch */
   urlExportar: (ws: string) => `/api${w(ws, '/exportar')}`,
+  /** a conversa (ou uma thread) em Markdown, para baixar */
+  urlExportaConversa: (ws: string, conversaId: string, threadId?: string) =>
+    `/api${w(ws, `/conversas/${conversaId}/exportar`)}${threadId ? `?thread=${encodeURIComponent(threadId)}` : ''}`,
+  /** baixa o Markdown da conversa; erro do servidor vira ErroApi, para a tela dizer o que houve */
+  baixaConversa: async (ws: string, conversaId: string, threadId?: string) => {
+    const r = await fetch(api.urlExportaConversa(ws, conversaId, threadId), { credentials: 'same-origin' })
+    if (!r.ok) throw new ErroApi(r.status, 'Não deu para baixar. Tente de novo.')
+    const nome = /filename\*=UTF-8''([^;]+)/.exec(r.headers.get('content-disposition') ?? '')?.[1]
+    const url = URL.createObjectURL(await r.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = nome ? decodeURIComponent(nome) : 'conversa.md'
+    a.click()
+    URL.revokeObjectURL(url)
+  },
   urlRelatorioErros: (ws: string) => `/api${w(ws, '/erros/relatorio')}`,
   previaTime: (ws: string, arquivo: unknown, escolha?: string[]) =>
     pede<PreviaTime>('POST', w(ws, '/time/previa'), { arquivo, ...(escolha ? { escolha } : {}) }),

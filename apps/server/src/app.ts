@@ -67,6 +67,7 @@ import {
   chaveApp,
   confereSensivel,
   contaEnquete,
+  conversaEmMarkdown,
   criaCiclo,
   custo,
   DELEGACAO_ABERTA,
@@ -3805,6 +3806,79 @@ export function criaApp(d: Dependencias) {
         ...(antes ? { antes: Number(antes) } : {}),
       }),
     )
+  })
+
+  // a conversa (ou uma thread dela) em Markdown, para guardar ou colar em outro lugar
+  w.get('/conversas/:id/exportar', (c) => {
+    const ws = c.get('workspace')
+    const conv = conversaVisivel(c, c.req.param('id'))
+    const thread = c.req.query('thread') || null
+    let ms: Mensagem[]
+    if (thread) {
+      const raiz = db.mensagem(thread)
+      if (!raiz || raiz.conversaId !== conv.id) throw new ErroPedido(404, 'Thread não encontrada.')
+      ms = db.mensagens(conv.id, { threadId: thread })
+    } else {
+      // da mais antiga para a mais nova, em páginas, até 10 mil
+      ms = []
+      let antes: number | undefined
+      while (ms.length < 10_000) {
+        const pagina = db.mensagens(conv.id, { ...(antes ? { antes } : {}), limite: 500 })
+        ms = [...pagina, ...ms]
+        if (pagina.length < 500) break
+        antes = pagina[0]?.criadoEm
+      }
+    }
+    const nomes = new Map<string, string>()
+    const autor = (m: Mensagem) => {
+      const k = `${m.autorTipo}:${m.autorId}`
+      if (!nomes.has(k))
+        nomes.set(
+          k,
+          (m.autorTipo === 'pessoa' && m.autorId && db.pessoa(m.autorId)?.nome) ||
+            (m.autorTipo === 'agente' && m.autorId && db.agente(m.autorId)?.nome) ||
+            (m.autorTipo === 'integracao' && m.autorId && db.integracao(m.autorId)?.nome) ||
+            (m.autorTipo === 'sistema' ? 'broto' : 'alguém'),
+        )
+      return nomes.get(k) as string
+    }
+    const agente = conv.agenteId ? db.agente(conv.agenteId) : null
+    const nomeConv =
+      conv.tipo === 'canal'
+        ? `#${conv.nome}`
+        : agente
+          ? `Conversa com ${agente.nome}`
+          : conv.nome || 'Conversa'
+    const md = conversaEmMarkdown({
+      titulo: thread ? `Thread em ${nomeConv}` : nomeConv,
+      onde: ws.nome,
+      fuso: ws.ajustes.fuso,
+      exportadaEm: Date.now(),
+      mensagens: ms.map((m) => ({ autor: autor(m), mensagem: m })),
+    })
+    db.registra({
+      workspaceId: ws.id,
+      tipo: 'conversa.exportada',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: `Exportou ${thread ? 'uma thread de ' : ''}${nomeConv} em Markdown`,
+      dados: { conversaId: conv.id, ...(thread ? { threadId: thread } : {}), mensagens: ms.length },
+    })
+    const arquivo = `${
+      nomeConv
+        .replace(/^#/, '')
+        .replace(/[^\p{L}\p{N}._ -]+/gu, '')
+        .trim()
+        .slice(0, 60) || 'conversa'
+    }.md`
+    return new Response(md, {
+      headers: {
+        'content-type': 'text/markdown; charset=utf-8',
+        'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(arquivo)}`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+      },
+    })
   })
 
   w.post('/conversas/:id/lida', (c) => {

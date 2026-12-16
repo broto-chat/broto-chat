@@ -1828,6 +1828,7 @@ body {
 
 /* ---- painel à direita */
 .painel-direito {
+  position: relative;
   flex: none;
   width: 352px;
   display: flex;
@@ -4393,7 +4394,29 @@ button.painel-linha {
   background: transparent;
   color: color-mix(in srgb, var(--texto) 45%, transparent);
 }
-.busca-conversa-abre:hover {
+.busca-conversa-abre.exporta-conversa {
+  right: 86px;
+  text-decoration: none;
+}
+.busca-conversa-abre:disabled {
+  opacity: 0.35;
+}
+.topo-botao-32 {
+  width: 32px;
+  height: 32px;
+}
+.exporta-erro {
+  position: absolute;
+  top: 48px;
+  right: 14px;
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--erro) 12%, var(--fundo));
+  color: var(--texto);
+  font-size: 12.5px;
+}
+.busca-conversa-abre:hover:not(:disabled) {
   background: color-mix(in srgb, var(--texto) 6%, transparent);
   color: var(--texto);
 }

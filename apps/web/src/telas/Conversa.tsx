@@ -428,6 +428,17 @@ export function Conversa({
             <Icone nome="busca" tamanho={15} />
           </button>
         )}
+        {busca === null && (
+          <BaixarConversa
+            ws={ws}
+            conversaId={id}
+            threadId={null}
+            vazia={mensagens.length === 0}
+            className="busca-conversa-abre exporta-conversa"
+            rotulo="Baixar a conversa em Markdown"
+            tamanho={15}
+          />
+        )}
         {busca === null && <SeletorFundo ws={ws} conversaId={id} cor={corDoFundo} />}
         <div
           className="lugar-area fundo-conversa"
@@ -683,6 +694,15 @@ function Thread({
         <span className="painel-titulo">Thread</span>
         <span className="discreto pequeno">{Math.max(0, ms.length - 1)} respostas</span>
         <span className="espaco" />
+        <BaixarConversa
+          ws={ws}
+          conversaId={conversaId}
+          threadId={threadId}
+          vazia={ms.length === 0}
+          className="topo-botao topo-botao-32"
+          rotulo="Baixar a thread em Markdown"
+          tamanho={16}
+        />
         <button type="button" className="topo-botao" aria-label="Fechar thread" onClick={fecha}>
           <Icone nome="x" tamanho={16} />
         </button>
@@ -711,5 +731,54 @@ function Thread({
         />
       </div>
     </aside>
+  )
+}
+
+/** Baixa a conversa (ou thread): sem mensagem fica desligado com a dica; se o servidor falhar, diz numa linha. */
+function BaixarConversa({
+  ws,
+  conversaId,
+  threadId,
+  vazia,
+  className,
+  rotulo,
+  tamanho,
+}: {
+  ws: string
+  conversaId: string
+  threadId: string | null
+  vazia: boolean
+  className: string
+  rotulo: string
+  tamanho: number
+}) {
+  const [falhou, setFalhou] = useState(false)
+  const [baixando, setBaixando] = useState(false)
+  const dica = vazia ? 'Nada para baixar ainda' : rotulo
+  return (
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-label={dica}
+        title={dica}
+        disabled={vazia || baixando}
+        onClick={() => {
+          setFalhou(false)
+          setBaixando(true)
+          api
+            .baixaConversa(ws, conversaId, threadId ?? undefined)
+            .catch(() => setFalhou(true))
+            .finally(() => setBaixando(false))
+        }}
+      >
+        <Icone nome="download" tamanho={tamanho} />
+      </button>
+      {falhou && (
+        <span className="exporta-erro" role="alert">
+          Não deu para baixar. Tente de novo.
+        </span>
+      )}
+    </>
   )
 }
