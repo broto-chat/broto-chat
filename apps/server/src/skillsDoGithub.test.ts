@@ -10,7 +10,7 @@ import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
-import { achaSkills, leLinkDoGithub } from './skillsDoGithub'
+import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
 
 setDefaultTimeout(30_000)
 
@@ -85,6 +85,36 @@ describe('link do GitHub', () => {
   test('um link para o arquivo traz só ele', async () => {
     const a = await achaSkills({ dono: 'time', repo: 'skills', ref: 'v2', caminho: 'unica/SKILL.md' }, falso)
     expect(a.skills.map((s) => s.nome)).toEqual(['unica'])
+  })
+})
+
+describe('cota do GitHub', () => {
+  const tree = {
+    tree: [1, 2, 3, 4].map((n) => ({ path: `.claude/agents/a${n}.md`, type: 'blob' })),
+  }
+  const link = { dono: 'time', repo: 'x', ref: 'main', caminho: '' }
+  const todos = () => true
+
+  test('quando a cota acaba no meio, para de pedir e devolve o que leu', async () => {
+    const pedidosCru: string[] = []
+    const busca = (async (url: string | URL | Request) => {
+      const u = String(url)
+      if (u.includes('/git/trees/')) return new Response(JSON.stringify(tree))
+      pedidosCru.push(u)
+      return pedidosCru.length <= 2 ? new Response('oi') : new Response('', { status: 429 })
+    }) as typeof fetch
+    const r = await arquivosDoGithub(link, todos, 100, busca)
+    expect(r.arquivos).toHaveLength(2)
+    expect(r.falhas).toHaveLength(1)
+    expect(pedidosCru).toHaveLength(3)
+  })
+
+  test('sem ler nada, o erro da cota sobe', async () => {
+    const busca = (async (url: string | URL | Request) =>
+      String(url).includes('/git/trees/')
+        ? new Response(JSON.stringify(tree))
+        : new Response('', { status: 403 })) as typeof fetch
+    await expect(arquivosDoGithub(link, todos, 100, busca)).rejects.toThrow('limitou')
   })
 })
 

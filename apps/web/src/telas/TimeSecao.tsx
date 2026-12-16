@@ -294,8 +294,8 @@ export function TimeSecao() {
 
           <h3>Trazer do Claude Code</h3>
           <p className="discreto">
-            Os subagentes (.claude/agents) viram agentes; as skills e os comandos de barra viram habilidades;
-            o CLAUDE.md vira uma página do cérebro do time. O resto do projeto não é lido.
+            Subagentes viram agentes; skills, comandos de barra e o CLAUDE.md viram habilidades e memória do
+            time. O resto do projeto não é lido.
           </p>
           <form
             className="linha"
@@ -315,7 +315,7 @@ export function TimeSecao() {
             <Botao tipo="secundario" pequeno icone="busca" type="submit" disabled={ocupado || !link.trim()}>
               Ler do GitHub
             </Botao>
-            <label className="botao botao-fantasma botao-p">
+            <label className="botao botao-fantasma botao-p time-pasta">
               <Icone nome="pasta" tamanho={14} /> Escolher a pasta do projeto
               <input
                 type="file"
@@ -329,10 +329,15 @@ export function TimeSecao() {
               />
             </label>
           </form>
+          {erro && (
+            <p className="erro-texto" role="alert">
+              {erro}
+            </p>
+          )}
         </>
       )}
 
-      {erro && (
+      {erro && previa && (
         <p className="erro-texto" role="alert">
           {erro}
         </p>

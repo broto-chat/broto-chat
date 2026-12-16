@@ -70,6 +70,13 @@ export interface Achados {
 
 type Busca = typeof fetch
 
+/** O GitHub respondeu 403 ou 429: seguir lendo só gasta a cota de quem pediu. */
+export class CotaDoGithub extends Error {
+  constructor() {
+    super('o GitHub limitou as consultas agora; tente daqui a pouco')
+  }
+}
+
 const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto') => {
   const r = await busca(url, {
     headers: { 'user-agent': 'broto.chat', accept: tipo === 'json' ? 'application/vnd.github+json' : '*/*' },
@@ -77,8 +84,7 @@ const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto') => {
     redirect: 'error',
   })
   if (r.status === 404) throw new Error('não achei esse repositório ou caminho (só repositórios públicos)')
-  if (r.status === 403 || r.status === 429)
-    throw new Error('o GitHub limitou as consultas agora; tente daqui a pouco')
+  if (r.status === 403 || r.status === 429) throw new CotaDoGithub()
   if (!r.ok) throw new Error(`o GitHub respondeu ${r.status}`)
   if (tipo === 'json') return (await r.json()) as unknown
   const texto = await r.text()
@@ -144,6 +150,11 @@ export async function arquivosDoGithub(
       arquivos.push({ caminho: caminho.slice(dentro.length), conteudo })
     } catch (erro) {
       falhas.push({ caminho, motivo: (erro as Error).message })
+      // a cota acabou: o resto falharia igual, e cada tentativa gasta mais um pouco dela
+      if (erro instanceof CotaDoGithub) {
+        if (!arquivos.length) throw erro
+        break
+      }
     }
   }
   return { fonte, arquivos, falhas, cortadas: Math.max(0, caminhos.length - max) }

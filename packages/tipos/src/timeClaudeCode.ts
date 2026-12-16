@@ -15,14 +15,30 @@ export interface ArquivoDoProjeto {
   conteudo: string
 }
 
-/** O que importa de um projeto: o resto do repositório nunca é lido. */
-export const caminhoDoClaudeCode = (c: string) =>
-  /(^|\/)\.claude\/agents\/[^/]+\.md$/i.test(c) ||
-  /(^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/i.test(c) ||
-  /(^|\/)\.claude\/commands\/.+\.md$/i.test(c) ||
-  /^CLAUDE\.md$/i.test(c) ||
-  /(^|\/)\.mcp\.json$/i.test(c) ||
-  /(^|\/)\.claude\/settings\.json$/i.test(c)
+/** Caminho maior que isso nunca é de um projeto de verdade: nem entra na checagem. */
+export const MAX_CAMINHO = 300
+
+/**
+ * O que importa de um projeto: o resto do repositório nunca é lido. Confere por segmentos do
+ * caminho, sem expressão regular sobre o texto de fora (nada de retrocesso em caminho comprido).
+ */
+export function caminhoDoClaudeCode(c: string): boolean {
+  if (c.length > MAX_CAMINHO) return false
+  const seg = c.split('/')
+  const ultimo = (seg[seg.length - 1] ?? '').toLowerCase()
+  if (seg.length === 1 && ultimo === 'claude.md') return true
+  if (seg.length === 1 && ultimo === '.mcp.json') return true
+  for (let i = 0; i < seg.length - 1; i++) {
+    if (seg[i]?.toLowerCase() !== '.claude') continue
+    const tipo = seg[i + 1]?.toLowerCase()
+    const resto = seg.length - i - 2
+    if (tipo === 'agents' && resto === 1 && ultimo.length > 3 && ultimo.endsWith('.md')) return true
+    if (tipo === 'skills' && resto === 2 && ultimo === 'skill.md' && seg[i + 2]) return true
+    if (tipo === 'commands' && resto >= 1 && ultimo.length > 3 && ultimo.endsWith('.md')) return true
+    if (tipo === 'settings.json' && resto === 0) return true
+  }
+  return false
+}
 
 const MAX_ARQUIVO = 60_000
 

@@ -6580,6 +6580,10 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
   outline: 2px solid var(--acento);
   outline-offset: 2px;
 }
+.time-pasta:focus-within {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
 .time-arquivo {
   position: absolute;
   width: 1px;

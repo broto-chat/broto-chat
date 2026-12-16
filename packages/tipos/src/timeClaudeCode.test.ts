@@ -20,6 +20,22 @@ describe('time do Claude Code', () => {
     expect(caminhoDoClaudeCode('docs/CLAUDE.md')).toBe(false)
     expect(caminhoDoClaudeCode('src/index.ts')).toBe(false)
     expect(caminhoDoClaudeCode('.env')).toBe(false)
+    expect(caminhoDoClaudeCode('.claude/agents/a/b.md')).toBe(false)
+    expect(caminhoDoClaudeCode('.claude/agents/.md')).toBe(false)
+    expect(caminhoDoClaudeCode('.claude/skills/x/SKILL.md')).toBe(true)
+    expect(caminhoDoClaudeCode('.claude/skills/SKILL.md')).toBe(false)
+    expect(caminhoDoClaudeCode('pacote/.claude/settings.json')).toBe(true)
+    expect(caminhoDoClaudeCode('.mcp.json')).toBe(true)
+    expect(caminhoDoClaudeCode('pacote/.mcp.json')).toBe(false)
+  })
+
+  test('caminho comprido ou malicioso não trava nem passa', () => {
+    const t0 = performance.now()
+    expect(caminhoDoClaudeCode('/.claude/commands/'.repeat(5000))).toBe(false)
+    expect(caminhoDoClaudeCode(`${'/.claude/commands/'.repeat(5000)}x.md`)).toBe(false)
+    expect(caminhoDoClaudeCode(`.claude/commands/${'a/'.repeat(100)}x.md`)).toBe(true)
+    expect(caminhoDoClaudeCode(`.claude/commands/${'a/'.repeat(200)}x.md`)).toBe(false)
+    expect(performance.now() - t0).toBeLessThan(200)
   })
 
   test('subagente vira agente, skill e comando viram habilidade, CLAUDE.md vira cérebro', () => {

@@ -2632,7 +2632,7 @@ export function criaApp(d: Dependencias) {
     if (!link) throw new ErroPedido(400, 'Cole o link de um repositório do GitHub (github.com/dono/repo).')
     let lido: Awaited<ReturnType<typeof arquivosDoGithub>>
     try {
-      lido = await arquivosDoGithub(link, caminhoDoClaudeCode, 300, d.buscaGithub ?? fetch)
+      lido = await arquivosDoGithub(link, caminhoDoClaudeCode, 100, d.buscaGithub ?? fetch)
     } catch (erro) {
       throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
     }
