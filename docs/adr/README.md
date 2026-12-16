@@ -121,3 +121,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0118](0118-brotos-vivos-com-orcamento.md) | Brotos vivos com orçamento: camada própria para cada Broto e no máximo 6 se mexendo ao mesmo tempo, primeiro o tocado, o que reage e o de quem trabalha (aceito) |
 | [0119](0119-maquina-confere-antes-de-reconectar.md) | A máquina confere a conexão com ping antes de reconectar quando o relógio pula: sem sono de verdade, a conexão e os comandos dos agentes ficam (aceito) |
 | [0120](0120-tarefa-espera-o-segundo-plano.md) | A tarefa espera o próprio trabalho em segundo plano: o trabalho leva o tarefaId e a tarefa não gasta voltas nem cai em revisão enquanto ele roda (aceito) |
+| [0121](0121-inicio-mostra-o-que-pede-voce.md) | O Início mostra o que pede você antes do trabalho em andamento: 3 trabalhos à vista e só a pergunta mais nova de cada agente por conversa (aceito) |

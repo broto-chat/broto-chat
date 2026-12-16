@@ -172,9 +172,19 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
   }
 
   // perguntas com opções: esperam a pessoa até alguém escolher ou responder (ADR 0086)
+  // o agente que pergunta de novo na mesma conversa substitui a pergunta anterior: a pessoa
+  // responde a mais nova, não a mesma decisão duas vezes
+  const maisNova = new Map<string, number>()
   for (const m of d.perguntas ?? []) {
     const p = m.partes.find((x) => x.tipo === 'escolhas')
     if (p?.tipo !== 'escolhas' || p.resposta) continue
+    const k = `${m.conversaId}|${m.threadId ?? ''}|${m.autorId}`
+    maisNova.set(k, Math.max(maisNova.get(k) ?? 0, m.criadoEm))
+  }
+  for (const m of d.perguntas ?? []) {
+    const p = m.partes.find((x) => x.tipo === 'escolhas')
+    if (p?.tipo !== 'escolhas' || p.resposta) continue
+    if (m.criadoEm < (maisNova.get(`${m.conversaId}|${m.threadId ?? ''}|${m.autorId}`) ?? 0)) continue
     const nome = nomeDe(m.autorTipo, m.autorId)
     const onde = ondeDe(m.conversaId)
     itens.push({

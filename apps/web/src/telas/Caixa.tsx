@@ -12,6 +12,7 @@ import { Icone } from '../ui/Icone'
 import { opcoesAgentes } from '../ui/opcoes'
 import { CartaoAprovacao, FormSegredo } from '../ui/pecas'
 import { Texto } from '../ui/Texto'
+import { AGORA_A_VISTA, agoraAVista } from './agora'
 import { agrupaFalhas, type ItemAgrupado } from './caixaAgrupa'
 
 // as entregas moram na Biblioteca; aqui fica só o que pede você ou conversa com você
@@ -561,9 +562,11 @@ function TrabalhandoAgora({ ativas }: { ativas: Execucao[] }) {
   const ws = useEstado((e) => e.ws) as string
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const conversas = useEstado((e) => e.painel?.conversas) ?? []
+  const [tudo, setTudo] = useState(false)
+  const { lista, escondidas, naFila } = agoraAVista(ativas, tudo)
   return (
     <section className="agora-faixa" aria-label="Trabalhando agora">
-      {ativas.map((e) => {
+      {lista.map((e) => {
         const a = agentes.find((x) => x.id === e.agenteId)
         if (!a) return null
         const feitos = e.passos.filter((p) => p.estado === 'feito').length
@@ -596,6 +599,16 @@ function TrabalhandoAgora({ ativas }: { ativas: Execucao[] }) {
           </div>
         )
       })}
+      {(escondidas > 0 || tudo) && ativas.length > AGORA_A_VISTA && (
+        <button
+          type="button"
+          className="link-botao agora-mais"
+          aria-expanded={tudo}
+          onClick={() => setTudo(!tudo)}
+        >
+          {tudo ? 'Mostrar menos' : `Mais ${escondidas} trabalhando${naFila ? `, ${naFila} na fila` : ''}`}
+        </button>
+      )}
     </section>
   )
 }

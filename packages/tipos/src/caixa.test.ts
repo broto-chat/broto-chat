@@ -76,6 +76,26 @@ describe('montaCaixa: o que espera você', () => {
     expect(q?.acao).toEqual({ tipo: 'escolhas', mensagemId: 'q1', opcoes: ['A', 'B'] })
   })
 
+  test('o agente perguntou de novo na mesma conversa: só a pergunta mais nova espera', () => {
+    const pergunta = (id: string, em: number, conversaId = 'c1') =>
+      msg({ id, conversaId, criadoEm: em, partes: [{ tipo: 'escolhas', pergunta: id, opcoes: ['A'] }] })
+    const itens = montaCaixa(
+      base({
+        perguntas: [
+          pergunta('velha', agora - 9000),
+          pergunta('nova', agora - 1000),
+          pergunta('outra', agora - 9000, 'c2'),
+        ],
+      }),
+    )
+    expect(
+      itens
+        .filter((i) => i.tipo === 'pergunta')
+        .map((i) => i.titulo)
+        .sort(),
+    ).toEqual(['nova', 'outra'])
+  })
+
   test('enquete aberta espera só quem não votou', () => {
     const enquete = (votos: Record<string, number[]>) =>
       msg({

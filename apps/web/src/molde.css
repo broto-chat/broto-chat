@@ -6776,3 +6776,8 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 .laco-passo {
   font-size: 13px;
 }
+.agora-mais {
+  align-self: flex-start;
+  margin: 2px 0 0 4px;
+  font-size: 12.5px;
+}
