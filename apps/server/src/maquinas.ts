@@ -436,6 +436,10 @@ export class CentralMaquinas {
       if (m.ok) p.ok(m.dados)
       else p.falha(new Error(m.erro ?? 'a máquina não conseguiu'))
     } else if (m.t === 'tela-fechou') this.encerraSessao(m.sessao)
+    else if (m.t === 'ping') {
+      const pong: DoServidor = { t: 'pong', n: m.n }
+      this.ligadas.get(maquinaId)?.ws.send(JSON.stringify(pong))
+    }
   }
 
   /**

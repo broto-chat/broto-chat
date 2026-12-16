@@ -119,3 +119,4 @@ Uma decisão por arquivo, numerada, nunca apagada: quando muda, entra um ADR nov
 | [0116](0116-broto-do-desktop-no-celular.md) | O Broto do desktop no celular: motor do mascote copiado em packages/mascote, comportamento da web compartilhado, desenho em react-native-svg com chapéu, reações, toque e carinho (aceito) |
 | [0117](0117-passo-a-passo-da-vps.md) | Passo a passo da VPS: as boas-vindas perguntam como o time chega ao broto (domínio, Tailscale ou túnel) e montam o comando; o celular explica por que um link não serve (aceito) |
 | [0118](0118-brotos-vivos-com-orcamento.md) | Brotos vivos com orçamento: camada própria para cada Broto e no máximo 6 se mexendo ao mesmo tempo, primeiro o tocado, o que reage e o de quem trabalha (aceito) |
+| [0119](0119-maquina-confere-antes-de-reconectar.md) | A máquina confere a conexão com ping antes de reconectar quando o relógio pula: sem sono de verdade, a conexão e os comandos dos agentes ficam (aceito) |

@@ -9,7 +9,7 @@ import { atualizaPrograma } from './atualiza'
 import { leBaixado, listaBaixados } from './baixados'
 import { Computador, recursosDoComputador } from './computador'
 import { Retratos } from './retratos'
-import { Andamento, vigiaSono } from './sono'
+import { Andamento, confereConexao, vigiaSono } from './sono'
 import { filtroSomenteVer, recursos, Telas } from './tela'
 import { RegistroDeUso } from './uso'
 
@@ -22,6 +22,8 @@ export interface OpcoesMaquina {
   raiz: string
   /** avisos para o terminal */
   log?: (msg: string) => void
+  /** para os testes: o relógio do vigia de sono */
+  relogioDoSono?: { agora: () => number; agenda: (f: () => void, ms: number) => { para: () => void } }
   /**
    * o computador de verdade de uma pessoa (o app de Mac, Windows ou Linux), em vez de uma tela
    * virtual por agente
@@ -314,6 +316,8 @@ export function conectaMaquina(op: OpcoesMaquina) {
         st?.vnc.destroy()
         st?.canal.close()
         streams.delete(m.sessao)
+      } else if (m.t === 'pong') {
+        if (esperandoPong && m.n === esperandoPong.n) esperandoPong.ok()
       } else if (m.t === 'tchau') {
         log(`o servidor desligou esta máquina: ${m.motivo}`)
         para()
@@ -342,15 +346,52 @@ export function conectaMaquina(op: OpcoesMaquina) {
 
   // ao acordar, a conexão de antes do sono costuma estar morta sem aviso: troca por uma nova na
   // hora, em vez de esperar o sistema perceber (#538)
+  /** o ping que espera resposta: um por vez */
+  let esperandoPong: { n: number; ok: () => void } | null = null
+  let ping = 0
+  const reconectaAgora = () => {
+    espera = 500
+    const velha = socket
+    socket = null
+    velha?.close(4002, 'acordou')
+    liga()
+  }
   const sono = vigiaSono({
+    ...(op.relogioDoSono ?? {}),
     acordou: (ms) => {
       if (parado) return
-      log(`acordou depois de ${Math.round(ms / 1000)} s parada; reconectando`)
-      espera = 500
-      const velha = socket
-      socket = null
-      velha?.close(4002, 'acordou')
-      liga()
+      const s = socket
+      void confereConexao({
+        n: ++ping,
+        manda: (n) => {
+          if (!s || s.readyState !== WebSocket.OPEN) return false
+          s.send(JSON.stringify({ t: 'ping', n }))
+          return true
+        },
+        esperaPong: (n, limite) =>
+          new Promise((ok) => {
+            const t = setTimeout(() => {
+              if (esperandoPong?.n === n) esperandoPong = null
+              ok(false)
+            }, limite)
+            esperandoPong = {
+              n,
+              ok: () => {
+                clearTimeout(t)
+                esperandoPong = null
+                ok(true)
+              },
+            }
+          }),
+      }).then((viva) => {
+        if (parado || socket !== s) return
+        if (viva) {
+          log(`o relógio pulou ${Math.round(ms / 1000)} s, mas a conexão está viva; segue`)
+          return
+        }
+        log(`acordou depois de ${Math.round(ms / 1000)} s parada; reconectando`)
+        reconectaAgora()
+      })
     },
   })
 

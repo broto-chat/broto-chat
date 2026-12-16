@@ -157,8 +157,12 @@ export type DoServidor =
   | { t: 'abre-tela'; sessao: string; agente: Id; somenteVer: boolean }
   | { t: 'fecha-tela'; sessao: string }
   | { t: 'tchau'; motivo: string }
+  /** resposta ao ping: a conexão está viva */
+  | { t: 'pong'; n: number }
 
 export type DaMaquina =
   | { t: 'ola'; versao: number; sistema: NonNullable<Maquina['sistema']> }
   | { t: 'resposta'; id: string; ok: boolean; dados?: unknown; erro?: string }
   | { t: 'tela-fechou'; sessao: string }
+  /** a máquina confere se a conexão ainda está viva (o relógio dela pulou) */
+  | { t: 'ping'; n: number }

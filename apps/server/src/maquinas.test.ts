@@ -93,6 +93,25 @@ describe('máquinas', () => {
     expect(e.saida).toContain(join(dir, 'm', 'agentes', 'a1'))
   })
 
+  test('ping da máquina tem pong: ela confere a conexão sem derrubar os comandos', async () => {
+    const r = await pede('POST', `/api/w/${ws}/maquinas`, { nome: 'Ping', tipo: 'conectada' })
+    const c = new WebSocket(
+      `${base.replace('http', 'ws')}/api/maquina/canal?token=${encodeURIComponent(r.dados.token)}`,
+    )
+    const pong = new Promise<unknown>((ok) => {
+      c.onmessage = (e) => {
+        const m = JSON.parse(String(e.data))
+        if (m.t === 'pong') ok(m.n)
+      }
+    })
+    await new Promise((ok) => {
+      c.onopen = ok
+    })
+    c.send(JSON.stringify({ t: 'ping', n: 7 }))
+    expect(await pong).toBe(7)
+    c.close()
+  })
+
   test('saúde, registro das ordens e reiniciar', async () => {
     const maq = (await pede('GET', `/api/w/${ws}/maquinas`)).dados[0]
     const s = await pede('GET', `/api/w/${ws}/maquinas/${maq.id}/saude`)

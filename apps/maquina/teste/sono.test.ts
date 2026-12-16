@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { Andamento, vigiaSono } from '../src/sono'
+import { Andamento, confereConexao, vigiaSono } from '../src/sono'
 
 const semRelogio = () => ({ para: () => {} })
 
@@ -92,5 +92,23 @@ describe('ordens em andamento', () => {
     const a = new Andamento()
     const c1 = a.novaConexao()
     expect(a.termina(c1, 'nada')).toBe(false)
+  })
+})
+
+describe('relógio que pulou sem dormir', () => {
+  test('confere a conexão: responde, fica; não responde ou fechada, reconecta', async () => {
+    expect(await confereConexao({ n: 1, manda: () => true, esperaPong: async () => true })).toBe(true)
+    expect(await confereConexao({ n: 2, manda: () => true, esperaPong: async () => false })).toBe(false)
+    let esperou = false
+    const fechada = await confereConexao({
+      n: 3,
+      manda: () => false,
+      esperaPong: async () => {
+        esperou = true
+        return true
+      },
+    })
+    expect(fechada).toBe(false)
+    expect(esperou).toBe(false)
   })
 })

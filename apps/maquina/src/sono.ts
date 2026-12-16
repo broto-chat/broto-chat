@@ -44,6 +44,25 @@ export function vigiaSono(o: OpcoesVigia) {
   return { para: relogio.para, confere }
 }
 
+/** quanto esperar a resposta do ping antes de dar a conexão como morta */
+export const ESPERA_PONG_MS = 5_000
+
+/**
+ * O relógio pulou: a máquina dormiu, ou só ficou sem vez (sistema ocupado, App Nap do Mac
+ * segurando os relógios de um processo em segundo plano). No segundo caso a conexão está viva, e
+ * derrubá-la mata os comandos em andamento dos agentes. Antes de reconectar, pergunta ao
+ * servidor: respondeu, fica; não respondeu a tempo, reconecta.
+ */
+export function confereConexao(o: {
+  manda: (n: number) => boolean
+  esperaPong: (n: number, ms: number) => Promise<boolean>
+  n: number
+  ms?: number
+}): Promise<boolean> {
+  if (!o.manda(o.n)) return Promise.resolve(false)
+  return o.esperaPong(o.n, o.ms ?? ESPERA_PONG_MS)
+}
+
 /** Uma ordem que chegou e ainda não foi respondida. */
 export interface OrdemEmAndamento {
   id: string
