@@ -1,6 +1,7 @@
 import type { LacoDoProjeto } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { Etiqueta } from '../ui/base'
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0)
@@ -10,20 +11,18 @@ const diaMes = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-
 export function LacoProjeto({ ws, repositorio }: { ws: string; repositorio: string }) {
   const [laco, setLaco] = useState<LacoDoProjeto | null>(null)
   const [motivo, setMotivo] = useState('')
-  useEffect(() => {
-    let vivo = true
-    api
-      .lacoDoProjeto(ws, repositorio)
-      .then((r) => {
-        if (!vivo) return
-        if (r.ok) setLaco(r.laco)
-        else setMotivo(r.motivo)
-      })
-      .catch(() => vivo && setMotivo('Não deu para ler o projeto agora.'))
-    return () => {
-      vivo = false
-    }
-  }, [ws, repositorio])
+  useCarrega(
+    (vivo) =>
+      api
+        .lacoDoProjeto(ws, repositorio)
+        .then((r) => {
+          if (!vivo()) return
+          if (r.ok) setLaco(r.laco)
+          else setMotivo(r.motivo)
+        })
+        .catch(() => vivo() && setMotivo('Não deu para ler o projeto agora.')),
+    [ws, repositorio],
+  )
 
   if (motivo) return <p className="discreto pequeno laco-vazio">{motivo}</p>
   if (!laco) return <p className="discreto pequeno laco-vazio">Lendo o ramo principal…</p>

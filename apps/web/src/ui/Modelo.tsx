@@ -1,6 +1,7 @@
 import type { Agente, Esforco, Provedor } from '@broto/tipos'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../api'
+import { useEvento } from '../ganchos/evento'
 import { useEstado } from '../store'
 import { Icone } from './Icone'
 
@@ -33,19 +34,15 @@ export function ModeloAgente({ agente, cheio }: { agente: Agente; cheio?: boolea
   const provedores = useEstado((e) => e.painel?.provedores) ?? []
   const [aberto, setAberto] = useState(false)
   const caixa = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!aberto) return
-    const fora = (e: MouseEvent) => {
+  useEvento(
+    'documento',
+    'mousedown',
+    (e) => {
       if (!caixa.current?.contains(e.target as Node)) setAberto(false)
-    }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false)
-    document.addEventListener('mousedown', fora)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', fora)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [aberto])
+    },
+    { ligado: aberto },
+  )
+  useEvento('documento', 'keydown', (e) => e.key === 'Escape' && setAberto(false), { ligado: aberto })
   const muda = (d: Partial<Agente>) => api.mudaAgente(ws, agente.id, d).catch(() => {})
   const esforco = ESFORCO.find(([k]) => k === agente.esforco)?.[1] ?? 'Médio'
   return (

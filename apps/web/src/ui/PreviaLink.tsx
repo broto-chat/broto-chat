@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type PreviaLink } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { useEstado } from '../store'
 
 // uma busca por endereço enquanto a página está aberta; o servidor também guarda
@@ -9,22 +10,21 @@ const vistas = new Map<string, Promise<PreviaLink | null>>()
 export function PreviaDeLink({ url }: { url: string }) {
   const ws = useEstado((e) => e.ws) as string
   const [previa, setPrevia] = useState<PreviaLink | null>(null)
-  useEffect(() => {
-    let vivo = true
-    const chave = `${ws} ${url}`
-    let p = vistas.get(chave)
-    if (!p) {
-      p = api
-        .previa(ws, url)
-        .then((r) => r.previa)
-        .catch(() => null)
-      vistas.set(chave, p)
-    }
-    p.then((x) => vivo && setPrevia(x))
-    return () => {
-      vivo = false
-    }
-  }, [ws, url])
+  useCarrega(
+    (vivo) => {
+      const chave = `${ws} ${url}`
+      let p = vistas.get(chave)
+      if (!p) {
+        p = api
+          .previa(ws, url)
+          .then((r) => r.previa)
+          .catch(() => null)
+        vistas.set(chave, p)
+      }
+      p.then((x) => vivo() && setPrevia(x))
+    },
+    [ws, url],
+  )
   if (!previa) return null
   return (
     <a className="previa-link" href={url} target="_blank" rel="noreferrer noopener">

@@ -8,8 +8,10 @@ import {
   type Preferencias,
   type Sessao,
 } from '@broto/tipos'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type Membro } from '../api'
+import { useCarrega } from '../ganchos/carga'
+import { useIntervalo } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { fechaWorkspace, muda, mudaPrefs, recarrega, useEstado } from '../store'
 import { avisa } from '../ui/Avisos'
@@ -281,20 +283,18 @@ function useEspera() {
   const [ate, setAte] = useState(0)
   const [resta, setResta] = useState(0)
   const [livre, setLivre] = useState(false)
-  useEffect(() => {
-    if (!ate) return
-    const tique = () => {
+  useIntervalo(
+    () => {
       const s = Math.max(0, Math.ceil((ate - Date.now()) / 1000))
       setResta(s)
       if (s === 0) {
         setAte(0)
         setLivre(true)
       }
-    }
-    tique()
-    const id = setInterval(tique, 1000)
-    return () => clearInterval(id)
-  }, [ate])
+    },
+    ate ? 1000 : null,
+    true,
+  )
   const comeca = (x: unknown) => {
     const s = esperaDoErro(x)
     if (!s) return
@@ -324,7 +324,7 @@ function Senha({ aoTrocar }: { aoTrocar: () => void }) {
   const refCodigo = useRef<HTMLInputElement>(null)
   const espera = useEspera()
   // quantos tokens pessoais seguem valendo, para avisar antes de trocar
-  useEffect(() => {
+  useCarrega(() => {
     if (!aberta) return
     api
       .sessoes()
@@ -588,10 +588,7 @@ function Sessoes() {
       .sessoes()
       .then(setLista)
       .catch(() => setLista([]))
-  // biome-ignore lint/correctness/useExhaustiveDependencies: carrega uma vez, ao abrir
-  useEffect(() => {
-    carrega()
-  }, [])
+  useCarrega(carrega, [])
   const navegadores = lista?.filter((s) => s.tipo === 'navegador') ?? []
   const tokens = lista?.filter((s) => s.tipo === 'token') ?? []
   const linha = (s: Sessao) => (
@@ -713,12 +710,14 @@ export function NotificacoesSecao() {
   const [permissao, setPermissao] = useState(
     typeof Notification === 'undefined' ? 'indisponivel' : Notification.permission,
   )
-  useEffect(() => {
-    api
-      .pessoas(ws)
-      .then((p) => setEmail(p.email))
-      .catch(() => setEmail(false))
-  }, [ws])
+  useCarrega(
+    () =>
+      api
+        .pessoas(ws)
+        .then((p) => setEmail(p.email))
+        .catch(() => setEmail(false)),
+    [ws],
+  )
   if (!prefs) return null
   const n = prefs.notificacoes
   const mudaN = (f: (x: Preferencias['notificacoes']) => Preferencias['notificacoes']) =>
@@ -844,10 +843,7 @@ export function PessoasSecao() {
       .pessoas(ws)
       .then(setDados)
       .catch(() => {})
-  // biome-ignore lint/correctness/useExhaustiveDependencies: carrega ao abrir
-  useEffect(() => {
-    carrega()
-  }, [ws])
+  useCarrega(carrega, [ws])
   if (!painel || !dados || !eu) return null
   const meuCargo = painel.cargo
   const pode = meuCargo !== 'membro'

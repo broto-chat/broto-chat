@@ -1,6 +1,9 @@
 import type { Execucao, ItemCaixa } from '@broto/tipos'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
+import { useEvento } from '../ganchos/evento'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
+import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { muda, recarrega, recarregaCaixa, useEstado } from '../store'
 import { BotaoAprovar, type ComoAprovou } from '../ui/BotaoAprovar'
@@ -75,16 +78,15 @@ export function Inicio() {
   if (caixa && vistaAoAbrir.current === null) vistaAoAbrir.current = caixa.vistaEm
 
   const carregada = caixa !== null
-  useEffect(() => {
-    if (!carregada) return
-    const t = setTimeout(() => {
+  useDepois(
+    () =>
       api
         .caixaVista(ws)
         .then((c) => muda(() => ({ caixa: c })))
-        .catch(() => {})
-    }, 1500)
-    return () => clearTimeout(t)
-  }, [ws, carregada])
+        .catch(() => {}),
+    carregada ? 1500 : null,
+    [ws],
+  )
 
   const itens = useMemo(() => {
     const f = FILTROS.find(([k]) => k === filtro)?.[2] ?? (() => true)
@@ -302,29 +304,25 @@ function TeclasCaixa({
   abre: (i: ItemAgrupado) => void
   arquiva: (i: ItemAgrupado) => void
 }) {
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => {
-      const alvo = e.target as HTMLElement | null
-      if (alvo && /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName)) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      const i = ordem.findIndex((x) => x.chave === sel)
-      const atual = ordem[i]
-      // andar pelo teclado tira o foco do último clique, para não ficarem dois destaques
-      if (['j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key))
-        (document.activeElement as HTMLElement | null)?.blur()
-      if (e.key === 'j' || e.key === 'ArrowDown') {
-        e.preventDefault()
-        setSel(ordem[Math.min(ordem.length - 1, i + 1)]?.chave ?? null)
-      } else if (e.key === 'k' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        setSel(ordem[Math.max(0, i - 1)]?.chave ?? null)
-      } else if (e.key === 'Enter' && atual) abre(atual)
-      else if (e.key === 'e' && atual) arquiva(atual)
-      else if (e.key === 'Escape') setSel(null)
-    }
-    window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
-  }, [ordem, sel, setSel, abre, arquiva])
+  useEvento('janela', 'keydown', (e) => {
+    const alvo = e.target as HTMLElement | null
+    if (alvo && /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName)) return
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    const i = ordem.findIndex((x) => x.chave === sel)
+    const atual = ordem[i]
+    // andar pelo teclado tira o foco do último clique, para não ficarem dois destaques
+    if (['j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key))
+      (document.activeElement as HTMLElement | null)?.blur()
+    if (e.key === 'j' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      setSel(ordem[Math.min(ordem.length - 1, i + 1)]?.chave ?? null)
+    } else if (e.key === 'k' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setSel(ordem[Math.max(0, i - 1)]?.chave ?? null)
+    } else if (e.key === 'Enter' && atual) abre(atual)
+    else if (e.key === 'e' && atual) arquiva(atual)
+    else if (e.key === 'Escape') setSel(null)
+  })
   return null
 }
 
@@ -346,11 +344,10 @@ function PreviaCaixa({
   const [resposta, setResposta] = useState('')
   const campoResposta = useRef<HTMLTextAreaElement>(null)
   const [enviado, setEnviado] = useState(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: limpa a resposta ao trocar de item
-  useEffect(() => {
+  useQuandoMuda([item.chave], () => {
     setResposta('')
     setEnviado(false)
-  }, [item.chave])
+  })
   const ag = agentes.find((a) => a.id === item.agenteId)
   const a = item.alvo
   const ap = a.tela === 'aprovar' ? aprovacoes.find((x) => x.id === a.aprovacaoId) : undefined
@@ -688,16 +685,15 @@ export function CaixaDeEntrada() {
   if (caixa && vistaAoAbrir.current === null) vistaAoAbrir.current = caixa.vistaEm
 
   const carregada = caixa !== null
-  useEffect(() => {
-    if (!carregada) return
-    const t = setTimeout(() => {
+  useDepois(
+    () =>
       api
         .caixaVista(ws)
         .then((c) => muda(() => ({ caixa: c })))
-        .catch(() => {})
-    }, 1500)
-    return () => clearTimeout(t)
-  }, [ws, carregada])
+        .catch(() => {}),
+    carregada ? 1500 : null,
+    [ws],
+  )
 
   const itens = useMemo(() => {
     const f = FILTROS_CAIXA.find(([k]) => k === filtro)?.[2] ?? (() => true)

@@ -1,6 +1,8 @@
 import type { EstadoAtualizacao, EstadoComputador } from '@broto/tipos'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { api, ErroApi } from '../../api'
+import { useMudancasDoComputador } from '../../ganchos/ponte'
+import { useIntervalo } from '../../ganchos/tempo'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { Botao, Interruptor, quando } from '../../ui/base'
@@ -18,10 +20,12 @@ import { SaudeDoServidor } from './SaudeDoServidor'
  */
 let cache: EstadoAtualizacao | null = null
 let carregou = false
+let versao = 0
 const ouvintes = new Set<() => void>()
 const publica = (e: EstadoAtualizacao | null) => {
   cache = e
   carregou = true
+  versao++
   if (e?.atualizandoDesde) esperaVersaoNova(e.atual)
   for (const f of ouvintes) f()
 }
@@ -57,18 +61,21 @@ function esperaVersaoNova(atual: string) {
   setTimeout(confere, 3000)
 }
 
+function assinaAtualizacao(f: () => void) {
+  ouvintes.add(f)
+  if (!carregou) void carrega()
+  return () => {
+    ouvintes.delete(f)
+  }
+}
+
 export function useAtualizacaoServidor() {
-  const [, muda] = useState(0)
-  useEffect(() => {
-    const f = () => muda((n) => n + 1)
-    ouvintes.add(f)
-    if (!carregou) void carrega()
-    const t = setInterval(carrega, 30 * 60_000)
-    return () => {
-      ouvintes.delete(f)
-      clearInterval(t)
-    }
-  }, [])
+  useSyncExternalStore(
+    assinaAtualizacao,
+    () => versao,
+    () => versao,
+  )
+  useIntervalo(carrega, 30 * 60_000)
   return {
     estado: cache,
     carregou,
@@ -87,11 +94,7 @@ function useAtualizacaoDoApp() {
       .then(setE)
       .catch(() => {})
   }, [pc])
-  useEffect(() => {
-    if (!pc) return
-    recarrega()
-    return pc.ouve(recarrega)
-  }, [pc, recarrega])
+  useMudancasDoComputador(pc, recarrega)
   return { pc, disponivel: e?.atualizacao.disponivel ?? null }
 }
 

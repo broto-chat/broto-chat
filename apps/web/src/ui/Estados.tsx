@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
+import { useFoco } from '../ganchos/dom'
 import { Botao } from './base'
 
 /** Carregando: três linhas com pulso suave. Sem movimento quando a pessoa pede (CSS). */
@@ -43,9 +44,7 @@ export function Falha({
 }) {
   const Titulo = nivel
   const caixa = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    caixa.current?.querySelector('button')?.focus()
-  }, [])
+  useFoco(() => caixa.current?.querySelector('button'), [])
   return (
     <div className="falha" role="alert" ref={caixa}>
       <Titulo className="falha-titulo">{titulo}</Titulo>

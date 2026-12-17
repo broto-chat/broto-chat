@@ -1,8 +1,9 @@
 import { type Agente, type ContaIa, type Esforco, PROVEDORES, type Provedor } from '@broto/tipos'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api, type Provedores } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
-import { ouveAvisos, recarrega, useEstado } from '../../store'
+import { recarrega, useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
 import { Botao, BotaoIcone, Etiqueta, quando } from '../../ui/base'
@@ -133,12 +134,7 @@ function ContasDeIa() {
       .then(setContas)
       .catch(() => setFalhou(true))
   }, [ws, podeContas])
-  useEffect(() => {
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'contas_ia') carrega()
-    })
-  }, [carrega])
+  useCarrega(carrega, [carrega], { aviso: (a) => a.tipo === 'contas_ia' })
 
   const tenta = async (f: () => Promise<unknown>) => {
     try {

@@ -1,7 +1,9 @@
 import type { Agente, Evento, ItemCofre } from '@broto/tipos'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { api } from '../../api'
-import { ouveAvisos, useEstado } from '../../store'
+import { useAvisos } from '../../ganchos/avisos'
+import { useCarrega } from '../../ganchos/carga'
+import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
 import { Botao, Etiqueta, quando } from '../../ui/base'
 import { DataEscolha } from '../../ui/Escolha'
@@ -23,20 +25,20 @@ export function CofreSecao() {
   const [aberto, setAberto] = useState<string | null>(null)
   const [erro, setErro] = useState('')
   const ws = painel?.workspace.id ?? ''
-  useEffect(() => {
+  useCarrega(() => {
     if (!ws) return
     api
       .cofre(ws)
       .then(setItens)
       .catch(() => setItens([]))
-    return ouveAvisos((a) => {
-      if (a.tipo !== 'cofre') return
-      setItens((l) => {
-        const sem = (l ?? []).filter((x) => x.id !== a.item.id)
-        return a.removido ? sem : [...sem, a.item].sort((x, y) => x.nome.localeCompare(y.nome))
-      })
-    })
   }, [ws])
+  useAvisos((a) => {
+    if (a.tipo !== 'cofre') return
+    setItens((l) => {
+      const sem = (l ?? []).filter((x) => x.id !== a.item.id)
+      return a.removido ? sem : [...sem, a.item].sort((x, y) => x.nome.localeCompare(y.nome))
+    })
+  }, Boolean(ws))
   if (!painel) return null
   const pode = painel.permissoes.includes('cofre.gerenciar')
   const limpa = () => {
@@ -277,8 +279,7 @@ function DetalheCofre({ item: it, pode }: { item: ItemCofre; pode: boolean }) {
   const [historico, setHistorico] = useState<Evento[] | null>(null)
   const [apagar, setApagar] = useState(false)
   const [erro, setErro] = useState('')
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recarrega quando o item muda
-  useEffect(() => {
+  useCarrega(() => {
     api
       .historicoCofre(ws, it.id)
       .then(setHistorico)

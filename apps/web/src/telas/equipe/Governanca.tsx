@@ -1,8 +1,12 @@
 import { LIMITES_PADRAO, type LimitesPessoa, limiteDe } from '@broto/tipos'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { api, type UsoEquipe } from '../../api'
+import { useAvisos } from '../../ganchos/avisos'
+import { useCarrega } from '../../ganchos/carga'
+import { useQuandoMuda } from '../../ganchos/quandoMuda'
+import { useDepois } from '../../ganchos/tempo'
 import { vai } from '../../rota'
-import { ouveAvisos, recarrega, useEstado } from '../../store'
+import { recarrega, useEstado } from '../../store'
 import { avisa, avisaErro } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
 import { Botao, duracao, Interruptor, Segmentado } from '../../ui/base'
@@ -64,15 +68,12 @@ function UsoPorPessoa({ irLimites }: { irLimites: () => void }) {
   const [ordem, setOrdem] = useState<'gasto' | 'pedidos' | 'nome'>('gasto')
 
   const carrega = useCallback(() => api.usoEquipe(ws, Number(dias)).then(setUso).catch(avisaErro), [ws, dias])
-  useEffect(() => {
-    carrega()
-    let t: ReturnType<typeof setTimeout> | undefined
-    return ouveAvisos((a) => {
-      if (a.tipo !== 'execucao' && a.tipo !== 'membros') return
-      clearTimeout(t)
-      t = setTimeout(carrega, 800)
-    })
-  }, [carrega])
+  useCarrega(carrega, [carrega])
+  const [mudou, setMudou] = useState(0)
+  useAvisos((a) => {
+    if (a.tipo === 'execucao' || a.tipo === 'membros') setMudou((n) => n + 1)
+  })
+  useDepois(carrega, mudou ? 800 : null, [mudou])
 
   const linhas = useMemo(() => {
     if (!uso || !painel) return []
@@ -387,7 +388,7 @@ function Limites() {
   const salvo = painel?.workspace.ajustes.limites ?? LIMITES_PADRAO
   const [l, setL] = useState<LimitesPessoa>(salvo)
   const [salvando, setSalvando] = useState(false)
-  useEffect(() => setL(salvo), [salvo])
+  useQuandoMuda([salvo], () => setL(salvo))
   if (!painel) return null
   const pode = painel.permissoes.includes('workspace.ajustes')
   const mudou = JSON.stringify(l) !== JSON.stringify(salvo)

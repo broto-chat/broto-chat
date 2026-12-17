@@ -8,8 +8,10 @@ import {
   type CategoriaApp,
   type Conexao,
 } from '@broto/tipos'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useMemo, useState } from 'react'
 import { api, type EstadoGithubApp } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
+import { useVoltaNoEndereco } from '../../ganchos/endereco'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
@@ -35,7 +37,7 @@ const chaveDe = (c: Conexao) => `app:${c.id}`
 let catalogoDoServidor: AppCatalogo[] | null = null
 function useCatalogo(ws: string): AppCatalogo[] {
   const [c, setC] = useState<AppCatalogo[]>(catalogoDoServidor ?? CATALOGO_APPS)
-  useEffect(() => {
+  useCarrega(() => {
     if (catalogoDoServidor) return
     api
       .catalogoApps(ws)
@@ -132,36 +134,32 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
   const [proprio, setProprio] = useState(false)
   const [usos, setUsos] = useState<Record<string, ResumoDeUsos>>({})
   const qtas = conexoes.length
-  useEffect(() => {
-    let vivo = true
-    void qtas
-    api
-      .usosDasConexoes(ws)
-      .then((u) => vivo && setUsos(u))
-      .catch(() => vivo && setUsos({}))
-    return () => {
-      vivo = false
-    }
-  }, [ws, qtas])
-  useEffect(() => {
-    api
-      .githubApp(ws)
-      .then(setGithub)
-      .catch(() => setGithub(null))
-  }, [ws])
+  useCarrega(
+    (vivo) =>
+      api
+        .usosDasConexoes(ws)
+        .then((u) => vivo() && setUsos(u))
+        .catch(() => vivo() && setUsos({})),
+    [ws, qtas],
+  )
+  useCarrega(
+    () =>
+      api
+        .githubApp(ws)
+        .then(setGithub)
+        .catch(() => setGithub(null)),
+    [ws],
+  )
   // a volta do OAuth chega no endereço: lida uma vez, e o endereço fica limpo (recarregar não repete)
   const [volta] = useState(() => {
     try {
       const q = new URLSearchParams(location.search)
       return { conectado: q.get('conectado'), erro: q.get('erro') }
     } catch {
-      // sem endereço (demonstração)
       return { conectado: null, erro: null }
     }
   })
-  useEffect(() => {
-    if (volta.conectado || volta.erro) history.replaceState(null, '', location.pathname)
-  }, [volta])
+  useVoltaNoEndereco(() => Boolean(volta.conectado || volta.erro))
   const aviso = volta.conectado
     ? { papel: 'pronto', texto: 'Conta conectada. As ferramentas já estão com os agentes.' }
     : volta.erro

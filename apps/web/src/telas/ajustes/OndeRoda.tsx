@@ -1,5 +1,6 @@
 import type { EstadoComputador, Maquina } from '@broto/tipos'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { Botao, quando } from '../../ui/base'
@@ -61,7 +62,7 @@ export function OndeRoda() {
   const servidor = useAtualizacaoServidor().estado
   const pc = ponteDoApp()
   const [computador, setComputador] = useState<EstadoComputador | null>(null)
-  useEffect(() => {
+  useCarrega(() => {
     if (!pc) return
     pc.estado().then(setComputador, () => setComputador(null))
   }, [pc])

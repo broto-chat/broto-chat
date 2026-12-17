@@ -1,5 +1,7 @@
 import { SEGURAR_MIN_MS } from '@broto/tipos'
-import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, useId, useRef, useState } from 'react'
+import { useEspera } from '../ganchos/espera'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { hora } from './base'
 import { Icone } from './Icone'
 
@@ -70,7 +72,6 @@ export function BotaoAprovar({
   const [dica, setDica] = useState(false)
   const [errou, setErrou] = useState(estado === 'erro')
   const inicio = useRef(0)
-  const quadro = useRef(0)
   const origem = useRef<'segurar' | 'segurar_teclado'>('segurar')
   const aprova = useRef(onAprova)
   aprova.current = onAprova
@@ -78,37 +79,31 @@ export function BotaoAprovar({
   const decidido = estado === 'decidido'
   const ocupado = enviando || decidido
 
-  const para = useCallback(() => {
-    cancelAnimationFrame(quadro.current)
-    quadro.current = 0
+  const parado = ocupado || Boolean(disabled)
+  const espera = useEspera(parado)
+  const para = () => {
+    espera.para()
     setSegurando(false)
-  }, [])
-  useEffect(() => para, [para])
-  useEffect(() => {
-    if (ocupado || disabled) para()
-  }, [ocupado, disabled, para])
-  useEffect(() => setErrou(estado === 'erro'), [estado])
+  }
+  useQuandoMuda([parado], () => {
+    if (parado) setSegurando(false)
+  })
+  useQuandoMuda([estado], () => setErrou(estado === 'erro'))
 
   const comeca = (como: 'segurar' | 'segurar_teclado') => {
-    if (quadro.current || disabled || ocupado) return
+    if (espera.andando() || disabled || ocupado) return
     origem.current = como
     inicio.current = performance.now()
     setSegurando(true)
     setDica(false)
     setErrou(false)
-    const passo = () => {
-      const ms = performance.now() - inicio.current
-      if (ms >= SEGURAR_MIN_MS) {
-        para()
-        aprova.current({ metodo: origem.current, segurouMs: Math.round(ms) })
-        return
-      }
-      quadro.current = requestAnimationFrame(passo)
-    }
-    quadro.current = requestAnimationFrame(passo)
+    espera.agenda(() => {
+      para()
+      aprova.current({ metodo: origem.current, segurouMs: Math.round(performance.now() - inicio.current) })
+    }, SEGURAR_MIN_MS)
   }
   const solta = () => {
-    if (!quadro.current) return
+    if (!espera.andando()) return
     para()
     setDica(true)
   }

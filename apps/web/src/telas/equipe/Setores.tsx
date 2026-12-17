@@ -1,9 +1,10 @@
 import { type Agente, nomeModo, type PoliticaAutonomia, resumoPolitica, type Setor } from '@broto/tipos'
 import { corAgente } from '@broto/tokens'
-import { type DragEvent, useEffect, useState } from 'react'
+import { type DragEvent, useState } from 'react'
 import { api, type RotinaD } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
-import { ouveAvisos, useEstado } from '../../store'
+import { useEstado } from '../../store'
 import { Efeito, EscolheModo, Regras, Temporario } from '../../ui/Autonomia'
 import { avisa, avisaErro } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
@@ -28,17 +29,15 @@ export function Setores() {
   const mapa = useCanaisDosAgentes()
   const [rotinas, setRotinas] = useState<RotinaD[]>([])
   const [novo, setNovo] = useState(false)
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .rotinas(ws)
         .then(setRotinas)
-        .catch(() => {})
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'rotina') carrega()
-    })
-  }, [ws])
+        .catch(() => {}),
+    [ws],
+    { aviso: (a) => a.tipo === 'rotina' },
+  )
   if (!painel) return null
   const organiza = painel.permissoes.includes('equipe.organizar')
   const sem = painel.agentes.filter((a) => !painel.setores.some((s) => s.id === a.setorId))

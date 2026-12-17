@@ -6,8 +6,18 @@ import {
   EXPRESSOES_BROTO,
   NOME_EXPRESSAO,
 } from '@broto/tipos'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
+import { useVisivel } from '../ganchos/dom'
+import { useEvento } from '../ganchos/evento'
+import {
+  useEntregaElemento,
+  useGestosDoMascote,
+  useReacaoPedida,
+  useReacoesDoMascote,
+  useVagaDoMascote,
+} from '../ganchos/mascote'
+import { useDepois } from '../ganchos/tempo'
 import { useEstado } from '../store'
 import { criarOrcamento } from './orcamentoBroto'
 
@@ -194,144 +204,113 @@ export function Broto({
   const estado = acordado && estadoDoAgente === 'dormindo' ? 'parado' : estadoDoAgente
   const ocioso = useOcioso() && estado === 'parado' && !interativo
   const foraDaTela = useRef(false)
-  const [visivel, setVisivel] = useState(true)
+  const visivel = useVisivel(caixa, true, (v) => {
+    foraDaTela.current = !v
+  })
   const [temVez, setTemVez] = useState(false)
   // reação que chegou com o Broto parado: ele ganha a vez e toca quando voltar a se mexer
   const [reagindo, setReagindo] = useState(0)
   const pendente = useRef<string | null>(null)
   const congela = ocioso || !temVez
-  const vaga = useRef<ReturnType<typeof orcamento.entra> | null>(null)
   const ocupado = estado === 'pensando' || estado === 'trabalhando'
   const pedido = { visivel: visivel && !ocioso, interativo, reagindo: reagindo > 0, ocupado, tamanho }
-  const pedidoRef = useRef(pedido)
-  pedidoRef.current = pedido
-  useEffect(() => {
-    const v = orcamento.entra(pedidoRef.current, setTemVez)
-    vaga.current = v
-    return () => {
-      v.sai()
-      vaga.current = null
-    }
-  }, [])
-  useEffect(() => {
-    vaga.current?.muda(pedido)
-  })
-  useEffect(() => {
-    if (!reagindo) return
-    const t = setTimeout(() => setReagindo(0), 3000)
-    return () => clearTimeout(t)
-  }, [reagindo])
-  useEffect(() => {
-    if (congela || !pendente.current) return
-    const r = pendente.current
-    pendente.current = null
-    const t = setTimeout(() => ref.current?.reage?.(r), 120)
-    return () => clearTimeout(t)
-  }, [congela])
+  useVagaDoMascote(orcamento, pedido, setTemVez)
+  useDepois(() => setReagindo(0), reagindo ? 3000 : null, [reagindo])
+  useDepois(
+    () => {
+      const r = pendente.current
+      pendente.current = null
+      if (r) ref.current?.reage?.(r)
+    },
+    congela ? null : 120,
+    [congela],
+  )
   const dados = useRef({ estado, tamanho, congela, expressao: expressaoFinal })
   dados.current = { estado, tamanho, congela, expressao: expressaoFinal }
-  useEffect(() => {
-    aoMontar?.(ref.current)
-    return () => aoMontar?.(null)
-  }, [aoMontar])
+  useEntregaElemento(ref, aoMontar)
   // reações do agente (eventos, ponteiro, gestos ociosos)
-  useEffect(() => {
-    if (!agenteId) return
-    return reator.registra(agenteId, {
-      el: caixa.current,
-      toca: (r) => {
-        setReagindo(Date.now())
-        if (dados.current.congela) {
-          pendente.current = r
-          return true
-        }
-        return ref.current?.reage?.(r)
-      },
-      temperamento: () => temperamento(agenteId, dados.current.expressao),
-    })
-  }, [agenteId])
-  // fora da tela não gasta gesto
-  useEffect(() => {
-    const el = caixa.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const o = new IntersectionObserver((es) => {
-      for (const e of es) {
-        foraDaTela.current = !e.isIntersecting
-        setVisivel(e.isIntersecting)
+  useReacoesDoMascote(reator, agenteId, (id) => ({
+    el: caixa.current,
+    toca: (r: string) => {
+      setReagindo(Date.now())
+      if (dados.current.congela) {
+        pendente.current = r
+        return true
       }
-    })
-    o.observe(el)
-    return () => o.disconnect()
-  }, [])
+      return ref.current?.reage?.(r)
+    },
+    temperamento: () => temperamento(id, dados.current.expressao),
+  }))
   // gestos ociosos: só Broto de agente, 24 px ou mais e acordado
-  useEffect(() => {
-    if (!agenteId || tamanho < 24 || congela) return
-    const v = { agenteId, el: caixa.current }
-    vivos.add(v)
-    const tira = agendador.registra({
-      temperamento: () => temperamento(agenteId, dados.current.expressao),
-      estado: () => ({
-        congelado: dados.current.congela,
-        foraDaTela: foraDaTela.current,
-        tamanho: dados.current.tamanho,
-        ocupado: dados.current.estado === 'pensando' || dados.current.estado === 'trabalhando',
-        dormindo: dados.current.estado === 'dormindo',
-        reacaoEventoEm: reator.ultimoEvento(agenteId),
-      }),
-      gesto: (id) => {
-        const e = dados.current.estado
-        if (
-          e === 'parado' ||
-          e === 'esperando' ||
-          e === 'pensando' ||
-          e === 'trabalhando' ||
-          e === 'dormindo'
-        )
-          reage(agenteId, id, { prioridade: 'ocioso', so: caixa.current })
-      },
-    })
-    return () => {
-      vivos.delete(v)
-      tira()
-    }
-  }, [agenteId, tamanho, congela])
+  const comGestos = agenteId && tamanho >= 24 && !congela ? agenteId : null
+  useGestosDoMascote(
+    agendador,
+    vivos,
+    comGestos
+      ? () => ({
+          vivo: { agenteId: comGestos, el: caixa.current },
+          alvo: {
+            temperamento: () => temperamento(comGestos, dados.current.expressao),
+            estado: () => ({
+              congelado: dados.current.congela,
+              foraDaTela: foraDaTela.current,
+              tamanho: dados.current.tamanho,
+              ocupado: dados.current.estado === 'pensando' || dados.current.estado === 'trabalhando',
+              dormindo: dados.current.estado === 'dormindo',
+              reacaoEventoEm: reator.ultimoEvento(comGestos),
+            }),
+            gesto: (id: string) => {
+              const e = dados.current.estado
+              if (
+                e === 'parado' ||
+                e === 'esperando' ||
+                e === 'pensando' ||
+                e === 'trabalhando' ||
+                e === 'dormindo'
+              )
+                reage(comGestos, id, { prioridade: 'ocioso', so: caixa.current })
+            },
+          },
+        })
+      : null,
+    [agenteId, tamanho, congela],
+  )
   // cliques seguidos no Broto: ele fica bravo (gesto `bravo` do catálogo)
-  useEffect(() => {
-    const el = ref.current
-    if (!agenteId || !interativo || !el) return
-    let toques: number[] = []
-    const f = () => {
+  const toques = useRef<number[]>([])
+  useEvento(
+    caixa,
+    'broto-toque',
+    () => {
+      if (!agenteId) return
       const t = Date.now()
-      toques = [...toques.filter((x) => t - x < BRAVO_JANELA_MS), t]
-      if (toques.length >= BRAVO_CLIQUES) {
-        toques = []
+      toques.current = [...toques.current.filter((x) => t - x < BRAVO_JANELA_MS), t]
+      if (toques.current.length >= BRAVO_CLIQUES) {
+        toques.current = []
         reage(agenteId, 'bravo', { prioridade: 'evento', so: caixa.current })
       }
-    }
-    el.addEventListener('broto-toque', f)
-    return () => el.removeEventListener('broto-toque', f)
-  }, [agenteId, interativo])
+    },
+    { ligado: Boolean(agenteId && interativo) },
+  )
   // chegada: o primeiro Broto grande e interativo da sessão olha a sala ao abrir
-  useEffect(() => {
-    if (!agenteId || !interativo || tamanho < 40 || chegou) return
-    const t = setTimeout(() => {
-      if (chegou) return
+  useDepois(
+    () => {
+      if (chegou || !agenteId) return
       chegou = true
       reage(agenteId, 'varre-sala', { prioridade: 'ocioso', so: caixa.current })
-    }, 900)
-    return () => clearTimeout(t)
-  }, [agenteId, interativo, tamanho])
-  useEffect(() => {
-    if (!reacao) return
-    setReagindo(Date.now())
-    if (dados.current.congela) {
-      pendente.current = reacao
-      return
-    }
-    // o elemento termina de montar no próximo quadro
-    const t = setTimeout(() => ref.current?.reage?.(reacao), 120)
-    return () => clearTimeout(t)
-  }, [reacao])
+    },
+    agenteId && interativo && tamanho >= 40 && !chegou ? 900 : null,
+    [agenteId, interativo, tamanho],
+  )
+  useReacaoPedida(
+    reacao,
+    (r) => {
+      setReagindo(Date.now())
+      if (!dados.current.congela) return true
+      pendente.current = r
+      return false
+    },
+    (r) => ref.current?.reage?.(r),
+  )
   return (
     <span
       ref={caixa}

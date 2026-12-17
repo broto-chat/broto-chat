@@ -1,6 +1,8 @@
 import type { PaginaWiki } from '@broto/tipos'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { type AchadoMensagem, api } from '../api'
+import { useCarrega } from '../ganchos/carga'
+import { useFoco } from '../ganchos/dom'
 import { vai } from '../rota'
 import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
@@ -17,15 +19,17 @@ export function Busca({ fecha }: { fecha: () => void }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => ref.current?.focus(), [])
+  useFoco(() => ref.current, [])
   // a wiki não vem no painel; busca uma vez ao abrir
   const [wiki, setWiki] = useState<PaginaWiki[]>([])
-  useEffect(() => {
-    api
-      .wiki(ws)
-      .then(setWiki)
-      .catch(() => {})
-  }, [ws])
+  useCarrega(
+    () =>
+      api
+        .wiki(ws)
+        .then(setWiki)
+        .catch(() => {}),
+    [ws],
+  )
 
   // mensagens: o servidor procura enquanto a pessoa digita (um pouco depois da última tecla)
   const filtros = useMemo(() => filtrosDaBusca(q), [q])
@@ -44,24 +48,18 @@ export function Busca({ fecha }: { fecha: () => void }) {
     return (canal ?? direta)?.id ?? '-'
   }, [filtros.em, painel])
   const [achados, setAchados] = useState<AchadoMensagem[]>([])
-  useEffect(() => {
-    const procura = filtros.texto.length >= 2
-    if (!procura) {
-      setAchados([])
-      return
-    }
-    let vivo = true
-    const t = setTimeout(() => {
+  const procura = filtros.texto.length >= 2
+  useCarrega(
+    (vivo) => {
+      if (!procura) return setAchados([])
       api
         .buscaMensagens(ws, filtros.texto, { ...(deId ? { de: deId } : {}), ...(emId ? { em: emId } : {}) })
-        .then((r) => vivo && setAchados(r))
-        .catch(() => vivo && setAchados([]))
-    }, 180)
-    return () => {
-      vivo = false
-      clearTimeout(t)
-    }
-  }, [ws, filtros.texto, deId, emId])
+        .then((r) => vivo() && setAchados(r))
+        .catch(() => vivo() && setAchados([]))
+    },
+    [ws, filtros.texto, deId, emId],
+    { espera: procura ? 180 : 0 },
+  )
   const comFiltro = Boolean(filtros.de || filtros.em)
 
   const opcoes = useMemo(() => {

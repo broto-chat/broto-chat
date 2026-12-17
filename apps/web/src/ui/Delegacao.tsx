@@ -1,5 +1,5 @@
 import { DELEGACAO_ABERTA, type Delegacao, type EstadoDelegacao } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import { api } from '../api'
 import { ouveAvisos, useEstado } from '../store'
 import { Broto } from './Broto'
@@ -39,16 +39,18 @@ function liga(ws: string) {
 
 export function useDelegacao(id: string) {
   const ws = useEstado((e) => e.ws) as string
-  const [, re] = useState(0)
-  useEffect(() => {
-    liga(ws)
-    const f = () => re((n) => n + 1)
-    ouvintes.add(f)
-    return () => {
-      ouvintes.delete(f)
-    }
-  }, [ws])
-  return cache.get(id) ?? null
+  const assina = useCallback(
+    (f: () => void) => {
+      liga(ws)
+      ouvintes.add(f)
+      return () => {
+        ouvintes.delete(f)
+      }
+    },
+    [ws],
+  )
+  const ler = () => cache.get(id) ?? null
+  return useSyncExternalStore(assina, ler, ler)
 }
 
 export const ESTADO_DELEGACAO: Record<EstadoDelegacao, { texto: string; papel: Papel }> = {

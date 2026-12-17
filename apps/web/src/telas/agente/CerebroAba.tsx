@@ -1,6 +1,7 @@
 import type { Agente as Ag, ContaIa, Provedor } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type Provedores } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { recarrega, useEstado } from '../../store'
 import { Botao, Etiqueta, Segmentado } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
@@ -14,7 +15,7 @@ export function CerebroAba({ agente }: { agente: Ag }) {
   const [prov, setProv] = useState<Provedores | null>(null)
   const [contas, setContas] = useState<ContaIa[]>([])
   const { salva, estado } = useSalva(agente)
-  useEffect(() => {
+  useCarrega(() => {
     api
       .provedores(ws)
       .then(setProv)

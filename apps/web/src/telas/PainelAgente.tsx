@@ -1,8 +1,10 @@
 import { acessoEfetivo, type Conversa as Conv, type Execucao, type Participante } from '@broto/tipos'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { api, type RotinaD } from '../api'
+import { useCarrega } from '../ganchos/carga'
+import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
 import { ESTADO_INFO, iniciais, quando } from '../ui/base'
 import { DetalheExecucao } from '../ui/DetalheExecucao'
@@ -50,17 +52,14 @@ export function PainelAgente({ agenteId }: { agenteId: string }) {
   const agente = painel?.agentes.find((a) => a.id === agenteId)
   const [sub, setSub] = useState<Sub>('raiz')
   // abriu a tela do agente: o Broto grande varre a sala, uma vez (o Broto monta no quadro seguinte)
-  useEffect(() => {
-    const t = setTimeout(() => reage(agenteId, 'varre-sala', { prioridade: 'ocioso' }), 600)
-    return () => clearTimeout(t)
-  }, [agenteId])
+  useDepois(() => reage(agenteId, 'varre-sala', { prioridade: 'ocioso' }), 600, [agenteId])
   const [rotinas, setRotinas] = useState<RotinaD[]>([])
   const [recentes, setRecentes] = useState<Execucao[]>([])
   const [memorias, setMemorias] = useState(0)
   const [detalhe, setDetalhe] = useState<string | null>(null)
 
-  useEffect(() => {
-    const carrega = () => {
+  useCarrega(
+    () => {
       api
         .agente(ws, agenteId)
         .then((d) => {
@@ -72,17 +71,15 @@ export function PainelAgente({ agenteId }: { agenteId: string }) {
         .memorias(ws, agenteId)
         .then((ms) => setMemorias(ms.filter((m) => m.estado === 'ativa').length))
         .catch(() => {})
-    }
-    carrega()
-    return ouveAvisos((a) => {
-      if (
+    },
+    [ws, agenteId],
+    {
+      aviso: (a) =>
         (a.tipo === 'rotina' && a.rotina.agenteId === agenteId) ||
         (a.tipo === 'memoria' && a.memoria.agenteId === agenteId) ||
-        (a.tipo === 'execucao' && a.execucao.agenteId === agenteId && a.execucao.estado === 'pronta')
-      )
-        carrega()
-    })
-  }, [ws, agenteId])
+        (a.tipo === 'execucao' && a.execucao.agenteId === agenteId && a.execucao.estado === 'pronta'),
+    },
+  )
 
   if (!agente || !painel) return null
   const perfil = (aba = '') => vai(`/w/${ws}/a/${agente.id}${aba ? `/${aba}` : ''}`)

@@ -1,7 +1,8 @@
 import type { Integracao } from '@broto/tipos'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api } from '../../api'
-import { ouveAvisos, useEstado } from '../../store'
+import { useCarrega } from '../../ganchos/carga'
+import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
 import { Botao, BotaoIcone, Campo, quando } from '../../ui/base'
@@ -38,16 +39,15 @@ export function Integracoes() {
       .then(setLista)
       .catch(() => setFalhou(true))
   }, [ws])
-  useEffect(() => {
-    carrega()
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((j: { publico?: string }) => j.publico && setPublico(j.publico.replace(/\/$/, '')))
-      .catch(() => {})
-    return ouveAvisos((a) => {
-      if (a.tipo === 'integracoes') carrega()
-    })
-  }, [carrega])
+  useCarrega(carrega, [carrega], { aviso: (a) => a.tipo === 'integracoes' })
+  useCarrega(
+    () =>
+      fetch('/api/health')
+        .then((r) => r.json())
+        .then((j: { publico?: string }) => j.publico && setPublico(j.publico.replace(/\/$/, '')))
+        .catch(() => {}),
+    [carrega],
+  )
   const endereco = `${publico}/api/v1`
   const nomeDoCanal = (id: string) => canais.find((c) => c.id === id)?.nome
 

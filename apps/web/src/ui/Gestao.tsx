@@ -8,9 +8,11 @@ import {
   resumoDaMudanca as resumoGeral,
   valorLegivel,
 } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
-import { ouveAvisos, useEstado } from '../store'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
+import { useEstado } from '../store'
 import { Broto } from './Broto'
 import { Botao, Etiqueta, quando } from './base'
 import { Icone } from './Icone'
@@ -22,7 +24,7 @@ function usaProposta(id: string) {
   const ws = useEstado((e) => e.ws) as string
   const aberta = useEstado((e) => e.painel?.propostas?.find((p) => p.id === id))
   const [outra, setOutra] = useState<Proposta | undefined>(decididas.get(id))
-  useEffect(() => {
+  useCarrega(() => {
     if (aberta || outra) return
     api
       .propostas(ws)
@@ -32,16 +34,12 @@ function usaProposta(id: string) {
       })
       .catch(() => {})
   }, [ws, id, aberta, outra])
-  useEffect(
-    () =>
-      ouveAvisos((a) => {
-        if (a.tipo === 'proposta' && a.proposta.id === id) {
-          decididas.set(id, a.proposta)
-          setOutra(a.proposta)
-        }
-      }),
-    [id],
-  )
+  useAvisos((a) => {
+    if (a.tipo === 'proposta' && a.proposta.id === id) {
+      decididas.set(id, a.proposta)
+      setOutra(a.proposta)
+    }
+  })
   return aberta ?? outra
 }
 

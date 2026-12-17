@@ -1,4 +1,6 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useRef, useState } from 'react'
+import { useEvento } from '../ganchos/evento'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { FUNDOS, type Fundo, fundoDe, lePrefs, mudaFundo, type PrefsFundo, temProprio } from './fundoConversa'
@@ -17,16 +19,9 @@ function le(ws: string): PrefsFundo {
 /** As preferências de fundo deste workspace, acompanhando outras abas e outros seletores. */
 export function useFundos(ws: string): [PrefsFundo, (p: PrefsFundo) => void] {
   const [p, setP] = useState(() => le(ws))
-  useEffect(() => {
-    setP(le(ws))
-    const atualiza = () => setP(le(ws))
-    window.addEventListener('storage', atualiza)
-    window.addEventListener(EVENTO, atualiza)
-    return () => {
-      window.removeEventListener('storage', atualiza)
-      window.removeEventListener(EVENTO, atualiza)
-    }
-  }, [ws])
+  useQuandoMuda([ws], () => setP(le(ws)))
+  useEvento('janela', 'storage', () => setP(le(ws)))
+  useEvento('janela', EVENTO, () => setP(le(ws)))
   const guarda = (novo: PrefsFundo) => {
     setP(novo)
     try {
@@ -48,19 +43,15 @@ export function SeletorFundo({ ws, conversaId, cor }: { ws: string; conversaId: 
   )
   const caixa = useRef<HTMLDivElement>(null)
   const atual = fundoDe(prefs, conversaId)
-  useEffect(() => {
-    if (!aberto) return
-    const fora = (e: MouseEvent) => {
+  useEvento(
+    'documento',
+    'mousedown',
+    (e) => {
       if (!caixa.current?.contains(e.target as Node)) setAberto(false)
-    }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false)
-    document.addEventListener('mousedown', fora)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', fora)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [aberto])
+    },
+    { ligado: aberto },
+  )
+  useEvento('documento', 'keydown', (e) => e.key === 'Escape' && setAberto(false), { ligado: aberto })
   return (
     <div className="seletor-fundo" ref={caixa}>
       <button

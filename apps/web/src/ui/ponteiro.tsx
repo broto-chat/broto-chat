@@ -1,5 +1,6 @@
 import { type JeitoPonteiro, temperamento } from '@broto/mascote/comportamento'
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
+import { type ReactNode, type RefObject, useRef } from 'react'
+import { usePonteiroNoElemento } from '../ganchos/mascote'
 import { reage } from './Broto'
 
 export const PAUSA_MS = 600
@@ -102,31 +103,24 @@ export function usePonteiroNoCard(
   opcoes: { expressao?: string | undefined; ocupado?: boolean; rapido?: boolean } = {},
 ) {
   const { expressao, ocupado = false, rapido = true } = opcoes
-  useEffect(() => {
-    const card = ref.current
-    if (!card || !agenteId) return
-    if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover)').matches) return
-    const t = temperamento(agenteId, expressao)
-    const p = criarPonteiro({
-      toca: (r) =>
-        reage(agenteId, r, { prioridade: 'ponteiro', so: card.querySelector<HTMLElement>('.broto') }),
-      chance: t.ponteiro,
-      jeito: t.jeitoPonteiro,
-      ocupado: () => ocupado,
-      brinca: BRINCALHAO.has(expressao ?? 'neutre'),
-      rapido,
-    })
-    const move = (e: PointerEvent) => p.mexe(e.clientX, e.clientY)
-    card.addEventListener('pointerenter', p.entra)
-    card.addEventListener('pointermove', move)
-    card.addEventListener('pointerleave', p.sai)
-    return () => {
-      p.sai()
-      card.removeEventListener('pointerenter', p.entra)
-      card.removeEventListener('pointermove', move)
-      card.removeEventListener('pointerleave', p.sai)
-    }
-  }, [ref, agenteId, expressao, ocupado, rapido])
+  usePonteiroNoElemento(
+    ref,
+    (card) => {
+      if (!agenteId) return null
+      if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover)').matches) return null
+      const t = temperamento(agenteId, expressao)
+      return criarPonteiro({
+        toca: (r) =>
+          reage(agenteId, r, { prioridade: 'ponteiro', so: card.querySelector<HTMLElement>('.broto') }),
+        chance: t.ponteiro,
+        jeito: t.jeitoPonteiro,
+        ocupado: () => ocupado,
+        brinca: BRINCALHAO.has(expressao ?? 'neutre'),
+        rapido,
+      })
+    },
+    [agenteId, expressao, ocupado, rapido],
+  )
 }
 
 /** Um `<li>` de agente que reage ao ponteiro (para listas, onde não dá para usar o hook em cada item). */

@@ -1,6 +1,7 @@
 import type { Conexao, UsoDeConexao } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
@@ -18,17 +19,14 @@ export function AtividadeDaConexao({ conexao }: { conexao: Conexao }) {
   const [filtro, setFiltro] = useState<Filtro>('todas')
   // recarrega quando a conexão muda (testou, reconectou, mudou ferramenta)
   const versao = conexao.atualizadoEm
-  useEffect(() => {
-    let vivo = true
-    void versao
-    api
-      .usosDaConexao(ws, conexao.id)
-      .then((u) => vivo && setUsos(u))
-      .catch(() => vivo && setUsos(null))
-    return () => {
-      vivo = false
-    }
-  }, [ws, conexao.id, versao])
+  useCarrega(
+    (vivo) =>
+      api
+        .usosDaConexao(ws, conexao.id)
+        .then((u) => vivo() && setUsos(u))
+        .catch(() => vivo() && setUsos(null)),
+    [ws, conexao.id, versao],
+  )
 
   const lista = (usos ?? []).filter((u) =>
     filtro === 'falharam' ? !u.ok : filtro === 'escrever' ? u.nivel === 'escrever' : true,

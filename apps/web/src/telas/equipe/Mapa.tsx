@@ -1,8 +1,10 @@
 import type { Agente } from '@broto/tipos'
-import { type DragEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type DragEvent, useCallback, useRef, useState } from 'react'
 import { api, type MapaEquipe, type RotinaD } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
+import { useAoRedimensionar } from '../../ganchos/dom'
 import { vai } from '../../rota'
-import { ouveAvisos, useEstado } from '../../store'
+import { useEstado } from '../../store'
 import { avisa, avisaErro } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
 import { AvatarPessoa } from '../../ui/Gente'
@@ -34,16 +36,15 @@ export function Mapa() {
         .catch(() => {}),
     [ws],
   )
-  useEffect(() => {
-    carrega()
-    api
-      .rotinas(ws)
-      .then(setRotinas)
-      .catch(() => {})
-    return ouveAvisos((a) => {
-      if (a.tipo === 'conversa') carrega()
-    })
-  }, [carrega, ws])
+  useCarrega(carrega, [carrega, ws], { aviso: (a) => a.tipo === 'conversa' })
+  useCarrega(
+    () =>
+      api
+        .rotinas(ws)
+        .then(setRotinas)
+        .catch(() => {}),
+    [carrega, ws],
+  )
 
   // as linhas de quem pediu ajuda: do primeiro cartão de um ao primeiro cartão do outro
   const desenha = useCallback(() => {
@@ -85,14 +86,7 @@ export function Mapa() {
     setLinhas(novas)
   }, [mapa, painel?.agentes])
 
-  useLayoutEffect(() => {
-    desenha()
-    const el = area.current
-    if (!el) return
-    const ro = new ResizeObserver(desenha)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [desenha])
+  useAoRedimensionar(area, desenha, [desenha])
 
   if (!painel) return null
   if (!mapa) return <p className="discreto carregando-equipe">Desenhando o mapa…</p>

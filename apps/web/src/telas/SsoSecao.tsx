@@ -1,6 +1,8 @@
 import type { AjustesSso } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { recarrega, useEstado } from '../store'
 import { Botao, Interruptor } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
@@ -26,16 +28,17 @@ export function SsoSecao() {
   const pode = painel?.permissoes.includes('workspace.ajustes') ?? false
   const ws = painel?.workspace.id ?? ''
 
-  useEffect(() => {
+  useCarrega(() => {
     if (!pode || !ws) return
     api
       .sso(ws)
       .then(setInfo)
       .catch(() => {})
   }, [pode, ws])
-  useEffect(() => {
-    if (painel) setRascunho(painel.workspace.ajustes.sso)
-  }, [painel])
+  const ssoSalvo = painel?.workspace.ajustes.sso
+  useQuandoMuda([JSON.stringify(ssoSalvo)], () => {
+    if (ssoSalvo) setRascunho(ssoSalvo)
+  })
 
   if (!painel || !rascunho) return null
   if (!pode)
@@ -391,10 +394,7 @@ function ScimSecao({ ws, ligado, muda }: { ws: string; ligado: boolean; muda: (v
       .scim(ws)
       .then(setInfo)
       .catch(() => {})
-  // biome-ignore lint/correctness/useExhaustiveDependencies: carrega muda a cada render; vale o ws
-  useEffect(() => {
-    carrega()
-  }, [ws])
+  useCarrega(carrega, [ws])
   const quando = (t: number) =>
     new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
   return (

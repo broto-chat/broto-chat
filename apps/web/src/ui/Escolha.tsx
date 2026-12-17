@@ -1,15 +1,9 @@
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { usePosicaoDoBalao } from '../ganchos/balao'
+import { useFoco, useRolaAte } from '../ganchos/dom'
+import { useEvento } from '../ganchos/evento'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { Icone } from './Icone'
 
 /**
@@ -22,62 +16,29 @@ import { Icone } from './Icone'
 
 export function useBalao(aberto: boolean, fecha: () => void, ancora: React.RefObject<HTMLElement | null>) {
   const balao = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ top: number; left: number; minWidth: number; acima: boolean } | null>(null)
+  const pos = usePosicaoDoBalao(aberto, ancora, balao)
 
-  const posiciona = useCallback(() => {
-    const a = ancora.current
-    const b = balao.current
-    if (!a) return
-    const r = a.getBoundingClientRect()
-    const alto = b?.offsetHeight ?? 280
-    const largo = b?.offsetWidth ?? r.width
-    const embaixo = window.innerHeight - r.bottom
-    const acima = embaixo < alto + 12 && r.top > embaixo
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - largo - 8))
-    setPos({ top: acima ? r.top - alto - 6 : r.bottom + 6, left, minWidth: r.width, acima })
-  }, [ancora])
-
-  useLayoutEffect(() => {
-    if (!aberto) {
-      setPos(null)
-      return
-    }
-    posiciona()
-    // mede de novo depois de desenhar (a altura real do balão)
-    const q = requestAnimationFrame(posiciona)
-    return () => cancelAnimationFrame(q)
-  }, [aberto, posiciona])
-
-  useEffect(() => {
-    if (!aberto) return
-    const fora = (e: PointerEvent) => {
+  useEvento(
+    'documento',
+    'pointerdown',
+    (e) => {
       const t = e.target as Node
       if (balao.current?.contains(t) || ancora.current?.contains(t)) return
       fecha()
-    }
-    const rola = (e: Event) => {
-      if (balao.current?.contains(e.target as Node)) return
-      posiciona()
-    }
-    // Esc com o foco dentro do balão (ex.: colunas de hora) fecha e devolve o foco ao botão
-    const esc = (e: globalThis.KeyboardEvent) => {
+    },
+    { captura: true, ligado: aberto },
+  )
+  useEvento(
+    'documento',
+    'keydown',
+    (e) => {
       if (e.key !== 'Escape' || !balao.current?.contains(document.activeElement)) return
-      // o Esc é do balão: sem isto, um Modal por baixo (escuta na window) fecharia junto
       e.stopPropagation()
       fecha()
       ancora.current?.focus()
-    }
-    document.addEventListener('pointerdown', fora, true)
-    document.addEventListener('keydown', esc)
-    window.addEventListener('scroll', rola, true)
-    window.addEventListener('resize', posiciona)
-    return () => {
-      document.removeEventListener('pointerdown', fora, true)
-      document.removeEventListener('keydown', esc)
-      window.removeEventListener('scroll', rola, true)
-      window.removeEventListener('resize', posiciona)
-    }
-  }, [aberto, fecha, posiciona, ancora])
+    },
+    { ligado: aberto },
+  )
 
   return { balao, pos }
 }
@@ -200,10 +161,9 @@ export function Escolha<T extends string>({
   }
 
   // a opção ativa fica visível ao andar pelo teclado
-  useEffect(() => {
-    if (!aberto) return
-    balao.current?.querySelector(`[data-i="${ativo}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [ativo, aberto, balao])
+  useRolaAte(() => (aberto ? balao.current?.querySelector(`[data-i="${ativo}"]`) : null), [ativo, aberto], {
+    block: 'nearest',
+  })
 
   const teclas = (e: KeyboardEvent) => {
     if (desativado) return
@@ -370,13 +330,15 @@ export function DataEscolha({
     setAberto(true)
   }
   // o foco do teclado anda pelos dias e leva o mês junto
-  useEffect(() => {
-    if (!aberto) return
-    const d = deIso(foco)
+  useQuandoMuda([foco, aberto], () => {
+    const d = aberto ? deIso(foco) : null
     if (d && (d.getMonth() !== mes.getMonth() || d.getFullYear() !== mes.getFullYear()))
       setMes(new Date(d.getFullYear(), d.getMonth(), 1))
-    balao.current?.querySelector<HTMLButtonElement>(`[data-dia="${foco}"]`)?.focus()
-  }, [foco, aberto, mes, balao])
+  })
+  useFoco(
+    () => (aberto ? balao.current?.querySelector<HTMLButtonElement>(`[data-dia="${foco}"]`) : null),
+    [foco, aberto],
+  )
 
   const escolhe = (s: string) => {
     muda(s)
@@ -524,14 +486,11 @@ export function HoraEscolha({
   const [h = 9, m = 0] = valor.split(':').map(Number)
   const minutos = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b)
   // ao abrir, as colunas rolam até a hora e o minuto escolhidos
-  useEffect(() => {
-    if (!aberto) return
-    const q = requestAnimationFrame(() => {
-      for (const el of balao.current?.querySelectorAll('.hora-coluna .sel') ?? [])
-        el.scrollIntoView({ block: 'center' })
-    })
-    return () => cancelAnimationFrame(q)
-  }, [aberto, balao])
+  useRolaAte(
+    () => (aberto && pos ? balao.current?.querySelectorAll('.hora-coluna .sel') : null),
+    [aberto, pos === null],
+    { block: 'center' },
+  )
   const poe = (hh: number, mm: number) => muda(`${doisDig(hh)}:${doisDig(mm)}`)
   const coluna = (titulo: string, itens: number[], atual: number, f: (n: number) => void) => (
     <div className="hora-coluna" role="listbox" aria-label={titulo}>
@@ -607,7 +566,7 @@ export function Numero({
   passo?: number
 }) {
   const [texto, setTexto] = useState(String(valor))
-  useEffect(() => setTexto(String(valor)), [valor])
+  useQuandoMuda([valor], () => setTexto(String(valor)))
   const poe = (n: number) => muda(Math.max(min, Math.min(max, n)))
   return (
     // biome-ignore lint/a11y/useSemanticElements: controle composto (− campo +)

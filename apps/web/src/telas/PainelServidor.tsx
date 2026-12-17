@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { pedeBilhete } from './EntrarNesteComputador'
 
 type Info = Awaited<ReturnType<typeof api.infoServidor>>
@@ -113,15 +114,13 @@ function PainelServidorLista({
 /** Mostra, antes do login, com qual servidor e máquina a pessoa está falando (dados reais do /api/health). */
 export function PainelServidor() {
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' })
-  useEffect(() => {
-    let vivo = true
-    api
-      .infoServidor()
-      .then((info) => vivo && setEstado(infoValida(info) ? { tipo: 'ok', info } : { tipo: 'fora' }))
-      .catch(() => vivo && setEstado({ tipo: 'fora' }))
-    return () => {
-      vivo = false
-    }
-  }, [])
+  useCarrega(
+    (vivo) =>
+      api
+        .infoServidor()
+        .then((info) => vivo() && setEstado(infoValida(info) ? { tipo: 'ok', info } : { tipo: 'fora' }))
+        .catch(() => vivo() && setEstado({ tipo: 'fora' })),
+    [],
+  )
   return <PainelServidorVista estado={estado} endereco={location.host} noApp={!!pedeBilhete()} />
 }

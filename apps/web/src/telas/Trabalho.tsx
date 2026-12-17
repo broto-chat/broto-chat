@@ -6,10 +6,12 @@ import {
   type Tarefa,
 } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { api, type RotinaD } from '../api'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao, Campo, Etiqueta, hora, Interruptor, quando, Segmentado, Vazio } from '../ui/base'
 import { DataEscolha, Escolha, HoraEscolha, Numero } from '../ui/Escolha'
@@ -89,20 +91,22 @@ function Tarefas() {
   const [sobre, setSobre] = useState<EstadoTarefa | null>(null)
   const [comentario, setComentario] = useState('')
   const [descricao, setDescricao] = useState<{ id: string; texto: string } | null>(null)
-  useEffect(() => {
-    api
-      .tarefas(ws)
-      .then(setTarefas)
-      .catch(() => {})
-    return ouveAvisos((a) => {
-      if (a.tipo === 'tarefa')
-        setTarefas((l) =>
-          l.some((x) => x.id === a.tarefa.id)
-            ? l.map((x) => (x.id === a.tarefa.id ? a.tarefa : x))
-            : [a.tarefa, ...l],
-        )
-    })
-  }, [ws])
+  useCarrega(
+    () =>
+      api
+        .tarefas(ws)
+        .then(setTarefas)
+        .catch(() => {}),
+    [ws],
+  )
+  useAvisos((a) => {
+    if (a.tipo === 'tarefa')
+      setTarefas((l) =>
+        l.some((x) => x.id === a.tarefa.id)
+          ? l.map((x) => (x.id === a.tarefa.id ? a.tarefa : x))
+          : [a.tarefa, ...l],
+      )
+  })
   const cria = async (e: FormEvent) => {
     e.preventDefault()
     if (!titulo.trim()) {
@@ -112,7 +116,6 @@ function Tarefas() {
     await api.criaTarefa(ws, { titulo, agenteId: agenteId || null })
     setTitulo('')
   }
-  // muda na hora; o servidor confirma pelo aviso
   const move = (t: Tarefa, estado: EstadoTarefa) => {
     setTarefas((l) => l.map((x) => (x.id === t.id ? { ...x, estado } : x)))
     return api.mudaTarefa(ws, t.id, { estado })
@@ -759,17 +762,15 @@ function Rotinas() {
   const [vista, setVista] = useState<'lista' | 'semana'>('lista')
   const [aberta, setAberta] = useState<string | null>(null)
   const fuso = useEstado((e) => e.painel?.workspace.ajustes.fuso) ?? 'America/Sao_Paulo'
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .rotinas(ws)
         .then(setRotinas)
-        .catch(() => {})
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'rotina') carrega()
-    })
-  }, [ws])
+        .catch(() => {}),
+    [ws],
+    { aviso: (a) => a.tipo === 'rotina' },
+  )
   const ativas = rotinas.filter((r) => r.ativa)
   const paradas = rotinas.filter((r) => !r.ativa)
   const linha = (r: RotinaD) => {
@@ -787,7 +788,6 @@ function Rotinas() {
           {r.gatilho === 'webhook' && r.temEndereco && <EnderecoWebhook rotina={r} />}
           {r.aviso && <span className="item-sub aviso-rotina">{fraseDoAviso(r.aviso)}</span>}
         </span>
-        {/* só o que precisa de atenção ganha selo: a última vez que falhou */}
         <span className="rotina-selo">
           {r.ultimoEstado === 'falhou' && (
             <Etiqueta papel="erro" icone="aviso">
@@ -896,7 +896,7 @@ function DetalheRotina({ rotina: r, fecha }: { rotina: RotinaD; fecha: () => voi
   const [instrucao, setInstrucao] = useState(r.instrucao)
   const [vezes, setVezes] = useState<Execucao[] | null>(null)
   const [erro, setErro] = useState('')
-  useEffect(() => {
+  useCarrega(() => {
     api
       .execucoesDaRotina(ws, r.id)
       .then(setVezes)

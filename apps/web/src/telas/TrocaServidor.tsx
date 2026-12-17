@@ -1,5 +1,6 @@
 import type { PonteApp, ServidoresDoApp } from '@broto/tipos'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
+import { useCarrega } from '../ganchos/carga'
 import { Botao } from '../ui/base'
 import { Icone } from '../ui/Icone'
 
@@ -118,17 +119,14 @@ export function TrocaServidor() {
   const [erro, setErro] = useState('')
   const [endereco, setEndereco] = useState('')
 
-  useEffect(() => {
-    const p = ponteServidor()
-    if (!p) return
-    let vivo = true
-    p.lista()
-      .then((d) => vivo && setDados(d))
-      .catch(() => {})
-    return () => {
-      vivo = false
-    }
-  }, [])
+  useCarrega(
+    (vivo) =>
+      ponteServidor()
+        ?.lista()
+        .then((d) => vivo() && setDados(d))
+        .catch(() => {}),
+    [],
+  )
 
   if (!dados) return null
   const vai = async (valor: string) => {

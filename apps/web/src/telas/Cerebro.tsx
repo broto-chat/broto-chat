@@ -1,8 +1,10 @@
 import { type PaginaWiki, saudeDo, TIPO_SOLTO, type TipoNota, tipoDe } from '@broto/tipos'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../api'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, Vazio } from '../ui/base'
 import { Icone } from '../ui/Icone'
@@ -30,36 +32,36 @@ export function Cerebro({ id }: { id: string | undefined }) {
   const [fechados, setFechados] = useState<Set<string>>(new Set())
   const [arquivadas, setArquivadas] = useState(false)
 
-  useEffect(() => {
-    api
-      .wiki(ws)
-      .then((ps) => setNotas(ps.sort(ordena)))
-      .catch(() => setNotas([]))
-    return ouveAvisos((a) => {
-      if (a.tipo !== 'pagina') return
-      setNotas((ps) => {
-        if (!ps) return ps
-        const sem = ps.filter((p) => p.id !== a.pagina.id)
-        return a.removida ? sem : [a.pagina, ...sem].sort(ordena)
-      })
+  useCarrega(
+    () =>
+      api
+        .wiki(ws)
+        .then((ps) => setNotas(ps.sort(ordena)))
+        .catch(() => setNotas([])),
+    [ws],
+  )
+  useAvisos((a) => {
+    if (a.tipo !== 'pagina') return
+    setNotas((ps) => {
+      if (!ps) return ps
+      const sem = ps.filter((p) => p.id !== a.pagina.id)
+      return a.removida ? sem : [a.pagina, ...sem].sort(ordena)
     })
-  }, [ws])
+  })
 
   // a busca roda no servidor (índice de texto, com trecho); espera a pessoa parar de digitar
-  useEffect(() => {
-    const q = busca.trim()
-    if (!q) {
-      setAchados(null)
-      return
-    }
-    const t = setTimeout(() => {
+  const q = busca.trim()
+  useCarrega(
+    () => {
+      if (!q) return setAchados(null)
       api
         .buscaCerebro(ws, q)
         .then(setAchados)
         .catch(() => setAchados([]))
-    }, 180)
-    return () => clearTimeout(t)
-  }, [busca, ws])
+    },
+    [busca, ws],
+    { espera: q ? 180 : 0 },
+  )
 
   const regras = painel?.workspace.ajustes.cerebro
   const saude = useMemo(() => (notas && regras ? saudeDo(notas, regras) : null), [notas, regras])

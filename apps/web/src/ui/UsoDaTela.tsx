@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type UsoTela } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { useEstado } from '../store'
 import { Icone } from './Icone'
 
@@ -12,20 +13,15 @@ export function UsoDaTela({ maquinaId, agenteId }: { maquinaId: string; agenteId
   const agentes = useEstado((e) => e.painel?.agentes)
   const [uso, setUso] = useState<UsoTela | null>(null)
 
-  useEffect(() => {
-    let vivo = true
-    const busca = () =>
+  useCarrega(
+    (vivo) =>
       api
         .usoTela(ws, maquinaId, agenteId)
-        .then((u) => vivo && setUso(u))
-        .catch(() => vivo && setUso(null))
-    busca()
-    const t = setInterval(busca, 15_000)
-    return () => {
-      vivo = false
-      clearInterval(t)
-    }
-  }, [ws, maquinaId, agenteId])
+        .then((u) => vivo() && setUso(u))
+        .catch(() => vivo() && setUso(null)),
+    [ws, maquinaId, agenteId],
+    { aCada: 15_000 },
+  )
 
   if (!uso) return null
   const nomeDe = (id: string) => agentes?.find((a) => a.id === id)?.nome ?? 'Um agente'

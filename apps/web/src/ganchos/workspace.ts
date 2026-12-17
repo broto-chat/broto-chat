@@ -1,0 +1,36 @@
+import { api, type Conta } from '../api'
+import { vai } from '../rota'
+import { abreWorkspace, fechaWorkspace, muda } from '../store'
+import type { ConviteAberto } from '../telas/Entrar'
+import { useSincroniza } from './interno'
+
+export function useWorkspaceDaRota(
+  conta: Conta | null,
+  ws: string | null,
+  token: string | null,
+  convite: ConviteAberto | null | 'invalido',
+) {
+  useSincroniza(() => {
+    if (!conta?.pessoa) return
+    if (token) {
+      if (!convite || convite === 'invalido') return
+      api
+        .aceitaConvite(token)
+        .then((r) => {
+          muda(() => ({ conta: { ...conta, workspaces: r.workspaces } }))
+          vai(`/w/${r.workspaceId}`, true)
+        })
+        .catch(() => vai('/', true))
+      return
+    }
+    if (!ws) {
+      const primeiro = conta.workspaces?.[0]
+      if (primeiro) vai(`/w/${primeiro.id}`, true)
+      return
+    }
+    abreWorkspace(ws).catch(() => {
+      fechaWorkspace()
+      vai('/', true)
+    })
+  }, [conta, ws, token, convite])
+}

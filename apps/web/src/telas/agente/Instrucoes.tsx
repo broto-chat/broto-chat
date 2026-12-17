@@ -1,6 +1,7 @@
 import type { Agente as Ag } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { useEstado } from '../../store'
 import { Botao, Campo, quando } from '../../ui/base'
 import { Icone } from '../../ui/Icone'
@@ -72,8 +73,7 @@ function Versoes({ agente, usa }: { agente: Ag; usa: (t: string) => void }) {
   const ws = useEstado((e) => e.ws) as string
   const [lista, setLista] = useState<{ em: number; por: string; instrucoes: string }[] | null>(null)
   const [aberta, setAberta] = useState<number | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recarrega quando as instruções mudam
-  useEffect(() => {
+  useCarrega(() => {
     api
       .versoes(ws, agente.id)
       .then(setLista)

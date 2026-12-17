@@ -1,6 +1,7 @@
 import type { ContaIa, SaudeServidor } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { Botao, hora } from '../../ui/base'
@@ -37,11 +38,11 @@ export function VisaoGeral() {
   const ws = painel?.workspace.id
   const podeContas = painel?.permissoes.includes('chaves.ia') ?? false
   const donoDoServidor = !!servidor && servidor.modo !== 'nenhum'
-  useEffect(() => {
+  useCarrega(() => {
     if (!ws || !podeContas) return
     api.contasIa(ws).then(setContas, () => setContas(null))
   }, [ws, podeContas])
-  useEffect(() => {
+  useCarrega(() => {
     if (!ws || !donoDoServidor) return
     api.saudeServidor(ws).then(setSaude, () => setSaude(null))
   }, [ws, donoDoServidor])

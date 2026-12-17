@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { Botao } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { ponteDoApp } from './Computador'
@@ -19,7 +20,7 @@ export function ClaudeSecao() {
   const [endereco, setEndereco] = useState('')
   const [copiado, setCopiado] = useState('')
   const [erro, setErro] = useState('')
-  useEffect(() => {
+  useCarrega(() => {
     fetch('/api/health')
       .then((r) => r.json())
       .then((j: { publico?: string }) => j.publico && setPublico(j.publico.replace(/\/$/, '')))

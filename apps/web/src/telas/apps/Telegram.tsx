@@ -1,6 +1,7 @@
 import type { ChatTelegram } from '@broto/tipos'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { useEstado } from '../../store'
 import { Botao, Campo, quando } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
@@ -34,12 +35,7 @@ export function TelegramSecao() {
       .then(setEstado)
       .catch(() => setEstado(null))
   }, [ws])
-  useEffect(() => {
-    carrega()
-    // o chat ligado aparece sozinho: a pessoa toca no link no Telegram e volta para cá
-    const t = setInterval(carrega, 5000)
-    return () => clearInterval(t)
-  }, [carrega])
+  useCarrega(carrega, [carrega], { aCada: 5000 })
 
   const faz = async (f: () => Promise<unknown>) => {
     setErro('')

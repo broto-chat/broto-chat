@@ -1,5 +1,6 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { api, ErroApi } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
 import { muda } from '../store'
 import { reage } from '../ui/Broto'
@@ -46,19 +47,18 @@ export function Entrar({
   const [sso, setSso] = useState<{ id: string; nome: string; exigir: boolean }[]>([])
 
   // e-mail de uma empresa com SSO: oferece o login da empresa (e esconde a senha se for o único)
-  useEffect(() => {
-    if (modo !== 'entrar' || !/@[^@\s]+\.[a-z]{2,}$/i.test(email)) {
-      setSso([])
-      return
-    }
-    const t = setTimeout(() => {
+  const procuraSso = modo === 'entrar' && /@[^@\s]+\.[a-z]{2,}$/i.test(email)
+  useCarrega(
+    () => {
+      if (!procuraSso) return setSso([])
       api
         .ssoDescobre(email)
         .then(setSso)
         .catch(() => setSso([]))
-    }, 350)
-    return () => clearTimeout(t)
-  }, [email, modo])
+    },
+    [email, modo],
+    { espera: procuraSso ? 350 : 0 },
+  )
   const soSso = sso.some((x) => x.exigir)
   const entraSso = (id: string) => {
     location.href = `/api/sso/${id}/inicio?email=${encodeURIComponent(email)}`

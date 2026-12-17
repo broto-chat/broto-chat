@@ -1,7 +1,9 @@
 import { type AppCatalogo, appOficial, CATALOGO_APPS, type Conexao, valeLeitura } from '@broto/tipos'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, type Ligacao, type NovaConexao } from '../api'
+import { useEvento } from '../ganchos/evento'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { useEstado } from '../store'
 import { avisa } from '../ui/Avisos'
 import { Broto } from '../ui/Broto'
@@ -113,11 +115,7 @@ export function ConectarApp({
   const [erro, setErro] = useState('')
   const [feito, setFeito] = useState<Ligacao | null>(null)
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && fecha()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [fecha])
+  useEvento('janela', 'keydown', (e) => e.key === 'Escape' && fecha())
 
   const modo = como.startsWith('modo:') ? modelo?.modosToken?.find((m) => `modo:${m.id}` === como) : undefined
   const precisaToken = como === 'token' || Boolean(modo)
@@ -650,7 +648,7 @@ export function ListaFerramentas({ conexao }: { conexao: Conexao }) {
   const [c, setC] = useState(conexao)
   const [todas, setTodas] = useState(false)
   const [marcando, setMarcando] = useState<string | null>(null)
-  useEffect(() => setC(conexao), [conexao])
+  useQuandoMuda([conexao], () => setC(conexao))
   if (!c.ferramentas.length) return null
   const oficial = appOficial(c)
   const mudaram = c.ferramentas.filter((f) => f.alterada).length

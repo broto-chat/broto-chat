@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from './api'
 import { FaixaSemHttps } from './FaixaSemHttps'
+import { useMidia } from './ganchos/dom'
+import { useRotaPelaHash } from './ganchos/endereco'
+import { useEvento } from './ganchos/evento'
+import { useMandaParaOApp } from './ganchos/ponte'
+import { useQuandoMuda } from './ganchos/quandoMuda'
+import { useIntervalo } from './ganchos/tempo'
 import { casa, rotaPeloHash, vai } from './rota'
 import { fechaWorkspace, muda, useEstado } from './store'
 import { Agente } from './telas/Agente'
@@ -49,19 +55,6 @@ function usePreferencia<T>(chave: string, inicial: T): [T, (v: T | ((x: T) => T)
   return [v, muda]
 }
 
-/** Acompanha uma media query (largura da janela). */
-function useMidia(q: string) {
-  const [v, setV] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return
-    const m = matchMedia(q)
-    const f = () => setV(m.matches)
-    m.addEventListener('change', f)
-    return () => m.removeEventListener('change', f)
-  }, [q])
-  return v
-}
-
 /**
  * A casca: moldura escura com a barra de abas em cima e o trilho de páginas à esquerda; dentro,
  * um cartão com a lista de conversas, o conteúdo e o painel do agente. Abaixo de 64rem vira uma
@@ -91,25 +84,11 @@ export function Casca({ caminho }: { caminho: string }) {
   )
   const [abas, setAbas] = usePreferencia<string[]>(`abas:${ws0}`, [])
   // no app de Mac: o número do Dock é o mesmo "pede você" da tela, e o menu leva aos ajustes
-  useEffect(() => {
-    appDoComputador()?.marca(pede)
-  }, [pede])
-  useEffect(() => {
-    if (!ws0) return
-    const ir = (e: Event) => vai(`/w/${ws0}/${(e as CustomEvent<string>).detail}`)
-    window.addEventListener('broto:ir', ir)
-    return () => window.removeEventListener('broto:ir', ir)
-  }, [ws0])
-  useEffect(() => {
-    if (!ws0 || !rotaPeloHash) return
-    const segue = () => {
-      const h = decodeURIComponent(location.hash.slice(1))
-      if (h.startsWith('/')) vai(`/w/${ws0}${h === '/' ? '' : h}`)
-    }
-    segue()
-    window.addEventListener('hashchange', segue)
-    return () => window.removeEventListener('hashchange', segue)
-  }, [ws0])
+  useMandaParaOApp(pede, (n) => appDoComputador()?.marca(n))
+  useEvento('janela', 'broto:ir', (e) => vai(`/w/${ws0}/${(e as CustomEvent<string>).detail}`), {
+    ligado: Boolean(ws0),
+  })
+  useRotaPelaHash(ws0, Boolean(ws0 && rotaPeloHash), vai)
   const [atalhos, setAtalhos] = useState(false)
   const [busca, setBusca] = useState(false)
   const [listaCelular, setListaCelular] = useState(false)
@@ -123,49 +102,39 @@ export function Casca({ caminho }: { caminho: string }) {
   const conversaAberta = (casa('/c/:id', rota) ?? casa('/c/:id/t/:thread', rota))?.id ?? null
 
   // cada conversa aberta vira uma aba (no máximo oito, a mais nova à direita)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: só quando muda a conversa
-  useEffect(() => {
+  useQuandoMuda([conversaAberta], () => {
     if (conversaAberta && !abas.includes(conversaAberta)) setAbas((a) => [...a, conversaAberta].slice(-8))
-  }, [conversaAberta])
+  })
 
-  useEffect(() => {
-    const atalho = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey
-      const k = e.key.toLowerCase()
-      if (mod && k === 'k') {
-        e.preventDefault()
-        setBusca(true)
-      } else if (mod && k === '/') {
-        e.preventDefault()
-        setAtalhos((v) => !v)
-      } else if (mod && e.shiftKey && k === 'a') {
-        e.preventDefault()
-        if (ws0) vai(`/w/${ws0}/equipe`)
-      } else if (mod && e.shiftKey && k === 'n') {
-        e.preventDefault()
-        if (ws0) vai(`/w/${ws0}/novo`)
-      } else if (mod && k === 'b') {
-        e.preventDefault()
-        setCompacta((v) => !v)
-      } else if (mod && k === '.') {
-        e.preventDefault()
-        setPainelAberto((v) => !v)
-      }
+  useEvento('janela', 'keydown', (e) => {
+    const mod = e.metaKey || e.ctrlKey
+    const k = e.key.toLowerCase()
+    if (mod && k === 'k') {
+      e.preventDefault()
+      setBusca(true)
+    } else if (mod && k === '/') {
+      e.preventDefault()
+      setAtalhos((v) => !v)
+    } else if (mod && e.shiftKey && k === 'a') {
+      e.preventDefault()
+      if (ws0) vai(`/w/${ws0}/equipe`)
+    } else if (mod && e.shiftKey && k === 'n') {
+      e.preventDefault()
+      if (ws0) vai(`/w/${ws0}/novo`)
+    } else if (mod && k === 'b') {
+      e.preventDefault()
+      setCompacta((v) => !v)
+    } else if (mod && k === '.') {
+      e.preventDefault()
+      setPainelAberto((v) => !v)
     }
-    window.addEventListener('keydown', atalho)
-    return () => window.removeEventListener('keydown', atalho)
-  }, [ws0, setCompacta, setPainelAberto])
+  })
 
   // no app de computador, a gravação de reunião aparece no notch e responde a ele
   useReuniaoNoApp()
   // trechos de reunião que ficaram guardados neste aparelho (o app caiu, a rede sumiu) vão agora,
   // e de novo a cada 2 min enquanto houver
-  useEffect(() => {
-    const manda = () => void reenviaGuardados().catch(() => 0)
-    manda()
-    const t = setInterval(manda, 120_000)
-    return () => clearInterval(t)
-  }, [])
+  useIntervalo(() => void reenviaGuardados().catch(() => 0), 120_000, true)
   if (!painel || !conta?.pessoa) return null
   const ws = painel.workspace.id
   const ir = (c: string) => {
