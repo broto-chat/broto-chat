@@ -21,6 +21,7 @@ export function vai(caminho: string, substitui = false) {
   if (memoria) {
     if (caminho === atual) return
     atual = caminho
+    document.documentElement.dataset.rota = caminho
   } else {
     if (caminho === location.pathname + location.search) return
     if (substitui) history.replaceState(null, '', caminho)
