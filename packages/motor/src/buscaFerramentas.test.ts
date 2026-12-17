@@ -252,6 +252,15 @@ function prepara(
   return { db, motor, e, pedidos, conversa, w, p, estado }
 }
 
+describe('teto por tamanho', () => {
+  test('poucas ferramentas, mas grandes demais: as do app ficam adiadas', () => {
+    const gorda = conectorFalso(10).map((f) => ({ ...f, descricao: f.descricao.repeat(400) }))
+    expect(separa([...FERRAMENTAS.slice(0, 5), ...gorda], 60).adiadas).toHaveLength(10)
+    expect(separa([...FERRAMENTAS.slice(0, 5), ...conectorFalso(10)], 60).adiadas).toEqual([])
+    expect(separa(gorda, 0).adiadas).toEqual([])
+  })
+})
+
 describe('ferramentas sob demanda no motor', () => {
   test('demo/OpenAI: começa sem o conector, busca e a achada entra na lista', async () => {
     const { db, motor, e, pedidos } = prepara('demo')

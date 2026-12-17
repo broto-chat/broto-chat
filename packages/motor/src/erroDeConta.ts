@@ -12,6 +12,7 @@ export type CodigoErroConta =
   | 'credito_esgotado'
   | 'limite_esgotado'
   | 'falha_do_provedor'
+  | 'pedido_grande_demais'
 
 export class ErroDeConta extends Error {
   readonly codigo: CodigoErroConta
@@ -65,6 +66,8 @@ export function mensagemDoErro(
         ? `O limite de uso da conta de IA (${provedor}) acabou. Volta ${h.includes('às') ? h : `por volta das ${h}`}.`
         : `O limite de uso da conta de IA (${provedor}) acabou. Espere um pouco ou troque a conta.`
     }
+    case 'pedido_grande_demais':
+      return `O pedido ficou grande demais para o ${provedor}: algum app conectado traz ferramentas demais. Em Apps, tire grupos de ferramentas do endereço do app ou o acesso dos agentes que não usam.`
     default:
       return `O ${provedor} não conseguiu terminar. Tente de novo; se repetir, o motivo está em Configurações › Workspace › Relatório de erros.`
   }
@@ -76,6 +79,8 @@ const LOGIN_EXPIRADO =
   /token (?:has )?expired|session (?:has )?expired|login (?:has )?expired|expired.*(?:login|token|session)/i
 const DESCONECTADO =
   /not logged in|please run \/?login|(?:claude|codex) (?:\/)?login|invalid api key|invalid x-api-key|incorrect api key|authentication[_ ]error|unauthori[sz]ed|\b401\b|oauth.*(?:revoked|invalid)|no credentials|logged out/i
+const GRANDE_DEMAIS =
+  /prompt is too long|context(?:[ _]length|[ _]window) (?:exceeded|is too long)|maximum context length|too many (?:input )?tokens/i
 const LIMITE =
   /usage[ _]limit|limit[ _]reached|rate[ _-]?limit|too many requests|\b429\b|hit your (?:\w+ )?limit|(?:weekly|daily|session) limit|quota exceeded/i
 
@@ -165,8 +170,15 @@ function textoDoCli(saida: string, erro: string): { texto: string; status?: numb
       error?: unknown
       api_error?: unknown
       api_error_status?: unknown
+      errors?: unknown
     }
     if (typeof d.result === 'string') partes.push(d.result)
+    if (Array.isArray(d.errors))
+      for (const x of d.errors) {
+        if (typeof x === 'string') partes.push(x)
+        else if (x && typeof (x as { message?: unknown }).message === 'string')
+          partes.push((x as { message: string }).message)
+      }
     if (typeof d.api_error === 'string') partes.push(d.api_error)
     if (typeof d.error === 'string') partes.push(d.error)
     if (typeof d.api_error_status === 'number') status = d.api_error_status
@@ -185,7 +197,8 @@ export function classificaTexto(
 ): ErroDeConta {
   const volta = voltaEmDe(texto)
   let codigo: CodigoErroConta = 'falha_do_provedor'
-  if (status === 402 || CREDITO.test(texto)) codigo = 'credito_esgotado'
+  if (GRANDE_DEMAIS.test(texto)) codigo = 'pedido_grande_demais'
+  else if (status === 402 || CREDITO.test(texto)) codigo = 'credito_esgotado'
   else if (LOGIN_EXPIRADO.test(texto)) codigo = 'login_expirado'
   else if (status === 401 || DESCONECTADO.test(texto)) codigo = 'conta_desconectada'
   else if (status === 429 || (LIMITE.test(texto) && !(status && status >= 500))) codigo = 'limite_esgotado'
@@ -204,7 +217,7 @@ export function classificaSaidaDeCli(
     provedor,
     texto,
     status,
-    `${provedor} saiu com ${codigo}: ${saida.slice(0, 2000)} ${erro.slice(0, 2000)}`,
+    `${provedor} saiu com ${codigo}: ${texto.trim().slice(0, 1000)}\n${saida.slice(0, 2000)} ${erro.slice(0, 2000)}`,
   )
 }
 

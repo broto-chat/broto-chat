@@ -1,6 +1,6 @@
 # 0172. Guia de cada app no catálogo e ferramentas de apps sob demanda na ponte do Claude Code
 
-- Status: proposto (o guia e o Datadog entram agora; a ponte sob demanda vem no PR seguinte)
+- Status: aceito (guia e Datadog no #755; ponte sob demanda, teto por tamanho e erro legível no PR seguinte; aviso na tela de Apps e acesso padrão ainda abertos)
 - Data: 2026-12-17
 - Relacionados: 0007 (apps por MCP), 0025 e 0027 (ponte MCP do Claude Code), 0041 (ferramentas de
   conectores sob demanda), 0047 (confiança em ferramentas de apps), 0061 (leituras de apps
@@ -58,7 +58,12 @@ ele só vê o nome e a descrição de cada ferramenta, e quando elas estão adia
 
 ### A ponte do Claude Code passa a adiar as ferramentas de apps
 
-Duas formas, a escolher medindo no PR seguinte:
+Escolhida a B. A `chama` da ponte já procura a ferramenta no kit e aplica autonomia, aprovação e
+registro pela ferramenta de verdade, então o despachante só repassa o nome, sem regra nova de
+permissão. Também não depende da versão do Claude Code que está no servidor nem de uma marcação que
+outro cliente MCP ignoraria. A A fica como alternativa se a busca nativa provar ser melhor.
+
+Duas formas que foram pesadas:
 
 - **A: busca nativa do Claude Code.** Ligar `ENABLE_TOOL_SEARCH` e marcar as ferramentas do broto
   com `_meta: { "anthropic/alwaysLoad": true }` no `tools/list` da ponte. As do broto ficam sempre à
@@ -76,14 +81,20 @@ Nas duas, o que não muda:
   recusado sem dizer mais nada.
 - Registro, passo na conversa e uso mostram o nome da ferramenta de verdade.
 
+Como ficou: quando o kit passa do limite (60 ferramentas ou 100 mil caracteres de definição), a
+ponte leva as ferramentas do broto, `buscar_ferramentas` e `usar_ferramenta`. Pela ponte, a busca
+devolve, de cada achada, o nome, a descrição, o esquema (até 1.500 caracteres) e o `guia.uso` do
+app. O prompt ganha a seção "Apps conectados", com uma linha por conexão (`guia.indice` e o total
+de ferramentas). O `ENABLE_TOOL_SEARCH` continua `false`.
+
 ### Proteções em volta
 
-- **Orçamento antes de chamar o CLI:** somar o tamanho das definições que vão à ponte. Acima de um
-  teto (perto de 15% do contexto do modelo), adiar sozinho ou falhar com uma mensagem que diga o app
-  e o que fazer ("o Datadog tem ferramentas demais; tire grupos do endereço ou o acesso de agentes").
+- **Teto por tamanho:** além da contagem, o kit adia as ferramentas de apps quando as definições
+  passam de 100 mil caracteres (`LIMITE_CARACTERES_PADRAO`), em qualquer provedor. Poucas
+  ferramentas com esquemas enormes também estouravam.
 - **Erro legível:** `classificaSaidaDeCli` guarda primeiro o texto do erro (`result`, `error`,
-  `errors`) e o JSON depois, e "Prompt is too long" vira um código próprio, com mensagem que diz o
-  que fazer.
+  `errors`) e o JSON depois, e "Prompt is too long" vira o código `pedido_grande_demais`, que não
+  troca de conta nem tenta de novo (outra conta bateria no mesmo limite) e diz o que fazer.
 - **Aviso na tela de Apps:** conexão com mais de 80 ferramentas mostra o total e o tamanho, e sugere
   tirar grupos.
 - **Acesso padrão:** um app novo não entra como "escrever" para todos os agentes sozinho.
@@ -94,8 +105,8 @@ Nas duas, o que não muda:
   `toolsets=all` até alguém editar o endereço; o guia do Datadog e `docs/conectores.md` dizem como.
 - Um app novo no catálogo não compila sem guia, e o teste segura o tamanho do texto.
 - O índice custa uma linha por conexão no prompt, em vez de todas as definições.
-- Até o PR da ponte, um agente Claude Code com acesso a um app grande ainda pode estourar o limite.
-  A saída é a mesma de hoje: menos grupos no endereço ou menos agentes com acesso.
+- Com a ponte sob demanda, um app grande custa a linha do índice e as ferramentas que a busca achar.
+  Para chamar uma ferramenta de app, o modelo gasta uma volta a mais na busca.
 
 ## Critério de aceite da ponte
 

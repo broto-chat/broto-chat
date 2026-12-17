@@ -353,7 +353,7 @@
     "packages/motor/src/memoria.ts": 7,
     "packages/motor/src/memoriaVetorial.ts": 4,
     "packages/motor/src/modelosTime.ts": 2,
-    "packages/motor/src/motor.ts": 248,
+    "packages/motor/src/motor.ts": 246,
     "packages/motor/src/provedores/anthropic.ts": 5,
     "packages/motor/src/provedores/claudeCode.ts": 8,
     "packages/motor/src/provedores/demo.ts": 4,
@@ -445,7 +445,7 @@
     "packages/motor/src/ferramentas.ts": 3992,
     "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974,
-    "packages/motor/src/motor.ts": 3615,
+    "packages/motor/src/motor.ts": 3612,
     "packages/tipos/src/index.ts": 1223
   },
   "temporaria-de-teste": {}

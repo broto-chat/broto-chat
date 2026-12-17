@@ -12,6 +12,12 @@ export const BUSCAR_FERRAMENTAS = 'buscar_ferramentas'
 /** Padrão: acima de 60 ferramentas, as dos conectores ficam adiadas. 0 desliga o adiamento. */
 export const LIMITE_PADRAO = 60
 
+export const LIMITE_CARACTERES_PADRAO = 100_000
+
+export const USAR_FERRAMENTA = 'usar_ferramenta'
+
+const MAX_ESQUEMA = 1500
+
 /** Consulta mais longa que isso é cortada (o mesmo teto da busca BM25 da própria API). */
 export const MAX_CONSULTA = 500
 /** Termos distintos que contam numa consulta; o resto é ignorado. */
@@ -25,8 +31,13 @@ interface Item {
 }
 
 /** Adia só ferramentas de conector, e só quando o total passa do limite. */
-export function separa<T extends Item>(kit: T[], limite = LIMITE_PADRAO): { carregadas: T[]; adiadas: T[] } {
-  if (limite <= 0 || kit.length <= limite) return { carregadas: kit, adiadas: [] }
+export function separa<T extends Item>(
+  kit: T[],
+  limite = LIMITE_PADRAO,
+  limiteCaracteres = LIMITE_CARACTERES_PADRAO,
+): { carregadas: T[]; adiadas: T[] } {
+  if (limite <= 0) return { carregadas: kit, adiadas: [] }
+  if (kit.length <= limite && tamanhoDaLista(kit) <= limiteCaracteres) return { carregadas: kit, adiadas: [] }
   const carregadas: T[] = []
   const adiadas: T[] = []
   for (const f of kit) (f.grupo.startsWith('app:') ? adiadas : carregadas).push(f)
@@ -44,6 +55,28 @@ export const definicaoBusca = (total: number): DefinicaoFerramenta => ({
       limite: { type: 'number', description: 'quantas devolver (padrão 5, no máximo 20)' },
     },
     required: ['consulta'],
+  },
+})
+
+export function textoDoIndice(linhas: string[]): string {
+  if (!linhas.length) return ''
+  return [
+    '## Apps conectados',
+    `As ferramentas destes apps não estão na sua lista: ache com ${BUSCAR_FERRAMENTAS}, descrevendo o que quer fazer. Antes de dizer que não tem como usar um deles, busque.`,
+    ...linhas,
+  ].join('\n')
+}
+
+export const definicaoUsar = (): DefinicaoFerramenta => ({
+  nome: USAR_FERRAMENTA,
+  descricao: `Chama uma ferramenta de app achada por ${BUSCAR_FERRAMENTAS}. Passe o nome exato que a busca devolveu e os argumentos no esquema dela.`,
+  parametros: {
+    type: 'object',
+    properties: {
+      nome: { type: 'string', description: 'o nome exato da ferramenta, como a busca devolveu' },
+      argumentos: { type: 'object', description: 'os argumentos, no esquema que a busca mostrou' },
+    },
+    required: ['nome'],
   },
 })
 
@@ -138,12 +171,30 @@ export function registroDaBusca(
 }
 
 /** Texto do resultado: para provedores sem adiamento nativo, o modelo lê o que achou. */
-export function textoDaBusca(achadas: Item[]): string {
+export function textoDaBusca(
+  achadas: Item[],
+  o: { porDespachante?: boolean; usoDoApp?: (grupo: string) => string | undefined } = {},
+): string {
   if (!achadas.length)
     return 'Nenhuma ferramenta achada. Tente outras palavras (o nome do app ou a ação em inglês).'
-  return `Liberei ${achadas.length} ferramenta(s); já pode chamar:\n${achadas
-    .map((f) => `- ${f.nome}: ${f.descricao.slice(0, 200)}`)
-    .join('\n')}`
+  if (!o.porDespachante)
+    return `Liberei ${achadas.length} ferramenta(s); já pode chamar:\n${achadas
+      .map((f) => `- ${f.nome}: ${f.descricao.slice(0, 200)}`)
+      .join('\n')}`
+  const grupos = [...new Set(achadas.map((f) => f.grupo))]
+  const usos = grupos.flatMap((g) => {
+    const uso = o.usoDoApp?.(g)
+    return uso ? [`Como usar: ${uso}`] : []
+  })
+  const linhas = achadas.map(
+    (f) =>
+      `- ${f.nome}: ${f.descricao.slice(0, 300)}\n  esquema: ${JSON.stringify(f.parametros).slice(0, MAX_ESQUEMA)}`,
+  )
+  return [
+    `Achei ${achadas.length} ferramenta(s). Chame com ${USAR_FERRAMENTA}, passando o nome e os argumentos:`,
+    ...linhas,
+    ...usos,
+  ].join('\n')
 }
 
 /**
@@ -184,5 +235,5 @@ export function semReferenciasOrfas(historico: Turno[], nomes: Set<string>): Tur
 }
 
 /** Tamanho, em caracteres, da lista de ferramentas como vai ao provedor. */
-export const tamanhoDaLista = (lista: DefinicaoFerramenta[]) =>
+export const tamanhoDaLista = (lista: Pick<DefinicaoFerramenta, 'nome' | 'descricao' | 'parametros'>[]) =>
   lista.reduce((s, f) => s + f.nome.length + f.descricao.length + JSON.stringify(f.parametros).length, 0)
