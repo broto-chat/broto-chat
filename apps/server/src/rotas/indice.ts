@@ -20,12 +20,14 @@ import { rotas as habilidades } from './habilidades'
 import { rotas as integracoes } from './integracoes'
 import { rotas as maquinas } from './maquinas'
 import { rotas as memorias } from './memorias'
+import { rotas as mensagens } from './mensagens'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
 import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
+import { rotas as reunioes } from './reunioes'
 import { rotas as rotinas } from './rotinas'
 import { rotas as scim } from './scim'
 import { rotas as sso } from './sso'
@@ -59,12 +61,14 @@ export const AREAS = [
   integracoes,
   maquinas,
   memorias,
+  mensagens,
   mudancas,
   notas,
   pessoas,
   preferencias,
   provedores,
   push,
+  reunioes,
   rotinas,
   scim,
   sso,
