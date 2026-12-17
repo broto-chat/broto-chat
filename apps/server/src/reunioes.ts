@@ -64,13 +64,17 @@ export function sistemaDoResumo(modelo: ModeloReuniao = 'geral'): string {
 
 Regras:
 - As notas da pessoa são o esqueleto: mantenha o que ela anotou, com as palavras dela sempre que der, completando com o que a transcrição mostra. O que ela anotou importa mais do que o resto.
+- Quando vierem "Notas de antes da reunião" (pauta, resumo de antes), o foco é o que mudou: o que a pessoa escreveu durante a reunião e o que foi dito. A pauta não vira nota por si.
+- Cada "### " que a pessoa escreveu é um assunto que fica, com esse nome, mesmo que pouco tenha sido dito. O que ela pôs em **negrito** é importante: não some.
+- Os "Nomes certos" (o time, clientes, produtos) estão escritos do jeito certo: use assim, e corrija na nota o que a transcrição ouviu parecido.
 - Na transcrição, "Outros" é o som da chamada: pode ser mais de uma pessoa. Quando os participantes forem conhecidos e der para saber quem falou pelo contexto, use o nome; na dúvida, não invente.
 - Seja fiel: nada que não esteja nas notas ou na transcrição. Números, datas e nomes exatamente como foram ditos.
 - Escreva em markdown, curto e direto: tópicos com "- " e, para detalhes, "  - " embaixo.
 - Comece com uma linha de abertura com o assunto da reunião (sem título antes dela). Depois, nesta ordem: ${m.secoes}.
 - Seção sem conteúdo não aparece.
 - Próximos passos sempre como "- [ ] Responsável: ação (prazo, se dito)"; sem responsável claro, só a ação.
-- Não repita a transcrição, não cite marcações de tempo, não escreva conclusão nem despedida.
+- Termine cada tópico que veio da transcrição com o momento em que foi dito, entre colchetes, como [12:30] (o da linha da transcrição; um só por tópico). Tópico que veio só das notas da pessoa não leva.
+- Não repita a transcrição, não escreva conclusão nem despedida.
 - Na última linha, escreva "Título: " e um título curto (até 6 palavras) para a reunião.`
 }
 
@@ -120,14 +124,28 @@ export function pedidoDePergunta(
 }
 
 /** O pedido ao modelo: o contexto da reunião, as notas e a transcrição. */
-export function pedidoDeResumo(r: Reuniao, trechos: TrechoReuniao[], nome: string): string {
+export function pedidoDeResumo(
+  r: Reuniao,
+  trechos: TrechoReuniao[],
+  nome: string,
+  dicionario: string[] = [],
+): string {
   const partes = [`Reunião: ${r.titulo}`, `Quem gravou: ${nome}`]
+  if (dicionario.length) partes.push(`Nomes certos: ${dicionario.slice(0, 100).join(', ')}`)
   if (r.evento?.participantes.length)
     partes.push(
       `Participantes convidados: ${r.evento.participantes.map((p) => (p.nome ? `${p.nome} <${p.email}>` : p.email)).join(', ')}`,
     )
   if (r.fim) partes.push(`Duração: ${marcaDeTempo(r.fim - r.inicio)}`)
-  partes.push('', '## Notas da pessoa', r.notas.trim() || '(nenhuma)')
+  const antes = r.notasInicio?.trim() ?? ''
+  if (antes) partes.push('', '## Notas de antes da reunião', antes)
+  // as de antes já estão acima: aqui vai só o que a pessoa escreveu durante
+  const durante = antes && r.notas.startsWith(antes) ? r.notas.slice(antes.length).trim() : r.notas.trim()
+  partes.push(
+    '',
+    antes ? '## Notas da pessoa durante a reunião' : '## Notas da pessoa',
+    durante || '(nenhuma)',
+  )
   partes.push('', '## Transcrição', transcricaoEmTexto(trechos, nome) || '(vazia)')
   return partes.join('\n')
 }
@@ -168,3 +186,109 @@ export function resumoSemIa(r: Reuniao, trechos: TrechoReuniao[], nome: string):
   )
   return partes.join('\n')
 }
+
+/** "[12:30]" ou "[1:02:03]" no fim de um tópico: o momento da transcrição de onde veio. */
+const MARCA_NO_FIM = /\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s*$/
+
+/**
+ * Os próximos passos do resumo, como dado: as linhas "- [ ] Responsável: ação (prazo)". Sem
+ * responsável, só a ação; o prazo é o parêntese do fim, quando tem.
+ */
+export function extraiAcoes(
+  resumo: string,
+): { texto: string; dono: string | null; prazo: string | null; feita: boolean }[] {
+  const acoes: { texto: string; dono: string | null; prazo: string | null; feita: boolean }[] = []
+  for (const linha of resumo.split('\n')) {
+    const m = linha.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.+)$/)
+    if (!m?.[2]) continue
+    let corpo = m[2].replace(MARCA_NO_FIM, '').replace(/\*\*/g, '').trim()
+    let prazo: string | null = null
+    const p = corpo.match(/\s*\(([^()]{1,60})\)\s*$/)
+    if (p?.[1]) {
+      prazo = p[1].trim()
+      corpo = corpo.slice(0, p.index).trim()
+    }
+    let dono: string | null = null
+    const d = corpo.match(/^([^:]{1,40}):\s+(.+)$/)
+    if (d?.[1] && d[2]) {
+      dono = d[1].trim()
+      corpo = d[2].trim()
+    }
+    if (corpo) acoes.push({ texto: corpo, dono, prazo, feita: m[1] !== ' ' })
+  }
+  return acoes
+}
+
+/** Marca (ou desmarca) no resumo o próximo passo com este texto. */
+export function marcaAcaoNoResumo(resumo: string, texto: string, feita: boolean): string {
+  let feito = false
+  return resumo
+    .split('\n')
+    .map((linha) => {
+      if (feito) return linha
+      const m = linha.match(/^(\s*[-*]\s+)\[( |x|X)\](\s+.+)$/)
+      if (!m?.[3] || !m[3].includes(texto)) return linha
+      feito = true
+      return `${m[1]}[${feita ? 'x' : ' '}]${m[3]}`
+    })
+    .join('\n')
+}
+
+/** Troca um nome errado pelo certo, só em palavra inteira, sem diferenciar maiúsculas. */
+export function corrigeNome(texto: string, de: string, para: string): string {
+  const esc = de.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (!esc) return texto
+  return texto.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu'), para)
+}
+
+export const SISTEMA_ANTES_DA_REUNIAO = `Você prepara um resumo de 20 segundos para alguém que vai entrar numa reunião, em português do Brasil, a partir das notas das reuniões anteriores com as mesmas pessoas ou do mesmo assunto.
+
+Responda só com JSON, assim: {"abertura": "...", "pontos": ["...", "...", "..."]}
+- "abertura": uma frase com a coisa mais importante para lembrar agora.
+- "pontos": até três, cada um um compromisso em aberto, uma decisão que vale, ou algo para perguntar ou ouvir.
+- Nada que não esteja nas notas. Não diga por que a reunião existe nem repita título, hora ou participantes.`
+
+/** O material do resumo de antes: as notas das reuniões anteriores, das mais novas. */
+export function pedidoAntesDaReuniao(titulo: string, anteriores: Reuniao[]): string {
+  return [
+    `Reunião que vai começar: ${titulo}`,
+    '',
+    ...anteriores.map((r) =>
+      [
+        `# ${r.titulo} (${new Date(r.inicio).toISOString().slice(0, 10)})`,
+        (r.resumo || r.notas).trim().slice(0, 4000),
+      ].join('\n'),
+    ),
+  ].join('\n')
+}
+
+/** Lê o JSON do resumo de antes, tolerando texto em volta. */
+export function leResumoAntes(texto: string): { abertura: string; pontos: string[] } | null {
+  const m = texto.match(/\{[\s\S]*\}/)
+  if (!m) return null
+  try {
+    const o = JSON.parse(m[0]) as { abertura?: unknown; pontos?: unknown }
+    const abertura = typeof o.abertura === 'string' ? o.abertura.trim().slice(0, 300) : ''
+    const pontos = Array.isArray(o.pontos)
+      ? o.pontos
+          .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+          .map((p) => p.trim().slice(0, 300))
+          .slice(0, 3)
+      : []
+    return abertura ? { abertura, pontos } : null
+  } catch {
+    return null
+  }
+}
+
+/** As notas como começam numa reunião que veio com o resumo de antes. */
+export const notasDoResumoAntes = (r: { abertura: string; pontos: string[] }) =>
+  ['### Antes da reunião', `- ${r.abertura}`, ...r.pontos.map((p) => `- ${p}`), ''].join('\n')
+
+/** O pedido de uma mudança nas notas (encurtar, alongar, outro jeito): volta só o texto novo. */
+export const SISTEMA_MUDA_NOTAS = `Você reescreve as notas de uma reunião a pedido da pessoa, em português do Brasil, em markdown no mesmo formato.
+
+Regras:
+- Mantenha toda decisão, responsável, prazo, número, nome e pergunta em aberto. Não invente nada que não esteja nas notas ou na transcrição.
+- Mantenha os "### " da pessoa, os "- [ ]" e os momentos entre colchetes, como [12:30].
+- Responda só com as notas novas, sem comentário antes ou depois.`

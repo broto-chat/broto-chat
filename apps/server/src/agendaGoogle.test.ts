@@ -220,6 +220,7 @@ describe('ligar a agenda e seguir as reuniões', () => {
         { nome: null, email: 'ana@empresa.com' },
         { nome: 'Beto', email: 'beto@empresa.com' },
       ],
+      serie: null,
     })
     // a agenda mostra que este evento já tem reunião
     expect((await situacao()).eventos.find((e) => e.id === 'daily')?.reuniaoId).toBe(r.id)

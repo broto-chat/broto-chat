@@ -1,8 +1,10 @@
 import {
+  type AcaoDeReuniao,
   type EventoAgenda,
   MODELOS_REUNIAO,
   type ModeloReuniao,
   type PerguntaReuniao,
+  type ResumoDeReuniao,
   type Reuniao,
   type SituacaoAgenda,
   type TrechoReuniao,
@@ -31,6 +33,14 @@ import { Menu } from '../ui/Menu'
 import { Confirma } from '../ui/Modal'
 import { blocosDasNotas } from '../ui/notasDaIa'
 import { Texto } from '../ui/Texto'
+import {
+  AcaoNaLinha,
+  AcoesAbertas,
+  AntesDaReuniao,
+  CorrigirNome,
+  MudarNotas,
+  VersoesDasNotas,
+} from './reunioes/NotasExtras'
 
 /** Reuniões: grava a chamada, transcreve ao vivo e, no fim, escreve as notas com as suas. */
 export function Reunioes({ id }: { id?: string | undefined }) {
@@ -318,6 +328,7 @@ function ListaReunioes() {
           </div>
         </header>
         <Agenda ws={ws} gravando={Boolean(gravacao)} grava={grava} />
+        <AcoesAbertas ws={ws} />
         {falhou && !lista ? (
           <Falha aoTentar={() => location.reload()} />
         ) : !lista ? (
@@ -465,6 +476,7 @@ function Agenda({
                         : minutos(e.fim - e.inicio)}
                     {e.link ? ` · ${hostDo(e.link)}` : ''}
                   </span>
+                  {!e.reuniaoId && e.participantes.length > 1 && <AntesDaReuniao ws={ws} eventoId={e.id} />}
                 </span>
                 <Rostos pessoas={e.participantes} />
                 {e.reuniaoId ? (
@@ -604,15 +616,22 @@ function PainelTranscricao({
   trechos,
   nome,
   aoVivo,
+  foco,
   fecha,
 }: {
   trechos: TrechoReuniao[]
   nome: string
   aoVivo: boolean
+  /** a fala para mostrar (veio de uma linha das notas): rola até ela e destaca */
+  foco?: string | null
   fecha: () => void
 }) {
   const lista = useRef<HTMLDivElement>(null)
   const total = trechos.length
+  useLayoutEffect(() => {
+    if (!foco) return
+    lista.current?.querySelector(`[data-trecho="${CSS.escape(foco)}"]`)?.scrollIntoView({ block: 'center' })
+  }, [foco])
   // ao vivo, acompanha a última fala, a não ser que a pessoa tenha subido para reler
   useLayoutEffect(() => {
     const el = lista.current
@@ -641,8 +660,12 @@ function PainelTranscricao({
             const antes = trechos[i - 1]
             const novo = !antes || antes.quem !== t.quem || t.inicioMs - antes.fimMs > 60_000
             return (
-              <div key={t.id} className={`fala ${t.quem} ${novo ? 'nova' : ''}`}>
-                {novo && (
+              <div
+                key={t.id}
+                data-trecho={t.id}
+                className={`fala ${t.quem} ${novo || foco === t.id ? 'nova' : ''} ${foco === t.id ? 'em-foco' : ''}`}
+              >
+                {(novo || foco === t.id) && (
                   <span className="fala-quem">
                     {t.quem === 'eu' ? nome : 'Outros'} · {relogio(t.inicioMs)}
                   </span>
@@ -717,7 +740,20 @@ const comNegrito = (t: string) => {
  * As notas da IA: o que veio das suas notas em destaque, o que a IA completou mais suave, e, ao
  * passar o mouse (ou focar), a fala que sustenta cada linha.
  */
-function NotasDaIa({ r, trechos, nome }: { r: Reuniao; trechos: TrechoReuniao[]; nome: string }) {
+function NotasDaIa({
+  r,
+  trechos,
+  nome,
+  abreFonte,
+  acao,
+}: {
+  r: Reuniao
+  trechos: TrechoReuniao[]
+  nome: string
+  abreFonte: (t: TrechoReuniao) => void
+  /** o próximo passo desta linha, como dado (marcar feito, virar tarefa); null quando não é */
+  acao: (texto: string, parte: 'caixa' | 'depois') => ReactNode
+}) {
   const blocos = blocosDasNotas(r.resumo ?? '', r.notas, trechos)
   return (
     <article className="notas-ia">
@@ -730,15 +766,21 @@ function NotasDaIa({ r, trechos, nome }: { r: Reuniao; trechos: TrechoReuniao[];
             className={`linha-nota ${b.tipo} ${b.origem}`}
             style={{ paddingLeft: b.tipo === 'item' ? 18 + b.nivel * 18 : 0 }}
           >
-            {b.tipo === 'item' && (
-              <span className="marcador" aria-hidden="true">
-                {b.tarefa === null ? (b.nivel ? '–' : '•') : b.tarefa ? '☑' : '☐'}
-              </span>
-            )}
+            {b.tipo === 'item' &&
+              ((b.tarefa !== null && acao(b.texto, 'caixa')) || (
+                <span className="marcador" aria-hidden="true">
+                  {b.tarefa === null ? (b.nivel ? '–' : '•') : b.tarefa ? '☑' : '☐'}
+                </span>
+              ))}
             <span>{comNegrito(b.texto)}</span>
             {b.fonte && (
-              <button type="button" className="ver-fonte" aria-label="De onde veio esta linha">
-                <Icone nome="conversa" tamanho={12} />
+              <button
+                type="button"
+                className={`ver-fonte ${b.citada ? 'citada' : ''}`}
+                aria-label={`Ver na transcrição: ${relogio(b.fonte.inicioMs)}`}
+                onClick={() => b.fonte && abreFonte(b.fonte)}
+              >
+                {b.citada ? relogio(b.fonte.inicioMs) : <Icone nome="conversa" tamanho={12} />}
               </button>
             )}
             {b.fonte && (
@@ -749,6 +791,7 @@ function NotasDaIa({ r, trechos, nome }: { r: Reuniao; trechos: TrechoReuniao[];
                 “{b.fonte.texto}”
               </span>
             )}
+            {b.tipo === 'item' && b.tarefa !== null && acao(b.texto, 'depois')}
           </div>
         ),
       )}
@@ -770,6 +813,11 @@ function PaginaReuniao({ id }: { id: string }) {
   const [titulo, setTitulo] = useState('')
   const [transcricao, setTranscricao] = useState(false)
   const [refazendo, setRefazendo] = useState(false)
+  const [acoes, setAcoes] = useState<AcaoDeReuniao[]>([])
+  const [resumos, setResumos] = useState<ResumoDeReuniao[]>([])
+  const [corrigindo, setCorrigindo] = useState(false)
+  /** a fala que a pessoa quis ver a partir de uma linha das notas */
+  const [foco, setFoco] = useState<string | null>(null)
 
   useEffect(() => {
     api
@@ -778,12 +826,23 @@ function PaginaReuniao({ id }: { id: string }) {
         setR(d.reuniao)
         setTitulo(d.reuniao.titulo)
         setTrechos(d.trechos)
+        setAcoes(d.acoes ?? [])
+        setResumos(d.resumos ?? [])
       })
       .catch(() => setFalhou(true))
     return ouveAvisos((a) => {
       if (a.tipo === 'reuniao' && a.reuniao.id === id) {
         if (a.removida) return vai(`/w/${ws}/reunioes`)
         setR(a.reuniao)
+        // notas novas: os próximos passos e as versões vêm junto
+        if (a.reuniao.estado === 'pronta')
+          api.reuniao(ws, id).then(
+            (d) => {
+              setAcoes(d.acoes ?? [])
+              setResumos(d.resumos ?? [])
+            },
+            () => {},
+          )
         setTitulo((t) =>
           document.activeElement?.classList.contains('reuniao-titulo') ? t : a.reuniao.titulo,
         )
@@ -890,6 +949,9 @@ function PaginaReuniao({ id }: { id: string }) {
                         },
                       },
                     ]
+                  : []),
+                ...(r.estado !== 'gravando'
+                  ? [{ rotulo: 'Corrigir um nome', icone: 'lapis', faz: () => setCorrigindo(true) }]
                   : []),
                 {
                   rotulo: 'Apagar a reunião',
@@ -1050,7 +1112,50 @@ function PaginaReuniao({ id }: { id: string }) {
                     </Botao>
                   </div>
                 )}
-                {r.resumo && <NotasDaIa r={r} trechos={trechos} nome={nome} />}
+                {r.resumo && (
+                  <NotasDaIa
+                    r={r}
+                    trechos={trechos}
+                    nome={nome}
+                    abreFonte={(t) => {
+                      setTranscricao(true)
+                      setFoco(t.id)
+                    }}
+                    acao={(texto, parte) => {
+                      const a = acoes.find((x) => texto.includes(x.texto))
+                      return a ? (
+                        <AcaoNaLinha
+                          ws={ws}
+                          a={a}
+                          parte={parte}
+                          aoMudar={(n) => setAcoes((l) => l.map((x) => (x.id === n.id ? n : x)))}
+                        />
+                      ) : null
+                    }}
+                  />
+                )}
+                <VersoesDasNotas
+                  resumos={resumos}
+                  r={r}
+                  aoUsar={(v) =>
+                    api
+                      .mudaReuniao(ws, r.id, { resumo: v.texto })
+                      .then(setR, (e) => avisa((e as Error).message, { erro: true }))
+                  }
+                />
+                <MudarNotas
+                  ws={ws}
+                  r={r}
+                  aoAplicar={(t) =>
+                    api.mudaReuniao(ws, r.id, { resumo: t }).then(
+                      (n) => {
+                        setR(n)
+                        avisa('Notas atualizadas.')
+                      },
+                      (e) => avisa((e as Error).message, { erro: true }),
+                    )
+                  }
+                />
               </>
             )}
           </>
@@ -1090,7 +1195,22 @@ function PaginaReuniao({ id }: { id: string }) {
           trechos={trechos}
           nome={nome}
           aoVivo={gravando}
-          fecha={() => setTranscricao(false)}
+          foco={foco}
+          fecha={() => {
+            setTranscricao(false)
+            setFoco(null)
+          }}
+        />
+      )}
+      {corrigindo && (
+        <CorrigirNome
+          ws={ws}
+          r={r}
+          fecha={() => setCorrigindo(false)}
+          aoCorrigir={(d) => {
+            setR(d.reuniao)
+            setTrechos(d.trechos)
+          }}
         />
       )}
       {apagando && (

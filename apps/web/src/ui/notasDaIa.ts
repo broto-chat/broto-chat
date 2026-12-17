@@ -17,6 +17,8 @@ export type BlocoDasNotas =
       origem: Origem
       /** a fala da transcrição que mais sustenta a linha, para conferir */
       fonte: TrechoReuniao | null
+      /** a IA disse de que momento veio ([12:30] no fim da linha); sem isso, a fonte é um palpite */
+      citada: boolean
     }
 
 const VAZIAS = new Set(
@@ -61,7 +63,15 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
       continue
     }
     const item = linha.match(/^(\s*)[-*•]\s+(?:\[( |x|X)\]\s+)?(.*)$/)
-    const texto = (item ? (item[3] ?? '') : linha).trim()
+    let texto = (item ? (item[3] ?? '') : linha).trim()
+    // "[12:30]" no fim: o momento que a IA citou; sai do texto e vira o link para a fala
+    const marca = texto.match(/\s*\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*$/)
+    let citado: number | null = null
+    if (marca) {
+      const [h, m, s] = marca[3] ? [marca[1], marca[2], marca[3]] : ['0', marca[1], marca[2]]
+      citado = (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000
+      texto = texto.slice(0, marca.index).trim()
+    }
     if (!texto) continue
     const p = palavrasQueContam(texto)
     // da pessoa: uma nota dela cabe quase inteira nesta linha, e a linha não é só enfeite em volta
@@ -69,9 +79,9 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
       const c = comuns(n, p)
       return c / n.size >= 0.6 && c / Math.max(1, p.size) >= 0.25
     })
-    let fonte: TrechoReuniao | null = null
-    let melhor = 0
-    for (const f of falas) {
+    let fonte: TrechoReuniao | null = citado === null ? null : falaDoMomento(trechos, citado)
+    let melhor = fonte ? 1 : 0
+    for (const f of fonte ? [] : falas) {
       const c = comuns(p, f.p)
       const nota = c / Math.max(1, p.size)
       if (c >= 2 && nota >= 0.3 && nota > melhor) {
@@ -87,7 +97,23 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
       tarefa: item?.[2] === undefined ? null : item[2].toLowerCase() === 'x',
       origem: daPessoa ? 'pessoa' : 'ia',
       fonte,
+      citada: Boolean(fonte && citado !== null),
     })
   }
   return blocos
+}
+
+/** A fala do momento citado: a que contém o instante, ou a que começa mais perto dele (até 30 s). */
+export function falaDoMomento(trechos: TrechoReuniao[], ms: number): TrechoReuniao | null {
+  // a marca vem em segundos inteiros: 1 s de folga dos dois lados
+  const dentro = trechos.find((t) => t.inicioMs - 1000 <= ms && ms <= t.fimMs + 1000)
+  if (dentro) return dentro
+  let melhor: TrechoReuniao | null = null
+  for (const t of trechos)
+    if (
+      Math.abs(t.inicioMs - ms) <= 30_000 &&
+      (!melhor || Math.abs(t.inicioMs - ms) < Math.abs(melhor.inicioMs - ms))
+    )
+      melhor = t
+  return melhor
 }

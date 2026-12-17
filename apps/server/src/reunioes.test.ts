@@ -8,7 +8,17 @@ import { Banco } from '@broto/db'
 import type { Reuniao, TrechoReuniao } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
-import { ehEco, marcaDeTempo, pedidoDeResumo, separaTitulo, transcricaoEmTexto } from './reunioes'
+import {
+  corrigeNome,
+  ehEco,
+  extraiAcoes,
+  leResumoAntes,
+  marcaAcaoNoResumo,
+  marcaDeTempo,
+  pedidoDeResumo,
+  separaTitulo,
+  transcricaoEmTexto,
+} from './reunioes'
 
 setDefaultTimeout(30_000)
 
@@ -261,6 +271,25 @@ describe('uma reunião do começo ao resumo', () => {
       expect(pronta.titulo).toBe('Relatório da semana')
       expect(pronta.resumo).toBe('Alinhamento do relatório.\n\n### Próximos passos\n- [ ] Ana: revisar')
 
+      // o próximo passo vira ação; marcar feita marca no texto; virar tarefa põe no quadro
+      const lida = (await (await pede('GET', `/${r.id}`)).json()) as {
+        acoes: { id: string; texto: string; dono: string }[]
+      }
+      expect(lida.acoes.map((a) => [a.dono, a.texto])).toEqual([['Ana', 'revisar']])
+      const acao = lida.acoes[0] as { id: string }
+      expect(((await (await pede('GET', '/acoes')).json()) as unknown[]).length).toBeGreaterThan(0)
+      await pede('PATCH', `/acoes/${acao.id}`, { feita: true })
+      expect(banco.reuniao(r.id)?.resumo).toContain('- [x] Ana: revisar')
+      const tarefa = (await (await pede('POST', `/acoes/${acao.id}/tarefa`)).json()) as { titulo: string }
+      expect(tarefa.titulo).toBe('revisar')
+      // Beto não mexe nas ações da Ana
+      expect((await pede('PATCH', `/acoes/${acao.id}`, { feita: false }, cookieBeto)).status).toBe(404)
+
+      // o nome errado na transcrição: troca e entra no dicionário
+      await pede('POST', `/${r.id}/corrige`, { de: 'relatório', para: 'Relatório Q4' })
+      expect(banco.trechosDa(r.id)[0]?.texto).toBe('Quem revisa o Relatório Q4?')
+      expect(banco.dicionarioDaVoz(ws)).toContain('Relatório Q4')
+
       // título escrito pela pessoa fica
       await pede('PATCH', `/${r.id}`, { titulo: 'Relatório com o Beto' })
       await pede('POST', `/${r.id}/resume`)
@@ -338,5 +367,56 @@ describe('uma reunião do começo ao resumo', () => {
     expect((await pede('DELETE', `/${id}`)).status).toBe(204)
     expect(banco.trechosDa(id)).toHaveLength(0)
     expect((await pede('GET', `/${id}`)).status).toBe(404)
+  })
+})
+
+describe('as notas como dado', () => {
+  const resumo = [
+    'Abertura.',
+    '### Próximos passos',
+    '- [ ] Ana: mandar a proposta (sexta) [12:30]',
+    '- [x] Revisar o contrato',
+    '- tópico comum',
+  ].join('\n')
+
+  test('os próximos passos viram ações com dono, prazo e feita', () => {
+    expect(extraiAcoes(resumo)).toEqual([
+      { texto: 'mandar a proposta', dono: 'Ana', prazo: 'sexta', feita: false },
+      { texto: 'Revisar o contrato', dono: null, prazo: null, feita: true },
+    ])
+  })
+
+  test('marcar uma ação muda só a linha dela', () => {
+    expect(marcaAcaoNoResumo(resumo, 'mandar a proposta', true)).toContain('- [x] Ana: mandar a proposta')
+    expect(marcaAcaoNoResumo(resumo, 'Revisar o contrato', false)).toContain('- [ ] Revisar o contrato')
+  })
+
+  test('corrigir um nome troca só a palavra inteira', () => {
+    expect(corrigeNome('O Lodi e o lodinho falaram com LODI.', 'Lodi', 'Rodi')).toBe(
+      'O Rodi e o lodinho falaram com Rodi.',
+    )
+  })
+
+  test('o resumo de antes vem do JSON, mesmo com texto em volta', () => {
+    expect(leResumoAntes('Aqui: {"abertura":"Proposta pendente","pontos":["a","b","c","d"]}')).toEqual({
+      abertura: 'Proposta pendente',
+      pontos: ['a', 'b', 'c'],
+    })
+    expect(leResumoAntes('sem json')).toBeNull()
+  })
+
+  test('com notas de antes, o pedido separa o que foi escrito durante', () => {
+    const r = {
+      ...({} as Reuniao),
+      titulo: 'Daily',
+      notas: '### Antes da reunião\n- pauta\n- falar do contrato',
+      notasInicio: '### Antes da reunião\n- pauta',
+      evento: null,
+      fim: null,
+    }
+    const p = pedidoDeResumo(r, [], 'Ana', ['Broto', 'Seiva'])
+    expect(p).toContain('Nomes certos: Broto, Seiva')
+    expect(p).toContain('## Notas de antes da reunião\n### Antes da reunião\n- pauta')
+    expect(p).toContain('## Notas da pessoa durante a reunião\n- falar do contrato')
   })
 })

@@ -7443,3 +7443,182 @@ a.meta-chip:hover {
   gap: 10px;
   font-size: 13px;
 }
+
+/* as notas da reunião como dado: próximos passos, mudar com diferença, versões, antes da reunião */
+.acoes-reuniao {
+  margin: 18px 0 8px;
+}
+.acoes-reuniao h3,
+.acoes-reuniao h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto-suave);
+  margin: 0 0 6px;
+}
+.acoes-reuniao ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.acoes-reuniao li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--raio-controle);
+}
+.acoes-reuniao li:hover {
+  background: var(--elevada);
+}
+.acoes-reuniao .acao-linha {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.acoes-reuniao li.feita .acao-linha > span {
+  text-decoration: line-through;
+  color: var(--texto-suave);
+}
+.acoes-abertas {
+  margin-bottom: 18px;
+}
+.mudar-notas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 14px 0 90px;
+}
+.mudar-notas form {
+  flex: 1;
+  min-width: 200px;
+}
+.mudar-notas input {
+  width: 100%;
+  font-size: 13px;
+}
+.diff-notas {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.diff-saiu {
+  color: var(--erro);
+  text-decoration: line-through;
+}
+.diff-entrou {
+  color: var(--pronto);
+}
+.diff-igual {
+  color: var(--texto-suave);
+}
+.versoes-notas {
+  margin: 6px 0 0;
+}
+.corrigir-nome {
+  display: grid;
+  gap: 10px;
+}
+.corrigir-nome label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.antes-reuniao {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.antes-reuniao-texto {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: var(--raio-cartao);
+  background: var(--elevada);
+}
+.antes-reuniao-texto p {
+  margin: 0 0 4px;
+}
+.antes-reuniao-texto ul {
+  margin: 0 0 4px;
+  padding-left: 18px;
+}
+.ver-fonte.citada {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-suave);
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--linha);
+  background: transparent;
+}
+.fala.em-foco {
+  background: var(--elevada);
+  border-radius: var(--raio-controle);
+}
+.dicionario-voz .linha {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.dicionario-voz .termos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dicionario-voz .termos li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.caixinha {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  padding: 0;
+  border: 1.5px solid var(--linha-campo);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.caixinha.marcada {
+  background: var(--texto);
+  border-color: var(--texto);
+  color: var(--fundo);
+}
+
+.caixinha:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.linha-nota .caixinha {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  margin: 5px 0 0 -20px;
+}
+.linha-nota .virar-tarefa {
+  margin-left: 10px;
+  font-size: 12px;
+  opacity: 0;
+}
+.linha-nota:hover .virar-tarefa,
+.linha-nota .virar-tarefa:focus-visible {
+  opacity: 1;
+}

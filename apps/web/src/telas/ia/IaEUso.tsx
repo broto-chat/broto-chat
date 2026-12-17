@@ -17,7 +17,7 @@ import { Uso } from '../Ajustes'
 import { ModelosLocais } from '../ModelosLocais'
 import { TopoAjustes } from '../TopoAjustes'
 import { detalheDaConta, SeloConta } from './contas'
-import { VozSecao } from './VozSecao'
+import { DicionarioDaVoz, VozSecao } from './VozSecao'
 
 /** Nome da IA de cada provedor, como a pessoa reconhece. */
 const IA: Record<string, { nome: string; cor: string; letra: string }> = {
@@ -97,7 +97,16 @@ export function IaSecao({ sub }: { sub?: string | undefined }) {
           </button>
         ))}
       </nav>
-      {aba === 'uso' ? <Uso semTopo /> : aba === 'voz' ? <VozSecao /> : <ContasDeIa />}
+      {aba === 'uso' ? (
+        <Uso semTopo />
+      ) : aba === 'voz' ? (
+        <>
+          <VozSecao />
+          <DicionarioDaVoz />
+        </>
+      ) : (
+        <ContasDeIa />
+      )}
     </>
   )
 }

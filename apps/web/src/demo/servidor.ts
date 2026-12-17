@@ -1,5 +1,6 @@
 import {
   ACESSOS_PADRAO,
+  type AcaoDeReuniao,
   type Acesso,
   type Agente,
   AJUSTES_PADRAO,
@@ -517,6 +518,40 @@ const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
 const agendadas: MensagemAgendada[] = []
 
+/** Os próximos passos da reunião de exemplo, como dado. */
+const acoesDemo: AcaoDeReuniao[] = [
+  {
+    id: 'acao-1',
+    reuniaoId: 'reuniao-1',
+    texto: 'rascunho do anúncio',
+    dono: 'Seiva',
+    prazo: 'quarta',
+    feita: false,
+    tarefaId: null,
+    criadaEm: 0,
+  },
+  {
+    id: 'acao-2',
+    reuniaoId: 'reuniao-1',
+    texto: 'revisão final da versão',
+    dono: 'Beto',
+    prazo: 'quarta',
+    feita: false,
+    tarefaId: null,
+    criadaEm: 0,
+  },
+  {
+    id: 'acao-3',
+    reuniaoId: 'reuniao-1',
+    texto: 'aprovar o texto',
+    dono: 'Você',
+    prazo: 'quinta, 9h',
+    feita: true,
+    tarefaId: null,
+    criadaEm: 0,
+  },
+]
+
 /** Reuniões da demonstração: uma de ontem, pronta, para a tela ter o que mostrar. */
 const agendaDemo = { conectada: true, avisou: false }
 const reunioesDemo: Reuniao[] = []
@@ -528,6 +563,8 @@ const trechosDemo: TrechoReuniao[] = []
     workspaceId: ws.id,
     pessoaId: eu.id,
     titulo: 'Planejamento do lançamento',
+    notasInicio: '',
+    serie: null,
     inicio,
     fim: inicio + 32 * 60_000,
     estado: 'pronta',
@@ -5539,6 +5576,20 @@ function trata(p: Pedido): [number, unknown] {
         agendaDemo.conectada = true
         return [200, { url: `${location.pathname}?agenda=ligada` }]
       }
+      // o resumo de antes da reunião, tirado da reunião de exemplo
+      if (r4 === 'antes')
+        return [
+          200,
+          {
+            abertura: 'O lançamento ficou para quinta, às 10h: hoje é conferir se a revisão de quarta saiu.',
+            pontos: [
+              'Seiva ficou de mandar o rascunho do anúncio até quarta.',
+              'Beto faz a revisão final da versão.',
+              'Pergunte se o app de celular entra junto ou depois.',
+            ],
+            de: [{ id: 'reuniao-1', titulo: 'Planejamento do lançamento', inicio: agora() - DIA }],
+          },
+        ]
       const daqui = (min: number) => Math.round((agora() + min * 60_000) / 300_000) * 300_000
       const ev = (
         id: string,
@@ -5591,6 +5642,8 @@ function trata(p: Pedido): [number, unknown] {
             workspaceId: ws.id,
             pessoaId: eu.id,
             titulo: String(b.titulo ?? 'Reunião'),
+            notasInicio: '',
+            serie: null,
             inicio: agora(),
             fim: null,
             estado: 'gravando',
@@ -5616,6 +5669,21 @@ function trata(p: Pedido): [number, unknown] {
             : 'Na reunião **Planejamento do lançamento**, ficou decidido lançar na quinta, às 10h, sem esperar o app de celular [0:33].'
       if (r3 === 'pergunta' && m === 'POST')
         return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
+      // os próximos passos das notas de exemplo, como dado
+      if (r3 === 'acoes') {
+        if (!r4)
+          return [
+            200,
+            acoesDemo.filter((a) => !a.feita).map((a) => ({ ...a, titulo: 'Planejamento do lançamento' })),
+          ]
+        const a = exige(acoesDemo.find((x) => x.id === r4))
+        if (r5 === 'tarefa') {
+          a.tarefaId = a.tarefaId ?? `tarefa-${a.id}`
+          return [201, { id: a.tarefaId, numero: 42, titulo: a.texto }]
+        }
+        if (typeof b.feita === 'boolean') a.feita = b.feita
+        return [200, a]
+      }
       const r = exige(reunioesDemo.find((x) => x.id === r3))
       if (r4 === 'pergunta' && m === 'POST')
         return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
@@ -5631,7 +5699,14 @@ function trata(p: Pedido): [number, unknown] {
         }
         return [
           200,
-          m === 'PATCH' ? r : { reuniao: r, trechos: trechosDemo.filter((t) => t.reuniaoId === r.id) },
+          m === 'PATCH'
+            ? r
+            : {
+                reuniao: r,
+                trechos: trechosDemo.filter((t) => t.reuniaoId === r.id),
+                acoes: r.id === 'reuniao-1' ? acoesDemo : [],
+                resumos: [],
+              },
         ]
       }
       if (r4 === 'trechos') {

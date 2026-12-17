@@ -1,4 +1,5 @@
 import type {
+  AcaoDeReuniao,
   Agente,
   AjustesWorkspace,
   AppCatalogo,
@@ -50,6 +51,8 @@ import type {
   RegrasCerebro,
   RespostaLaco,
   RespostaSaude,
+  ResumoAntes,
+  ResumoDeReuniao,
   ResumoDeUsos,
   Reuniao,
   Rotina,
@@ -632,7 +635,38 @@ export const api = {
   desligaAgenda: (ws: string) => pede('DELETE', w(ws, '/agenda/google')),
   reunioes: (ws: string) => pede<Reuniao[]>('GET', w(ws, '/reunioes')),
   reuniao: (ws: string, id: string) =>
-    pede<{ reuniao: Reuniao; trechos: TrechoReuniao[] }>('GET', w(ws, `/reunioes/${id}`)),
+    pede<{
+      reuniao: Reuniao
+      trechos: TrechoReuniao[]
+      acoes?: AcaoDeReuniao[]
+      resumos?: ResumoDeReuniao[]
+    }>('GET', w(ws, `/reunioes/${id}`)),
+  /** os próximos passos em aberto de todas as reuniões da pessoa */
+  acoesReunioes: (ws: string) =>
+    pede<(AcaoDeReuniao & { titulo: string })[]>('GET', w(ws, '/reunioes/acoes')),
+  marcaAcaoReuniao: (ws: string, id: string, feita: boolean) =>
+    pede<AcaoDeReuniao>('PATCH', w(ws, `/reunioes/acoes/${id}`), { feita }),
+  /** o próximo passo vira uma tarefa do quadro (os agentes veem) */
+  acaoViraTarefa: (ws: string, id: string) => pede<Tarefa>('POST', w(ws, `/reunioes/acoes/${id}/tarefa`)),
+  /** a IA propõe uma mudança nas notas; nada é salvo */
+  propostaNotas: (ws: string, id: string, pedido: string) =>
+    pede<{ texto: string }>('POST', w(ws, `/reunioes/${id}/proposta`), { pedido }),
+  corrigeNomeReuniao: (ws: string, id: string, de: string, para: string) =>
+    pede<{ reuniao: Reuniao; trechos: TrechoReuniao[]; trocas: number }>(
+      'POST',
+      w(ws, `/reunioes/${id}/corrige`),
+      {
+        de,
+        para,
+      },
+    ),
+  /** o resumo de antes de uma reunião da agenda; null sem reuniões anteriores */
+  resumoAntes: (ws: string, eventoId: string) =>
+    pede<ResumoAntes | null>('GET', w(ws, `/agenda/${encodeURIComponent(eventoId)}/antes`)),
+  dicionarioVoz: (ws: string) => pede<string[]>('GET', w(ws, '/voz/dicionario')),
+  poeNoDicionario: (ws: string, termo: string) => pede<string[]>('POST', w(ws, '/voz/dicionario'), { termo }),
+  tiraDoDicionario: (ws: string, termo: string) =>
+    pede<string[]>('DELETE', w(ws, `/voz/dicionario/${encodeURIComponent(termo)}`)),
   criaReuniao: (ws: string, titulo: string, eventoId?: string) =>
     pede<Reuniao>('POST', w(ws, '/reunioes'), { titulo, ...(eventoId ? { eventoId } : {}) }),
   mudaReuniao: (ws: string, id: string, d: { titulo?: string; notas?: string; resumo?: string }) =>
