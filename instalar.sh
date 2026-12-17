@@ -306,7 +306,7 @@ HOST=127.0.0.1
 if [ "$TAILSCALE" = 1 ]; then
   if ! command -v tailscale >/dev/null 2>&1; then
     diz "instalando o Tailscale"
-    curl -fsSL https://tailscale.com/install.sh | $SUDO sh
+    curl -fsSL https://raw.githubusercontent.com/tailscale/tailscale/0d1977ca509a6d73b792a5a083b427fe9c505369/scripts/installer.sh | $SUDO sh
   fi
   if ! $SUDO tailscale status >/dev/null 2>&1; then
     diz "entre na sua conta do Tailscale pelo link abaixo"

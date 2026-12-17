@@ -1,0 +1,27 @@
+# Vulnerabilidades conhecidas que não alcançam o broto.chat, com motivo e prazo (ADR 0168).
+# Vencido o prazo, o Scorecard e o osv-scanner voltam a acusar e a decisão é revista.
+
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-03-17
+reason = "css-what 6 vem do react-native-svg (app de celular), que só o chama no SvgXml e no SvgCss, e o app não usa nenhum dos dois. A correção está no 8, só ESM, que o css-select 5 não carrega."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-03-17
+reason = "css-what 6 vem do react-native-svg (app de celular), que só o chama no SvgXml e no SvgCss, e o app não usa nenhum dos dois. A correção está no 8, só ESM, que o css-select 5 não carrega."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-03-17
+reason = "css-what 6 vem do react-native-svg (app de celular), que só o chama no SvgXml e no SvgCss, e o app não usa nenhum dos dois. A correção está no 8, só ESM, que o css-select 5 não carrega."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-03-17
+reason = "minimatch 10 vem do @expo/fingerprint, que roda só na compilação do app de celular, com padrões nossos. A correção está no 11, fora da faixa que o pacote aceita."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+ignoreUntil = 2027-03-17
+reason = "minimatch 10 vem do @expo/fingerprint, que roda só na compilação do app de celular, com padrões nossos. A correção está no 11, fora da faixa que o pacote aceita."

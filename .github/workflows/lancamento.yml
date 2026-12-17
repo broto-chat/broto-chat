@@ -316,9 +316,14 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign
           fi
           sh scripts/assina-somas.sh arquivos
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: proveniencia
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: arquivos/*
+      # a proveniência assinada vai junto na release, para conferir sem a API do GitHub
+      - env:
+          BUNDLE: ${{ steps.proveniencia.outputs.bundle-path }}
+        run: cp "$BUNDLE" arquivos/broto-chat.intoto.jsonl
       # rascunho: só o job finaliza publica, depois que o Mac entrou ou ficou de fora
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -356,16 +361,20 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign
           fi
           sh scripts/assina-somas.sh arquivos
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: proveniencia
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             arquivos/*.zip
             arquivos/*.dmg
-      - run: |
+      - env:
+          BUNDLE: ${{ steps.proveniencia.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" arquivos/broto-chat-mac.intoto.jsonl
           cd arquivos
           EXTRA=""
           [ -f SHA256SUMS.minisig ] && EXTRA="SHA256SUMS.minisig"
-          gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber *.zip *.dmg SHA256SUMS $EXTRA
+          gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber *.zip *.dmg SHA256SUMS broto-chat-mac.intoto.jsonl $EXTRA
 
   # Publica o rascunho quando ele está completo: com o Mac, ou sem ele se o job do Mac falhou.
   # Se publica-mac falhar no meio, a release fica em rascunho para alguém olhar.
