@@ -165,6 +165,13 @@
     "apps/mobile/src/ui/Esqueleto.tsx": 1
   },
   "gancho-generico-so-em-ganchos": {},
+  "rota-fora-da-pasta": {
+    "apps/server/src/app.ts": 298,
+    "apps/server/src/githubApp.ts": 8,
+    "apps/server/src/recuperaSenha.ts": 2,
+    "apps/server/src/rotasSso.ts": 7,
+    "apps/server/src/scim.ts": 12
+  },
   "todo-sem-dono": {},
   "sem-comentario": {
     "apps/broto/src/doctor.ts": 1,
@@ -233,7 +240,7 @@
     "apps/mobile/src/ui/rotulos.ts": 1,
     "apps/mobile/src/ui/tema.ts": 1,
     "apps/server/src/agendaGoogle.ts": 16,
-    "apps/server/src/app.ts": 443,
+    "apps/server/src/app.ts": 429,
     "apps/server/src/atualizacao.ts": 14,
     "apps/server/src/audiosDeReuniao.ts": 2,
     "apps/server/src/auditoria-exporta.ts": 4,
@@ -588,7 +595,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1173,
-    "apps/server/src/app.ts": 9178,
+    "apps/server/src/app.ts": 8978,
     "apps/web/src/api.ts": 1114,
     "apps/web/src/demo/servidor.ts": 6108,
     "apps/web/src/telas/Ajustes.tsx": 973,
@@ -610,12 +617,5 @@
     "packages/motor/src/gestao.ts": 974,
     "packages/motor/src/motor.ts": 3615,
     "packages/tipos/src/index.ts": 1237
-  },
-  "rota-fora-da-pasta": {
-    "apps/server/src/app.ts": 288,
-    "apps/server/src/githubApp.ts": 8,
-    "apps/server/src/recuperaSenha.ts": 2,
-    "apps/server/src/rotasSso.ts": 7,
-    "apps/server/src/scim.ts": 12
   }
 }
