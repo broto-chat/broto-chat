@@ -1,5 +1,5 @@
-import { Conversa } from '../../telas/Conversa'
 import type { Funcao, Parametros, RotaDaFuncao } from '../funcao'
+import { Conversa } from './Conversa'
 
 const tela: RotaDaFuncao['tela'] = (p: Parametros, casca) => (
   <Conversa key={p.id} id={p.id as string} thread={p.thread ?? null} painel={casca.painelAberto} />

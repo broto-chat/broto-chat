@@ -1,10 +1,9 @@
 import type { ItemCaixa } from '@broto/tipos'
 import { useState } from 'react'
-import type { ItemResumo, ResumoDeVolta as Resumo } from '../cliente/api'
-import { quando } from '../primitivas/base'
-import { Icone } from '../primitivas/Icone'
+import type { ItemResumo, ResumoDeVolta as Resumo } from '../../cliente/api'
+import { quando } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 
-/** Quantos itens cada grupo mostra antes de mandar para a Caixa. */
 const POR_GRUPO = 3
 
 const GRUPOS = [
@@ -15,10 +14,6 @@ const GRUPOS = [
 
 type Chave = (typeof GRUPOS)[number]['chave']
 
-/**
- * O que cada grupo lista. Aprovações saem de "Esperando você": o cartão "Precisa de você", logo
- * abaixo, já decide ali; o grupo só conta quantas estão nos pedidos abaixo.
- */
 export function separa(resumo: Resumo) {
   const esperando = resumo.grupos.esperando
   const aprovacoes = esperando.filter((i) => i.tipo === 'aprovacao').length
@@ -30,24 +25,18 @@ export function separa(resumo: Resumo) {
   return { lista, aprovacoes }
 }
 
-/**
- * O texto do link para a Caixa. Só conta o que sobra dos grupos à vista: com "Feito" recolhido
- * (e com itens), a contagem enganaria, então vira "Ver tudo na Caixa".
- */
 export function rotuloCaixa(lista: Record<Chave, ItemResumo[]>, feitoAberto: boolean) {
   if (!feitoAberto && lista.feito.length > 0) return 'Ver tudo na Caixa'
   const sobra = GRUPOS.reduce((n, g) => n + Math.max(0, lista[g.chave].length - POR_GRUPO), 0)
   return sobra > 0 ? `Mais ${sobra} na Caixa` : 'Ver tudo na Caixa'
 }
 
-/** O que o leitor de tela ouve quando o resumo aparece: só a contagem. */
 export function anuncio(resumo: Resumo) {
   const n = resumo.total
   const esp = resumo.grupos.esperando.length
   return `${n} ${n === 1 ? 'novidade' : 'novidades'} enquanto você esteve fora${esp ? `, ${esp} esperando você` : ''}`
 }
 
-/** Um id por navegador, para o servidor saber de quando foi a última visita neste aparelho. */
 export function dispositivo(guarda: Pick<Storage, 'getItem' | 'setItem'> = localStorage) {
   const atual = guarda.getItem('broto:dispositivo')
   if (atual && /^[\w-]{8,64}$/.test(atual)) return atual
@@ -56,7 +45,6 @@ export function dispositivo(guarda: Pick<Storage, 'getItem' | 'setItem'> = local
   return novo
 }
 
-/** "3 h", "2 dias": quanto tempo a pessoa ficou fora, sem segundos. */
 export function tempoFora(ms: number) {
   const min = Math.max(1, Math.round(ms / 60_000))
   if (min < 60) return `${min} min`
@@ -65,10 +53,6 @@ export function tempoFora(ms: number) {
   return `${Math.round(h / 24)} dias`
 }
 
-/**
- * O resumo de volta, só a vista: três grupos com ícone e texto, no máximo três itens por grupo e o
- * resto na Caixa. Não decide nada aqui: um pedido pendente leva ao cartão de aprovação.
- */
 export function ResumoDeVoltaVista({
   resumo,
   aoAbrir,
@@ -81,7 +65,6 @@ export function ResumoDeVoltaVista({
   aoDispensar: () => void
 }) {
   const [aberto, setAberto] = useState(true)
-  // Feito começa recolhido: o que precisa da pessoa vem primeiro
   const [feitoAberto, setFeitoAberto] = useState(false)
   if (!resumo.mostrar || resumo.total === 0) return null
   const { lista, aprovacoes } = separa(resumo)
@@ -185,7 +168,6 @@ export function ResumoDeVoltaVista({
   )
 }
 
-/** Para onde um item leva: o mesmo destino da Caixa; aprovação vai ao cartão no Início. */
 export const destinoDe = (ws: string, alvo: ItemCaixa['alvo'] | undefined) => {
   if (!alvo || alvo.tela === 'aprovar') return `/w/${ws}`
   if (alvo.tela === 'conversa')

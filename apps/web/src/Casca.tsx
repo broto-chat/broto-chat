@@ -6,6 +6,7 @@ import { api } from './cliente/api'
 import { rascunhos } from './cliente/rascunhoNoAparelho'
 import { casa, rotaPeloHash, vai } from './cliente/rota'
 import { fechaWorkspace, muda, useEstado } from './cliente/store'
+import { entregasNovas, naoVistos, pedeVoce } from './comum/contagemDaCaixa'
 import { ModeloAgente } from './comum/Modelo'
 import { FaixaSemHttps } from './FaixaSemHttps'
 import { FUNCOES } from './funcoes/indice'
@@ -22,7 +23,6 @@ import { Icone } from './primitivas/Icone'
 import { IconePerfil, lePerfil, PERFIL_PADRAO } from './primitivas/IconePerfil'
 import { Atalhos } from './telas/Atalhos'
 import { Busca } from './telas/Busca'
-import { entregasNovas, naoVistos, pedeVoce } from './telas/Caixa'
 
 /**
  * A casca: moldura escura com a barra de abas em cima e o trilho de páginas à esquerda; dentro,

@@ -1,36 +1,25 @@
 import { type ComponentProps, useId, useRef, useState } from 'react'
-import { type ChaveRascunho, chaveDe, ESPERA_MS, quandoFoi } from '../cliente/rascunho'
-import { rascunhos } from '../cliente/rascunhoNoAparelho'
-import { CampoMensagem } from '../funcoes/conversa/Chat'
-import { useAtributo } from '../ganchos/dom'
-import { useEvento } from '../ganchos/evento'
-import { useGuardaRascunhoAoSair, useTrocaDeRascunho } from '../ganchos/rascunho'
-import { useDepois } from '../ganchos/tempo'
+import { type ChaveRascunho, chaveDe, ESPERA_MS, quandoFoi } from '../../cliente/rascunho'
+import { rascunhos } from '../../cliente/rascunhoNoAparelho'
+import { useAtributo } from '../../ganchos/dom'
+import { useEvento } from '../../ganchos/evento'
+import { useGuardaRascunhoAoSair, useTrocaDeRascunho } from '../../ganchos/rascunho'
+import { useDepois } from '../../ganchos/tempo'
+import { CampoMensagem } from './Chat'
 
 type Props = ComponentProps<typeof CampoMensagem> & {
-  /** conta + workspace + conversa + thread */
   chave: ChaveRascunho
-  /** a região de status (oculta) da Conversa */
   anuncia: (texto: string) => void
 }
 
 const DESFAZER_MS = 5000
 export const FALHOU = 'Não foi enviada. O texto ficou aqui.'
 
-/**
- * Põe texto no campo como se a pessoa tivesse digitado, para o CampoMensagem (em ui) ficar
- * sabendo. Ele não recebe o texto de fora; ver a nota no PR da #683.
- */
 function poeNoCampo(el: HTMLTextAreaElement, texto: string) {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(el, texto)
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-/**
- * O campo de mensagem com rascunho (#683): guarda 400 ms depois de parar de digitar, troca junto
- * com a conversa ou a thread, volta ao reabrir e devolve o texto se o envio falha. Enviar, parar
- * e sugestões continuam no CampoMensagem.
- */
 export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
   const k = chaveDe(chave)
   const caixa = useRef<HTMLDivElement>(null)
@@ -38,12 +27,10 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
   atual.current = chave
   const fala = useRef(anuncia)
   fala.current = anuncia
-  // o que está no campo, e se ainda não foi guardado
   const ultimo = useRef('')
   const pendente = useRef(false)
   const anterior = useRef<ChaveRascunho | null>(null)
   const relogio = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  // enquanto o texto é posto no campo por aqui, não conta como digitação
   const quieto = useRef(false)
   const [linha, setLinha] = useState<string | null>(null)
   const [apagado, setApagado] = useState<string | null>(null)
@@ -66,7 +53,6 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
     pendente.current = false
   }
 
-  // abrir outra conversa ou thread: guarda o que ficou e traz o rascunho de lá
   useTrocaDeRascunho(k, () => {
     clearTimeout(relogio.current)
     const r = rascunhos.troca(pendente.current ? anterior.current : null, ultimo.current, atual.current)
@@ -82,7 +68,6 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
     }
   })
 
-  // saindo da tela: o que ainda não foi guardado, guarda agora
   useGuardaRascunhoAoSair(() => {
     clearTimeout(relogio.current)
     if (pendente.current && anterior.current) rascunhos.guarda(anterior.current, ultimo.current)
@@ -110,15 +95,12 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
     }, ESPERA_MS)
   }
 
-  // ouve o campo de dentro (input e, ao sair dele, focusout: escolher um @agente ou uma
-  // /habilidade muda o texto sem digitar). Ouvinte nativo para a div não virar interativa.
   const ouve = (e: Event) => {
     if (e.target instanceof HTMLTextAreaElement) mudou(e.target.value)
   }
   useEvento(caixa, 'input', ouve)
   useEvento(caixa, 'focusout', ouve)
 
-  // agendou: o texto saiu do campo, então o rascunho também sai
   const agenda = resto.agenda
   const agendou = agenda
     ? async (t: string, quando: number) => {
@@ -136,14 +118,12 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
     try {
       await envia(t, anexos, voz)
     } catch {
-      // o texto fica no campo e guardado; nada de erro cru (a mensagem vazia não aparece lá)
       esquece()
       rascunhos.guarda(c, ultimo.current || t)
       setFalhou(true)
       fala.current(FALHOU)
       throw new Error('')
     }
-    // só some depois de o servidor confirmar
     rascunhos.apaga(c)
     if (chaveDe(c) !== chaveDe(atual.current)) return
     esquece()

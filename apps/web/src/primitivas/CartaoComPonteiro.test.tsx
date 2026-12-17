@@ -27,10 +27,10 @@ describe('cartão de agente com ponteiro', () => {
     expect(le('../funcoes/equipe/Lista.tsx')).toMatch(
       /<CartaoComPonteiro\s+agente=\{a\}\s+rapido=\{false\}\s+className=\{`te-linha/,
     )
-    expect(le('../telas/PainelAgente.tsx')).toContain(
+    expect(le('../funcoes/conversa/PainelAgente.tsx')).toContain(
       '<CartaoComPonteiro agente={agente} className="painel-identidade">',
     )
-    expect(le('../telas/Conversa.tsx')).toContain(
+    expect(le('../funcoes/conversa/Conversa.tsx')).toContain(
       '<CartaoComPonteiro agente={agente} className="vazio-agente">',
     )
   })

@@ -1,25 +1,24 @@
 import { acessoEfetivo, type Conversa as Conv, type Execucao, type Participante } from '@broto/tipos'
 import { type ReactNode, useState } from 'react'
-import { api, type RotinaD } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { ComputadorAba as Computador } from '../comum/ComputadorAba'
-import { DetalheExecucao } from '../comum/DetalheExecucao'
-import { nomeDoModelo } from '../comum/Modelo'
-import { maquinaDoAgente } from '../comum/maquinas'
-import { useCarrega } from '../ganchos/carga'
-import { useDepois } from '../ganchos/tempo'
-import { Broto, reage } from '../primitivas/Broto'
-import { ESTADO_INFO, iniciais, quando } from '../primitivas/base'
-import { CartaoComPonteiro } from '../primitivas/CartaoComPonteiro'
-import { NOME_CARGO } from '../primitivas/Gente'
-import { Icone } from '../primitivas/Icone'
-import { PermissoesCanal, resumoPermissoes } from './equipe/PermissoesCanal'
-import { ComputadorDoAgente, MiniaturaTela } from './maquinas/ComputadorDoAgente'
+import { api, type RotinaD } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { ComputadorAba as Computador } from '../../comum/ComputadorAba'
+import { DetalheExecucao } from '../../comum/DetalheExecucao'
+import { nomeDoModelo } from '../../comum/Modelo'
+import { maquinaDoAgente } from '../../comum/maquinas'
+import { useCarrega } from '../../ganchos/carga'
+import { useDepois } from '../../ganchos/tempo'
+import { Broto, reage } from '../../primitivas/Broto'
+import { ESTADO_INFO, iniciais, quando } from '../../primitivas/base'
+import { CartaoComPonteiro } from '../../primitivas/CartaoComPonteiro'
+import { NOME_CARGO } from '../../primitivas/Gente'
+import { Icone } from '../../primitivas/Icone'
+import { ComputadorDoAgente, MiniaturaTela } from './ComputadorDoAgente'
+import { PermissoesCanal, resumoPermissoes } from './PermissoesCanal'
 
 type Sub = 'raiz' | 'computador'
 
-/** Uma linha de resumo: ícone, rótulo e valor; clicar leva à aba do perfil onde se muda. */
 function Linha({
   icone,
   rotulo,
@@ -42,16 +41,11 @@ function Linha({
   )
 }
 
-/**
- * O painel à direita da conversa com um agente: só para ver. Quem ele é, o que está fazendo, a
- * tela ao vivo e o trabalho recente; mudar qualquer coisa é no perfil (cada linha leva à aba certa).
- */
 export function PainelAgente({ agenteId }: { agenteId: string }) {
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)
   const agente = painel?.agentes.find((a) => a.id === agenteId)
   const [sub, setSub] = useState<Sub>('raiz')
-  // abriu a tela do agente: o Broto grande varre a sala, uma vez (o Broto monta no quadro seguinte)
   useDepois(() => reage(agenteId, 'varre-sala', { prioridade: 'ocioso' }), 600, [agenteId])
   const [rotinas, setRotinas] = useState<RotinaD[]>([])
   const [recentes, setRecentes] = useState<Execucao[]>([])
@@ -247,7 +241,6 @@ export function PainelCanal({ conversa, participantes }: { conversa: Conv; parti
               <span className={`linha-valor papel-texto-${ESTADO_INFO[a.estado].papel}`}>
                 {ESTADO_INFO[a.estado].texto}
               </span>
-              {/* tirar do canal: aparece ao passar o mouse e pede um segundo clique */}
               <button
                 type="button"
                 className={`botao-icone so-no-hover ${tirar === a.id ? 'perigo visivel' : ''}`}

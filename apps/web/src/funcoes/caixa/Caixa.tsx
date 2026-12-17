@@ -1,32 +1,31 @@
 import type { Execucao, ItemCaixa } from '@broto/tipos'
 import { useMemo, useRef, useState } from 'react'
-import { api, erroDaDecisao } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { muda, recarrega, recarregaCaixa, useEstado } from '../cliente/store'
-import { BotaoDitar } from '../comum/BotaoDitar'
-import { CartaoAprovacao, FormSegredo } from '../comum/pecas'
-import { useEvento } from '../ganchos/evento'
-import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { useDepois } from '../ganchos/tempo'
-import { BotaoAprovar, type ComoAprovou } from '../primitivas/BotaoAprovar'
-import { Broto } from '../primitivas/Broto'
-import { Botao, duracao, iniciais, quando, Vazio } from '../primitivas/base'
-import { Escolha } from '../primitivas/Escolha'
-import { faltaPara } from '../primitivas/faltaPara'
-import { Icone } from '../primitivas/Icone'
-import { opcoesAgentes } from '../primitivas/opcoes'
-import { Texto } from '../primitivas/Texto'
+import { api, erroDaDecisao } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { muda, recarrega, useEstado } from '../../cliente/store'
+import { BotaoDitar } from '../../comum/BotaoDitar'
+import { DA_CAIXA } from '../../comum/contagemDaCaixa'
+import { AcaoNaCaixa } from '../../comum/PerguntasDeOutroLugar'
+import { CartaoAprovacao, FormSegredo } from '../../comum/pecas'
+import { useEvento } from '../../ganchos/evento'
+import { useQuandoMuda } from '../../ganchos/quandoMuda'
+import { useDepois } from '../../ganchos/tempo'
+import { BotaoAprovar, type ComoAprovou } from '../../primitivas/BotaoAprovar'
+import { Broto } from '../../primitivas/Broto'
+import { Botao, duracao, iniciais, quando, Vazio } from '../../primitivas/base'
+import { Escolha } from '../../primitivas/Escolha'
+import { Icone } from '../../primitivas/Icone'
+import { opcoesAgentes } from '../../primitivas/opcoes'
+import { Texto } from '../../primitivas/Texto'
 import { AGORA_A_VISTA, agoraAVista } from './agora'
 import { agrupaFalhas, type ItemAgrupado } from './caixaAgrupa'
 
-// as entregas moram na Biblioteca; aqui fica só o que pede você ou conversa com você
 const FILTROS: [string, string, (i: ItemCaixa) => boolean][] = [
   ['tudo', 'Tudo', () => true],
   ['voce', 'Pede você', (i) => i.pendente],
   ['mencoes', 'Menções', (i) => i.tipo === 'mencao'],
   ['problemas', 'Problemas', (i) => i.tipo === 'falha' || i.tipo === 'servidor'],
 ]
-const DA_CAIXA = (i: ItemCaixa) => i.tipo !== 'entrega' && i.tipo !== 'wiki'
 
 const ICONE: Record<ItemCaixa['tipo'], string> = {
   aprovacao: 'cadeado',
@@ -43,25 +42,6 @@ const ICONE: Record<ItemCaixa['tipo'], string> = {
   servidor: 'aviso',
 }
 
-/**
- * O número de "precisa de você", o mesmo em todo o app: aprovações e revisões abertas. Antes de a
- * caixa carregar, conta as aprovações do painel.
- */
-export const pedeVoce = (c: { itens: ItemCaixa[] } | null, aprovacoes: number) =>
-  c ? c.itens.filter((i) => i.pendente).length : aprovacoes
-
-/** Quantos itens a pessoa ainda não viu (pendentes contam sempre). */
-export const naoVistos = (c: { itens: ItemCaixa[]; vistaEm: number } | null) =>
-  c ? c.itens.filter((i) => i.pendente || (i.em > c.vistaEm && DA_CAIXA(i))).length : 0
-
-/** Entregas ainda não vistas: acendem um ponto na Biblioteca. */
-export const entregasNovas = (c: { itens: ItemCaixa[]; vistaEm: number } | null) =>
-  c ? c.itens.some((i) => i.tipo === 'entrega' && i.em > c.vistaEm) : false
-
-/**
- * Início: um pedido rápido, quem está trabalhando agora e a caixa de entrada (o que pede você,
- * menções e problemas). O que pede uma ação fica no topo até ser resolvido; o resto dá para arquivar.
- */
 export function Inicio() {
   const ws = useEstado((e) => e.ws) as string
   const caixa = useEstado((e) => e.caixa)
@@ -70,10 +50,8 @@ export function Inicio() {
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const aprovacoes = useEstado((e) => e.painel?.aprovacoes) ?? []
   const [filtro, setFiltro] = useState('tudo')
-  // o item aberto ao lado (no computador); no celular, abrir vai direto para o lugar
   const [sel, setSel] = useState<string | null>(null)
   const largo = typeof matchMedia === 'function' && matchMedia('(min-width: 64rem)').matches
-  // o que era novo quando a tela abriu continua marcado enquanto ela estiver aberta
   const vistaAoAbrir = useRef<number | null>(null)
   if (caixa && vistaAoAbrir.current === null) vistaAoAbrir.current = caixa.vistaEm
 
@@ -101,7 +79,6 @@ export function Inicio() {
   const antes = itens.filter((i) => !i.pendente && i.em <= vista)
   const arquiva = async (chaves: string[]) => {
     if (!chaves.length) return
-    // some na hora; o servidor confirma
     muda((e) =>
       e.caixa ? { caixa: { ...e.caixa, itens: e.caixa.itens.filter((i) => !chaves.includes(i.chave)) } } : {},
     )
@@ -113,7 +90,6 @@ export function Inicio() {
     const a = i.alvo
     if (a.tela === 'conversa') vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
     else if (a.tela === 'aprovar') {
-      // o pedido mora na conversa onde o agente parou
       const ap = aprovacoes.find((x) => x.id === a.aprovacaoId)
       vai(`/w/${ws}${ap?.conversaId ? `/c/${ap.conversaId}` : ''}`)
     } else if (a.tela === 'tarefa') vai(`/w/${ws}/trabalho`)
@@ -290,7 +266,6 @@ export function Inicio() {
   )
 }
 
-/** j/k andam pela caixa, Enter abre onde aconteceu, e arquiva, Esc fecha a prévia. */
 function TeclasCaixa({
   ordem,
   sel,
@@ -310,7 +285,6 @@ function TeclasCaixa({
     if (e.metaKey || e.ctrlKey || e.altKey) return
     const i = ordem.findIndex((x) => x.chave === sel)
     const atual = ordem[i]
-    // andar pelo teclado tira o foco do último clique, para não ficarem dois destaques
     if (['j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key))
       (document.activeElement as HTMLElement | null)?.blur()
     if (e.key === 'j' || e.key === 'ArrowDown') {
@@ -326,7 +300,6 @@ function TeclasCaixa({
   return null
 }
 
-/** O item aberto ao lado: o texto inteiro e a ação dele, sem sair da caixa. */
 function PreviaCaixa({
   item,
   fecha,
@@ -451,7 +424,6 @@ function PreviaCaixa({
   )
 }
 
-/** Aprovar ou recusar ali mesmo, sem abrir a conversa. */
 function Aprovar({ id }: { id: string }) {
   const ws = useEstado((e) => e.ws) as string
   const ap = useEstado((e) => e.painel?.aprovacoes.find((a) => a.id === id))
@@ -463,7 +435,6 @@ function Aprovar({ id }: { id: string }) {
     try {
       await api.decide(ws, id, d, false, como, ap?.versao)
     } catch (e) {
-      // 409: o pedido mudou ou já foi decidido; recarrega e o servidor diz o que fazer (#557)
       setErro(erroDaDecisao(e, () => recarrega().catch(() => {})))
     } finally {
       setOcupado(false)
@@ -490,7 +461,6 @@ function Aprovar({ id }: { id: string }) {
   )
 }
 
-/** Pedir algo a um agente sem abrir a conversa; vai para a conversa depois de enviar. */
 function PedidoRapido() {
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)
@@ -561,7 +531,6 @@ function PedidoRapido() {
   )
 }
 
-/** Quem está trabalhando agora: uma linha por trabalho, com o passo atual e como parar. */
 function TrabalhandoAgora({ ativas }: { ativas: Execucao[] }) {
   const ws = useEstado((e) => e.ws) as string
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
@@ -617,7 +586,6 @@ function TrabalhandoAgora({ ativas }: { ativas: Execucao[] }) {
   )
 }
 
-/** Perto do limite do mês (80%) ou nele: avisa no Início, com quanto falta. */
 function AvisoDoLimite() {
   const uso = useEstado((e) => e.painel?.meuUso)
   const ws = useEstado((e) => e.ws) as string
@@ -644,8 +612,6 @@ function AvisoDoLimite() {
   )
 }
 
-// ---- Caixa de entrada (ADR 0086): o que espera você no topo, o resto por dia
-
 const FILTROS_CAIXA: [string, string, (i: ItemCaixa) => boolean][] = [
   ['tudo', 'Tudo', () => true],
   ['voce', 'Esperando você', (i) => i.pendente],
@@ -656,7 +622,6 @@ const FILTROS_CAIXA: [string, string, (i: ItemCaixa) => boolean][] = [
 ]
 
 const DIA = 86_400_000
-/** O grupo de um item pela data: hoje, ontem, nesta semana ou antes. */
 export function grupoDoDia(em: number, agora = Date.now()): 'hoje' | 'ontem' | 'semana' | 'antes' {
   const hoje = new Date(agora)
   hoje.setHours(0, 0, 0, 0)
@@ -668,11 +633,6 @@ export function grupoDoDia(em: number, agora = Date.now()): 'hoje' | 'ontem' | '
 }
 const NOME_DO_GRUPO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Nesta semana', antes: 'Antes' } as const
 
-/**
- * A caixa de entrada inteira: em cima, o que depende de você (aprovar, responder, escolher, votar,
- * revisar), com a ação ali mesmo; embaixo, menções nos canais, mensagens diretas e respostas nas
- * suas threads, por dia, com o que você ainda não viu marcado.
- */
 export function CaixaDeEntrada() {
   const ws = useEstado((e) => e.ws) as string
   const caixa = useEstado((e) => e.caixa)
@@ -888,110 +848,5 @@ export function CaixaDeEntrada() {
         </div>
       )}
     </div>
-  )
-}
-
-/** Responder uma pergunta ou votar numa enquete ali mesmo, sem abrir a conversa. */
-function AcaoNaCaixa({ acao }: { acao: NonNullable<ItemCaixa['acao']> }) {
-  const ws = useEstado((e) => e.ws) as string
-  const [marcadas, setMarcadas] = useState<number[]>([])
-  const [ocupado, setOcupado] = useState(false)
-  const [erro, setErro] = useState('')
-  const faz = async (f: () => Promise<unknown>) => {
-    setOcupado(true)
-    setErro('')
-    try {
-      await f()
-      recarregaCaixa()
-    } catch (e) {
-      setErro((e as Error).message)
-    } finally {
-      setOcupado(false)
-    }
-  }
-  const responde = (i: number) =>
-    acao.tipo === 'escolhas'
-      ? faz(() => api.escolhe(ws, acao.mensagemId, i))
-      : acao.multipla
-        ? setMarcadas((m) => (m.includes(i) ? m.filter((x) => x !== i) : [...m, i]))
-        : faz(() => api.vota(ws, acao.mensagemId, [i]))
-  return (
-    <div className="caixa-acao">
-      <div className="caixa-opcoes">
-        {acao.opcoes.map((o, i) => (
-          <button
-            key={o}
-            type="button"
-            className={`pilula caixa-opcao ${marcadas.includes(i) ? 'sel' : ''}`}
-            aria-pressed={acao.tipo === 'enquete' && acao.multipla ? marcadas.includes(i) : undefined}
-            disabled={ocupado}
-            onClick={() => responde(i)}
-          >
-            {acao.tipo === 'escolhas' && <span className="escolha-numero">{i + 1}</span>}
-            {o}
-          </button>
-        ))}
-        {acao.tipo === 'enquete' && acao.multipla && (
-          <Botao
-            pequeno
-            tipo="principal"
-            disabled={ocupado || !marcadas.length}
-            onClick={() => faz(() => api.vota(ws, acao.mensagemId, marcadas))}
-          >
-            Votar
-          </Botao>
-        )}
-      </div>
-      {acao.tipo === 'enquete' && (
-        <span className="discreto pequeno">fecha em {faltaPara(acao.fechaEm)}</span>
-      )}
-      {erro && (
-        <span className="erro-texto pequeno" role="alert">
-          {erro}
-        </span>
-      )}
-    </div>
-  )
-}
-
-/**
- * Na conversa direta com um agente: as perguntas e enquetes dele que esperam você em outro lugar
- * (um canal, uma thread), com a resposta ali mesmo (ADR 0086).
- */
-export function PerguntasDeOutroLugar({ agenteId, conversaId }: { agenteId: string; conversaId: string }) {
-  const ws = useEstado((e) => e.ws) as string
-  const itens = (useEstado((e) => e.caixa?.itens) ?? []).filter(
-    (i) =>
-      i.pendente &&
-      i.acao &&
-      i.agenteId === agenteId &&
-      !(i.alvo.tela === 'conversa' && i.alvo.conversaId === conversaId),
-  )
-  if (!itens.length) return null
-  return (
-    <section className="pilha-cartao precisa" aria-label="Perguntas em outro lugar">
-      {itens.map((i) => (
-        <div key={i.chave} className="caixa-fora">
-          <p className="pequeno">
-            <strong>{i.autor}</strong> espera você{i.onde ? ` em ${i.onde}` : ''}:{' '}
-            <span className="discreto">{i.titulo}</span>
-          </p>
-          {i.acao && <AcaoNaCaixa acao={i.acao} />}
-          {i.alvo.tela === 'conversa' && (
-            <button
-              type="button"
-              className="link-botao pequeno"
-              onClick={() => {
-                const a = i.alvo
-                if (a.tela === 'conversa')
-                  vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
-              }}
-            >
-              Abrir onde foi perguntado
-            </button>
-          )}
-        </div>
-      ))}
-    </section>
   )
 }

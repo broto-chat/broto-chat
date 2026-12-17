@@ -1,6 +1,5 @@
 import type { Agente } from '@broto/tipos'
 
-/** Primeiros pedidos sugeridos pela função do agente, como o "fluxo sugerido" do Grok Bot. */
 export function sugestoesPara(a: Agente): string[] {
   const f = `${a.funcao} ${a.nome}`.toLowerCase()
   if (/dev|c[oó]dig|program/.test(f))

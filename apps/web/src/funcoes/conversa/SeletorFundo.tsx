@@ -1,8 +1,8 @@
 import { type CSSProperties, useRef, useState } from 'react'
-import { useEvento } from '../ganchos/evento'
-import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { Segmentado } from '../primitivas/base'
-import { Icone } from '../primitivas/Icone'
+import { useEvento } from '../../ganchos/evento'
+import { useQuandoMuda } from '../../ganchos/quandoMuda'
+import { Segmentado } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 import { FUNDOS, type Fundo, fundoDe, lePrefs, mudaFundo, type PrefsFundo, temProprio } from './fundoConversa'
 
 const chave = (ws: string) => `broto:fundo:${ws}`
@@ -16,7 +16,6 @@ function le(ws: string): PrefsFundo {
   }
 }
 
-/** As preferências de fundo deste workspace, acompanhando outras abas e outros seletores. */
 export function useFundos(ws: string): [PrefsFundo, (p: PrefsFundo) => void] {
   const [p, setP] = useState(() => le(ws))
   useQuandoMuda([ws], () => setP(le(ws)))
@@ -26,15 +25,12 @@ export function useFundos(ws: string): [PrefsFundo, (p: PrefsFundo) => void] {
     setP(novo)
     try {
       localStorage.setItem(chave(ws), JSON.stringify(novo))
-    } catch {
-      // sem armazenamento: vale até recarregar
-    }
+    } catch {}
     window.dispatchEvent(new Event(EVENTO))
   }
   return [p, guarda]
 }
 
-/** O botão do fundo no alto da conversa e o painel com as opções (ADR 0070). */
 export function SeletorFundo({ ws, conversaId, cor }: { ws: string; conversaId: string; cor: string }) {
   const [prefs, guarda] = useFundos(ws)
   const [aberto, setAberto] = useState(false)
@@ -96,7 +92,6 @@ export function SeletorFundo({ ws, conversaId, cor }: { ws: string; conversaId: 
             ]}
             muda={(e) => {
               setEscopo(e)
-              // voltar para "todas" tira o fundo próprio desta conversa
               if (e === 'todas' && temProprio(prefs, conversaId))
                 guarda(mudaFundo(prefs, 'todas', conversaId, prefs.todas))
             }}

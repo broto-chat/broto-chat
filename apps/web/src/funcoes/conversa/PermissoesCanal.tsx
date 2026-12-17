@@ -16,7 +16,6 @@ import { AvatarPessoa, MarcaSetor, NOME_CARGO } from '../../primitivas/Gente'
 import { Icone } from '../../primitivas/Icone'
 import { Modal } from '../../primitivas/Modal'
 
-/** O canal pode isso para mim? (o servidor confere de novo) */
 export function usePodeNoCanal(conversa: Conversa | null | undefined, acao: AcaoCanal) {
   const painel = useEstado((e) => e.painel)
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
@@ -24,16 +23,11 @@ export function usePodeNoCanal(conversa: Conversa | null | undefined, acao: Acao
   return podeNoCanal(acao, eu, meuContexto(painel, eu), conversa.permissoes ?? []).pode
 }
 
-/** Resumo para o painel do canal: "Padrão: segue os cargos" ou "2 exceções". */
 export function resumoPermissoes(c: Conversa) {
   const n = (c.permissoes ?? []).filter((e) => e.enviar || e.chamar || e.gerenciar).length
   return n ? `${n} ${n === 1 ? 'exceção' : 'exceções'}` : 'Segue os cargos'
 }
 
-/**
- * Permissões avançadas de um canal: exceções que valem só aqui, por cargo, pessoa ou para todos.
- * Sem exceção, vale o que os cargos do workspace dizem.
- */
 export function PermissoesCanal({ conversa, fecha }: { conversa: Conversa; fecha: () => void }) {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string

@@ -5,13 +5,13 @@ import { useEstado } from '../../cliente/store'
 import { EstadoMaquina, maquinaDoAgente } from '../../comum/maquinas'
 import { TelaAoVivo } from '../../comum/TelaAoVivo'
 import { aprovo } from '../../comum/time'
-import { UsoDaTela } from '../../funcoes/conversa/UsoDaTela'
 import { useVisivel } from '../../ganchos/dom'
 import { useMiniaturaDaTela } from '../../ganchos/telaRemota'
 import { Broto } from '../../primitivas/Broto'
 import { Botao } from '../../primitivas/base'
 import { Escolha } from '../../primitivas/Escolha'
 import { Icone } from '../../primitivas/Icone'
+import { UsoDaTela } from './UsoDaTela'
 
 export function ComputadorDoAgente({ agente }: { agente: Agente }) {
   const painel = useEstado((e) => e.painel)
@@ -25,7 +25,6 @@ export function ComputadorDoAgente({ agente }: { agente: Agente }) {
   const ws = painel.workspace.id
   const m = painel.maquinas.find((x) => x.id === maquinaId)
   const outraPessoa = tela?.assumidaPor && tela.assumidaPor !== conta?.pessoa?.id
-  // assumir é fazer tudo o que o agente faz: quem cuida dele ou quem gerencia máquinas (ADR 0059)
   const eu = conta?.pessoa?.id ?? ''
   const possoAssumir = painel.permissoes.includes('maquinas.gerenciar') || aprovo(painel, eu, agente)
   const padrao = painel.maquinas.find((x) => x.id === painel.workspace.ajustes.maquinaPadraoId)
@@ -199,8 +198,6 @@ export function ComputadorDoAgente({ agente }: { agente: Agente }) {
   )
 }
 
-/** A tela do agente em miniatura, no topo do painel: atualiza sozinha enquanto ele trabalha. */
-/** Uma foto que é quase toda de uma cor (tela ainda desenhando, apagada): não entra. */
 async function temConteudo(img: HTMLImageElement) {
   const c = document.createElement('canvas')
   c.width = 16
@@ -219,12 +216,6 @@ async function temConteudo(img: HTMLImageElement) {
   return max - min > 6
 }
 
-/**
- * A miniatura da tela do agente. Por baixo, sempre, a área de trabalho em repouso; por cima, a
- * última foto boa. A foto nova só troca a velha depois de carregada (nunca pisca), um pedido por
- * vez (nunca empilha), e só enquanto a miniatura aparece na tela e a aba está à vista. A miniatura
- * nunca liga a tela do agente: desligada, fica o repouso.
- */
 export function MiniaturaTela({ agente, abre }: { agente: Agente; abre: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const m = useEstado((e) =>

@@ -1,16 +1,10 @@
 import type { ItemCaixa } from '@broto/tipos'
 
-/** Um item da Caixa; quando vários iguais viram um só, `chaves` guarda todos e `vezes` quantos eram. */
 export type ItemAgrupado = ItemCaixa & { chaves: string[]; vezes: number; semConta: boolean }
 
-/** "Falta a chave da Anthropic/OpenAI": a conta de IA nunca foi conectada (enquanto o motor não manda o código `sem_conta`). */
 export const ehSemConta = (i: Pick<ItemCaixa, 'tipo' | 'texto' | 'titulo'>) =>
   i.tipo === 'falha' && /falta a chave d[ao]\s+(anthropic|openai)/i.test(`${i.titulo} ${i.texto}`)
 
-/**
- * Falhas repetidas viram uma linha só (×N). "Sem conta" agrupa por si, qualquer que seja o agente ou
- * a conversa; as outras só agrupam quando o título e o texto são idênticos. O item mais recente manda.
- */
 export function agrupaFalhas(itens: ItemCaixa[]): ItemAgrupado[] {
   const fora: ItemAgrupado[] = []
   const porGrupo = new Map<string, ItemAgrupado>()

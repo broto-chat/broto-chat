@@ -1,18 +1,16 @@
 import { useState } from 'react'
-import { api, type ResumoDeVolta as Resumo } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { useCarrega } from '../ganchos/carga'
-import { useIntervalo } from '../ganchos/tempo'
+import { api, type ResumoDeVolta as Resumo } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { useCarrega } from '../../ganchos/carga'
+import { useIntervalo } from '../../ganchos/tempo'
 import { destinoDe, dispositivo, ResumoDeVoltaVista } from './ResumoDeVoltaVista'
 import { cacheDeResumo } from './resumoCache'
 
-/** De quanto em quanto tempo a aba visível avisa que a pessoa está aqui. */
 const PULSO = 5 * 60_000
 
 const cache = cacheDeResumo()
 
-/** Busca o resumo ao abrir, marca a visita e mantém a visita viva enquanto a aba está à vista. */
 export function ResumoDeVolta() {
   const ws = useEstado((e) => e.ws) as string
   const caixa = useEstado((e) => e.caixa)
@@ -52,7 +50,6 @@ export function ResumoDeVolta() {
       api.resumoDispensa(ws, dispositivo()).catch(() => {})
     } catch {}
   }
-  // com a Caixa ainda carregando, busca o destino nela antes de ir
   const abre = async (chave: string) => {
     const itens = caixa?.itens ?? (await api.caixa(ws).catch(() => null))?.itens
     vai(destinoDe(ws, itens?.find((x) => x.chave === chave)?.alvo))

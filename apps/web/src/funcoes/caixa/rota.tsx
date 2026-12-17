@@ -1,5 +1,5 @@
-import { CaixaDeEntrada, Inicio } from '../../telas/Caixa'
 import type { Funcao } from '../funcao'
+import { CaixaDeEntrada, Inicio } from './Caixa'
 
 export const funcao: Funcao = {
   ids: ['inicio', 'caixa'],

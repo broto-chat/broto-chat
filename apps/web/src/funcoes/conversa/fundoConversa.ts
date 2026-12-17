@@ -1,7 +1,3 @@
-/**
- * Fundo das conversas (ADR 0070): escolha de cada pessoa, guardada neste navegador, por
- * workspace. Um fundo para todas e, se quiser, um próprio por conversa, que vence.
- */
 export type Fundo = 'nenhum' | 'pontos' | 'brotos' | 'ceu' | 'cor'
 export const FUNDOS: { id: Fundo; nome: string }[] = [
   { id: 'nenhum', nome: 'Nenhum' },
@@ -18,7 +14,6 @@ export interface PrefsFundo {
 }
 export const SEM_FUNDO: PrefsFundo = { todas: 'nenhum', conversas: {} }
 
-/** Lê o que está guardado; o que não for um fundo conhecido vira nenhum. */
 export function lePrefs(bruto: string | null): PrefsFundo {
   try {
     const p = JSON.parse(bruto ?? 'null') as Partial<PrefsFundo> | null
@@ -31,15 +26,12 @@ export function lePrefs(bruto: string | null): PrefsFundo {
   }
 }
 
-/** O fundo de uma conversa: o dela, se tiver; senão o de todas. */
 export const fundoDe = (p: PrefsFundo, conversaId: string): Fundo => p.conversas[conversaId] ?? p.todas
 
-/** Muda o de todas (e tira o próprio desta conversa) ou só o desta conversa. */
 export function mudaFundo(p: PrefsFundo, escopo: 'todas' | 'esta', conversaId: string, f: Fundo): PrefsFundo {
   if (escopo === 'esta') return { ...p, conversas: { ...p.conversas, [conversaId]: f } }
   const { [conversaId]: _, ...resto } = p.conversas
   return { todas: f, conversas: resto }
 }
 
-/** Esta conversa tem um fundo só dela. */
 export const temProprio = (p: PrefsFundo, conversaId: string) => conversaId in p.conversas
