@@ -188,7 +188,11 @@
         ":!*.test.ts",
         ":!*.test.tsx"
       ],
-      "mensagem": "Efeito só nos ganchos de apps/web/src/ganchos. Evento do DOM: useEvento. Avisos do workspace: useAvisos. Dado da API: useCarrega (com aviso, aCada e espera). Tempo: useIntervalo ou useDepois. Montar e desmontar: useAoMontar e useAoDesmontar. Foco, rolagem, altura e tamanho: useFoco, useRolaAte, useAlturaDoTexto, useAoRedimensionar, useVisivel, useMidia. Estado que copia prop: useQuandoMuda, ou calcule no render, ou use key. Sistema de fora do React: useSincroniza. Falta gancho? Ele entra em ganchos/ com teste, nunca solto na tela."
+      "mensagem": "Efeito só nos ganchos de apps/web/src/ganchos. Evento do DOM: useEvento. Avisos do workspace: useAvisos. Dado da API: useCarrega (com aviso, aCada e espera). Tempo: useIntervalo ou useDepois. Montar e desmontar: useAoMontar e useAoDesmontar. Foco, rolagem, altura e tamanho: useFoco, useRolaAte, useAlturaDoTexto, useAoRedimensionar, useVisivel, useMidia. Estado que copia prop: useQuandoMuda, ou calcule no render, ou use key. Sistema de fora do React: useSincroniza. Falta gancho? Ele entra em ganchos/ com teste, nunca solto na tela.",
+      "exemplos": {
+        "casa": ["useEffect(() => {", "useLayoutEffect(() => mede(), [])", "React.useEffect(carrega, [id])"],
+        "naoCasa": ["useEvento('keydown', fecha)", "useCarrega(() => api.agentes(), [])", "const semEffect = useEffectivo"]
+      }
     },
     {
       "id": "todo-sem-dono",
