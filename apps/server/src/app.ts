@@ -2073,94 +2073,6 @@ export function criaApp(d: Dependencias) {
     }
   }
 
-  // se a fala vira texto neste workspace, com que motor, e como andam os modelos locais
-  w.get('/voz', (c) => c.json(situacaoVoz(c.get('workspace'))))
-
-  const esquemaMotorVoz = z.discriminatedUnion('tipo', [
-    z.object({ tipo: z.literal('local'), modelo: z.enum(['parakeet-tdt-v3', 'whisper-small']) }),
-    z.object({
-      tipo: z.literal('conta'),
-      contaId: z.string().min(1).max(80),
-      modelo: z.string().trim().min(1).max(120),
-    }),
-    z.object({
-      tipo: z.literal('chave'),
-      provedor: z.enum(['openai', 'groq', 'outro']),
-      url: z
-        .url({ protocol: /^https?$/ })
-        .max(500)
-        .optional(),
-      modelo: z.string().trim().min(1).max(120),
-    }),
-  ])
-
-  /** Escolhe o motor de voz; quem pode é quem cuida das chaves de IA, como em VOZ_URL. */
-  w.put('/voz', async (c) => {
-    exige(c, 'chaves.ia')
-    const antes = c.get('workspace')
-    const b = await corpo(
-      c,
-      z.object({
-        motor: esquemaMotorVoz.nullable(),
-        // só no modo chave: o texto troca a chave guardada; null apaga; sem o campo, fica a que há
-        chave: z.string().trim().min(1).max(2000).nullable().optional(),
-      }),
-    )
-    const motor = b.motor
-    if (motor?.tipo === 'conta') {
-      const conta = doWs(db.contaIa(motor.contaId), antes)
-      if (conta.removidaEm || conta.provedor !== 'openai')
-        throw new ErroPedido(400, 'Essa conta não transcreve. Use uma conta da OpenAI ou do Groq.')
-    }
-    if (motor?.tipo === 'chave' && motor.provedor === 'outro' && !motor.url)
-      throw new ErroPedido(400, 'Falta o endereço do serviço.')
-    if (motor?.tipo === 'local' && !vozLocal.disponivel)
-      throw new ErroPedido(409, 'Este servidor não roda modelos de voz locais.')
-    if (b.chave) db.guardaSegredo(antes.id, 'VOZ_API_KEY', await cifra.cifra(b.chave))
-    else if (b.chave === null) db.apagaSegredo(antes.id, 'VOZ_API_KEY')
-    if (b.chave !== undefined) await carregaChaves(antes.id)
-    const ws = db.atualizaWorkspace(antes.id, { ajustes: { voz: motor } }) ?? antes
-    db.registra({
-      workspaceId: antes.id,
-      tipo: 'voz.motor',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: motor
-        ? `Escolheu o motor de voz: ${motorDoWs(ws)?.descricao ?? motor.tipo}`
-        : 'Voltou a voz ao automático',
-      dados: {
-        tipo: motor?.tipo ?? 'automatico',
-        chave: b.chave === undefined ? 'mantida' : b.chave ? 'trocada' : 'apagada',
-      },
-    })
-    avisa(antes.id, { tipo: 'workspace' })
-    return c.json(situacaoVoz(ws))
-  })
-
-  /** Ditado: o áudio em WAV vira texto, que volta para o campo. Nada é gravado. */
-  w.post('/voz/transcreve', async (c) => {
-    const ws = c.get('workspace')
-    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
-    // corpo cru de áudio: um formulário de outro site não consegue mandar este tipo sem pré-voo
-    if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
-    const m = motorDoWs(ws)
-    if (!m)
-      throw new ErroPedido(
-        409,
-        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
-      )
-    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
-      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
-    const audio = new Uint8Array(await c.req.arrayBuffer())
-    if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
-    try {
-      return c.json({ texto: (await transcreveNoWs(ws, audio, tipo)) ?? '' })
-    } catch (e) {
-      log.warn('ditado falhou', { erro: String(e) })
-      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
-    }
-  })
-
   // ---- reuniões: gravadas pelo app de computador, transcritas aos trechos e resumidas no fim
 
   /** A reunião, se é de quem pede: a dos outros nem aparece. */
@@ -2372,20 +2284,6 @@ export function criaApp(d: Dependencias) {
     }
     resumosAntes.set(chave, { ate: Date.now() + 3_600_000, resumo })
     return c.json(resumo)
-  })
-
-  // ---- o dicionário de nomes da voz: o motor ouve e as notas escrevem estes nomes certo
-
-  w.get('/voz/dicionario', (c) => c.json(db.dicionarioDaVoz(c.get('workspace').id)))
-  w.post('/voz/dicionario', async (c) => {
-    const b = await corpo(c, z.object({ termo: z.string().trim().min(1).max(80) }))
-    db.poeNoDicionario(c.get('workspace').id, b.termo)
-    return c.json(db.dicionarioDaVoz(c.get('workspace').id))
-  })
-  w.delete('/voz/dicionario/:termo', (c) => {
-    exige(c, 'workspace.ajustes')
-    db.tiraDoDicionario(c.get('workspace').id, decodeURIComponent(c.req.param('termo')))
-    return c.json(db.dicionarioDaVoz(c.get('workspace').id))
   })
 
   w.post('/reunioes', async (c) => {

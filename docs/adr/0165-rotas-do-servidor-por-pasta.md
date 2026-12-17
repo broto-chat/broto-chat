@@ -335,6 +335,14 @@ para `rotas/` com o tempo.
   páginas até 10 mil. Os anexos (ADR 0068) sobem antes, crus, e vão na mensagem pelo id; o corpo
   cru impede um formulário de outro site de mandar sem pré-voo; imagem abre na tela e o resto só
   baixa.
+- `rotas/voz.ts` recebeu `/voz`, `/voz/transcreve` e `/voz/dicionario/*`: a situação diz se a fala
+  vira texto neste workspace, com que motor e como andam os modelos locais. Escolher o motor é de
+  quem cuida das chaves de IA, como em `VOZ_URL`; só no modo chave o texto troca a chave guardada,
+  null apaga e sem o campo fica a que há. O ditado manda WAV, que vira texto e volta para o campo,
+  sem nada gravado; o corpo cru de áudio impede um formulário de outro site de mandar sem pré-voo.
+  O dicionário dá ao motor os nomes que ele ouve e que as notas escrevem certo. O motor de voz e a
+  transcrição continuam em `app.ts` (reuniões e mensagens também usam) e chegam pelo `voz` do
+  `Contexto`; o modelo local só lê WAV PCM.
 
 ## Consequências
 
