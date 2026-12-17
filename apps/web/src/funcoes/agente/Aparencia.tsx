@@ -4,7 +4,7 @@ import { useCallback, useRef } from 'react'
 import type { BrotoPetElement } from '../../broto.d'
 import { Broto } from '../../primitivas/Broto'
 import { Botao } from '../../primitivas/base'
-import { Linha } from '../../telas/Conta'
+import { Linha } from '../../primitivas/Linha'
 import { Salvar, useSalva } from './comum'
 
 const GESTOS = [

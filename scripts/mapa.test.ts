@@ -36,7 +36,7 @@ test('toda rota do mapa abre a tela de uma função', () => {
 })
 
 test('toda seção dos ajustes e toda aba do agente estão no mapa', () => {
-  const ajustes = le('apps/web/src/telas/Ajustes.tsx')
+  const ajustes = le('apps/web/src/funcoes/ajustes/Ajustes.tsx')
   const bloco = ajustes.slice(0, ajustes.indexOf('export type Tema'))
   for (const [, k] of bloco.matchAll(/\['([a-z]+)', '[^']+', '[a-z]+'\]/g))
     expect(rotas).toContain(`/ajustes/${k}`)

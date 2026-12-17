@@ -1,7 +1,7 @@
-import { Ajustes } from '../../telas/Ajustes'
-import { FaixaAtualizacao } from '../../telas/servidor/Atualizacao'
-import { Novidades } from '../../telas/servidor/Novidades'
 import type { Funcao, RotaDaFuncao } from '../funcao'
+import { Ajustes } from './Ajustes'
+import { FaixaAtualizacao } from './servidor/Atualizacao'
+import { Novidades } from './servidor/Novidades'
 
 const tela: RotaDaFuncao['tela'] = (p) => (
   <Ajustes secao={p.secao ?? 'inicio'} raiz={!p.secao} sub={p.sub} id={p.id} />
