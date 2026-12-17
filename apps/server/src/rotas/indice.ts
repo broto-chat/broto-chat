@@ -37,6 +37,7 @@ import { rotas as time } from './time'
 import { rotas as uso } from './uso'
 import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
+import { rotas as workspace } from './workspace'
 import { rotas as zeladoria } from './zeladoria'
 
 export const AREAS = [
@@ -78,5 +79,6 @@ export const AREAS = [
   uso,
   voz,
   wiki,
+  workspace,
   zeladoria,
 ] as const satisfies readonly Area[]
