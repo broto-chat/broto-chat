@@ -10,6 +10,7 @@ import type {
   PaginaWiki,
   Tarefa,
 } from './index'
+import { redige } from './logSeguro'
 
 /**
  * Um item da caixa de entrada: algo que aconteceu e pode precisar de você. A chave é estável
@@ -91,7 +92,8 @@ const ERRO_CRU = /saiu com \d+\s*:|duration_api_ms|session_id|"is_error"|"usage"
  * (JSON do Claude Code etc.) vira uma frase curta em português; o bruto nunca aparece.
  */
 export function erroLegivel(erro: string): string {
-  if (!ERRO_CRU.test(erro)) return erro
+  // a mensagem vai para a tela, o e-mail, o celular e o agente que delegou: nunca com segredo
+  if (!ERRO_CRU.test(erro)) return redige(erro)
   if (/credit balance|insufficient|out of credits?|payment required|sem crédito/i.test(erro))
     return 'O crédito da conta de IA acabou. Adicione crédito ou troque a conta em Configurações › Contas de IA.'
   if (/usage limit|limit reached|rate[ _-]?limit|too many requests|hit your limit/i.test(erro))

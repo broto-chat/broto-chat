@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
-import { descreveErro } from '@broto/tipos'
+import { descreveErro, redige } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra, segredoMestre } from './cifra'
 import { RegistroErros } from './observabilidade'
@@ -22,14 +22,16 @@ if (process.argv[2] === 'copia') {
   try {
     Banco.copiaDe(join(c.DATA_DIR, 'broto.db'), destino)
   } catch (e) {
-    console.error(`cópia falhou: ${e instanceof Error ? e.message : String(e)}`)
+    console.error(`cópia falhou: ${redige(e instanceof Error ? e.message : String(e))}`)
     process.exit(1)
   }
   // a saúde do servidor mostra a última cópia: a da noite conta também
   try {
     Banco.defineEstadoNoArquivo(join(c.DATA_DIR, 'broto.db'), 'copia', { em: Date.now(), destino })
   } catch (e) {
-    console.error(`cópia pronta, mas não deu para registrar: ${e instanceof Error ? e.message : String(e)}`)
+    console.error(
+      `cópia pronta, mas não deu para registrar: ${redige(e instanceof Error ? e.message : String(e))}`,
+    )
   }
   console.log(`cópia pronta em ${destino}`)
   process.exit(0)

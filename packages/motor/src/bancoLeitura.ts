@@ -5,6 +5,7 @@
  * número de linhas cortado no próprio banco quando a consulta é um SELECT. O papel do banco ainda
  * deve ser de leitura: as travas daqui não substituem a permissão de quem conecta.
  */
+import { mascaraValores } from '@broto/tipos'
 import { SQL } from 'bun'
 
 export const MAX_LINHAS = 200
@@ -188,7 +189,7 @@ export async function consultaSoLeitura(endereco: string, consulta: string, o: O
     // a mensagem do banco ajuda o agente a corrigir o SQL; a senha do endereço nunca volta
     const senha = decodeURIComponent(u.password)
     let msg = (erro as Error).message ?? String(erro)
-    if (senha.length >= 3) msg = msg.split(senha).join('••••')
+    msg = mascaraValores([senha], 3)(msg)
     msg = msg.split(endereco).join('<endereço do cofre>')
     throw new Error(msg.slice(0, 600))
   } finally {

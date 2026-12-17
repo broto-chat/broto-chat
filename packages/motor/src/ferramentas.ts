@@ -23,6 +23,7 @@ import {
   linksDe,
   MAX_CADEIA,
   marcadosNoTexto,
+  mascaraValores,
   mesmaLembranca,
   type Ordem,
   type PaginaWiki,
@@ -282,7 +283,7 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   // sem user.email no repositório, o commit parava; EMAIL é a reserva do git e não passa por cima
   // do que o repositório ou a máquina já configuraram
   if (/\bgit\b/.test(texto(a.comando)) && !env.EMAIL) env.EMAIL = EMAIL_DE_RESERVA
-  const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
+  const esconde = mascaraValores(ocultos)
   return { env, segredosUsados, esconde }
 }
 
@@ -788,7 +789,7 @@ export async function mascaraDoProcesso(
   } catch {
     return null
   }
-  const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
+  const esconde = mascaraValores(ocultos)
   ocultosDoProcesso.set(p.id, esconde)
   return esconde
 }
@@ -3352,9 +3353,7 @@ function lembraSegredo(agenteId: Id, valor: string) {
 export function escondeSegredos(agenteId: Id, t: string) {
   const e = SEGREDOS_USADOS.get(agenteId)
   if (!e) return t
-  let r = t
-  for (const v of [...e.valores].sort((a, b) => b.length - a.length)) r = r.split(v).join('••••')
-  return r
+  return mascaraValores([...e.valores], 3)(t)
 }
 
 /** Esconde os valores do cofre em tudo que a página devolve; se a página os mostrava, a foto fica retida. */
@@ -3598,7 +3597,7 @@ FERRAMENTAS.push(
           ...(site ? { site } : {}),
         })
         // o valor nunca volta ao agente, nem no texto da página
-        const esconde = (t: string) => (valor.length >= 3 ? t.split(valor).join('••••') : t)
+        const esconde = mascaraValores([valor], 3)
         const resposta = `Pus ${qual} de "${it.nome}" no campo "${alvo}"${a.enviar ? ' e enviei' : ''}.\n\n${esconde(descrevePagina(r.pagina, 2000))}`
         // com senha, só texto: uma foto poderia mostrar o valor se a página o exibir
         return tipo === 'senha' ? resposta : comFoto(ctx, resposta)
