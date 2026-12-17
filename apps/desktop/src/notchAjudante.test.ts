@@ -242,3 +242,85 @@ describe('o ajudante do notch no Windows', () => {
     expect(lePedidoDaPagina({ tipo: 'abreNotch' })).toEqual({ tipo: 'abreNotch' })
   })
 })
+
+describe('reunião no notch', () => {
+  const gravando = JSON.stringify({
+    v: 1,
+    tipo: 'reuniao',
+    reuniao: {
+      estado: 'gravando',
+      titulo: 'Daily',
+      decorrido: 75,
+      nivel: 6,
+      chamada: true,
+      falas: [{ eu: false, texto: 'Quinta às dez.' }],
+    },
+  })
+  const convite = JSON.stringify({
+    v: 1,
+    tipo: 'convite',
+    convite: { id: 'evt_1', motivo: 'agenda', titulo: 'Daily', detalhe: 'começa às 10:00', link: true },
+  })
+  const ultima = (s: string[]) => leSaidaNotch(s.at(-1) ?? '')
+
+  test('o convite fica no aviso até a pessoa decidir, e dispensar só vale para ele', () => {
+    const { a, rel, saidas } = monta()
+    a.recebe(convite)
+    expect(a.vista).toBe('aviso')
+    expect(a.aba).toBe('reuniao')
+    rel.anda(DURACAO_AVISO_MS * 3)
+    expect(a.vista).toBe('aviso')
+    const antes = saidas.length
+    a.age({ tipo: 'dispensar', id: 'outro' })
+    expect(saidas.length).toBe(antes)
+    a.age({ tipo: 'dispensar', id: 'evt_1' })
+    expect(ultima(saidas)).toEqual({ ok: true, mensagem: { v: 1, tipo: 'dispensar', id: 'evt_1' } })
+    expect(a.vista).toBe('recolhido')
+  })
+
+  test('gravar o convite entra na chamada só com link; sem convite, é uma reunião nova', () => {
+    const { a, saidas } = monta()
+    a.recebe(convite)
+    a.age({ tipo: 'gravar', id: 'evt_1', entrar: true })
+    expect(ultima(saidas)).toEqual({
+      ok: true,
+      mensagem: { v: 1, tipo: 'gravar', id: 'evt_1', entrar: true },
+    })
+    expect(a.convite).toBeNull()
+    a.age({ tipo: 'gravar', id: null, entrar: true })
+    expect(ultima(saidas)).toEqual({ ok: true, mensagem: { v: 1, tipo: 'gravar', id: null, entrar: false } })
+  })
+
+  test('gravando: a reunião vai para a cena, o convite sai, terminar e abrir valem', () => {
+    const { a, saidas } = monta()
+    a.recebe(convite)
+    a.recebe(gravando)
+    expect(a.convite).toBeNull()
+    expect(a.vista).toBe('recolhido')
+    const antes = saidas.length
+    a.age({ tipo: 'gravar', id: null, entrar: false })
+    expect(saidas.length).toBe(antes)
+    a.age({ tipo: 'terminar' })
+    expect(ultima(saidas)).toEqual({ ok: true, mensagem: { v: 1, tipo: 'terminar' } })
+    a.age({ tipo: 'abrirReuniao' })
+    expect(ultima(saidas)).toEqual({ ok: true, mensagem: { v: 1, tipo: 'abrirReuniao' } })
+    a.recebe(convite)
+    expect(a.convite).toBeNull()
+    const c = a.cena()
+    expect(c.reuniao).toMatchObject({ titulo: 'Daily', decorrido: 75 })
+    expect(c.aba).toBe('reuniao')
+    a.recebe(JSON.stringify({ v: 1, tipo: 'reuniao', reuniao: null }))
+    expect(a.aba).toBe('pede')
+  })
+
+  test('a página só pede formas conhecidas', () => {
+    expect(lePedidoDaPagina({ tipo: 'gravar', id: 'evt_1', entrar: true })).toEqual({
+      tipo: 'gravar',
+      id: 'evt_1',
+      entrar: true,
+    })
+    expect(lePedidoDaPagina({ tipo: 'gravar' })).toEqual({ tipo: 'gravar', id: null, entrar: false })
+    expect(lePedidoDaPagina({ tipo: 'dispensar' })).toBeNull()
+    expect(lePedidoDaPagina({ tipo: 'aba', aba: 'reuniao' })).toEqual({ tipo: 'aba', aba: 'reuniao' })
+  })
+})

@@ -49,6 +49,7 @@ import {
   type Agente,
   type AjustesSso,
   type Aprovacao,
+  AVISO_REUNIAO_ANTES_MS,
   type Aviso,
   agentesVisiveis,
   aparenciaAutomatica,
@@ -83,6 +84,7 @@ import {
   EMOJIS_DE_REACAO,
   type Entrega,
   type Evento,
+  type EventoAgenda,
   type EventoGithub,
   EXPRESSOES_BROTO,
   type Execucao,
@@ -107,7 +109,9 @@ import {
   limiteDe,
   type Mensagem,
   type MensagemAgendada,
+  MODELOS_REUNIAO,
   MODELOS_VOZ_LOCAIS,
+  type ModeloReuniao,
   type Mudanca,
   marcadosNoTexto,
   montaCaixa,
@@ -133,9 +137,11 @@ import {
   quemRespondeSemMarca,
   type RespostaLaco,
   type RespostaSaude,
+  type Reuniao,
   type Rotina,
   redige,
   type Setor,
+  type SituacaoAgenda,
   type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
@@ -152,9 +158,11 @@ import {
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from 'hono/bun'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
 import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
@@ -224,6 +232,17 @@ import {
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import {
+  ehEco,
+  materialDaReuniao,
+  materialDeVarias,
+  pedidoDePergunta,
+  pedidoDeResumo,
+  resumoSemIa,
+  SISTEMA_PERGUNTA_REUNIAO,
+  separaTitulo,
+  sistemaDoResumo,
+} from './reunioes'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
   type EstadoVersao,
@@ -281,6 +300,8 @@ export interface Dependencias {
   buscaVoz?: typeof fetch
   /** os modelos de voz que rodam neste servidor (os testes trocam) */
   vozLocal?: VozLocal
+  /** a agenda do Google das Reuniões (nos testes, com o Google de mentira) */
+  agendaGoogle?: AgendaGoogle
   /** fetch para api.telegram.org (os testes trocam) */
   fetchTelegram?: typeof fetch
   /** prévias de link nas mensagens (testes trocam a rede) */
@@ -1978,6 +1999,61 @@ export function criaApp(d: Dependencias) {
       const msg = (erro as Error).message.slice(0, 300)
       db.atualizaConexao(antes.id, { estado: 'erro', erro: msg })
       return destino(antes.workspaceId, `erro=${encodeURIComponent(msg)}`)
+    }
+  })
+
+  // ---- a agenda do Google de cada pessoa (Reuniões): só leitura, a chave cifrada por pessoa
+
+  const agenda =
+    d.agendaGoogle ??
+    new AgendaGoogle({
+      clienteId: cfg.GOOGLE_CLIENT_ID,
+      segredo: cfg.GOOGLE_CLIENT_SECRET,
+      publicUrl: cfg.PUBLIC_URL,
+    })
+  const segredoAgenda = (pessoaId: Id) => `agenda-google:${pessoaId}`
+  const cookieAgenda = (state: string) => `broto_agenda_${state.slice(0, 10)}`
+  const ligacaoDe = async (wsId: Id, pessoaId: Id): Promise<LigacaoGoogle | null> => {
+    const v = db.segredo(wsId, segredoAgenda(pessoaId))
+    if (!v) return null
+    try {
+      return JSON.parse(await cifra.decifra(v)) as LigacaoGoogle
+    } catch {
+      return null
+    }
+  }
+
+  // volta do Google (pública: quem volta é o navegador; o state vale uma vez e só neste navegador)
+  app.get('/api/agenda/google/volta', async (c) => {
+    const state = c.req.query('state') ?? ''
+    const preso = state ? (getCookie(c, cookieAgenda(state)) ?? '') : ''
+    if (state) deleteCookie(c, cookieAgenda(state), { path: '/api/agenda' })
+    const erro = (ws: string | null, m: string) =>
+      c.redirect(ws ? `/w/${ws}/reunioes?agenda=erro&motivo=${encodeURIComponent(m)}` : '/')
+    if (!state || preso !== state) return erro(null, 'A ligação expirou.')
+    const code = c.req.query('code')
+    const ondeVolta = agenda.ondeVolta(state)
+    try {
+      if (!code)
+        throw new Error(
+          c.req.query('error') === 'access_denied'
+            ? 'Você não autorizou a agenda.'
+            : 'O Google recusou a ligação.',
+        )
+      const { workspaceId, pessoaId, ligacao } = await agenda.termina(state, code)
+      db.guardaSegredo(workspaceId, segredoAgenda(pessoaId), await cifra.cifra(JSON.stringify(ligacao)))
+      db.registra({
+        workspaceId,
+        tipo: 'agenda.ligada',
+        atorTipo: 'pessoa',
+        atorId: pessoaId,
+        resumo: 'Ligou o Google Agenda às Reuniões',
+        dados: {},
+      })
+      return c.redirect(`/w/${workspaceId}/reunioes?agenda=ligada`)
+    } catch (e) {
+      log.warn('agenda do Google não ligou', { erro: String(e) })
+      return erro(ondeVolta, (e as Error).message)
     }
   })
 
@@ -4202,6 +4278,334 @@ export function criaApp(d: Dependencias) {
       log.warn('ditado falhou', { erro: String(e) })
       throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
     }
+  })
+
+  // ---- reuniões: gravadas pelo app de computador, transcritas aos trechos e resumidas no fim
+
+  /** A reunião, se é de quem pede: a dos outros nem aparece. */
+  const minhaReuniao = (c: Context<{ Variables: Vars }>) => {
+    const r = db.reuniao(c.req.param('id') ?? '')
+    if (!r || r.workspaceId !== c.get('workspace').id || r.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Reunião não encontrada.')
+    return r
+  }
+  /**
+   * Uma pergunta avulsa ao agente principal do workspace, sem ferramentas. Null quando não há IA de
+   * verdade (o agente da demonstração, ou nenhum principal).
+   */
+  const pedeAoPrincipal = async (ws: Workspace, sistema: string, texto: string): Promise<string | null> => {
+    const agente = ws.ajustes.principalId ? db.agente(ws.ajustes.principalId) : null
+    if (!agente || agente.provedor === 'demo') return null
+    const r = await motor.provedor(agente).responde({
+      sistema,
+      turnos: [{ papel: 'usuario', texto }],
+      ferramentas: [],
+      modelo: agente.modelo,
+      esforco: 'baixo',
+      pasta: pastaDoAgente(cfg.DATA_DIR, agente.id),
+    })
+    return r.texto.trim()
+  }
+  const resumindoReuniao = new Set<Id>()
+  /** Escreve o resumo com o agente principal do workspace; sem IA, junta as notas e as falas. */
+  const resumeReuniao = async (wsId: Id, id: Id) => {
+    if (resumindoReuniao.has(id)) return
+    resumindoReuniao.add(id)
+    try {
+      const r = db.reuniao(id)
+      const ws = db.workspace(wsId)
+      if (!r || !ws) return
+      const nome = db.pessoa(r.pessoaId)?.nome ?? 'Eu'
+      const trechos = db.trechosDa(id)
+      const muda = (d: Parameters<typeof db.mudaReuniao>[1]) => {
+        const nova = db.mudaReuniao(id, d)
+        if (nova) avisa(wsId, { tipo: 'reuniao', reuniao: nova })
+      }
+      if (!trechos.length && !r.notas.trim())
+        return muda({ estado: 'falhou', erro: 'Nada foi dito nem anotado nesta reunião.' })
+      try {
+        const texto = await pedeAoPrincipal(ws, sistemaDoResumo(r.modelo), pedidoDeResumo(r, trechos, nome))
+        if (texto === null)
+          return muda({ estado: 'pronta', erro: null, resumo: resumoSemIa(r, trechos, nome) })
+        const { resumo, titulo } = separaTitulo(texto)
+        if (!resumo) throw new Error('resumo vazio')
+        // o título que a IA sugere só entra no lugar do automático, nunca do que a pessoa escreveu
+        const automatico = /^Reunião de \d{2}\/\d{2}/.test(r.titulo)
+        muda({ estado: 'pronta', erro: null, resumo, ...(titulo && automatico ? { titulo } : {}) })
+      } catch (e) {
+        log.warn('resumo da reunião falhou', { erro: String(e) })
+        muda({ estado: 'falhou', erro: 'A IA não conseguiu escrever o resumo. Tente de novo.' })
+      }
+    } finally {
+      resumindoReuniao.delete(id)
+    }
+  }
+  // o servidor caiu no meio de um resumo: termina agora
+  for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
+
+  /** Os eventos da agenda da pessoa, ou nenhum: agenda desligada ou fora do ar não trava a reunião. */
+  const eventosDaPessoa = async (wsId: Id, pessoaId: Id): Promise<EventoAgenda[]> => {
+    const l = await ligacaoDe(wsId, pessoaId)
+    if (!l || !agenda.disponivel) return []
+    return agenda.eventos(l).catch(() => [])
+  }
+
+  w.get('/agenda', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const l = await ligacaoDe(ws.id, pessoa.id)
+    const base: SituacaoAgenda = {
+      disponivel: agenda.disponivel,
+      conectada: Boolean(l),
+      email: l?.email || null,
+      eventos: [],
+      erro: null,
+    }
+    if (!l || !agenda.disponivel) return c.json(base)
+    try {
+      const gravadas = new Map(
+        db
+          .reunioesDa(ws.id, pessoa.id, 100)
+          .filter((r) => r.evento)
+          .map((r) => [r.evento?.id, r.id]),
+      )
+      const eventos = (await agenda.eventos(l)).map((e) => ({ ...e, reuniaoId: gravadas.get(e.id) ?? null }))
+      return c.json({ ...base, eventos })
+    } catch (e) {
+      return c.json({
+        ...base,
+        erro: e instanceof AgendaDesligada ? e.message : 'A agenda não respondeu agora.',
+      })
+    }
+  })
+
+  w.post('/agenda/google/ligar', async (c) => {
+    if (!agenda.disponivel)
+      throw new ErroPedido(409, 'Este servidor ainda não tem o app do Google configurado.')
+    const { url, state } = await agenda.comeca(c.get('workspace').id, c.get('pessoa').id)
+    setCookie(c, cookieAgenda(state), state, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: seguro,
+      path: '/api/agenda',
+      maxAge: 600,
+    })
+    return c.json({ url })
+  })
+
+  w.delete('/agenda/google', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const l = await ligacaoDe(ws.id, pessoa.id)
+    if (l) await agenda.desliga(l)
+    db.apagaSegredo(ws.id, segredoAgenda(pessoa.id))
+    return c.body(null, 204)
+  })
+
+  // na hora da reunião, avisa quem tem a agenda ligada: o app oferece gravar com um toque
+  const jaAvisadas = new Map<string, number>()
+  const avisaReunioesComecando = async (agora = Date.now()) => {
+    if (!agenda.disponivel) return
+    for (const [k, ate] of jaAvisadas) if (ate < agora) jaAvisadas.delete(k)
+    for (const ws of db.todosWorkspaces()) {
+      const pessoas = db
+        .nomesDeSegredos(ws.id)
+        .filter((n) => n.startsWith('agenda-google:'))
+        .map((n) => n.slice('agenda-google:'.length))
+      for (const pessoaId of pessoas) {
+        const proximas = (await eventosDaPessoa(ws.id, pessoaId)).filter(
+          (e) => ehReuniao(e) && e.inicio - AVISO_REUNIAO_ANTES_MS <= agora && agora < e.inicio + 5 * 60_000,
+        )
+        if (!proximas.length) continue
+        const gravadas = new Set(db.reunioesDa(ws.id, pessoaId, 50).map((r) => r.evento?.id))
+        for (const evento of proximas) {
+          const chave = `${ws.id}:${pessoaId}:${evento.id}:${evento.inicio}`
+          if (jaAvisadas.has(chave) || gravadas.has(evento.id)) continue
+          jaAvisadas.set(chave, evento.fim + 3_600_000)
+          avisa(ws.id, { tipo: 'reuniao-comecando', pessoaId, evento })
+        }
+      }
+    }
+  }
+  setInterval(
+    () =>
+      void avisaReunioesComecando().catch((e) => log.warn('aviso de reunião falhou', { erro: String(e) })),
+    30_000,
+  ).unref()
+
+  w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
+
+  w.post('/reunioes', async (c) => {
+    const b = await corpo(
+      c,
+      z.object({ titulo: z.string().trim().min(1).max(200), eventoId: z.string().max(1024).optional() }),
+    )
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    // gravando um evento da agenda: a reunião leva o nome, o link e os participantes dele
+    const ev = b.eventoId
+      ? (await eventosDaPessoa(ws.id, pessoa.id)).find((e) => e.id === b.eventoId)
+      : undefined
+    const r = db.criaReuniao({
+      workspaceId: ws.id,
+      pessoaId: pessoa.id,
+      titulo: ev?.titulo ?? b.titulo,
+      inicio: Date.now(),
+      evento: ev ? { id: ev.id, provedor: 'google', link: ev.link, participantes: ev.participantes } : null,
+    })
+    avisa(ws.id, { tipo: 'reuniao', reuniao: r })
+    return c.json(r, 201)
+  })
+
+  w.get('/reunioes/:id', (c) => {
+    const r = minhaReuniao(c)
+    return c.json({ reuniao: r, trechos: db.trechosDa(r.id) })
+  })
+
+  w.patch('/reunioes/:id', async (c) => {
+    const r = minhaReuniao(c)
+    const b = await corpo(
+      c,
+      z.object({
+        titulo: z.string().trim().min(1).max(200).optional(),
+        notas: z.string().max(100_000).optional(),
+        resumo: z.string().max(100_000).optional(),
+      }),
+    )
+    const nova = db.mudaReuniao(r.id, b) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    return c.json(nova)
+  })
+
+  w.delete('/reunioes/:id', (c) => {
+    const r = minhaReuniao(c)
+    db.apagaReuniao(r.id)
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: r, removida: true })
+    return c.body(null, 204)
+  })
+
+  // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros)
+  w.post('/reunioes/:id/trechos', async (c) => {
+    const r = minhaReuniao(c)
+    const ws = c.get('workspace')
+    if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
+    const q = z
+      .object({
+        quem: z.enum(['eu', 'outros']),
+        inicio: z.coerce.number().int().min(0),
+        fim: z.coerce.number().int().min(0),
+      })
+      .safeParse(c.req.query())
+    if (!q.success || q.data.fim < q.data.inicio) throw new ErroPedido(400, 'Diga quem falou e quando.')
+    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
+    const m = motorDoWs(ws)
+    if (!m)
+      throw new ErroPedido(
+        409,
+        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
+      )
+    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
+      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
+    const audio = new Uint8Array(await c.req.arrayBuffer())
+    if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
+    let texto: string
+    try {
+      texto = ((await transcreveNoWs(ws, audio, tipo)) ?? '').trim()
+    } catch (e) {
+      log.warn('trecho de reunião falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
+    }
+    const novo = { reuniaoId: r.id, quem: q.data.quem, inicioMs: q.data.inicio, fimMs: q.data.fim, texto }
+    if (!texto) return c.json({ trecho: null })
+    // sem fone, o microfone repete o que saiu do alto-falante: fica só o lado do sistema
+    const outros = db.trechosDa(r.id).filter((t) => t.quem !== novo.quem)
+    if (novo.quem === 'eu' && outros.some((t) => ehEco(novo, t))) return c.json({ trecho: null })
+    const trecho = db.criaTrecho(novo)
+    if (novo.quem === 'outros')
+      for (const t of outros)
+        if (ehEco(t, trecho)) {
+          db.apagaTrecho(t.id)
+          avisa(ws.id, {
+            tipo: 'reuniao-trecho',
+            reuniaoId: r.id,
+            pessoaId: r.pessoaId,
+            trecho: t,
+            removido: true,
+          })
+        }
+    avisa(ws.id, { tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho })
+    return c.json({ trecho }, 201)
+  })
+
+  // acabou: para de aceitar trechos e começa o resumo
+  w.post('/reunioes/:id/termina', (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado !== 'gravando') return c.json(r)
+    const nova = db.mudaReuniao(r.id, { estado: 'resumindo', fim: Date.now(), erro: null }) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    void resumeReuniao(r.workspaceId, r.id)
+    return c.json(nova)
+  })
+
+  // perguntas sobre as reuniões: uma só (com a transcrição) ou as recentes (pelos resumos)
+  const esquemaPergunta = z.object({
+    pergunta: z.string().trim().min(1).max(2000),
+    historico: z
+      .array(z.object({ pergunta: z.string().max(2000), resposta: z.string().max(20_000) }))
+      .max(10)
+      .default([]),
+  })
+  const responde = async (c: Context<{ Variables: Vars }>, material: string) => {
+    const b = await corpo(c, esquemaPergunta)
+    try {
+      const resposta = await pedeAoPrincipal(
+        c.get('workspace'),
+        SISTEMA_PERGUNTA_REUNIAO,
+        pedidoDePergunta(material, b.historico, b.pergunta),
+      )
+      return c.json({
+        pergunta: b.pergunta,
+        resposta:
+          resposta ?? 'Para perguntar sobre as reuniões, ligue um provedor de IA em Ajustes › IA e uso.',
+      })
+    } catch (e) {
+      log.warn('pergunta sobre reunião falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'A IA não respondeu agora. Tente de novo.')
+    }
+  }
+  w.post('/reunioes/:id/pergunta', (c) => {
+    const r = minhaReuniao(c)
+    return responde(c, materialDaReuniao(r, db.trechosDa(r.id), c.get('pessoa').nome))
+  })
+  w.post('/reunioes/pergunta', (c) =>
+    responde(
+      c,
+      materialDeVarias(
+        db.reunioesDa(c.get('workspace').id, c.get('pessoa').id, 30).filter((r) => r.estado !== 'gravando'),
+      ),
+    ),
+  )
+
+  // refaz o resumo (falhou, a pessoa mudou as notas ou escolheu outro modelo)
+  w.post('/reunioes/:id/resume', async (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado === 'gravando') throw new ErroPedido(409, 'Termine a reunião antes do resumo.')
+    if (resumindoReuniao.has(r.id)) return c.json(r)
+    const b = await corpo(
+      c,
+      z.object({
+        modelo: z.enum(MODELOS_REUNIAO.map((m) => m.id) as [ModeloReuniao, ...ModeloReuniao[]]).optional(),
+      }),
+    ).catch(() => ({ modelo: undefined }))
+    const nova = db.mudaReuniao(r.id, {
+      estado: 'resumindo',
+      erro: null,
+      ...(b.modelo ? { modelo: b.modelo } : {}),
+    }) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    void resumeReuniao(r.workspaceId, r.id)
+    return c.json(nova)
   })
 
   /**
@@ -8143,6 +8547,7 @@ export function criaApp(d: Dependencias) {
     githubApp,
     vigiaGithub,
     enviaAgendadas,
+    avisaReunioesComecando,
     entregaGithub,
     avisa,
     reverificaDominiosSso,

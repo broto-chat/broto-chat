@@ -44,6 +44,7 @@ import {
   type ItemCofre,
   type ItemGestao,
   type ItemPlano,
+  type LadoDaFala,
   LIMITES_PADRAO,
   type LugarDecisao,
   type Maquina,
@@ -75,6 +76,7 @@ import {
   type ReducoesConversa,
   type RegistroProgresso,
   type ResultadoAcaoCartao,
+  type Reuniao,
   type Rotina,
   type RuntimeLocal,
   reducoesValidas,
@@ -83,6 +85,7 @@ import {
   SSO_PADRAO,
   simboloAleatorio,
   type Tarefa,
+  type TrechoReuniao,
   type Vigia,
   type Workspace,
 } from '@broto/tipos'
@@ -240,6 +243,31 @@ const paraMensagem = (l: Linha): Mensagem => ({
   execucaoId: ou(l.execucao_id),
   criadoEm: n(l.criado_em),
   ...(l.respostas !== undefined ? { respostas: n(l.respostas) } : {}),
+})
+
+const paraReuniao = (l: Linha): Reuniao => ({
+  id: s(l.id),
+  workspaceId: s(l.workspace_id),
+  pessoaId: s(l.pessoa_id),
+  titulo: s(l.titulo),
+  inicio: n(l.inicio),
+  fim: l.fim === null || l.fim === undefined ? null : n(l.fim),
+  estado: s(l.estado) as Reuniao['estado'],
+  notas: s(l.notas),
+  resumo: ou(l.resumo),
+  modelo: (ou(l.modelo) ?? 'geral') as Reuniao['modelo'],
+  erro: ou(l.erro),
+  evento: json<Reuniao['evento']>(l.evento, null),
+  criadaEm: n(l.criada_em),
+})
+
+const paraTrecho = (l: Linha): TrechoReuniao => ({
+  id: s(l.id),
+  reuniaoId: s(l.reuniao_id),
+  quem: s(l.quem) as LadoDaFala,
+  inicioMs: n(l.inicio_ms),
+  fimMs: n(l.fim_ms),
+  texto: s(l.texto),
 })
 
 const paraAgendada = (l: Linha): MensagemAgendada => ({
@@ -2027,6 +2055,98 @@ export class Banco {
     if (d.disparouEm !== undefined) campos.push('disparou_em = ?') && args.push(d.disparouEm)
     if (campos.length) this.roda(`UPDATE vigias SET ${campos.join(', ')} WHERE id = ?`, ...args, id)
     return this.vigia(id)
+  }
+
+  // ---- reuniões
+
+  criaReuniao(d: Pick<Reuniao, 'workspaceId' | 'pessoaId' | 'titulo' | 'inicio' | 'evento'>): Reuniao {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO reunioes (id, workspace_id, pessoa_id, titulo, inicio, evento, criada_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.workspaceId,
+      d.pessoaId,
+      d.titulo,
+      d.inicio,
+      d.evento ? JSON.stringify(d.evento) : null,
+      Date.now(),
+    )
+    return this.reuniao(id) as Reuniao
+  }
+
+  reuniao(id: Id): Reuniao | null {
+    const l = this.um('SELECT * FROM reunioes WHERE id = ?', id)
+    return l ? paraReuniao(l) : null
+  }
+
+  /** As reuniões da pessoa no workspace, da mais nova para a mais antiga. */
+  reunioesDa(workspaceId: Id, pessoaId: Id, limite = 200): Reuniao[] {
+    return this.todos(
+      'SELECT * FROM reunioes WHERE workspace_id = ? AND pessoa_id = ? ORDER BY inicio DESC LIMIT ?',
+      workspaceId,
+      pessoaId,
+      limite,
+    ).map(paraReuniao)
+  }
+
+  /** Reuniões num estado, de todos: na subida, as que ficaram gravando ou resumindo. */
+  reunioesEm(estado: Reuniao['estado']): Reuniao[] {
+    return this.todos('SELECT * FROM reunioes WHERE estado = ?', estado).map(paraReuniao)
+  }
+
+  mudaReuniao(
+    id: Id,
+    d: Partial<Pick<Reuniao, 'titulo' | 'fim' | 'estado' | 'notas' | 'resumo' | 'erro' | 'modelo'>>,
+  ): Reuniao | null {
+    const mapa = {
+      titulo: 'titulo',
+      fim: 'fim',
+      estado: 'estado',
+      notas: 'notas',
+      resumo: 'resumo',
+      erro: 'erro',
+      modelo: 'modelo',
+    } as const
+    const campos: string[] = []
+    const args: unknown[] = []
+    for (const [k, col] of Object.entries(mapa)) {
+      const v = d[k as keyof typeof d]
+      if (v === undefined) continue
+      campos.push(`${col} = ?`)
+      args.push(v)
+    }
+    if (campos.length) this.roda(`UPDATE reunioes SET ${campos.join(', ')} WHERE id = ?`, ...args, id)
+    return this.reuniao(id)
+  }
+
+  apagaReuniao(id: Id) {
+    this.roda('DELETE FROM reunioes WHERE id = ?', id)
+  }
+
+  criaTrecho(d: Omit<TrechoReuniao, 'id'>): TrechoReuniao {
+    const t = { id: novoId(), ...d }
+    this.roda(
+      'INSERT INTO reuniao_trechos (id, reuniao_id, quem, inicio_ms, fim_ms, texto) VALUES (?, ?, ?, ?, ?, ?)',
+      t.id,
+      t.reuniaoId,
+      t.quem,
+      t.inicioMs,
+      t.fimMs,
+      t.texto,
+    )
+    return t
+  }
+
+  trechosDa(reuniaoId: Id): TrechoReuniao[] {
+    return this.todos(
+      'SELECT * FROM reuniao_trechos WHERE reuniao_id = ? ORDER BY inicio_ms, quem',
+      reuniaoId,
+    ).map(paraTrecho)
+  }
+
+  apagaTrecho(id: Id) {
+    this.roda('DELETE FROM reuniao_trechos WHERE id = ?', id)
   }
 
   // ---- mensagens agendadas

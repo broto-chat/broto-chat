@@ -36,6 +36,11 @@ enum PedidoDaPagina {
   case abreNotch
   /// o que a pessoa escreveu para o braço direito; o ajudante confere e o app decide
   case falar(String)
+  /// reunião: gravar (a do convite ou uma nova), terminar, abrir no app, dispensar o convite
+  case gravar(String?, entrar: Bool)
+  case terminar
+  case abrirReuniao
+  case dispensar(String)
 
   init?(_ corpo: Any) {
     guard let o = corpo as? [String: Any], let tipo = o["tipo"] as? String else { return nil }
@@ -62,6 +67,11 @@ enum PedidoDaPagina {
     case ("falar", _):
       guard let t = o["texto"] as? String else { return nil }
       self = .falar(t)
+    case ("gravar", _):
+      self = .gravar(id, entrar: (o["entrar"] as? Bool) ?? false)
+    case ("terminar", _): self = .terminar
+    case ("abrirReuniao", _): self = .abrirReuniao
+    case ("dispensar", let id?): self = .dispensar(id)
     default: return nil
     }
   }

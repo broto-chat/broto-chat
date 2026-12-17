@@ -63,6 +63,12 @@ export const esquema = z.object({
   VOZ_URL: z.url().optional(),
   VOZ_API_KEY: z.string().optional(),
   VOZ_MODELO: z.string().optional(),
+  /**
+   * app OAuth do Google (tipo "aplicativo da Web") para seguir a agenda das pessoas nas Reuniões.
+   * O endereço de volta é PUBLIC_URL + /api/agenda/google/volta. Sem os dois, a agenda não aparece.
+   */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
   /** Ollama local, o provedor sem nuvem */
   OLLAMA_URL: z.url().default('http://localhost:11434'),
   /** comando do Claude Code CLI, para agentes que rodam com ele */

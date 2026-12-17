@@ -26,6 +26,7 @@ import {
   leSaidaNotch,
   type PedidoNotch,
   type ResultadoDecisaoNotch,
+  type SaidaNotch,
   VERSAO_NOTCH,
 } from '@broto/tipos'
 import { VERSAO_AUSENTE } from './notchServidor'
@@ -58,6 +59,8 @@ export interface DepsPonte {
   inicia: () => ProcessoNotch
   registra: (texto: string) => void
   aoAgir: (acao: AcaoNotch) => void
+  /** o que a pessoa fez no notch sobre reunião, e o microfone em uso */
+  aoReuniao?: (m: SaidaNotch) => void
   agora?: () => number
   /** agenda e devolve como cancelar */
   espera?: (ms: number, fn: () => void) => () => void
@@ -112,7 +115,10 @@ export class PonteNotch {
   private ligadoEm = 0
   private cancelaEspera: (() => void) | null = null
   /** a última mensagem de cada tipo, reenviada quando o ajudante fica pronto */
-  private ultimas = new Map<'estado' | 'pedidos' | 'execucoes' | 'braco' | 'telas', EntradaNotch>()
+  private ultimas = new Map<
+    'estado' | 'pedidos' | 'execucoes' | 'braco' | 'telas' | 'reuniao' | 'convite',
+    EntradaNotch
+  >()
   /** o `n` da fala que ainda não teve resposta: o ajudante manda uma por vez */
   private falando: number | null = null
   private pedidos = new Map<string, PedidoNotch>()
@@ -170,7 +176,9 @@ export class PonteNotch {
       m.tipo === 'pedidos' ||
       m.tipo === 'execucoes' ||
       m.tipo === 'braco' ||
-      m.tipo === 'telas'
+      m.tipo === 'telas' ||
+      m.tipo === 'reuniao' ||
+      m.tipo === 'convite'
     )
       this.ultimas.set(m.tipo, m)
     if (m.tipo === 'fala' && m.n === this.falando && m.estado !== 'enviando') this.falando = null
@@ -268,6 +276,13 @@ export class PonteNotch {
             ? `Notch: o ajudante recusou a versão ${m.recebida}`
             : `Notch: o ajudante recusou uma mensagem (${m.motivo})`,
         )
+        return
+      case 'gravar':
+      case 'terminar':
+      case 'abrirReuniao':
+      case 'dispensar':
+      case 'microfone':
+        this.deps.aoReuniao?.(m)
         return
       case 'abrir':
         if (m.id !== null && !this.pedidos.has(m.id)) return this.ignora(m.tipo)

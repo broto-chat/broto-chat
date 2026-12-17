@@ -27,6 +27,7 @@ import {
   type Escopo,
   type EstadoTela,
   type Evento,
+  type EventoAgenda,
   type Execucao,
   type FerramentaApp,
   GRUPOS_FERRAMENTAS,
@@ -63,16 +64,19 @@ import {
   quandoGithub,
   REGRAS_CEREBRO_PADRAO,
   type Reacao,
+  type Reuniao,
   type Risco,
   type Rotina,
   type Sessao,
   type Setor,
+  type SituacaoAgenda,
   type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
   somaUsoPorPessoa,
   type Tarefa,
   TODAS_PERMISSOES,
+  type TrechoReuniao,
   trechoDe,
   verificaPorRegras,
   type Workspace,
@@ -509,6 +513,66 @@ const discos = new Map<string, Map<string, string>>()
 const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
 const agendadas: MensagemAgendada[] = []
+
+/** Reuniões da demonstração: uma de ontem, pronta, para a tela ter o que mostrar. */
+const agendaDemo = { conectada: true, avisou: false }
+const reunioesDemo: Reuniao[] = []
+const trechosDemo: TrechoReuniao[] = []
+{
+  const inicio = agora() - DIA - 3 * HORA
+  const r: Reuniao = {
+    id: 'reuniao-1',
+    workspaceId: ws.id,
+    pessoaId: eu.id,
+    titulo: 'Planejamento do lançamento',
+    inicio,
+    fim: inicio + 32 * 60_000,
+    estado: 'pronta',
+    notas: '- data do lançamento\n- quem escreve o anúncio',
+    resumo:
+      'Alinhamento da data e das tarefas do lançamento da nova versão.\n\n### Data\n- Data do lançamento: quinta-feira, 10h, depois da revisão de quarta.\n  - Se a revisão atrasar, passa para a segunda seguinte.\n\n### Anúncio\n- Quem escreve o anúncio: a Seiva, a partir das notas da versão.\n  - Texto curto no blog e no canal #geral.\n\n### Decisões\n- O lançamento não espera o app de celular.\n\n### Próximos passos\n- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)',
+    modelo: 'geral',
+    erro: null,
+    evento: {
+      id: 'demo-lancamento',
+      provedor: 'google',
+      link: 'https://meet.google.com/abc-defg-hij',
+      participantes: [
+        { nome: 'Você', email: 'voce@exemplo.com' },
+        { nome: 'Beto', email: 'beto@exemplo.com' },
+        { nome: 'Carla', email: 'carla@exemplo.com' },
+      ],
+    },
+    criadaEm: inicio,
+  }
+  reunioesDemo.push(r)
+  const falas: [TrechoReuniao['quem'], number, string][] = [
+    ['eu', 4, 'Bom dia, pessoal. Hoje a ideia é fechar a data do lançamento e quem escreve o anúncio.'],
+    ['outros', 11, 'Pela revisão, quinta-feira às dez funciona, se a gente revisar na quarta.'],
+    ['outros', 19, 'E se a revisão atrasar, passa para a segunda seguinte.'],
+    ['eu', 27, 'Fechado. O app de celular entra junto?'],
+    ['outros', 33, 'Não, o lançamento não espera o celular, ele vem depois.'],
+    [
+      'eu',
+      41,
+      'Combinado. A Seiva rascunha o anúncio a partir das notas da versão e eu aprovo na quinta cedo.',
+    ],
+  ]
+  for (const [quem, s, texto] of falas)
+    trechosDemo.push({
+      id: `t-${s}`,
+      reuniaoId: r.id,
+      quem,
+      inicioMs: s * 1000,
+      fimMs: s * 1000 + 6000,
+      texto,
+    })
+}
+const FRASES_DEMO = [
+  'Então fica combinado assim para a próxima semana.',
+  'Eu posso cuidar dessa parte até sexta.',
+  'Vale a gente olhar os números antes de decidir.',
+]
 const segredos = new Set(['ANTHROPIC_API_KEY'])
 const integracoesDemo: import('@broto/tipos').Integracao[] = [
   {
@@ -5406,6 +5470,141 @@ function trata(p: Pedido): [number, unknown] {
           .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
           .slice(0, 100),
       ]
+
+    case 'agenda': {
+      // a agenda da demonstração já vem ligada, com o dia de hoje
+      if (m === 'DELETE') {
+        agendaDemo.conectada = false
+        return [204, null]
+      }
+      if (r3 === 'google' && r4 === 'ligar') {
+        agendaDemo.conectada = true
+        return [200, { url: `${location.pathname}?agenda=ligada` }]
+      }
+      const daqui = (min: number) => Math.round((agora() + min * 60_000) / 300_000) * 300_000
+      const ev = (
+        id: string,
+        titulo: string,
+        min: number,
+        dur: number,
+        link: string | null,
+        n: number,
+      ): EventoAgenda => ({
+        id,
+        titulo,
+        inicio: daqui(min),
+        fim: daqui(min + dur),
+        diaInteiro: false,
+        link,
+        participantes: Array.from({ length: n }, (_, i) => ({ nome: null, email: `p${i}@exemplo.com` })),
+        recusado: false,
+        reuniaoId: null,
+      })
+      const eventos = agendaDemo.conectada
+        ? [
+            ev('demo-daily', 'Daily do produto', 3, 15, 'https://meet.google.com/abc-defg-hij', 6),
+            ev('demo-1a1', '1:1 com o Beto', 90, 30, 'https://acme.zoom.us/j/123456', 2),
+            ev('demo-review', 'Revisão do lançamento', 240, 60, null, 4),
+          ]
+        : []
+      // a daily vai começar: a demonstração mostra o aviso uma vez, como na hora de verdade
+      if (eventos[0] && !agendaDemo.avisou) {
+        agendaDemo.avisou = true
+        const daily = eventos[0]
+        setTimeout(() => avisa({ tipo: 'reuniao-comecando', pessoaId: eu.id, evento: daily }), 1200)
+      }
+      return [
+        200,
+        {
+          disponivel: true,
+          conectada: agendaDemo.conectada,
+          email: agendaDemo.conectada ? 'voce@exemplo.com' : null,
+          erro: null,
+          eventos,
+        } satisfies SituacaoAgenda,
+      ]
+    }
+
+    case 'reunioes': {
+      if (!r3) {
+        if (m === 'POST') {
+          const r: Reuniao = {
+            id: `reuniao-${reunioesDemo.length + 1}`,
+            workspaceId: ws.id,
+            pessoaId: eu.id,
+            titulo: String(b.titulo ?? 'Reunião'),
+            inicio: agora(),
+            fim: null,
+            estado: 'gravando',
+            notas: '',
+            resumo: null,
+            modelo: 'geral',
+            erro: null,
+            evento: null,
+            criadaEm: agora(),
+          }
+          reunioesDemo.unshift(r)
+          avisa({ tipo: 'reuniao', reuniao: r })
+          return [201, r]
+        }
+        return [200, reunioesDemo]
+      }
+      // a demonstração não tem IA: responde com o que dá para tirar das notas da reunião de exemplo
+      const resposta = (pergunta: string) =>
+        /tarefa|prometi|passos/i.test(pergunta)
+          ? '- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)'
+          : /e-mail|email/i.test(pergunta)
+            ? 'Oi, pessoal,\n\nObrigado pela conversa. Fechamos o lançamento para quinta, às 10h, depois da revisão de quarta. A Seiva rascunha o anúncio, o Beto faz a revisão final e eu aprovo o texto na quinta cedo.\n\nAbraço'
+            : 'Na reunião **Planejamento do lançamento**, ficou decidido lançar na quinta, às 10h, sem esperar o app de celular [0:33].'
+      if (r3 === 'pergunta' && m === 'POST')
+        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
+      const r = exige(reunioesDemo.find((x) => x.id === r3))
+      if (r4 === 'pergunta' && m === 'POST')
+        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
+      if (!r4) {
+        if (m === 'DELETE') {
+          reunioesDemo.splice(reunioesDemo.indexOf(r), 1)
+          avisa({ tipo: 'reuniao', reuniao: r, removida: true })
+          return [204, null]
+        }
+        if (m === 'PATCH') {
+          for (const k of ['titulo', 'notas', 'resumo'] as const) if (typeof b[k] === 'string') r[k] = b[k]
+          avisa({ tipo: 'reuniao', reuniao: r })
+        }
+        return [
+          200,
+          m === 'PATCH' ? r : { reuniao: r, trechos: trechosDemo.filter((t) => t.reuniaoId === r.id) },
+        ]
+      }
+      if (r4 === 'trechos') {
+        if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
+        const n = trechosDemo.filter((t) => t.reuniaoId === r.id).length
+        const t: TrechoReuniao = {
+          id: `t-${r.id}-${n}`,
+          reuniaoId: r.id,
+          quem: p.busca.get('quem') === 'outros' ? 'outros' : 'eu',
+          inicioMs: Number(p.busca.get('inicio') ?? 0),
+          fimMs: Number(p.busca.get('fim') ?? 0),
+          texto: FRASES_DEMO[n % FRASES_DEMO.length] as string,
+        }
+        trechosDemo.push(t)
+        avisa({ tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho: t })
+        return [201, { trecho: t }]
+      }
+      if (r4 === 'termina' || r4 === 'resume') {
+        if (r4 === 'termina') r.fim = agora()
+        if (typeof b.modelo === 'string') r.modelo = b.modelo as Reuniao['modelo']
+        if (r.id === 'reuniao-1') {
+          avisa({ tipo: 'reuniao', reuniao: r })
+          return [200, r]
+        }
+        r.estado = 'pronta'
+        r.resumo = `${r.notas.trim() ? `### Suas notas\n${r.notas.trim()}\n\n` : ''}_Resumo da demonstração: ligue um provedor em Ajustes › IA e uso para as decisões e os próximos passos._`
+        avisa({ tipo: 'reuniao', reuniao: r })
+        return [200, r]
+      }
+      break
+    }
 
     case 'voz': {
       if (!r3 && m === 'PUT') {

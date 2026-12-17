@@ -136,6 +136,8 @@ export class Fatiador {
   private readonly maximo: number
   private readonly antes: number
   private quadros: Float32Array[] = []
+  /** posição, em amostras desde o começo, do primeiro quadro guardado */
+  private base = 0
   private energias: number[] = []
   private sobra = new Float32Array(0)
   private falados = 0
@@ -151,10 +153,15 @@ export class Fatiador {
 
   /** Recebe amostras na taxa do ditado; devolve os trechos que fecharam. */
   empurra(amostras: Float32Array): Float32Array[] {
+    return this.empurraComPosicao(amostras).map((t) => t.audio)
+  }
+
+  /** Como `empurra`, dizendo em que amostra da gravação cada trecho começa. */
+  empurraComPosicao(amostras: Float32Array): { audio: Float32Array; inicio: number }[] {
     const x = new Float32Array(this.sobra.length + amostras.length)
     x.set(this.sobra)
     x.set(amostras, this.sobra.length)
-    const prontos: Float32Array[] = []
+    const prontos: { audio: Float32Array; inicio: number }[] = []
     let i = 0
     for (; i + QUADRO <= x.length; i += QUADRO) {
       const t = this.quadro(x.slice(i, i + QUADRO))
@@ -171,7 +178,13 @@ export class Fatiador {
 
   /** Acabou o microfone: devolve o que sobrou, se tinha fala. */
   fecha(): Float32Array | null {
-    const t = this.aberto()
+    return this.fechaComPosicao()?.audio ?? null
+  }
+
+  fechaComPosicao(): { audio: Float32Array; inicio: number } | null {
+    const audio = this.aberto()
+    const t = audio ? { audio, inicio: this.base } : null
+    this.base += this.quadros.length * QUADRO
     this.quadros = []
     this.energias = []
     this.falados = 0
@@ -180,7 +193,7 @@ export class Fatiador {
     return t
   }
 
-  private quadro(q: Float32Array): Float32Array | null {
+  private quadro(q: Float32Array): { audio: Float32Array; inicio: number } | null {
     let s = 0
     for (const v of q) s += v * v
     const e = Math.sqrt(s / q.length)
@@ -198,6 +211,7 @@ export class Fatiador {
       // ainda sem fala: guarda só o pedacinho de antes, e um estalo solto não conta
       if (!fala && this.quietos > this.antes) this.falados = 0
       if (this.quadros.length > this.antes) {
+        this.base += (this.quadros.length - this.antes) * QUADRO
         this.quadros.splice(0, this.quadros.length - this.antes)
         this.energias.splice(0, this.energias.length - this.antes)
       }
@@ -206,7 +220,7 @@ export class Fatiador {
     if (this.quietos >= this.pausa) {
       // fecha deixando um respiro depois da última palavra
       const fim = this.quadros.length - this.quietos + Math.min(this.quietos, 7)
-      const t = junta(this.quadros.slice(0, fim))
+      const t = { audio: junta(this.quadros.slice(0, fim)), inicio: this.base }
       this.recomeca(this.quadros.length)
       return t
     }
@@ -216,7 +230,7 @@ export class Fatiador {
       let corte = de
       for (let k = de; k < this.energias.length; k++)
         if ((this.energias[k] ?? 0) < (this.energias[corte] ?? 0)) corte = k
-      const t = junta(this.quadros.slice(0, corte))
+      const t = { audio: junta(this.quadros.slice(0, corte)), inicio: this.base }
       this.recomeca(corte)
       return t
     }
@@ -225,6 +239,7 @@ export class Fatiador {
 
   /** Tira os quadros que já foram, mantendo o resto como começo do próximo trecho. */
   private recomeca(ate: number) {
+    this.base += ate * QUADRO
     this.quadros = this.quadros.slice(ate)
     this.energias = this.energias.slice(ate)
     this.quietos = 0

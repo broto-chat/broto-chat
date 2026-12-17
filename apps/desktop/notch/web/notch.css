@@ -530,8 +530,9 @@ broto-pet {
   pointer-events: auto;
   transition: opacity 0.3s ease 0.3s;
 }
+/* à esquerda do campo, as três abas e o fechar (28 cada, 6 entre eles, a partir de 18) */
 #ilha.flutua .campo {
-  left: 122px;
+  left: 156px;
 }
 .campo input {
   height: 44px;
@@ -721,4 +722,173 @@ broto-pet {
   #ilha * {
     animation: none;
   }
+}
+
+/* ---- reunião: gravando no recolhido, o convite no aviso, a aba da reunião no aberto ---- */
+#ilha.recolhido.gravando .seiva {
+  opacity: 0;
+}
+.rec {
+  position: absolute;
+  left: 14px;
+  top: calc((var(--faixa) - 14px) / 2);
+  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  animation: entra 0.4s var(--mola) both;
+}
+.recPonto {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--erro);
+  animation: pisca-rec 1.6s ease-in-out infinite;
+}
+@keyframes pisca-rec {
+  50% {
+    opacity: 0.35;
+  }
+}
+.rec[data-estado="terminando"] .recPonto,
+.rec[data-estado="escrevendo"] .recPonto {
+  background: var(--notch-suave);
+}
+.rec[data-estado="terminando"] .barras,
+.rec[data-estado="escrevendo"] .barras {
+  display: none;
+}
+.cartao.reuniao[data-modo="terminando"] .recPonto,
+.cartao.reuniao[data-modo="escrevendo"] .recPonto {
+  background: var(--notch-suave);
+  animation-duration: 0.9s;
+}
+.barras {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 12px;
+}
+.barras > span {
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--pronto);
+  /* a altura vem da página, de 0,15 a 1, conforme o volume */
+  transform: scaleY(var(--altura, 0.15));
+  transition: transform 0.14s ease-out;
+}
+.tempoRec {
+  position: absolute;
+  right: 12px;
+  top: calc((var(--faixa) - 16px) / 2);
+  height: 16px;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--notch-texto);
+  animation: entra 0.4s var(--mola) both;
+}
+#ilha.flutua .rec {
+  top: calc((var(--faixa) + 26px - 14px) / 2);
+}
+#ilha.flutua .tempoRec {
+  top: 8px;
+}
+.aviso[data-reacao="convite"] .avisoNome {
+  color: var(--pronto);
+}
+.aba.aoVivo {
+  color: var(--erro);
+}
+
+.cartao.reuniao {
+  --cor-veu: var(--pronto);
+}
+.cartao.reuniao[data-modo="gravando"] {
+  --cor-veu: var(--erro);
+}
+.reuniaoCorpo {
+  position: absolute;
+  left: 140px;
+  right: 20px;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  animation: entra 0.4s var(--mola) both;
+}
+.reuniaoCabeca {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--notch-suave);
+}
+.reuniaoTempo {
+  margin-left: auto;
+  color: var(--notch-texto);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.reuniaoTitulo {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.barras.grandes {
+  height: 18px;
+  gap: 3px;
+}
+.barras.grandes > span {
+  width: 3px;
+}
+.reuniaoFalas {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  overflow: hidden;
+}
+.reuniaoFalas p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--notch-suave);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reuniaoFalas p:last-child {
+  color: var(--notch-texto);
+}
+.quemFala {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--notch-fraco);
+}
+.reuniaoFalas p.eu .quemFala {
+  color: var(--pronto);
+}
+.reuniaoNota {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--notch-suave);
+}
+.cartao.reuniao .botoes {
+  margin-top: 2px;
+}
+#ilha.semMovimento .recPonto {
+  animation: none;
+}
+#ilha.semMovimento .barras > span {
+  transition: none;
 }

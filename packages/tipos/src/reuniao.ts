@@ -1,0 +1,132 @@
+import type { Id } from './index'
+
+/**
+ * Uma reunião transcrita: o app de computador ouve o microfone (a pessoa) e o som do sistema (os
+ * outros), cada pausa vira um trecho de texto e, no fim, a IA do workspace escreve o resumo a
+ * partir das notas da pessoa e da transcrição. É só de quem gravou.
+ */
+export type EstadoReuniao = 'gravando' | 'resumindo' | 'pronta' | 'falhou'
+
+/** Quem falou num trecho: o microfone é a pessoa; o som do sistema, os outros da chamada. */
+export type LadoDaFala = 'eu' | 'outros'
+
+/** O evento da agenda de onde a reunião veio, quando veio de um. */
+export interface EventoDaReuniao {
+  id: string
+  provedor: 'google'
+  /** endereço da chamada (Meet, Zoom, Teams), quando o evento tem */
+  link: string | null
+  participantes: { nome: string | null; email: string }[]
+}
+
+export interface Reuniao {
+  id: Id
+  workspaceId: Id
+  pessoaId: Id
+  titulo: string
+  inicio: number
+  fim: number | null
+  estado: EstadoReuniao
+  /** o que a pessoa escreveu durante a reunião, em markdown */
+  notas: string
+  /** o resumo da IA, em markdown; a pessoa pode editar */
+  resumo: string | null
+  /** o formato do resumo */
+  modelo: ModeloReuniao
+  erro: string | null
+  evento: EventoDaReuniao | null
+  criadaEm: number
+}
+
+export interface TrechoReuniao {
+  id: Id
+  reuniaoId: Id
+  quem: LadoDaFala
+  /** contados desde o começo da gravação */
+  inicioMs: number
+  fimMs: number
+  texto: string
+}
+
+/** Trechos de até 15 s: curtos o bastante para a transcrição andar junto com a conversa. */
+export const TRECHO_REUNIAO_MAXIMO_MS = 15_000
+/** Reunião mais longa que isso para de gravar sozinha. */
+export const REUNIAO_MAXIMA_MS = 4 * 60 * 60_000
+
+/** Um evento da agenda da pessoa, como o broto mostra e segue. */
+export interface EventoAgenda {
+  id: string
+  titulo: string
+  inicio: number
+  fim: number
+  diaInteiro: boolean
+  /** endereço da chamada (Meet, Zoom, Teams), quando o evento tem */
+  link: string | null
+  participantes: { nome: string | null; email: string }[]
+  /** a pessoa recusou o convite: o broto não avisa */
+  recusado: boolean
+  /** a reunião gravada a partir deste evento, se já tem */
+  reuniaoId: string | null
+}
+
+export interface SituacaoAgenda {
+  /** se este servidor tem o app do Google configurado (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET) */
+  disponivel: boolean
+  conectada: boolean
+  email: string | null
+  /** os eventos de hoje e das próximas 24 horas */
+  eventos: EventoAgenda[]
+  /** a agenda não respondeu (chave revogada, rede) */
+  erro: string | null
+}
+
+/** Quanto antes do começo o broto avisa que a reunião vai começar. */
+export const AVISO_REUNIAO_ANTES_MS = 60_000
+
+/** O formato do resumo: cada modelo pede seções diferentes à IA. */
+export type ModeloReuniao = 'geral' | 'daily' | 'um-a-um' | 'cliente' | 'entrevista' | 'planejamento'
+
+export const MODELOS_REUNIAO: { id: ModeloReuniao; nome: string; secoes: string }[] = [
+  {
+    id: 'geral',
+    nome: 'Geral',
+    secoes:
+      'um "### " para cada assunto discutido; "### Decisões", só se houve alguma; "### Próximos passos"',
+  },
+  {
+    id: 'daily',
+    nome: 'Daily',
+    secoes:
+      'um "### " por pessoa que falou, com o que fez, o que vai fazer e o que a bloqueia; "### Bloqueios" juntando os que precisam de ajuda; "### Próximos passos"',
+  },
+  {
+    id: 'um-a-um',
+    nome: '1:1',
+    secoes:
+      '"### Como está", com o clima e o que preocupa; um "### " para cada assunto; "### Feedback", nos dois sentidos, só se houve; "### Combinados"',
+  },
+  {
+    id: 'cliente',
+    nome: 'Conversa com cliente',
+    secoes:
+      '"### Contexto do cliente"; "### Dores e necessidades"; "### Objeções e dúvidas"; "### Interesse e orçamento", só o que foi dito; "### Próximos passos"',
+  },
+  {
+    id: 'entrevista',
+    nome: 'Entrevista',
+    secoes:
+      '"### Sobre a pessoa", com a trajetória que ela contou; "### Pontos fortes"; "### Pontos de atenção"; "### Perguntas dela"; "### Próximos passos"',
+  },
+  {
+    id: 'planejamento',
+    nome: 'Planejamento',
+    secoes:
+      '"### Objetivo"; "### Opções discutidas"; "### Decisões"; "### Riscos", só se apareceram; "### Próximos passos", com responsável e prazo',
+  },
+]
+
+/** Uma pergunta feita sobre reuniões, e a resposta da IA, em markdown. */
+export interface PerguntaReuniao {
+  pergunta: string
+  resposta: string
+}

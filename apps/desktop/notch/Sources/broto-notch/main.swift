@@ -99,6 +99,10 @@ func age(_ tela: Int, _ pedido: PedidoDaPagina) {
   case .recusar(let id): a = .recusar(id)
   case .abrir(let id): a = .abrir(id)
   case .responder(let id, let opcao): a = .responder(id, opcao: opcao)
+  case .gravar(let id, let entrar): a = .gravar(id, entrar: entrar)
+  case .terminar: a = .terminar
+  case .abrirReuniao: a = .abrirReuniao
+  case .dispensar(let id): a = .dispensar(id)
   case .fechar:
     // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
     fichaAberto += 1
@@ -153,7 +157,8 @@ ajudante.aoMudar = {
   let donoAgora = dono
   // só duas cenas: a da tela do mouse e a das outras (montadas aqui, na fila do ajudante)
   let vDono = ajudante.vistaAtual
-  let vOutras: Vista = vDono == .aberto ? (ajudante.avisoAtivo ? .aviso : .recolhido) : vDono
+  let vOutras: Vista =
+    vDono == .aberto ? (ajudante.avisoAtivo || ajudante.convite != nil ? .aviso : .recolhido) : vDono
   let doDono = (cenaJSON(ajudante, vista: vDono), areaDe(vDono))
   let dasOutras = (cenaJSON(ajudante, vista: vOutras), areaDe(vOutras))
   DispatchQueue.main.async {
@@ -183,6 +188,9 @@ fila.sync {
   manda(ajudante.inicio())
 }
 sistema.comeca()
+// o microfone em uso por outro app pode ser uma chamada: o app decide se convida para gravar
+let microfone = Microfone(fila: fila) { emUso in manda(escreve(.microfone(emUso: emUso))) }
+microfone.comeca()
 
 // o stdin é lido numa thread própria: a principal fica com o laço de eventos do AppKit
 let leitor = Thread {

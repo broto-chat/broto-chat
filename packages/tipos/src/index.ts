@@ -17,6 +17,7 @@ import {
   type Setor,
 } from './equipe'
 import { type Mudanca, type Proposta, sugereNomes } from './gestao'
+import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
 import type { MotorVoz } from './voz'
 
@@ -1802,6 +1803,10 @@ export type Aviso =
   | { tipo: 'mensagem'; conversaId: Id; mensagem: Mensagem }
   | { tipo: 'mensagem-alterada'; conversaId: Id; mensagem: Mensagem }
   | { tipo: 'agendada'; agendada: MensagemAgendada }
+  | { tipo: 'reuniao'; reuniao: Reuniao; removida?: boolean }
+  | { tipo: 'reuniao-trecho'; reuniaoId: Id; pessoaId: Id; trecho: TrechoReuniao; removido?: boolean }
+  /** uma reunião da agenda da pessoa vai começar: o app oferece gravar com um toque */
+  | { tipo: 'reuniao-comecando'; pessoaId: Id; evento: EventoAgenda }
   | { tipo: 'agente'; agente: Agente }
   | { tipo: 'execucao'; execucao: Execucao }
   | { tipo: 'aprovacao'; aprovacao: Aprovacao }
@@ -2160,6 +2165,7 @@ export * from './maquina'
 export * from './notch'
 export * from './operacao'
 export * from './papeis'
+export * from './reuniao'
 export * from './rotinaGithub'
 export * from './segredo'
 export * from './skill'

@@ -29,6 +29,7 @@ import {
   type Aprovacao,
   CORES_AGENTE_NOTCH,
   type EntradaNotch,
+  type EventoAgenda,
   type Execucao,
   type ExecucaoNotch,
   type Id,
@@ -72,6 +73,8 @@ export interface DepsAssinante {
   fluxo: AbreFluxo
   envia: (m: EntradaNotch) => void
   registra: (texto: string) => void
+  /** uma reunião da agenda da pessoa vai começar (aviso do servidor) */
+  aoReuniaoComecando?: (evento: EventoAgenda) => void
   agora?: () => number
   espera?: (ms: number, fn: () => void) => () => void
 }
@@ -513,6 +516,10 @@ export class AssinanteNotch {
         break
       case 'proposta':
         this.agendaCaixa(ws)
+        return
+      // uma reunião da agenda vai começar: o notch convida para gravar
+      case 'reuniao-comecando':
+        if (a.evento) this.deps.aoReuniaoComecando?.(a.evento as EventoAgenda)
         return
       default:
         return

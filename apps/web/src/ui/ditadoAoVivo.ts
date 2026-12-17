@@ -2,6 +2,7 @@ import { LIMITE_DITADO_MS } from '@broto/tipos'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { codificaWav, Fatiador, juntaDitos, Reamostrador, TAXA_DITADO } from './ditado'
+import { marcaMicrofone } from './microfoneEmUso'
 
 export const SEM_SOM = 'O microfone não mandou som. Confira se ele está ligado e liberado.'
 export const SEM_FALA = 'Não deu para entender. Fale de novo, mais perto do microfone.'
@@ -47,6 +48,25 @@ async function abreMicrofone(recebe: (x: Float32Array, taxa: number) => void): P
     .catch(() => {
       throw new Error('Sem acesso ao microfone. Libere nas permissões do navegador.')
     })
+  const solta = marcaMicrofone()
+  const fecha = await ouveFluxo(stream, recebe).catch((e) => {
+    solta()
+    throw e
+  })
+  return () => {
+    fecha()
+    solta()
+  }
+}
+
+/**
+ * Passa o som de um fluxo (microfone, ou o áudio da chamada) para `recebe`, cru e na taxa do
+ * aparelho, em pedaços de umas 2 mil amostras. Devolve como fechar: solta o fluxo junto.
+ */
+export async function ouveFluxo(
+  stream: MediaStream,
+  recebe: (x: Float32Array, taxa: number) => void,
+): Promise<() => void> {
   const ctx = new AudioContext()
   const fonte = ctx.createMediaStreamSource(stream)
   let no: AudioNode

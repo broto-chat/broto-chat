@@ -108,6 +108,12 @@ export function avisoVisivel(
     // a mensagem agendada é só de quem a escreveu
     case 'agendada':
       return ou(a.agendada.pessoaId === v.pessoaId)
+    // a reunião é só de quem gravou
+    case 'reuniao':
+      return ou(a.reuniao.pessoaId === v.pessoaId)
+    case 'reuniao-trecho':
+    case 'reuniao-comecando':
+      return ou(a.pessoaId === v.pessoaId)
     case 'conversa': {
       const p = participa(a.conversa.id)
       if (p === true) return a
