@@ -19,6 +19,7 @@ import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
 import type { rotasGithubApp } from '../githubApp'
+import type { Limitador } from '../limite'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
@@ -93,6 +94,7 @@ export interface Contexto extends Permissoes {
     origem: ReturnType<typeof limiteDe>['origem']
     noLimite: LimitesPessoa['noLimite']
   }
+  porTokenIp: Limitador
 }
 
 export type Area = (ctx: Contexto) => unknown
