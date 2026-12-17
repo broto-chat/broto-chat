@@ -109,6 +109,15 @@ function origem(): string {
   const c = config()
   return c.modo === 'local' ? endereco() : c.endereco.replace(/\/$/, '')
 }
+/** O que a página do broto pode pedir ao Chromium. */
+const PERMISSOES_DA_PAGINA: string[] = [
+  'media',
+  'display-capture',
+  'notifications',
+  'clipboard-sanitized-write',
+  'fullscreen',
+]
+
 const daOrigem = (url: string) => {
   const o = origem()
   return Boolean(o) && (url === o || url.startsWith(`${o}/`))
@@ -1015,12 +1024,11 @@ app.whenReady().then(async () => {
     copyright: 'AGPL-3.0',
     credits: 'Agentes de IA de qualquer provedor, trabalhando com o seu time.',
   })
-  // microfone (ditado) e notificações só para a página do próprio broto
+  // microfone (ditado), som do sistema (reuniões) e notificações só para a página do próprio broto.
+  // O som do sistema chega pelo getDisplayMedia, que pede "display-capture": sem ele, a reunião
+  // só ouve o microfone, por mais que o macOS tenha liberado.
   session.defaultSession.setPermissionRequestHandler((wc, permissao, ok) => {
-    ok(
-      daOrigem(wc.getURL()) &&
-        ['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permissao),
-    )
+    ok(daOrigem(wc.getURL()) && PERMISSOES_DA_PAGINA.includes(permissao))
   })
   // reunião: o som do sistema (os outros da chamada) vai para a página do broto, sem escolher
   // tela. O Chromium exige um vídeo junto; a página descarta e fica só com o áudio.
