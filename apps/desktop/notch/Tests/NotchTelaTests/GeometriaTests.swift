@@ -30,10 +30,10 @@ final class GeometriaTests: XCTestCase {
     XCTAssertEqual(p.notch, CGRect(x: 662, y: 950, width: 188, height: 32))
     // uma orelha de 44 pt de cada lado, encostada no topo
     XCTAssertEqual(p.ilha, CGRect(x: 618, y: 950, width: 276, height: 32))
-    // painel do tamanho do notch aberto, centrado no notch e colado no topo
+    // painel do tamanho do notch aberto mais as orelhas, centrado no notch e colado no topo
     XCTAssertEqual(p.painel.midX, 756)
     XCTAssertEqual(p.painel.maxY, 982)
-    XCTAssertEqual(p.painel.width, Medidas.larguraAberta)
+    XCTAssertEqual(p.painel.width, Medidas.larguraAberta + 2 * Medidas.orelha)
     XCTAssertTrue(p.painel.contains(p.ilha))
   }
 
@@ -102,7 +102,7 @@ final class GeometriaTests: XCTestCase {
     let p = posicao(em: t)
     XCTAssertEqual(p.notch.width, Medidas.larguraNotchPadrao)
     XCTAssertEqual(p.ilha.width, Medidas.larguraNotchPadrao + 2 * Medidas.abaRecolhida)
-    XCTAssertEqual(p.painel.width, Medidas.larguraAberta)
+    XCTAssertEqual(p.painel.width, Medidas.larguraAberta + 2 * Medidas.orelha)
   }
 
   func testNotchPertoDaBordaNaoPoePainelParaFora() {
@@ -134,7 +134,20 @@ final class GeometriaTests: XCTestCase {
 
   func testPainelAbertoNaMedidaDaSpec() {
     let p = posicao(em: macComNotch)
-    XCTAssertEqual(p.painel.size, CGSize(width: 660, height: 340))
+    // 660 do aberto e uma orelha de 14 de cada lado
+    XCTAssertEqual(p.painel.size, CGSize(width: 688, height: 340))
+  }
+
+  func testAbertoEAvisoDeixamEspacoParaAsOrelhas() {
+    // a ilha aberta não encosta na borda do painel: as orelhas, fora dela, não são cortadas
+    for t in [macComNotch, macSemNotch, externo] {
+      let p = posicao(em: t)
+      for v in [AreaVista.aberto, .aviso] {
+        let a = areaDaVista(p, v)
+        XCTAssertGreaterThanOrEqual(a.minX - p.painel.minX, Medidas.orelha)
+        XCTAssertGreaterThanOrEqual(p.painel.maxX - a.maxX, Medidas.orelha)
+      }
+    }
   }
 
   func testTelaEstreitaNaoPoePainelParaFora() {
