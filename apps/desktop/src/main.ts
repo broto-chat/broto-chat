@@ -524,6 +524,8 @@ async function entraEm(modo: 'servidor' | 'nuvem', bruto: string) {
 
 ipcMain.handle('broto:inicio:entra', (_e, endereco: string) => entraEm('servidor', String(endereco)))
 ipcMain.handle('broto:inicio:nuvem', () => entraEm('nuvem', NUVEM))
+// a nuvem do broto.chat já abriu? Fechada, a primeira tela não convida para um caminho sem saída
+ipcMain.handle('broto:inicio:nuvem-aberta', () => ehBroto(normaliza(NUVEM), 4000).catch(() => false))
 ipcMain.handle('broto:inicio:procura', () => encontrados())
 ipcMain.handle('broto:inicio:copia', (_e, t: string) => clipboard.writeText(String(t)))
 ipcMain.handle('broto:inicio:link', (_e, url: string) => {
@@ -706,13 +708,19 @@ trata('copia', () => tenta(() => copiaAgora('pedido').then(avisa)))
 trata('restaura', (caminho: string) =>
   tenta(async () => {
     if (!copias().some((x) => x.caminho === caminho)) throw new Error('essa cópia não é desta pasta')
+    // agente no meio de um trabalho para quando o servidor desliga: a pessoa decide sabendo
+    const ocupados = await trabalhando().catch(() => false)
     const { response } = await dialog.showMessageBox(janela as BrowserWindow, {
       type: 'warning',
       buttons: ['Restaurar', 'Cancelar'],
       defaultId: 1,
       cancelId: 1,
       message: 'Restaurar esta cópia?',
-      detail: 'O broto.chat volta ao que era nessa hora. O de agora vira uma cópia, para dar para voltar.',
+      detail: `O broto.chat volta ao que era nessa hora. O de agora vira uma cópia, para dar para voltar.${
+        ocupados
+          ? '\n\nHá agentes trabalhando agora: eles param no meio e o que faziam fica como estava na cópia.'
+          : ''
+      }`,
     })
     if (response !== 0) throw new Error('cancelado')
     encerraConectores()
@@ -1063,13 +1071,47 @@ app.whenReady().then(async () => {
   } catch (erro) {
     registra({ tipo: 'erro', texto: (erro as Error).message })
     if (config().modo === 'local') {
-      dialog.showErrorBox(
-        'O broto.chat não ligou',
-        `${(erro as Error).message}\n\nO registro está em ${join(registros, 'servidor.log')}.`,
-      )
-      saindo = true
-      app.quit()
-      return
+      // o servidor daqui não ligou: em vez de fechar, oferece o que dá para fazer
+      let motivo = (erro as Error).message
+      for (;;) {
+        const ultima = copias()[0]
+        const botoes = [
+          'Tentar de novo',
+          ...(ultima ? ['Restaurar a última cópia'] : []),
+          'Abrir o registro',
+          'Sair',
+        ]
+        const { response } = await dialog.showMessageBox({
+          type: 'error',
+          message: 'O broto.chat não ligou',
+          detail: `${motivo}${
+            ultima
+              ? `\n\nA última cópia é de ${new Date(ultima.em).toLocaleString('pt-BR')}. Restaurar volta os dados àquela hora; o de agora vira uma cópia.`
+              : ''
+          }`,
+          buttons: botoes,
+          defaultId: 0,
+          cancelId: botoes.length - 1,
+        })
+        const escolha = botoes[response]
+        if (escolha === 'Abrir o registro') {
+          await shell.openPath(join(registros, 'servidor.log'))
+          continue
+        }
+        if (escolha === 'Sair' || escolha === undefined) {
+          saindo = true
+          app.quit()
+          return
+        }
+        try {
+          if (escolha === 'Restaurar a última cópia' && ultima) restaura(ultima.caminho)
+          await liga()
+          return
+        } catch (e) {
+          registra({ tipo: 'erro', texto: (e as Error).message })
+          motivo = (e as Error).message
+        }
+      }
     }
     // o servidor de fora não respondeu: as boas-vindas explicam e deixam tentar ou trocar
     janela?.destroy()

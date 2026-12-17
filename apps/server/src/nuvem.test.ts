@@ -23,6 +23,23 @@ const falso: typeof fetch = (async (url: string | URL | Request, init?: RequestI
   })
   if (init?.method === 'POST') return Response.json({ droplet: { id: 4242 } }, { status: 202 })
   if (init?.method === 'DELETE') return new Response(null, { status: 204 })
+  if (u.includes('/sizes'))
+    return Response.json({
+      sizes: [
+        { slug: 's-2vcpu-4gb', price_monthly: 24 },
+        { slug: 's-4vcpu-8gb', price_monthly: 48 },
+        { slug: 's-1vcpu-1gb', price_monthly: 6 },
+      ],
+    })
+  if (u.includes('/server_types'))
+    return Response.json({
+      server_types: [
+        {
+          name: 'cpx21',
+          prices: [{ price_monthly: { gross: '9.5100' } }, { price_monthly: { gross: '8.4900' } }],
+        },
+      ],
+    })
   return Response.json({ droplet: { networks: { v4: [{ type: 'public', ip_address: '203.0.113.7' }] } } })
 }) as typeof fetch
 
@@ -118,6 +135,20 @@ describe('máquinas na nuvem', () => {
     const del = await pede('DELETE', `/api/w/${ws}/maquinas/${r.dados.maquina.id}`)
     expect(del.status).toBe(200)
     expect(chamadas.some((c) => c.metodo === 'DELETE' && c.url.endsWith('/droplets/4242'))).toBe(true)
+  })
+
+  test('o preço de cada tamanho vem do provedor, só dos tamanhos que a tela oferece', async () => {
+    // sem a chave no cofre, sem preço (e sem erro)
+    expect((await pede('GET', `/api/w/${ws}/nuvens/hetzner/precos`)).dados).toEqual({})
+    const [digital, hetzner] = criaNuvens(falso)
+    expect(await digital?.precos('t')).toMatchObject({ 's-2vcpu-4gb': 24, 's-4vcpu-8gb': 48 })
+    // na Hetzner o preço muda pela região: fica o menor
+    expect((await hetzner?.precos('t'))?.cpx21).toBe(8.49)
+    expect((await pede('GET', `/api/w/${ws}/nuvens/digitalocean/precos`)).dados).toEqual({
+      's-2vcpu-4gb': 24,
+      's-4vcpu-8gb': 48,
+    })
+    expect((await pede('GET', `/api/w/${ws}/nuvens/outra/precos`)).status).toBe(404)
   })
 
   test('o nome da VPS só tem letras, números e hífen', () => {

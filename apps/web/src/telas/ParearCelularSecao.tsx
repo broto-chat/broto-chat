@@ -40,7 +40,7 @@ export const soNesteComputador = (url: string) => {
 }
 
 /** Ajustes › Conta: "Parear celular". O QR vale 2 minutos, uma vez, e some sozinho. */
-export function ParearCelularSecao() {
+export function ParearCelularSecao({ semTitulo = false }: { semTitulo?: boolean } = {}) {
   const [qr, setQr] = useState<{ url: string; ate: number } | null>(null)
   const [restante, setRestante] = useState(0)
   const [ocupado, setOcupado] = useState(false)
@@ -79,7 +79,7 @@ export function ParearCelularSecao() {
 
   return (
     <section className="grupo-ajustes">
-      <h3>Parear celular</h3>
+      {!semTitulo && <h3>Parear celular</h3>}
       <p className="discreto pequeno">
         Aponte a câmera do celular para o QR. Ele vale 2 minutos e só uma vez. O celular entra na sua conta
         por 30 dias e você o vê (e pode tirar) em Sessões abertas.

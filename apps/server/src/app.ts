@@ -6340,6 +6340,30 @@ export function criaApp(d: Dependencias) {
     })
   })
 
+  // o preço de cada tamanho, pelo provedor, com a chave do cofre (guardado por uma hora)
+  const precosDaNuvem = new Map<string, { em: number; precos: Record<string, number> }>()
+  w.get('/nuvens/:id/precos', async (c) => {
+    const ws = c.get('workspace')
+    const n = nuvens.find((x) => x.id === c.req.param('id'))
+    if (!n) throw new ErroPedido(404, 'Provedor desconhecido.')
+    const chave = `${ws.id}:${n.id}`
+    const guardado = precosDaNuvem.get(chave)
+    if (guardado && Date.now() - guardado.em < 3_600_000) return c.json(guardado.precos)
+    const token = await chaveDaNuvem(ws.id, n)
+    if (!token) return c.json({})
+    try {
+      const todos = await n.precos(token)
+      const precos = Object.fromEntries(
+        n.tamanhos.flatMap((t) => (Number.isFinite(todos[t.id]) ? [[t.id, todos[t.id] as number]] : [])),
+      )
+      precosDaNuvem.set(chave, { em: Date.now(), precos })
+      return c.json(precos)
+    } catch {
+      // sem preço, a tela segue sem ele
+      return c.json({})
+    }
+  })
+
   /** Espera a VPS ganhar um IP público (uns minutos) e anota na máquina. */
   const esperaIp = async (ws: Id, maquinaId: Id, n: ProvedorNuvem, token: string, idExterno: string) => {
     for (let i = 0; i < 30; i++) {
@@ -6350,9 +6374,31 @@ export function criaApp(d: Dependencias) {
       if (ip) {
         const nova = db.atualizaMaquina(m.id, { nuvem: { ...m.nuvem, ip } })
         if (nova) avisa(ws, { tipo: 'maquina', maquina: nova })
-        return
+        // com IP, a VPS ainda instala e se conecta: sem sinal em 10 minutos, a tela diz o que houve
+        for (let j = 0; j < 30; j++) {
+          await Bun.sleep(20_000)
+          const agora = db.maquina(maquinaId)
+          if (!agora || agora.estado !== 'nova') return
+        }
+        return falhouNaNuvem(
+          ws,
+          maquinaId,
+          `A VPS ligou (${ip}), mas a máquina não se conectou em 10 minutos. Ela precisa alcançar este servidor pelo endereço público dele; confira o firewall, ou remova e crie de novo.`,
+        )
       }
     }
+    falhouNaNuvem(
+      ws,
+      maquinaId,
+      'A VPS não ficou pronta em 5 minutos. Confira no painel do provedor; se ela não aparecer lá, remova e crie de novo.',
+    )
+  }
+  /** A VPS não chegou ao fim: a máquina sai de "criando" e mostra o porquê. */
+  const falhouNaNuvem = (ws: Id, maquinaId: Id, erro: string) => {
+    const m = db.maquina(maquinaId)
+    if (!m || m.estado !== 'nova') return
+    const nova = db.atualizaMaquina(m.id, { estado: 'erro', erro })
+    if (nova) avisa(ws, { tipo: 'maquina', maquina: nova })
   }
 
   w.get('/maquinas', (c) => c.json(db.maquinas(c.get('workspace').id)))

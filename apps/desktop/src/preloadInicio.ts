@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('brotoInicio', {
   usaAqui: () => ipcRenderer.invoke('broto:inicio:local'),
   entra: (endereco: string) => ipcRenderer.invoke('broto:inicio:entra', endereco),
   nuvem: () => ipcRenderer.invoke('broto:inicio:nuvem'),
+  nuvemAberta: () => ipcRenderer.invoke('broto:inicio:nuvem-aberta'),
   procura: () => ipcRenderer.invoke('broto:inicio:procura'),
   copia: (t: string) => ipcRenderer.invoke('broto:inicio:copia', t),
   abreLink: (url: string) => ipcRenderer.invoke('broto:inicio:link', url),

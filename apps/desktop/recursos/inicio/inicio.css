@@ -622,3 +622,15 @@ h2 {
 .grupo-jeitos legend {
   padding: 0;
 }
+
+/* a nuvem que ainda não abriu: à vista, mas sem convidar */
+.opcao.em-breve {
+  opacity: 0.55;
+  cursor: default;
+}
+.opcao.em-breve:hover {
+  background: inherit;
+}
+.opcao.em-breve .seta {
+  visibility: hidden;
+}

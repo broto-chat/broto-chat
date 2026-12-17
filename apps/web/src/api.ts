@@ -875,6 +875,9 @@ export const api = {
     ),
   maquinas: (ws: string) => pede<Maquina[]>('GET', w(ws, '/maquinas')),
   nuvens: (ws: string) => pede<Nuvens>('GET', w(ws, '/nuvens')),
+  /** quanto custa por mês cada tamanho, em dólares, pelo provedor (vazio: sem chave ou sem resposta) */
+  precosNuvem: (ws: string, provedor: string) =>
+    pede<Record<string, number>>('GET', w(ws, `/nuvens/${provedor}/precos`)),
   criaMaquina: (
     ws: string,
     d: {
