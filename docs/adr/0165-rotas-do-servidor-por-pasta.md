@@ -388,6 +388,24 @@ para `rotas/` com o tempo.
   não perder demais. O servidor que caiu no meio de um resumo termina na subida. O áudio fica
   `DIAS_DO_AUDIO_DA_REUNIAO` dias depois do fim. Acabar para de aceitar trechos e começa o resumo.
   As `/reunioes/acoes` vêm antes de `/reunioes/:id` dentro da área.
+- `rotas/workspace.ts` (`/`, `/previa`, `/exportar` e o `DELETE /` do workspace): dos apps de
+  fora vai só o nome, para as mensagens deles mostrarem quem escreveu. Domínio que saiu do SSO fica
+  livre para outro workspace provar (#688). O histórico guarda o que a tela mudou, menos o SSO, que
+  tem segredo e tela própria. A cor nova repinta o app de todo mundo com o workspace aberto. O
+  backup leva o cofre sem os valores, que só existem cifrados neste servidor. Apagar para antes o
+  que estiver rodando. As prévias de link (ADR 0063) ficam em `app.ts`, que monta o leitor sem
+  rede interna, e chegam pelo `Contexto`.
+- `rotas/oauth.ts` (`/api/oauth/retorno`): a volta da entrada por OAuth de uma conexão é pública,
+  porque quem volta é o navegador.
+- `rotas/gancho.ts` (`/api/gancho/:token`, ADR 0081): o link de retorno de uma vigia é público,
+  protegido pelo segredo do endereço.
+- `rotas/gatilho.ts` (`/api/gatilho/:token`): o gatilho de rotina por webhook é público, protegido
+  pelo segredo do endereço. Quem reenvia a mesma entrega (GitHub, Stripe, filas) manda o mesmo id,
+  e a rotina roda uma vez só.
+- `rotas/v1.ts` (`/api/v1/*`, ADR 0057): apps de fora escrevem nos canais com o próprio token, até
+  60 mensagens por minuto por integração, para um robô não inundar o canal. Falha conta para o
+  limite por IP (o mesmo de `/api/gatilho`), para tentar tokens não compensar. Quem foi marcado com
+  @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa.
 
 ## Consequências
 

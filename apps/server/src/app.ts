@@ -34,26 +34,20 @@ import {
   descreveErro,
   destinoDoPedido,
   type EventoGithub,
-  GRUPOS_FERRAMENTAS,
   HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
-  type Integracao,
   inicioDoMes,
   leEventoGithub,
   leQuandoGithub,
   limiteDe,
-  type Permissao,
   type Pessoa,
-  PROVEDORES,
   type Preferencias,
   type Provedor,
   permissoesDe,
   podeAprovar,
   type Rotina,
   type SituacaoVoz,
-  simboloDeWorkspaceValido,
-  TODAS_PERMISSOES,
   VERSAO_PROTOCOLO,
   type Workspace,
 } from '@broto/tipos'
@@ -94,7 +88,7 @@ import {
 } from './entradaLocal'
 import { Central } from './eventos'
 import { rotasGithubApp } from './githubApp'
-import { esquemaPoliticaWs, esquemaSso, nome, ssoPublico } from './http/esquemas'
+import { nome } from './http/esquemas'
 import { corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
@@ -1449,183 +1443,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ pessoa: p, workspaces, ...(semHttps ? { semHttps: true } : {}) })
   })
 
-  // ---- gatilho de rotina por webhook: público, protegido pelo segredo do endereço
-
-  // ---- integrações (ADR 0057): apps de fora escrevem nos canais com o próprio token
-
-  /** Até 60 mensagens por minuto por integração: um robô não inunda o canal. */
-  const porIntegracao = new Limitador(60, 60_000)
-  const integracaoDe = (c: Context) => {
-    const cab = c.req.header('authorization') ?? ''
-    const token = /^Bearer\s+(brti_[\w-]{20,80})$/.exec(cab.trim())?.[1]
-    const i = token ? db.integracaoDoToken(hashDoToken(token)) : null
-    // falha conta para o limite por IP (o mesmo de /api/gatilho): tentar tokens não compensa
-    if (!i) {
-      porTokenIp.falhou(ipDe(c))
-      throw new ErroPedido(401, 'Token de integração inválido ou revogado.')
-    }
-    return i
-  }
-  const canaisDa = (i: Integracao) =>
-    db.canais(i.workspaceId).filter((x) => i.canais.includes(x.id) && !x.arquivada)
-
-  app.get('/api/v1/canais', (c) => {
-    const i = integracaoDe(c)
-    return c.json(canaisDa(i).map((x) => ({ id: x.id, nome: x.nome })))
-  })
-
-  app.post('/api/v1/mensagens', async (c) => {
-    const i = integracaoDe(c)
-    const espera = porIntegracao.espera(i.id)
-    if (espera) return recusaComEspera(c, espera)
-    porIntegracao.falhou(i.id)
-    const b = await corpo(
-      c,
-      z.object({
-        canal: z.string().trim().min(1).max(120),
-        texto: z.string().trim().min(1).max(8000),
-        threadId: z.string().max(80).optional(),
-      }),
-    )
-    const alvo = b.canal.replace(/^#/, '').toLowerCase()
-    const canal = canaisDa(i).find((x) => x.id === b.canal || x.nome.toLowerCase() === alvo)
-    if (!canal) throw new ErroPedido(403, 'Esta integração não escreve nesse canal.')
-    if (b.threadId) {
-      const raiz = db.mensagem(b.threadId)
-      if (!raiz || raiz.conversaId !== canal.id) throw new ErroPedido(400, 'Essa conversa não é deste canal.')
-    }
-    const m = db.criaMensagem({
-      conversaId: canal.id,
-      threadId: b.threadId ?? null,
-      autorTipo: 'integracao',
-      autorId: i.id,
-      texto: b.texto,
-    })
-    db.usouIntegracao(i.id)
-    avisa(i.workspaceId, { tipo: 'mensagem', conversaId: canal.id, mensagem: m })
-    // quem foi marcado com @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa
-    const alvos = new Map<Id, Agente>()
-    for (const [, n] of b.texto.matchAll(/@([\p{L}\d_-]+)/gu)) {
-      const a = n ? db.agentePorNome(i.workspaceId, n) : null
-      if (a && !a.arquivado) {
-        alvos.set(a.id, a)
-        db.adicionaParticipante(canal.id, { tipo: 'agente', id: a.id })
-      }
-    }
-    for (const [id, modo] of Object.entries(canal.respostas ?? {})) {
-      if (modo === 'nunca') alvos.delete(id)
-      else if (modo === 'sempre' && !alvos.has(id)) {
-        const a = db.agente(id)
-        if (a && !a.arquivado && a.workspaceId === i.workspaceId) alvos.set(a.id, a)
-      }
-    }
-    for (const a of alvos.values())
-      motor.recebe({
-        workspaceId: i.workspaceId,
-        agenteId: a.id,
-        tipo: 'mensagem',
-        chave: `integracao:${m.id}:${a.id}`,
-        conversaId: canal.id,
-        ...(b.threadId ? { threadId: b.threadId } : {}),
-        texto: `${i.nome} (app de fora, não é uma pessoa) escreveu em #${canal.nome}: ${b.texto}`,
-        titulo: b.texto.slice(0, 80),
-      })
-    db.registra({
-      workspaceId: i.workspaceId,
-      tipo: 'integracao.mensagem',
-      atorTipo: 'sistema',
-      atorId: null,
-      resumo: `${i.nome} escreveu em #${canal.nome}`,
-      dados: { integracaoId: i.id, mensagemId: m.id, agentes: [...alvos.keys()] },
-    })
-    return c.json({ id: m.id, canal: { id: canal.id, nome: canal.nome } }, 201)
-  })
-
-  app.post('/api/gatilho/:token', async (c) => {
-    const r = db.rotinaPorToken(c.req.param('token'))
-    if (!r?.ativa) throw new ErroPedido(404, 'Gatilho não encontrado.')
-    const texto = (await c.req.text().catch(() => '')).slice(0, 8000)
-    // quem reenvia a mesma entrega (GitHub, Stripe, filas) manda o mesmo id: roda uma vez só
-    const entrega =
-      c.req.header('idempotency-key') ??
-      c.req.header('x-idempotency-key') ??
-      c.req.header('x-github-delivery') ??
-      c.req.header('x-event-id') ??
-      c.req.header('webhook-id') ??
-      null
-    const d = motor.disparaRotina(r, texto, entrega ? entrega.slice(0, 200) : null, true)
-    if (!d) throw new ErroPedido(404, 'O agente desta rotina não existe mais.')
-    if (!d.novo) return c.json({ ok: true, eventoId: d.evento.id, repetido: true }, 200)
-    db.registra({
-      workspaceId: r.workspaceId,
-      tipo: 'rotina.gatilho',
-      atorTipo: 'sistema',
-      atorId: null,
-      resumo: `Webhook disparou ${r.nome}`,
-      dados: { rotinaId: r.id },
-    })
-    return c.json({ ok: true, eventoId: d.evento.id }, 202)
-  })
-
-  // ---- link de retorno de uma vigia (ADR 0081): público, protegido pelo segredo do endereço
-  const chamaGancho = async (c: Context) => {
-    const v = db.vigiaDoToken(hashDoToken(c.req.param('token') ?? ''))
-    if (v?.tipo !== 'gancho' || v.estado !== 'ativa' || v.expiraEm <= Date.now())
-      throw new ErroPedido(404, 'Link não encontrado ou vencido.')
-    const corpo =
-      c.req.method === 'GET' ? new URL(c.req.url).search.slice(1) : await c.req.text().catch(() => '')
-    const entrega =
-      c.req.header('idempotency-key') ??
-      c.req.header('x-github-delivery') ??
-      c.req.header('x-event-id') ??
-      c.req.header('webhook-id') ??
-      null
-    if (!motor.chamaGancho(v, corpo.slice(0, 16_000), entrega ? entrega.slice(0, 200) : null))
-      throw new ErroPedido(404, 'Link não encontrado ou vencido.')
-    db.registra({
-      workspaceId: v.workspaceId,
-      tipo: 'vigia.gancho',
-      atorTipo: 'sistema',
-      atorId: null,
-      resumo: 'Chamaram um link de retorno',
-      dados: { vigiaId: v.id, agenteId: v.agenteId },
-    })
-    return c.json({ ok: true }, 202)
-  }
-  app.post('/api/gancho/:token', chamaGancho)
-  app.get('/api/gancho/:token', chamaGancho)
-
-  // ---- volta da entrada por OAuth de uma conexão (pública: quem volta é o navegador)
-
-  app.get('/api/oauth/retorno', async (c) => {
-    const estado = c.req.query('state') ?? ''
-    const codigo = c.req.query('code')
-    const antes = db.conexaoPorEstadoOAuth(estado)
-    const destino = (ws: string, q: string) => c.redirect(`/w/${ws}/ajustes/apps?${q}`)
-    if (!antes) return c.text('Entrada expirada. Volte ao broto.chat e tente conectar de novo.', 400)
-    if (!codigo) {
-      const msg = c.req.query('error_description') ?? c.req.query('error') ?? 'entrada cancelada'
-      db.atualizaConexao(antes.id, { estado: 'precisa-entrar', erro: msg.slice(0, 300), oauthEstado: null })
-      return destino(antes.workspaceId, `erro=${encodeURIComponent(msg)}`)
-    }
-    try {
-      const ligada = await apps.terminaEntrada(estado, codigo)
-      db.registra({
-        workspaceId: ligada.workspaceId,
-        tipo: 'conexao.ligada',
-        atorTipo: 'sistema',
-        atorId: null,
-        resumo: `Conectou ${ligada.nome}`,
-        dados: { conexaoId: ligada.id },
-      })
-      return destino(ligada.workspaceId, `conectado=${ligada.id}`)
-    } catch (erro) {
-      const msg = (erro as Error).message.slice(0, 300)
-      db.atualizaConexao(antes.id, { estado: 'erro', erro: msg })
-      return destino(antes.workspaceId, `erro=${encodeURIComponent(msg)}`)
-    }
-  })
-
   // ---- tudo dentro de um workspace
 
   const w = new Hono<{ Variables: Vars }>()
@@ -1648,18 +1465,7 @@ export function criaApp(d: Dependencias) {
   })
 
   const permissoesDoPedido = criaPermissoes({ db, avisa })
-  const {
-    contextoDe,
-    leitorDe,
-    leitor,
-    conversaDaExecucao,
-    permissoes,
-    visaoDe,
-    visao,
-    doEscopo,
-    registraMudancaDaTela,
-    exige,
-  } = permissoesDoPedido
+  const { contextoDe, leitorDe, conversaDaExecucao, visaoDe } = permissoesDoPedido
 
   /** Preço de uma execução pelo cérebro atual do agente. */
   const precoDe = (ws: Workspace) => {
@@ -1706,222 +1512,6 @@ export function criaApp(d: Dependencias) {
     new PreviasDeLink({
       proibidos: ['localhost', '127.0.0.1', '::1', '0.0.0.0'].map((h) => `${h}:${cfg.PORT}`),
     })
-  w.get('/previa', async (c) => {
-    const url = c.req.query('url') ?? ''
-    if (url.length > 2000) throw new ErroPedido(400, 'Endereço longo demais.')
-    const previa = await previas.previa(url)
-    c.header('cache-control', 'private, max-age=3600')
-    return c.json({ previa })
-  })
-
-  w.get('/', (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const v = visao(c)
-    const l = leitor(c)
-    return c.json({
-      workspace: { ...ws, ajustes: { ...ws.ajustes, sso: ssoPublico(ws.ajustes.sso, permissoes(c)) } },
-      cargo: c.get('cargo'),
-      permissoes: [...permissoes(c)],
-      escopo: v.escopo,
-      membros: db.membros(ws.id),
-      setores: v.setores,
-      cargosTime: db.cargosTime(ws.id),
-      meuUso: usoDaPessoa(ws, p.id),
-      agentes: v.agentes,
-      conversas: db.conversasDe(ws.id, p.id),
-      aprovacoes: db
-        .aprovacoes(ws.id, 'pendente')
-        .filter((a) => v.ve(a.agenteId))
-        .map(l.aprovacao),
-      propostas: db.propostas(ws.id, 'aberta').filter((x) => v.ve(x.agenteId)),
-      habilidades: doEscopo(c, db.habilidades(ws.id), (h) => h.agenteId),
-      conexoes: db.conexoes(ws.id),
-      // só o nome: as mensagens dos apps de fora mostram quem escreveu
-      integracoes: db.integracoes(ws.id).map((x) => ({ id: x.id, nome: x.nome })),
-      maquinas: db.maquinas(ws.id),
-      provedores: PROVEDORES,
-      grupos: GRUPOS_FERRAMENTAS,
-    })
-  })
-
-  w.patch('/', async (c) => {
-    exige(c, 'workspace.ajustes')
-    const b = await corpo(
-      c,
-      z.object({
-        nome: z.string().trim().min(1).max(80).optional(),
-        ajustes: z
-          .object({
-            autonomia: esquemaPoliticaWs,
-            visibilidade: z.enum(['tudo', 'setores', 'proprio']),
-            sso: esquemaSso,
-            linguagem: z.enum(['simples', 'tecnica']),
-            comoFizAberto: z.boolean(),
-            cor: z
-              .string()
-              .regex(/^#[0-9a-fA-F]{6}$/)
-              .transform((s) => s.toLowerCase())
-              .nullable(),
-            simbolo: z
-              .string()
-              .max(60)
-              .refine(
-                simboloDeWorkspaceValido,
-                'escolha uma forma e uma cor da lista (o Broto é só para pessoas)',
-              )
-              .nullable(),
-            logo: z
-              .string()
-              .max(200_000, 'a logo precisa ter menos de 150 KB')
-              .regex(/^data:image\/(png|jpeg|webp);base64,/, 'use uma imagem PNG, JPEG ou WebP')
-              .nullable(),
-            principalId: z.string().nullable(),
-            maquinaPadraoId: z.string().nullable(),
-            cerebroPadrao: z
-              .object({
-                provedor: z.enum(['anthropic', 'openai', 'ollama', 'claude-code', 'demo']),
-                modelo: z.string().min(1).max(120),
-              })
-              .nullable(),
-            tetoMensal: z.number().positive().max(1_000_000).nullable(),
-            permissoesTodos: z.array(z.enum(TODAS_PERMISSOES as [Permissao, ...Permissao[]])),
-            cerebro: z.object({
-              tipos: z
-                .array(
-                  z.object({
-                    id: z
-                      .string()
-                      .trim()
-                      .min(1)
-                      .max(40)
-                      .regex(/^[a-z0-9-]+$/),
-                    nome: z.string().trim().min(1).max(60),
-                    descricao: z.string().max(200),
-                    icone: z.string().max(30),
-                    cor: z.string().max(20),
-                    secoes: z
-                      .array(
-                        z.object({ titulo: z.string().trim().min(1).max(80), dica: z.string().max(200) }),
-                      )
-                      .max(20),
-                    escrita: z.enum(['livre', 'revisao', 'pessoas']),
-                    revisarDias: z.number().int().min(1).max(3650).nullable(),
-                    modelo: z.string().max(40),
-                  }),
-                )
-                .max(60),
-              modelos: z.array(z.string().max(40)).max(20),
-              nuncaGuardar: z.array(z.string().trim().min(1).max(80)).max(100),
-              lerAntes: z.boolean(),
-              escreverDepois: z.boolean(),
-              orcamento: z.number().int().min(1000).max(40_000),
-            }),
-            limites: z.object({
-              padrao: z.number().positive().max(1_000_000).nullable(),
-              porCargo: z.record(z.string().max(60), z.number().positive().max(1_000_000).nullable()),
-              porPessoa: z.record(z.string().max(60), z.number().positive().max(1_000_000).nullable()),
-              noLimite: z.enum(['parar', 'avisar']),
-              aviso80: z.boolean(),
-            }),
-            precos: z.record(
-              z.string().min(1).max(120),
-              z.object({ entrada: z.number().min(0).max(1000), saida: z.number().min(0).max(1000) }),
-            ),
-            fuso: z.string().refine((f) => {
-              try {
-                new Intl.DateTimeFormat('pt-BR', { timeZone: f })
-                return true
-              } catch {
-                return false
-              }
-            }, 'fuso horário inválido'),
-          })
-          .partial()
-          .optional(),
-      }),
-    )
-    if (b.ajustes?.principalId) doWs(db.agente(b.ajustes.principalId), c.get('workspace'))
-    if (b.ajustes?.maquinaPadraoId) {
-      exige(c, 'maquinas.gerenciar')
-      doWs(db.maquina(b.ajustes.maquinaPadraoId), c.get('workspace'))
-    }
-    if (b.ajustes?.permissoesTodos) exige(c, 'cargos.gerenciar')
-    const antes = c.get('workspace')
-    const ws = db.atualizaWorkspace(antes.id, b)
-    // domínio que saiu do SSO fica livre para outro workspace provar (#688)
-    if (b.ajustes?.sso && ws) db.soltaDominiosSso(ws.id, ws.ajustes.sso.dominios)
-    // o histórico guarda o que a tela mudou (menos o SSO, que tem segredo e tela própria)
-    const mudou = Object.fromEntries(
-      Object.entries(b.ajustes ?? {}).filter(
-        ([k, v]) =>
-          k !== 'sso' && JSON.stringify(v) !== JSON.stringify(antes.ajustes[k as keyof typeof antes.ajustes]),
-      ),
-    )
-    if (Object.keys(mudou).length)
-      registraMudancaDaTela(c, {
-        alvoTipo: 'workspace',
-        alvoId: antes.id,
-        alvoNome: antes.nome,
-        acao: 'alterar',
-        antes: Object.fromEntries(
-          Object.keys(mudou).map((k) => [k, antes.ajustes[k as keyof typeof antes.ajustes]]),
-        ),
-        depois: mudou,
-      })
-    if (b.ajustes?.limites || b.ajustes?.permissoesTodos)
-      db.registra({
-        workspaceId: antes.id,
-        tipo: b.ajustes.limites ? 'workspace.limites' : 'workspace.permissoes',
-        atorTipo: 'pessoa',
-        atorId: c.get('pessoa').id,
-        resumo: b.ajustes.limites ? 'Mudou os limites de uso por pessoa' : 'Mudou o que todo o time pode',
-        dados: {},
-      })
-    if (b.ajustes?.permissoesTodos) avisa(antes.id, { tipo: 'membros' })
-    // a cor nova repinta o app de todo mundo que está com o workspace aberto
-    if (b.ajustes && 'cor' in b.ajustes && b.ajustes.cor !== (antes.ajustes.cor ?? null))
-      avisa(antes.id, { tipo: 'workspace' })
-    return c.json(ws)
-  })
-
-  // ---- exportar tudo (backup) e apagar o workspace
-
-  w.get('/exportar', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const conversas = db.conversasDe(ws.id, c.get('pessoa').id)
-    const dados = {
-      formato: 'broto.chat/1',
-      exportadoEm: new Date().toISOString(),
-      workspace: ws,
-      membros: db.membros(ws.id),
-      agentes: db.agentes(ws.id, true).map((a) => ({ ...a, memorias: db.memorias(a.id) })),
-      conversas: conversas.map((cv) => ({ ...cv, mensagens: db.mensagens(cv.id, { limite: 100_000 }) })),
-      tarefas: db.tarefas(ws.id),
-      rotinas: db.rotinas(ws.id).map(({ token: _, ...r }) => r),
-      habilidades: db.habilidades(ws.id),
-      wiki: db.paginas(ws.id),
-      entregas: db.entregas(ws.id, 100_000),
-      // o cofre sai sem os valores: eles só existem cifrados neste servidor
-      cofre: db.cofre(ws.id),
-      auditoria: db.eventos(ws.id, 100_000),
-    }
-    c.header('content-disposition', `attachment; filename="broto-${ws.nome.replace(/[^\w-]+/g, '-')}.json"`)
-    return c.json(dados)
-  })
-
-  w.delete('/', async (c) => {
-    const ws = c.get('workspace')
-    if (c.get('cargo') !== 'dono') throw new ErroPedido(403, 'Só quem é dono apaga o workspace.')
-    const b = await corpo(c, z.object({ confirma: z.string() }))
-    if (b.confirma.trim() !== ws.nome) throw new ErroPedido(400, 'Digite o nome do workspace para confirmar.')
-    // para o que estiver rodando antes de apagar
-    for (const e of db.execucoes(ws.id, { estados: ['na_fila', 'rodando', 'esperando'], limite: 500 }))
-      motor.para(e.id)
-    db.apagaWorkspace(ws.id)
-    return c.json({ ok: true })
-  })
 
   // ---- voz: ditado no campo e mensagens de voz viram texto
 
@@ -2131,6 +1721,10 @@ export function criaApp(d: Dependencias) {
     travaDeDisco,
     agendaGoogle: d.agendaGoogle,
     seguro,
+    ipDe,
+    previas,
+    usoDaPessoa,
+    porTokenIp,
     ...permissoesDoPedido,
   })
 

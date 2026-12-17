@@ -15,6 +15,8 @@ import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
 import { rotas as eventos } from './eventos'
 import { rotas as execucoes } from './execucoes'
+import { rotas as gancho } from './gancho'
+import { rotas as gatilho } from './gatilho'
 import { rotas as gravacoes } from './gravacoes'
 import { rotas as habilidades } from './habilidades'
 import { rotas as integracoes } from './integracoes'
@@ -23,6 +25,7 @@ import { rotas as memorias } from './memorias'
 import { rotas as mensagens } from './mensagens'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
+import { rotas as oauth } from './oauth'
 import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
@@ -35,8 +38,10 @@ import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
 import { rotas as time } from './time'
 import { rotas as uso } from './uso'
+import { rotas as v1 } from './v1'
 import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
+import { rotas as workspace } from './workspace'
 import { rotas as zeladoria } from './zeladoria'
 
 export const AREAS = [
@@ -56,6 +61,8 @@ export const AREAS = [
   erros,
   eventos,
   execucoes,
+  gancho,
+  gatilho,
   gravacoes,
   habilidades,
   integracoes,
@@ -64,6 +71,7 @@ export const AREAS = [
   mensagens,
   mudancas,
   notas,
+  oauth,
   pessoas,
   preferencias,
   provedores,
@@ -76,7 +84,9 @@ export const AREAS = [
   telegram,
   time,
   uso,
+  v1,
   voz,
   wiki,
+  workspace,
   zeladoria,
 ] as const satisfies readonly Area[]

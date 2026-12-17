@@ -1,17 +1,30 @@
 import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
 import type { Apps, GanchosGestao, Motor } from '@broto/motor'
-import type { Agente, Aviso, Conexao, Id, Pessoa, Rotina, SituacaoVoz, Workspace } from '@broto/tipos'
+import type {
+  Agente,
+  Aviso,
+  Conexao,
+  Id,
+  LimitesPessoa,
+  limiteDe,
+  Pessoa,
+  Rotina,
+  SituacaoVoz,
+  Workspace,
+} from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { AgendaGoogle } from '../agendaGoogle'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
 import type { rotasGithubApp } from '../githubApp'
+import type { Limitador } from '../limite'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
+import type { PreviasDeLink } from '../previaLink'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
@@ -69,6 +82,19 @@ export interface Contexto extends Permissoes {
   travaDeDisco: TravaDeDisco
   agendaGoogle: AgendaGoogle | undefined
   seguro: boolean
+  ipDe: (c: Context) => string
+  previas: PreviasDeLink
+  usoDaPessoa: (
+    ws: Workspace,
+    pessoaId: Id,
+  ) => {
+    gasto: number
+    pedidos: number
+    limite: number | null
+    origem: ReturnType<typeof limiteDe>['origem']
+    noLimite: LimitesPessoa['noLimite']
+  }
+  porTokenIp: Limitador
 }
 
 export type Area = (ctx: Contexto) => unknown
