@@ -79,7 +79,7 @@ Processo filho com stdin/stdout, um JSON por linha, com a versão primeiro: `{"v
   o app registra e segue.
 - Risco alto não se aprova no notch: permitir vira abrir o app (nos dois lados). Para o notch,
   é alto o que o servidor marcou como alto, ação que não volta, tudo do cofre, comando no
-  terminal e pedido sem versão (`apps/desktop/src/notchServidor.ts`). O cartão leva só o título,
+  terminal e pedido sem versão (`apps/desktop/src/principal/notch/notchServidor.ts`). O cartão leva só o título,
   nunca os argumentos.
 
 ## Aprovar no notch (passo 4, #504)
@@ -106,7 +106,7 @@ versão.
 ```sh
 swift build          # .build/debug/broto-notch
 swift test           # protocolo, estado do ajudante e posição em cada tela
-bun test apps/desktop/src/notch.test.ts   # da raiz: a ponte, e com o binário se ele existir
+bun test apps/desktop/src/principal/notch/notch.test.ts   # da raiz: a ponte, e com o binário se ele existir
 ```
 
 ## O Broto no painel (passo 3)

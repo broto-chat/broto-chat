@@ -195,7 +195,7 @@ async function liga(quem: LadoDaFala, stream: MediaStream) {
 
 // ---- o som do sistema pelo ajudante do Mac
 
-/** A ponte do app de Mac com o ajudante de som (ver apps/desktop/src/somDoSistema.ts). */
+/** A ponte do app de Mac com o ajudante de som (ver apps/desktop/src/principal/notch/somDoSistema.ts). */
 interface PonteSom {
   comeca: () => Promise<boolean>
   para: () => Promise<void>

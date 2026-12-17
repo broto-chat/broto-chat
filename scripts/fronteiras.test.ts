@@ -41,7 +41,7 @@ describe('exceções com validade', () => {
 })
 
 describe('preload do app de computador', () => {
-  const preload = 'apps/desktop/src/preloadNotch.ts'
+  const preload = 'apps/desktop/src/preload/notch.ts'
 
   test('importa electron e @broto/tipos', () => {
     const texto = [
@@ -71,8 +71,10 @@ describe('preload do app de computador', () => {
   })
 
   test('o resto do app de computador segue a tabela de sempre', () => {
-    expect(verificar('apps/desktop/src/main.ts', "import { config } from '@broto/config'")).toEqual([])
-    expect(verificar('apps/desktop/src/preloadNotch.test.ts', "import { x } from './canais'")).toEqual([])
+    expect(
+      verificar('apps/desktop/src/principal/inicio/main.ts', "import { config } from '@broto/config'"),
+    ).toEqual([])
+    expect(verificar('apps/desktop/src/preload/notch.test.ts', "import { x } from './canais'")).toEqual([])
   })
 })
 

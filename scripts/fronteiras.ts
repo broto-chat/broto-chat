@@ -23,7 +23,7 @@ export const PERMITIDO: Record<string, string[]> = {
 
 export const SO_IMPORTA: { arquivos: RegExp; pode: string[]; quem: string }[] = [
   {
-    arquivos: /^apps\/desktop\/src\/preload[^/]*\.ts$/,
+    arquivos: /^apps\/desktop\/src\/preload\/[^/]+\.ts$/,
     pode: ['electron', '@broto/tipos'],
     quem: 'preload do app de computador',
   },
