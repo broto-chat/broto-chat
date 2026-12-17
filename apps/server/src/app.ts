@@ -2909,6 +2909,7 @@ export function criaApp(d: Dependencias) {
     avisoRotinaGithub,
     disco: d.disco,
     travaDeDisco,
+    agendaGoogle: d.agendaGoogle,
     ...permissoesDoPedido,
   })
 
