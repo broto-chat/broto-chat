@@ -7,11 +7,13 @@
 //   bun run prova --sem-construir    usa o build que já existe
 //   bun run prova --cliques 6        também clica em até 6 coisas por tela, como uma pessoa
 // Sai com 1 se alguma tela teve erro no console ou não abriu. Prints e relatorio.json em prova/.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { explora } from '../packages/motor/src/explorador'
 import { type FuncaoDoMapa, validaMapa } from '../packages/tipos/src/contrato'
+import { provaDeDesempenho } from './prova-desempenho'
+import { provaDePilotagem } from './prova-pilotagem'
 import { leContrato } from './verificar'
 
 export async function tiraProvas(
@@ -45,6 +47,10 @@ if (import.meta.main) {
       cliques: { type: 'string' },
       saida: { type: 'string' },
       raiz: { type: 'string' },
+      desempenho: { type: 'boolean' },
+      descer: { type: 'boolean' },
+      rodadas: { type: 'string' },
+      pilotar: { type: 'boolean' },
     },
   })
   const raiz = resolve(o.raiz ?? join(import.meta.dir, '..'))
@@ -78,19 +84,45 @@ if (import.meta.main) {
     : null
   if (servidor) await espera(5000)
   const saida = resolve(raiz, o.saida ?? 'prova')
+  const navegador = {
+    ...(process.env.CHROME ? { chrome: process.env.CHROME } : {}),
+    semSandbox: !!process.env.CI,
+  }
+  process.env.NO_PROXY = ['127.0.0.1', process.env.NO_PROXY].filter(Boolean).join(',')
+  mkdirSync(saida, { recursive: true })
   try {
-    const tiros = await tiraProvas(
-      raiz,
-      funcoes,
-      contrato.provas.endereco,
-      saida,
-      contrato.provas.antesDeAbrir,
-    )
-    writeFileSync(join(saida, 'relatorio.json'), `${JSON.stringify(tiros, null, 2)}\n`)
-    const comErro = tiros.filter((t) => t.erros.length)
-    console.log(`${tiros.length} prints de ${funcoes.length} funções em ${saida}`)
-    for (const t of comErro) console.error(`\n${t.funcao} (${t.tela}, ${t.tema}):\n  ${t.erros.join('\n  ')}`)
-    process.exitCode = comErro.length ? 1 : 0
+    if (o.desempenho || o.descer) {
+      process.exitCode = await provaDeDesempenho({
+        raiz,
+        contrato,
+        saida,
+        descer: !!o.descer,
+        ...(o.rodadas ? { rodadas: Number(o.rodadas) } : {}),
+        ...navegador,
+      })
+    } else if (o.pilotar) {
+      process.exitCode = await provaDePilotagem({
+        raiz,
+        provas: contrato.provas,
+        funcoes,
+        saida,
+        ...navegador,
+      })
+    } else {
+      const tiros = await tiraProvas(
+        raiz,
+        funcoes,
+        contrato.provas.endereco,
+        saida,
+        contrato.provas.antesDeAbrir,
+      )
+      writeFileSync(join(saida, 'relatorio.json'), `${JSON.stringify(tiros, null, 2)}\n`)
+      const comErro = tiros.filter((t) => t.erros.length)
+      console.log(`${tiros.length} prints de ${funcoes.length} funções em ${saida}`)
+      for (const t of comErro)
+        console.error(`\n${t.funcao} (${t.tela}, ${t.tema}):\n  ${t.erros.join('\n  ')}`)
+      process.exitCode = comErro.length ? 1 : 0
+    }
   } finally {
     servidor?.kill()
   }

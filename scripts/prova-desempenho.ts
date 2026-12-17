@@ -1,0 +1,147 @@
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpus, platform, totalmem } from 'node:os'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { medeDesempenho, type RodadaDesempenho } from '../packages/motor/src/piloto'
+import { type ContratoProjeto, DESEMPENHO_PADRAO } from '../packages/tipos/src/contrato'
+import {
+  arredonda,
+  type CatracaDesempenho,
+  comparaDesempenho,
+  desceDesempenho,
+  type MedidaDesempenho,
+  type Medidas,
+  mediana,
+  validaCatracaDesempenho,
+  variacao,
+} from '../packages/tipos/src/desempenho'
+
+export function leCatracaDesempenho(raiz: string, contrato: ContratoProjeto) {
+  const caminho = join(raiz, contrato.desempenho ?? DESEMPENHO_PADRAO)
+  const v = validaCatracaDesempenho(JSON.parse(readFileSync(caminho, 'utf8')))
+  if (!v.ok) throw new Error(`${caminho} inválido:\n${v.erros.map((e) => `- ${e}`).join('\n')}`)
+  return { caminho, catraca: v.catraca }
+}
+
+export function medeBundle(pasta: string) {
+  let bytes = 0
+  let gzip = 0
+  const arquivos: { arquivo: string; bytes: number; gzip: number }[] = []
+  const anda = (dir: string) => {
+    for (const nome of readdirSync(dir).sort()) {
+      const caminho = join(dir, nome)
+      if (statSync(caminho).isDirectory()) anda(caminho)
+      else if (/\.(js|mjs|css)$/.test(nome)) {
+        const conteudo = readFileSync(caminho)
+        const z = gzipSync(conteudo).length
+        bytes += conteudo.length
+        gzip += z
+        arquivos.push({ arquivo: caminho.slice(pasta.length + 1), bytes: conteudo.length, gzip: z })
+      }
+    }
+  }
+  anda(pasta)
+  if (!arquivos.length) throw new Error(`nenhum .js ou .css em ${pasta}`)
+  return { bytes, gzip, arquivos }
+}
+
+const DA_RODADA: Record<
+  Exclude<MedidaDesempenho, 'bundle-bytes' | 'bundle-gzip-bytes'>,
+  keyof RodadaDesempenho
+> = {
+  'abertura-ms': 'aberturaMs',
+  'digitacao-ms': 'digitacaoMs',
+  'memoria-js-bytes': 'memoriaJsBytes',
+}
+
+export function resumeRodadas(rodadas: RodadaDesempenho[]) {
+  const resumo = {} as Record<
+    keyof typeof DA_RODADA,
+    { mediana: number; min: number; max: number; espalhamento: number }
+  >
+  for (const [medida, campo] of Object.entries(DA_RODADA) as [
+    keyof typeof DA_RODADA,
+    keyof RodadaDesempenho,
+  ][]) {
+    const valores = rodadas.map((r) => r[campo])
+    const v = variacao(valores)
+    resumo[medida] = {
+      mediana: arredonda(medida, mediana(valores)),
+      min: arredonda(medida, v.min),
+      max: arredonda(medida, v.max),
+      espalhamento: Math.round(v.espalhamento * 1000) / 1000,
+    }
+  }
+  return resumo
+}
+
+export async function provaDeDesempenho(o: {
+  raiz: string
+  contrato: ContratoProjeto
+  saida: string
+  descer: boolean
+  rodadas?: number
+  chrome?: string
+  semSandbox: boolean
+}): Promise<number> {
+  const { caminho, catraca } = leCatracaDesempenho(o.raiz, o.contrato)
+  if (!o.contrato.provas) throw new Error('O broto.json precisa de "provas" para medir o desempenho.')
+  const montou = Bun.spawnSync(['bash', '-lc', catraca.bundle.construir], {
+    cwd: o.raiz,
+    stdout: 'ignore',
+    stderr: 'inherit',
+  })
+  if (montou.exitCode !== 0) throw new Error(`o bundle não montou: ${catraca.bundle.construir}`)
+  const bundle = medeBundle(join(o.raiz, catraca.bundle.pasta))
+  const rodadas = await medeDesempenho({
+    endereco: o.contrato.provas.endereco,
+    raiz: o.raiz,
+    rodadas: o.rodadas ?? catraca.rodadas,
+    abertura: catraca.abertura,
+    conversaLonga: catraca.conversaLonga,
+    ...(o.contrato.provas.antesDeAbrir ? { antesDeAbrir: o.contrato.provas.antesDeAbrir } : {}),
+    ...(o.chrome ? { chrome: o.chrome } : {}),
+    semSandbox: o.semSandbox,
+  })
+  const resumo = resumeRodadas(rodadas)
+  const medidas: Medidas = {
+    'abertura-ms': resumo['abertura-ms'].mediana,
+    'digitacao-ms': resumo['digitacao-ms'].mediana,
+    'memoria-js-bytes': resumo['memoria-js-bytes'].mediana,
+    'bundle-bytes': bundle.bytes,
+    'bundle-gzip-bytes': bundle.gzip,
+  }
+  const comparacao = comparaDesempenho(catraca, medidas)
+  const relatorio = {
+    quando: new Date().toISOString(),
+    maquina: {
+      plataforma: platform(),
+      cpu: cpus()[0]?.model ?? '',
+      nucleos: cpus().length,
+      memoria: totalmem(),
+    },
+    medidas,
+    variacao: resumo,
+    rodadas,
+    bundle,
+    comparacao,
+  }
+  writeFileSync(join(o.saida, 'desempenho.json'), `${JSON.stringify(relatorio, null, 2)}\n`)
+  for (const c of comparacao)
+    console.log(
+      `${c.piorou ? 'PIOROU' : c.melhorou ? 'melhor' : 'ok    '} ${c.medida.padEnd(18)} ${c.medido} (referência ${c.referencia}, limite ${Math.round(c.limite * 100) / 100})`,
+    )
+  const piores = comparacao.filter((c) => c.piorou)
+  if (piores.length) {
+    console.error(
+      `\nO desempenho piorou além da folga em ${piores.map((c) => c.medida).join(', ')}. Ache a causa; subir a referência no ${caminho} pede um motivo no PR.`,
+    )
+    return 1
+  }
+  if (o.descer) {
+    const nova: CatracaDesempenho = desceDesempenho(catraca, medidas)
+    writeFileSync(caminho, `${JSON.stringify(nova, null, 2)}\n`)
+    console.log(`\nReferências mais baixas gravadas em ${caminho}.`)
+  }
+  return 0
+}
