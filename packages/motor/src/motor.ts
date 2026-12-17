@@ -1746,8 +1746,8 @@ export class Motor {
       if (x) this.avisa(ws.id, { tipo: 'execucao', execucao: x })
       return x
     }
-    const passo = (texto: string, estado: Passo['estado']) => {
-      passos = [...passos, { texto, estado, em: agora() }]
+    const passo = (texto: string, estado: Passo['estado'], ferramenta?: string) => {
+      passos = [...passos, { texto, estado, em: agora(), ...(ferramenta ? { ferramenta } : {}) }]
       salva({})
     }
     const marcaUltimo = (estado: Passo['estado'], extra: Partial<Passo> = {}) => {
@@ -1840,7 +1840,7 @@ export class Motor {
         const bloqueio = await portaoAntesDoPr(ctx, c.nome, c.argumentos).catch(() => null)
         if (bloqueio) return { chamadaId: c.id, nome: c.nome, conteudo: bloqueio, erro: true }
       }
-      passo(f.titulo(c.argumentos), 'rodando')
+      passo(f.titulo(c.argumentos), 'rodando', f.nome)
       this.estado(ws.id, agente.id, 'trabalhando', f.titulo(c.argumentos))
       // o que escreve fica anotado antes de rodar: numa retomada, não se repete (ver efeito)
       const ef =
@@ -2282,7 +2282,10 @@ export class Motor {
             if (f.impressao) this.impressaoDoPedido.set(ap.id, f.impressao)
             novas.push({ tipo: 'aprovacao', aprovacaoId: ap.id })
             this.avisa(ws.id, { tipo: 'aprovacao', aprovacao: ap })
-            passos = [...passos, { texto: f.titulo(c.argumentos), estado: 'esperando', em: agora() }]
+            passos = [
+              ...passos,
+              { texto: f.titulo(c.argumentos), estado: 'esperando', em: agora(), ferramenta: f.nome },
+            ]
           }
           const texto =
             r.texto ||

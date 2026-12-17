@@ -392,6 +392,8 @@ export interface Passo {
    * para a busca (sob demanda). Só aparece quando alguma ficou sob demanda.
    */
   kit?: { carregadas: number; sobDemanda: number }
+  /** o nome da ferramenta que o passo chamou: conta quais ferramentas os agentes usam de fato */
+  ferramenta?: string
 }
 
 /**

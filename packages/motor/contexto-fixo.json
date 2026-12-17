@@ -1,0 +1,16 @@
+{
+  "sistema": 7017,
+  "ferramentas": {
+    "arquivos": 1513,
+    "cofre": 1767,
+    "comandos": 7273,
+    "conversas": 5897,
+    "gestao": 11536,
+    "memoria": 1628,
+    "tarefas": 8725,
+    "web": 1620,
+    "wiki": 1988
+  },
+  "totalFerramentas": 41947,
+  "quantasFerramentas": 71
+}
