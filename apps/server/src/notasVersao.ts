@@ -153,6 +153,11 @@ const NOTAS: Record<string, string[]> = {
     'O notch sabe qual app está na chamada, pergunta uma vez e para de gravar quando ela acaba.',
     'Próximos passos viram tarefas do quadro, os nomes certos entram no dicionário e cada tópico das notas abre a fala de onde veio.',
   ],
+  '0.2.30': [
+    'O time se arruma sozinho: limpa as cópias de trabalho paradas e só pergunta o que é decisão, na tela Organização.',
+    'Agentes buscam no código, leem arquivos em trechos e editam só o trecho que muda.',
+    'Conectar o Datadog não trava mais o Claude Code: o app entra só com o grupo padrão de ferramentas.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
