@@ -210,6 +210,8 @@ para `rotas/` com o tempo.
 - `rotas/time.ts` (`/time/*`): trazer e levar o time lê o arquivo de novo no servidor, nunca só no
   navegador. O time do Claude Code de um repositório do GitHub (`.claude/agents`, skills, commands e
   o `CLAUDE.md`) vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time.
+- `rotas/integracoes.ts` (`/integracoes`, ADR 0057): o token da integração aparece só na resposta
+  de quando ela é criada.
 
 ## Consequências
 
