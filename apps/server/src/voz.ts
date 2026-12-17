@@ -43,7 +43,7 @@ export async function transcreve(
   m: MotorDeVoz,
   audio: Uint8Array,
   mime: string,
-  o: { nomes?: string[]; busca?: typeof fetch; prazoMs?: number } = {},
+  o: { nomes?: string[]; contexto?: string; busca?: typeof fetch; prazoMs?: number } = {},
 ): Promise<string | null> {
   const form = new FormData()
   const ext = /ogg/.test(mime)
@@ -58,8 +58,13 @@ export async function transcreve(
   form.append('file', new Blob([audio], { type: mime }), `voz.${ext}`)
   form.append('model', m.modelo)
   form.append('response_format', 'json')
-  // os nomes do time (agentes, pessoas, canais) ajudam o motor a escrever certo
-  if (o.nomes?.length) form.append('prompt', o.nomes.slice(0, 60).join(', '))
+  // os nomes do time (agentes, pessoas, canais) ajudam o motor a escrever certo, e o fim do que foi
+  // dito antes dá o contexto (e a língua) para a frase que continua
+  const prompt = [o.nomes?.length ? `${o.nomes.slice(0, 60).join(', ')}.` : '', o.contexto ?? '']
+    .filter(Boolean)
+    .join(' ')
+    .slice(-800)
+  if (prompt) form.append('prompt', prompt)
   const r = await (o.busca ?? fetch)(`${m.url}/audio/transcriptions`, {
     method: 'POST',
     headers: m.chave ? { authorization: `Bearer ${m.chave}` } : {},

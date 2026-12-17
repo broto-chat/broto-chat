@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { codificaWav, Fatiador, insereDitado, juntaDitos, Reamostrador } from './ditado'
+import { codificaWav, Fatiador, insereDitado, juntaDitos, pausaParaFechar, Reamostrador } from './ditado'
 
 test('o WAV do ditado é PCM de 16 bits, mono, com as amostras limitadas', () => {
   const wav = codificaWav(new Float32Array([0, 0.5, -1, 2]), 16000)
@@ -133,4 +133,29 @@ test('o reamostrador leva 48 kHz para 16 kHz aos pedaços, sem perder amostra', 
   for (let i = 0; i < 44100; i += 4096) n2 += r2.empurra(new Float32Array(Math.min(4096, 44100 - i))).length
   expect(Math.abs(n2 - 16000)).toBeLessThanOrEqual(1)
   expect(juntaDitos([' Bom dia ', '', 'tudo bem?'])).toBe('Bom dia tudo bem?')
+})
+
+test('corte adaptativo das reuniões: falas curtas com pausa curta ficam juntas; pausa longa fecha', () => {
+  const f = new Fatiador({ pausaMs: 600, minimoMs: 3000, alvoMs: 20_000, maximoMs: 25_000 })
+  const x = som([
+    ['fala', 1000],
+    ['quieto', 700],
+    ['fala', 1200],
+    ['quieto', 800],
+    ['fala', 1500],
+    ['quieto', 3000],
+  ])
+  const trechos: Float32Array[] = []
+  for (let i = 0; i < x.length; i += 2048) trechos.push(...f.empurra(x.subarray(i, i + 2048)))
+  // as três falas viram um trecho só (contexto para o motor de voz), fechado pela pausa longa
+  expect(trechos).toHaveLength(1)
+  expect(ms(trechos[0] as Float32Array)).toBeGreaterThanOrEqual(5000)
+})
+
+test('a pausa exigida cai conforme o trecho cresce', () => {
+  // 600 ms = 20 quadros de 30 ms; mínimo 100 quadros (3 s), alvo 667 (20 s)
+  expect(pausaParaFechar(50, 20, 100, 667)).toBe(60)
+  expect(pausaParaFechar(100, 20, 100, 667)).toBe(40)
+  expect(pausaParaFechar(667, 20, 100, 667)).toBe(10)
+  expect(pausaParaFechar(50, 20, 0, 0)).toBe(20)
 })

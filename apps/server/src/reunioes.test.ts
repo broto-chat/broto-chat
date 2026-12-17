@@ -217,6 +217,24 @@ describe('uma reunião do começo ao resumo', () => {
     expect(existsSync(join(dir, 'reunioes', r.id))).toBe(false)
   })
 
+  test('refazer a transcrição usa o áudio guardado e troca os trechos', async () => {
+    const r = (await (await pede('POST', '', { titulo: 'Reunião de 16/12, 16:00' })).json()) as Reuniao
+    ouvidos.length = 0
+    await fala(r.id, 'outros', 0, 3000, 'Fechamos em marco.')
+    await fala(r.id, 'eu', 3500, 5000, 'Perfeito.')
+    await pede('POST', `/${r.id}/termina`)
+    await espera(r.id, 'pronta')
+    // o motor agora entende melhor; legenda-fantasma no meio sai
+    ouvidos.push('Fechamos em março.', 'Perfeito, combinado.')
+    expect((await pede('POST', `/${r.id}/retranscreve`)).status).toBe(202)
+    for (let i = 0; i < 200 && banco.trechosDa(r.id)[0]?.texto !== 'Fechamos em março.'; i++)
+      await Bun.sleep(5)
+    expect(banco.trechosDa(r.id).map((t) => [t.quem, t.texto])).toEqual([
+      ['outros', 'Fechamos em março.'],
+      ['eu', 'Perfeito, combinado.'],
+    ])
+  })
+
   test('com IA, o resumo vem do agente principal e o título automático é trocado', async () => {
     const principal = banco.workspace(ws)?.ajustes.principalId as string
     banco.atualizaAgente(principal, { provedor: 'anthropic', modelo: 'claude-x' })
@@ -314,7 +332,7 @@ describe('uma reunião do começo ao resumo', () => {
 
   test('lista só as da pessoa, e apagar leva os trechos junto', async () => {
     const minhas = (await (await pede('GET', '')).json()) as Reuniao[]
-    expect(minhas).toHaveLength(3)
+    expect(minhas).toHaveLength(4)
     expect((await (await pede('GET', '', undefined, cookieBeto)).json()) as Reuniao[]).toHaveLength(0)
     const id = minhas[1]?.id as string
     expect((await pede('DELETE', `/${id}`)).status).toBe(204)

@@ -124,6 +124,24 @@ export interface OpcoesFatiador {
   maximoMs?: number
   /** som antes da fala que vai junto, para não comer o começo da primeira palavra */
   antesMs?: number
+  /**
+   * Corte adaptativo (reuniões): abaixo de `minimoMs` só fecha com uma pausa bem longa; daí até
+   * `alvoMs` a pausa exigida cai de `pausaMs` × 2 para `pausaMs` ÷ 2, para os cortes caírem nas
+   * pausas naturais e cada trecho levar contexto. Sem `alvoMs`, a pausa é sempre `pausaMs`.
+   */
+  minimoMs?: number
+  alvoMs?: number
+}
+
+/**
+ * A pausa (em quadros) que fecha um trecho de `quadros` quadros. Sem alvo, fixa. Com alvo: curto
+ * demais pede pausa longa (fala solta com silêncio depois ainda sai); depois cai até a metade.
+ */
+export function pausaParaFechar(quadros: number, pausa: number, minimo: number, alvo: number): number {
+  if (alvo <= 0) return pausa
+  if (quadros < minimo) return Math.max(pausa * 3, Math.round(1500 / 30))
+  const t = Math.min(1, (quadros - minimo) / Math.max(1, alvo - minimo))
+  return Math.max(4, Math.round(pausa * 2 - t * pausa * 1.5))
 }
 
 /**
@@ -135,6 +153,8 @@ export class Fatiador {
   private readonly pausa: number
   private readonly maximo: number
   private readonly antes: number
+  private readonly minimo: number
+  private readonly alvo: number
   private quadros: Float32Array[] = []
   /** posição, em amostras desde o começo, do primeiro quadro guardado */
   private base = 0
@@ -149,6 +169,8 @@ export class Fatiador {
     this.pausa = Math.round((o.pausaMs ?? 700) / 30)
     this.maximo = Math.round((o.maximoMs ?? 20_000) / 30)
     this.antes = Math.round((o.antesMs ?? 300) / 30)
+    this.minimo = Math.round((o.minimoMs ?? 0) / 30)
+    this.alvo = Math.round((o.alvoMs ?? 0) / 30)
   }
 
   /** Recebe amostras na taxa do ditado; devolve os trechos que fecharam. */
@@ -217,7 +239,9 @@ export class Fatiador {
       }
       return null
     }
-    if (this.quietos >= this.pausa) {
+    if (
+      this.quietos >= pausaParaFechar(this.quadros.length - this.quietos, this.pausa, this.minimo, this.alvo)
+    ) {
       // fecha deixando um respiro depois da última palavra
       const fim = this.quadros.length - this.quietos + Math.min(this.quietos, 7)
       const t = { audio: junta(this.quadros.slice(0, fim)), inicio: this.base }

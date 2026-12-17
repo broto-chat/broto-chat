@@ -48,8 +48,14 @@ export interface TrechoReuniao {
   texto: string
 }
 
-/** Trechos de até 15 s: curtos o bastante para a transcrição andar junto com a conversa. */
-export const TRECHO_REUNIAO_MAXIMO_MS = 15_000
+/**
+ * Os trechos das reuniões: no mínimo 3 s (palavra solta perde o contexto e o motor de voz erra
+ * mais), mirando 20 s, no máximo 25 s. Cortados nas pausas naturais, cada vez mais curtas conforme
+ * o trecho cresce.
+ */
+export const TRECHO_REUNIAO_MINIMO_MS = 3000
+export const TRECHO_REUNIAO_ALVO_MS = 20_000
+export const TRECHO_REUNIAO_MAXIMO_MS = 25_000
 /** Reunião mais longa que isso para de gravar sozinha. */
 export const REUNIAO_MAXIMA_MS = 4 * 60 * 60_000
 

@@ -50,7 +50,7 @@ describe('qual motor transcreve', () => {
     ).toBe('Resuma o dia')
     const f = form as unknown as FormData
     expect(f.get('model')).toBe('whisper-1')
-    expect(f.get('prompt')).toBe('Seiva, geral')
+    expect(f.get('prompt')).toBe('Seiva, geral.')
     expect((f.get('file') as File).name).toBe('voz.webm')
     expect(auth).toBe('Bearer k')
     const vazio = (async () => Response.json({ text: '' })) as unknown as typeof fetch

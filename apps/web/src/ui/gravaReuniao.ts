@@ -1,4 +1,11 @@
-import { type LadoDaFala, REUNIAO_MAXIMA_MS, type Reuniao, TRECHO_REUNIAO_MAXIMO_MS } from '@broto/tipos'
+import {
+  type LadoDaFala,
+  REUNIAO_MAXIMA_MS,
+  type Reuniao,
+  TRECHO_REUNIAO_ALVO_MS,
+  TRECHO_REUNIAO_MAXIMO_MS,
+  TRECHO_REUNIAO_MINIMO_MS,
+} from '@broto/tipos'
 import { useSyncExternalStore } from 'react'
 import { api, ErroApi } from '../api'
 import { ouveAvisos } from '../store'
@@ -40,6 +47,16 @@ interface Lado {
   /** amostras desde o começo da reunião em que este fluxo começou (o som religado começa depois) */
   deslocamento: number
 }
+
+/** O cortador de cada lado da reunião: corte adaptativo, com 600 ms de som antes da fala. */
+const novoFatiador = () =>
+  new Fatiador({
+    pausaMs: 600,
+    antesMs: 600,
+    minimoMs: TRECHO_REUNIAO_MINIMO_MS,
+    alvoMs: TRECHO_REUNIAO_ALVO_MS,
+    maximoMs: TRECHO_REUNIAO_MAXIMO_MS,
+  })
 
 interface ItemDaFila {
   id: string
@@ -162,7 +179,7 @@ async function liga(quem: LadoDaFala, stream: MediaStream) {
   const l: Lado = {
     fecha: () => {},
     reamostrador: null,
-    fatiador: new Fatiador({ pausaMs: 600, maximoMs: TRECHO_REUNIAO_MAXIMO_MS }),
+    fatiador: novoFatiador(),
     // o que ainda não foi enviado do fluxo anterior continua na fila
     fila: antes?.fila ?? [],
     enviando: antes?.enviando ?? false,
@@ -253,7 +270,7 @@ function ligaNativo(fone: boolean) {
   const l: Lado = {
     fecha: () => {},
     reamostrador: null,
-    fatiador: new Fatiador({ pausaMs: 600, maximoMs: TRECHO_REUNIAO_MAXIMO_MS }),
+    fatiador: novoFatiador(),
     fila: lados.outros?.fila ?? [],
     enviando: lados.outros?.enviando ?? false,
     // os ms do ajudante contam de quando ele começou; a reunião pode ter começado antes
