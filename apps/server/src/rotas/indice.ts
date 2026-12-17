@@ -7,6 +7,7 @@ import { rotas as erros } from './erros'
 import { rotas as notas } from './notas'
 import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
+import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
 import { rotas as tarefas } from './tarefas'
 import { rotas as uso } from './uso'
@@ -22,6 +23,7 @@ export const AREAS: Area[] = [
   notas,
   pessoas,
   preferencias,
+  provedores,
   push,
   tarefas,
   uso,
