@@ -166,6 +166,7 @@ import {
   pessoaDoPedido,
 } from './auth'
 import { avisoVisivel, entregaVisivel, MUDA_VISAO, type VisaoDoAviso } from './avisoVisivel'
+import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
@@ -308,20 +309,6 @@ const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::
 
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
-
-const SEGREDOS = [
-  'ANTHROPIC_API_KEY',
-  'OPENAI_API_KEY',
-  'OPENAI_BASE_URL',
-  'OLLAMA_URL',
-  // transcrição das mensagens de voz (ADR 0077): sem estes, usa a conta OpenAI ou Groq acima
-  'VOZ_URL',
-  'VOZ_API_KEY',
-  'VOZ_MODELO',
-  // busca na web dos agentes (ADR 0074): sem nenhum dos dois, vai pelo DuckDuckGo
-  'BRAVE_API_KEY',
-  'SEARXNG_URL',
-] as const
 
 const nome = z.string().trim().min(1).max(80)
 
@@ -1560,30 +1547,6 @@ export function criaApp(d: Dependencias) {
     return c.json(w, 201)
   })
 
-  // ---- convites: o link é público (mostra de quem é); aceitar pede conta
-
-  app.get('/api/convite/:token', (c) => {
-    const cv = db.convitePorToken(c.req.param('token'))
-    if (!cv) throw new ErroPedido(404, 'Este convite já foi usado ou foi cancelado.')
-    const ws = db.workspace(cv.workspaceId)
-    return c.json({ workspace: ws?.nome ?? '', email: cv.email, cargo: cv.cargo })
-  })
-
-  app.post('/api/convite/:token/aceitar', (c) => {
-    const p = eu(c)
-    const cv = db.aceitaConvite(c.req.param('token'), p.id)
-    if (!cv) throw new ErroPedido(404, 'Este convite já foi usado ou foi cancelado.')
-    db.registra({
-      workspaceId: cv.workspaceId,
-      tipo: 'pessoa.entrou',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `${p.nome} entrou no workspace`,
-      dados: { conviteId: cv.id },
-    })
-    return c.json({ workspaceId: cv.workspaceId, workspaces: db.workspacesDe(p.id) })
-  })
-
   // ---- entrar neste computador, sem senha (#356): desligado por padrão, só em loopback, com bilhete do app
 
   const bilhetes = new Bilhetes()
@@ -2296,203 +2259,6 @@ export function criaApp(d: Dependencias) {
     if (b.ajustes && 'cor' in b.ajustes && b.ajustes.cor !== (antes.ajustes.cor ?? null))
       avisa(antes.id, { tipo: 'workspace' })
     return c.json(ws)
-  })
-
-  // ---- pessoas do time e convites
-
-  w.get('/pessoas', (c) => {
-    const ws = c.get('workspace')
-    return c.json({
-      membros: db.membros(ws.id),
-      convites: permissoes(c).has('pessoas.convidar') ? db.convites(ws.id) : [],
-      email: Boolean(enviador),
-    })
-  })
-
-  w.post('/convites', async (c) => {
-    exige(c, 'pessoas.convidar')
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(
-      c,
-      z.object({ email: z.email(), cargo: z.enum(['admin', 'membro']).default('membro') }),
-    )
-    const ja = db.pessoaPorEmail(b.email)
-    if (ja && db.cargo(ws.id, ja.id)) throw new ErroPedido(409, `${ja.nome} já está no time.`)
-    const cv = db.criaConvite({ workspaceId: ws.id, email: b.email, cargo: b.cargo, criadoPor: p.id })
-    registraMudancaDaTela(c, {
-      alvoTipo: 'convite',
-      alvoId: cv.id,
-      alvoNome: cv.email,
-      acao: 'criar',
-      antes: null,
-      depois: { email: cv.email, cargo: cv.cargo },
-    })
-    const link = `${cfg.PUBLIC_URL}/convite/${cv.token}`
-    let enviado = false
-    if (enviador) {
-      await enviador({
-        para: cv.email,
-        assunto: `${p.nome} chamou você para o ${ws.nome} no broto.chat`,
-        texto: `${p.nome} chamou você para o time ${ws.nome}, onde pessoas e agentes trabalham juntos.\n\nEntre por aqui:\n${link}`,
-      })
-        .then(() => {
-          enviado = true
-        })
-        .catch((e) => log.error('convite', { erro: descreveErro(e) }))
-    }
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'pessoa.convidada',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `Convidou ${cv.email}`,
-      dados: { conviteId: cv.id },
-    })
-    return c.json({ convite: cv, link, enviado }, 201)
-  })
-
-  w.delete('/convites/:id', (c) => {
-    exige(c, 'pessoas.convidar')
-    db.apagaConvite(c.get('workspace').id, c.req.param('id'))
-    return c.json({ ok: true })
-  })
-
-  w.patch('/membros/:id', async (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(
-      c,
-      z.object({
-        cargo: z.enum(['dono', 'admin', 'membro']).optional(),
-        cargos: z.array(z.string().max(60)).max(50).optional(),
-        setores: z.array(z.string().max(60)).max(200).optional(),
-        escopo: z.enum(['tudo', 'setores', 'proprio']).nullable().optional(),
-      }),
-    )
-    const alvo = c.req.param('id')
-    const atual = db.cargo(ws.id, alvo)
-    if (!atual) throw new ErroPedido(404, 'Essa pessoa não está no time.')
-    if (b.setores !== undefined || b.escopo !== undefined) {
-      exige(c, 'pessoas.gerenciar')
-      const daqui = new Set(db.setores(ws.id).map((s) => s.id))
-      if (b.setores?.some((id) => !daqui.has(id))) throw new ErroPedido(404, 'Setor não encontrado.')
-      const antes = db.membro(ws.id, alvo)
-      const visao = {
-        ...(b.setores !== undefined ? { setores: b.setores } : {}),
-        ...(b.escopo !== undefined ? { escopo: b.escopo } : {}),
-      }
-      db.mudaVisaoDoMembro(ws.id, alvo, visao)
-      if (antes)
-        registraMudancaDaTela(c, {
-          alvoTipo: 'pessoa',
-          alvoId: alvo,
-          alvoNome: antes.nome,
-          acao: 'alterar',
-          antes: Object.fromEntries(Object.keys(visao).map((k) => [k, antes[k as keyof typeof visao]])),
-          depois: visao,
-        })
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'pessoa.visao',
-        atorTipo: 'pessoa',
-        atorId: p.id,
-        resumo: `Mudou o que ${db.pessoa(alvo)?.nome ?? 'alguém'} vê`,
-        dados: { pessoaId: alvo, antes: { setores: antes?.setores, escopo: antes?.escopo } },
-      })
-      avisa(ws.id, { tipo: 'membros' })
-    }
-    if (b.cargos) {
-      exige(c, 'pessoas.gerenciar')
-      const meus = permissoes(c)
-      const daqui = db.cargosTime(ws.id)
-      const antes = db.membro(ws.id, alvo)?.cargos ?? []
-      for (const id of b.cargos) {
-        const ct = daqui.find((x) => x.id === id)
-        if (!ct) throw new ErroPedido(404, 'Cargo não encontrado.')
-        if (!antes.includes(id) && ct.permissoes.some((x) => !meus.has(x)))
-          throw new ErroPedido(403, `O cargo ${ct.nome} dá coisas que você não pode dar.`)
-      }
-      db.mudaCargosDoMembro(ws.id, alvo, b.cargos)
-      registraMudancaDaTela(c, {
-        alvoTipo: 'pessoa',
-        alvoId: alvo,
-        alvoNome: db.pessoa(alvo)?.nome ?? '',
-        acao: 'alterar',
-        antes: { cargos: antes },
-        depois: { cargos: b.cargos },
-      })
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'pessoa.cargo',
-        atorTipo: 'pessoa',
-        atorId: p.id,
-        resumo: `Mudou os cargos de ${db.pessoa(alvo)?.nome ?? 'alguém'}`,
-        dados: { pessoaId: alvo, antes },
-      })
-      avisa(ws.id, { tipo: 'membros' })
-    }
-    if (!b.cargo || b.cargo === atual) return c.json(db.membros(ws.id))
-    if (c.get('cargo') !== 'dono') throw new ErroPedido(403, 'Só quem é dono muda o papel das pessoas.')
-    if (
-      atual === 'dono' &&
-      b.cargo !== 'dono' &&
-      db.membros(ws.id).filter((m) => m.cargo === 'dono').length < 2
-    )
-      throw new ErroPedido(409, 'O time precisa de pelo menos um dono.')
-    db.mudaCargo(ws.id, alvo, b.cargo)
-    registraMudancaDaTela(c, {
-      alvoTipo: 'pessoa',
-      alvoId: alvo,
-      alvoNome: db.pessoa(alvo)?.nome ?? '',
-      acao: 'alterar',
-      antes: { cargo: atual },
-      depois: { cargo: b.cargo },
-    })
-    avisa(ws.id, { tipo: 'membros' })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'pessoa.cargo',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `Mudou ${db.pessoa(alvo)?.nome ?? 'alguém'} para ${b.cargo}`,
-      dados: { pessoaId: alvo, antes: atual },
-    })
-    return c.json(db.membros(ws.id))
-  })
-
-  w.delete('/membros/:id', (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const alvo = c.req.param('id')
-    // sair do time é sempre possível; tirar outra pessoa é para donos e admins
-    if (alvo !== p.id) exige(c, 'pessoas.gerenciar')
-    const atual = db.cargo(ws.id, alvo)
-    if (!atual) throw new ErroPedido(404, 'Essa pessoa não está no time.')
-    if (atual === 'dono' && c.get('cargo') !== 'dono' && alvo !== p.id)
-      throw new ErroPedido(403, 'Só um dono tira outro dono.')
-    if (atual === 'dono' && db.membros(ws.id).filter((m) => m.cargo === 'dono').length < 2)
-      throw new ErroPedido(409, 'O time precisa de pelo menos um dono. Passe a posse antes de sair.')
-    const saiu = db.membro(ws.id, alvo)
-    db.removeMembro(ws.id, alvo)
-    if (saiu)
-      registraMudancaDaTela(c, {
-        alvoTipo: 'pessoa',
-        alvoId: alvo,
-        alvoNome: saiu.nome,
-        acao: 'apagar',
-        antes: { ...saiu },
-        depois: { removida: true },
-      })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'pessoa.saiu',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: alvo === p.id ? `${p.nome} saiu do time` : `Tirou ${db.pessoa(alvo)?.nome ?? 'alguém'} do time`,
-      dados: { pessoaId: alvo },
-    })
-    return c.json({ ok: true })
   })
 
   // ---- exportar tudo (backup) e apagar o workspace
@@ -7359,64 +7125,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
-  // ---- provedores e segredos
-
-  w.get('/provedores', async (c) => {
-    const ws = c.get('workspace')
-    const guardados = db.nomesDeSegredos(ws.id)
-    const ollamaUrl = chaves.get(`${ws.id}:OLLAMA_URL`) || cfg.OLLAMA_URL
-    const ollama = await fetch(`${ollamaUrl}/api/tags`, { signal: AbortSignal.timeout(800) })
-      .then((r) => (r.ok ? (r.json() as Promise<{ models?: { name: string }[] }>) : null))
-      .catch(() => null)
-    const claude = Bun.which(cfg.CLAUDE_BIN)
-    return c.json({
-      segredos: SEGREDOS.map((n) => ({
-        nome: n,
-        guardado: guardados.includes(n),
-        noAmbiente: Boolean(ambiente[n]),
-      })),
-      ollama: { url: ollamaUrl, ligado: Boolean(ollama), modelos: ollama?.models?.map((m) => m.name) ?? [] },
-      claudeCode: { instalado: Boolean(claude) },
-    })
-  })
-
-  w.put('/segredos/:nome', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const n = c.req.param('nome')
-    if (!SEGREDOS.includes(n as (typeof SEGREDOS)[number])) throw new ErroPedido(400, 'Segredo desconhecido.')
-    const b = await corpo(c, z.object({ valor: z.string().trim().min(1).max(2000) }))
-    db.guardaSegredo(ws.id, n, await cifra.cifra(b.valor))
-    await carregaChaves(ws.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'segredo.salvo',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Salvou ${n}`,
-      dados: {},
-    })
-    return c.json({ ok: true })
-  })
-
-  w.delete('/segredos/:nome', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const n = c.req.param('nome')
-    if (!SEGREDOS.includes(n as (typeof SEGREDOS)[number])) throw new ErroPedido(400, 'Segredo desconhecido.')
-    db.apagaSegredo(ws.id, n)
-    await carregaChaves(ws.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'segredo.apagado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Apagou ${n}`,
-      dados: {},
-    })
-    return c.json({ ok: true })
-  })
-
   // ---- equipe: setores, cargos do time, mudanças em lote, mapa e uso por pessoa
 
   const esquemaSetor = z.object({
@@ -8058,6 +7766,10 @@ export function criaApp(d: Dependencias) {
     motor,
     eu,
     buscaAuditoria: d.fetch ?? fetch,
+    enviador,
+    chaves,
+    carregaChaves,
+    ambiente,
     ...permissoesDoPedido,
   })
 

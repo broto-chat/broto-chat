@@ -103,6 +103,10 @@ comentário:
   vão como texto para não rodarem nada; sem extensão conhecida, vai como texto só se o conteúdo for
   texto, senão como binário para baixar; o nome vai com a extensão, para o arquivo baixado não
   virar "arquivo" sem tipo.
+- `chaves.ts` (`SEGREDOS`) e `chaves`, `carregaChaves`, `ambiente` no `Contexto`: os segredos do
+  workspace que o cofre de chaves aceita. Sem `VOZ_*`, a transcrição das mensagens de voz usa a
+  conta OpenAI ou Groq (ADR 0077); sem `BRAVE_API_KEY` nem `SEARXNG_URL`, a busca na web dos
+  agentes vai pelo DuckDuckGo (ADR 0074). As chaves decifradas ficam só em memória.
 
 ### Como o registro acha os arquivos
 
@@ -167,6 +171,10 @@ para `rotas/` com o tempo.
 - `rotas/auditoria.ts`: a lista lê mais do que mostra, porque no escopo restrito parte dos eventos
   fica de fora. A exportação leva os eventos do período pedido, no escopo de quem pede, sem
   segredos.
+- `rotas/convites.ts` (`/api/convite/*` e `/convites`): o link do convite é público e mostra de
+  quem é; aceitar pede conta. O limite por IP de `/api/convite/*` continua global, em `app.ts`.
+- `rotas/pessoas.ts` (`/pessoas` e `/membros`): sair do time é sempre possível; tirar outra pessoa
+  é para donos e admins.
 
 ## Consequências
 

@@ -4,6 +4,7 @@ import type { Motor } from '@broto/motor'
 import type { Aviso, Id, Pessoa } from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
+import type { Enviador } from '../email'
 import type { Log, RegistroErros } from '../observabilidade'
 import type { Vars } from './pedido'
 import type { criaPermissoes } from './permissoes'
@@ -24,6 +25,10 @@ export interface Contexto extends Permissoes {
   motor: Motor
   eu: (c: Context) => Pessoa
   buscaAuditoria: typeof fetch
+  enviador: Enviador | null
+  chaves: Map<string, string>
+  carregaChaves: (ws: Id) => Promise<void>
+  ambiente: Record<string, string | undefined>
 }
 
 export type Area = (ctx: Contexto) => void
