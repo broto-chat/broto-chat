@@ -20,6 +20,20 @@ export const PERMITIDO: Record<string, string[]> = {
   'apps/broto': ['apps/maquina', 'packages/tipos', 'packages/config'],
 }
 
+export const SO_IMPORTA: { arquivos: RegExp; pode: string[]; quem: string }[] = [
+  {
+    arquivos: /^apps\/desktop\/src\/preload[^/]*\.ts$/,
+    pode: ['electron', '@broto/tipos'],
+    quem: 'preload do app de computador',
+  },
+]
+
+const restricaoDe = (arquivo: string) =>
+  arquivo.endsWith('.test.ts') ? undefined : SO_IMPORTA.find((r) => r.arquivos.test(arquivo))
+
+const podeImportar = (pode: string[], especificador: string) =>
+  pode.some((p) => especificador === p || especificador.startsWith(`${p}/`))
+
 // Exceções conhecidas, arquivo importado por arquivo. Cada uma precisa de motivo e de issue para sair.
 export interface Excecao {
   de: string
@@ -97,11 +111,22 @@ export function verificar(arquivo: string, texto: string): Violacao[] {
   const origem = workspaceDe(arquivo)
   if (!origem) return []
   const permitidos = PERMITIDO[origem]
+  const restricao = restricaoDe(arquivo)
   const violacoes: Violacao[] = []
   texto.split('\n').forEach((linha, i) => {
     const m = IMPORT.exec(linha)
     const especificador = m?.[1] ?? m?.[2] ?? m?.[3]
     if (!especificador) return
+    if (restricao) {
+      if (!podeImportar(restricao.pode, especificador))
+        violacoes.push({
+          arquivo,
+          linha: i + 1,
+          importa: especificador,
+          destino: `${restricao.quem} só importa ${restricao.pode.join(' e ')}`,
+        })
+      return
+    }
     const caminho = destinoDe(arquivo, especificador)
     if (!caminho) return
     // package.json (versão) pode ser lido de qualquer lugar.

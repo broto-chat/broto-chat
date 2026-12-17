@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { EXCECOES, type Excecao, excecoesVencidas } from './fronteiras'
+import { EXCECOES, type Excecao, excecoesVencidas, verificar } from './fronteiras'
 
 const excecao = (ate: string): Excecao => ({
   de: 'apps/server/src/a.test.ts',
@@ -28,5 +28,41 @@ describe('exceções com validade', () => {
 
   test('toda exceção da lista tem data ISO', () => {
     expect(excecoesVencidas(EXCECOES, '0000-01-01')).toEqual([])
+  })
+})
+
+describe('preload do app de computador', () => {
+  const preload = 'apps/desktop/src/preloadNotch.ts'
+
+  test('importa electron e @broto/tipos', () => {
+    const texto = [
+      "import { contextBridge, ipcRenderer } from 'electron'",
+      "import type { Notch } from '@broto/tipos'",
+      "import { voz } from '@broto/tipos/voz'",
+    ].join('\n')
+    expect(verificar(preload, texto)).toEqual([])
+  })
+
+  test('qualquer outra coisa é violação, mesmo o que o resto do app pode importar', () => {
+    const texto = [
+      "import { config } from '@broto/config'",
+      "import { canais } from './canais'",
+      "import { join } from 'node:path'",
+      "const fs = require('node:fs')",
+    ].join('\n')
+    expect(verificar(preload, texto).map((v) => [v.linha, v.importa])).toEqual([
+      [1, '@broto/config'],
+      [2, './canais'],
+      [3, 'node:path'],
+      [4, 'node:fs'],
+    ])
+    expect(verificar(preload, "import { x } from './canais'")[0]?.destino).toContain(
+      'preload do app de computador só importa electron e @broto/tipos',
+    )
+  })
+
+  test('o resto do app de computador segue a tabela de sempre', () => {
+    expect(verificar('apps/desktop/src/main.ts', "import { config } from '@broto/config'")).toEqual([])
+    expect(verificar('apps/desktop/src/preloadNotch.test.ts', "import { x } from './canais'")).toEqual([])
   })
 })
