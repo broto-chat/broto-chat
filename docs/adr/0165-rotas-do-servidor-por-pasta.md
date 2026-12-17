@@ -97,6 +97,12 @@ comentário:
   todo). `notasDoEscopo` dá as notas de setor só a quem vê o setor. `eventoNoEscopo` mostra na
   auditoria o que a pessoa fez e o que envolve um agente que ela vê.
 - `registraMudancaDaTela` põe a mudança feita na tela no mesmo histórico das do braço direito.
+- `http/arquivo.ts` (`nomeDeAnexo`, `tipoDeAnexo`, `cabecalhosDeArquivo`): o nome guardado perde a
+  pasta, os caracteres de controle e os que o Windows não aceita, e fica em até 120 caracteres. O
+  tipo gravado é o do navegador quando parece um tipo, senão o da extensão. Na volta, HTML e SVG
+  vão como texto para não rodarem nada; sem extensão conhecida, vai como texto só se o conteúdo for
+  texto, senão como binário para baixar; o nome vai com a extensão, para o arquivo baixado não
+  virar "arquivo" sem tipo.
 
 ### Como o registro acha os arquivos
 
