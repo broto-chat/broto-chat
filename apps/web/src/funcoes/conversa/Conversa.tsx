@@ -25,6 +25,7 @@ import { useDepois, useRelogio } from '../../ganchos/tempo'
 import { Broto, reage } from '../../primitivas/Broto'
 import { CartaoComPonteiro } from '../../primitivas/CartaoComPonteiro'
 import { Icone } from '../../primitivas/Icone'
+import { BaixarConversa } from './BaixarConversa'
 import { CampoRascunho } from './CampoRascunho'
 import { AguardandoRespostas, Bolha, PrecisaDeVoce, precisaSeparador, Separador } from './Chat'
 import { fundoDe } from './fundoConversa'
@@ -35,6 +36,7 @@ import { PainelAgente, PainelCanal } from './PainelAgente'
 import { ResumoDeVolta } from './ResumoDeVolta'
 import { SeletorFundo, useFundos } from './SeletorFundo'
 import { sugestoesPara } from './sugestoes'
+import { VozNaConversa } from './voz/VozNaConversa'
 
 const memoriaDeRota = import.meta.env.VITE_ROTA === 'memoria'
 
@@ -417,6 +419,7 @@ export function Conversa({
           />
         )}
         {busca === null && <SeletorFundo ws={ws} conversaId={id} cor={corDoFundo} />}
+        {busca === null && agente && <VozNaConversa ws={ws} conversaId={id} agente={agente} />}
         <div
           className="lugar-area fundo-conversa"
           data-fundo={fundoDe(fundos, id)}
@@ -791,53 +794,5 @@ function AgendadasDaConversa({
         </li>
       ))}
     </ul>
-  )
-}
-
-function BaixarConversa({
-  ws,
-  conversaId,
-  threadId,
-  vazia,
-  className,
-  rotulo,
-  tamanho,
-}: {
-  ws: string
-  conversaId: string
-  threadId: string | null
-  vazia: boolean
-  className: string
-  rotulo: string
-  tamanho: number
-}) {
-  const [falhou, setFalhou] = useState(false)
-  const [baixando, setBaixando] = useState(false)
-  const dica = vazia ? 'Nada para baixar ainda' : rotulo
-  return (
-    <>
-      <button
-        type="button"
-        className={className}
-        aria-label={dica}
-        title={dica}
-        disabled={vazia || baixando}
-        onClick={() => {
-          setFalhou(false)
-          setBaixando(true)
-          api
-            .baixaConversa(ws, conversaId, threadId ?? undefined)
-            .catch(() => setFalhou(true))
-            .finally(() => setBaixando(false))
-        }}
-      >
-        <Icone nome="download" tamanho={tamanho} />
-      </button>
-      {falhou && (
-        <span className="exporta-erro" role="alert">
-          Não deu para baixar. Tente de novo.
-        </span>
-      )}
-    </>
   )
 }

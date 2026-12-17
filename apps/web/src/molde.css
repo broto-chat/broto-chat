@@ -4509,6 +4509,82 @@ button.painel-linha {
 .busca-conversa-abre:disabled {
   opacity: 0.35;
 }
+.busca-conversa-abre.voz-conversa-abre {
+  right: 122px;
+}
+.barra-voz {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 180px);
+  padding: 5px 6px 5px 6px;
+  border-radius: var(--raio-pilula, 999px);
+  border: 1px solid var(--linha);
+  background: color-mix(in srgb, var(--elevada) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--moldura) 45%, transparent);
+  transform: translateX(-50%);
+  animation: barra-voz-entra var(--duracao-entra) var(--curva-sai) both;
+}
+@keyframes barra-voz-entra {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(calc(var(--desloca-entra) * -1)) scale(var(--escala-entra));
+  }
+}
+.barra-voz-broto {
+  display: grid;
+  place-items: center;
+}
+.barra-voz-nivel {
+  --nivel: 0;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ao-vivo);
+  opacity: calc(0.35 + var(--nivel) * 0.65);
+  transform: scale(calc(1 + var(--nivel) * 1.4));
+  transition: transform var(--duracao-rapido) linear;
+}
+.estado-falando .barra-voz-nivel,
+.estado-pensando .barra-voz-nivel,
+.estado-entendendo .barra-voz-nivel {
+  background: var(--texto-fraco);
+}
+.barra-voz-estado {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.barra-voz-botao {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--raio-pilula, 999px);
+  background: color-mix(in srgb, var(--texto) 6%, transparent);
+  color: var(--texto-suave);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.barra-voz-botao:hover {
+  background: color-mix(in srgb, var(--texto) 11%, transparent);
+  color: var(--texto);
+}
+.barra-voz-modo[aria-pressed="true"] {
+  color: var(--texto);
+}
 .topo-botao-32 {
   width: 32px;
   height: 32px;
