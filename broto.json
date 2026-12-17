@@ -124,6 +124,22 @@
       "padrao": "(TODO|FIXME|XXX)([^A-Za-z]|$)",
       "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts"],
       "mensagem": "TODO no código não tem dono e fica velho. Abra uma issue e tire o comentário, ou resolva agora."
+    },
+    {
+      "id": "sem-comentario",
+      "padrao": "^[[:space:]]*(//|/\\*)|[[:space:]]//[[:space:]]|\\{/\\*",
+      "arquivos": [
+        "apps/*.ts",
+        "apps/*.tsx",
+        "apps/*.css",
+        "packages/*.ts",
+        "packages/*.tsx",
+        "packages/*.css",
+        "scripts/*.ts",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "Sem comentário no código: ele envelhece e vira justificativa para remendo. O que o nome não diz vai para um nome melhor; a regra de negócio, para docs/; a decisão, para um ADR; o que não pode quebrar, para um teste ou uma regra no broto.json."
     }
   ],
   "mapa": "docs/mapa-de-funcoes.json",
