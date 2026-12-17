@@ -3245,6 +3245,7 @@ export function criaApp(d: Dependencias) {
     central,
     avisoRotinaGithub,
     disco: d.disco,
+    travaDeDisco,
     ...permissoesDoPedido,
   })
 

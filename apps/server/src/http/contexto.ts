@@ -14,6 +14,7 @@ import type { Log, RegistroErros } from '../observabilidade'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
+import type { TravaDeDisco } from '../travaDeDisco'
 import type { MotorEscolhido } from '../voz'
 import type { VozLocal } from '../vozLocal'
 import type { Vars } from './pedido'
@@ -64,6 +65,7 @@ export interface Contexto extends Permissoes {
   central: Central
   avisoRotinaGithub: (r: Rotina, repo: string) => string
   disco: typeof lerDisco | undefined
+  travaDeDisco: TravaDeDisco
 }
 
 export type Area = (ctx: Contexto) => unknown
