@@ -12,6 +12,7 @@ import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
 import type { Relogios } from '../relogios'
+import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
 import type { VozLocal } from '../vozLocal'
 import type { Vars } from './pedido'
@@ -56,6 +57,7 @@ export interface Contexto extends Permissoes {
   txt: ((nome: string) => Promise<string[][]>) | undefined
   central: Central
   avisoRotinaGithub: (r: Rotina, repo: string) => string
+  disco: typeof lerDisco | undefined
 }
 
 export type Area = (ctx: Contexto) => unknown

@@ -296,6 +296,45 @@ para `rotas/` com o tempo.
   do agente vê (#662). Salvar a execução como habilidade (#996) cria uma proposta, que a pessoa
   revisa e ativa, com a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como
   se não existisse.
+- `rotas/caixa.ts` (`/inicio`, `/caixa/*`, `/operacao/*`, `/servidor/saude` e `/resumo/*`): o
+  início junta o que precisa da pessoa, quem trabalha e o que saiu. Os pedidos de ok que a pessoa
+  decide vêm do responsável, do setor ou da permissão; sem ninguém cuidando do agente, quem pode
+  aprovar qualquer agente vê. As propostas vão para quem gere agentes ou ajustes e para quem pediu
+  a mudança. A saúde do servidor traz versão, cópia, HTTPS, disco e as máquinas do workspace. A
+  caixa da pessoa mostra entregas, revisões e wiki só do que ela vê (#677). O painel de operação
+  traz capacidade, quem faz o quê, a fila em ordem e os contratos dos projetos; o laço de um
+  projeto traz entregas por semana, reversões, contrato e o que falta para juntar sozinho. O resumo
+  de volta (#293) só lê a caixa e guarda visita e dispensa por dispositivo: na primeira vez num
+  dispositivo não há "fora" para resumir; conversa (diretas e threads) a pessoa lê na conversa, e o
+  resumo fica no que aconteceu com o trabalho. Repetir a dispensa no mesmo dispositivo em menos de
+  1 minuto não gera outro rastro (#377).
+- `rotas/agentes.ts` (`/agentes`, `/agentes/:id/*`): cada reserva com conta precisa de uma conta
+  deste workspace, do mesmo provedor. Sem chapéu nem cor na criação, o padrão é um par que ninguém
+  usa no workspace (#888, #910), e o rosto é automático, um dos menos usados. No PATCH, os padrões
+  do esquema completo não sobrescrevem o que não veio. Autonomia é governança: cuidar do agente não
+  basta, precisa da permissão própria. Trocar de provedor solta a conta fixa, que era do outro.
+  Duplicar copia jeito, instruções, cérebro e acessos, sem memória nem conversas. As versões
+  anteriores das instruções vêm da mais nova para a mais antiga. Nenhum caminho daqui casa com
+  `/agentes/lote` (equipe) nem com `/agentes/:id/memoria*` (memórias).
+- `rotas/conversas.ts` (`/conversas/*`, `/conversa-rapida`, `/cartoes/*`, `/mensagens/*` e
+  `/anexos/:id`): nome de canal se guarda sem #, minúsculo e com hífen no lugar de espaço, e um
+  nome que já é de outro canal é recusado (#703). A conversa rápida do notch (ADR 0049) é uma por
+  pessoa e workspace, direta com a Seiva. Nos cartões (ADR 0032) a tela manda só `{acaoId}` e o
+  servidor executa o que ele gravou; repetir não repete o efeito, e aprovar não executa: leva ao
+  cartão de aprovação, com a autonomia da pessoa valendo. O escopo visível (#294) só reduz aqui;
+  ampliar passa pelo cartão (#166). O agente precisa ser deste workspace e estar na conversa; só
+  se guarda o que foge do padrão, e ninguém mexe em quem está acima (só o dono muda exceções de
+  admins e donos). Editar uma mensagem sua faz o agente que ainda não respondeu ler a versão nova.
+  A busca (ADR 0067) olha só as mensagens que a pessoa vê, com filtro de autor e de conversa.
+  Responder um cartão de opções (ADR 0064) grava a escolha uma vez e a manda ao agente como
+  mensagem da pessoa, pela mesma rota de quem escreve. Nas enquetes (ADR 0078) cada pessoa vota,
+  lista vazia tira o voto, e a enquete fecha no prazo (conferido a cada minuto e uma vez na
+  subida) ou quando todos votaram; o resultado volta ao agente como mensagem, e se a mensagem não
+  sai o cartão volta a ficar aberto. Refazer faz o agente responder de novo ao último pedido da
+  conversa ou thread. Exportar dá a conversa em Markdown, da mais antiga para a mais nova, em
+  páginas até 10 mil. Os anexos (ADR 0068) sobem antes, crus, e vão na mensagem pelo id; o corpo
+  cru impede um formulário de outro site de mandar sem pré-voo; imagem abre na tela e o resto só
+  baixa.
 
 ## Consequências
 

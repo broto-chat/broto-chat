@@ -1,10 +1,13 @@
 import type { Area } from '../http/contexto'
+import { rotas as agentes } from './agentes'
 import { rotas as aprovacoes } from './aprovacoes'
 import { rotas as auditoria } from './auditoria'
+import { rotas as caixa } from './caixa'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as conexoes } from './conexoes'
 import { rotas as contasIa } from './contasIa'
+import { rotas as conversas } from './conversas'
 import { rotas as convites } from './convites'
 import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
@@ -35,12 +38,15 @@ import { rotas as wiki } from './wiki'
 import { rotas as zeladoria } from './zeladoria'
 
 export const AREAS = [
+  agentes,
   aprovacoes,
   auditoria,
+  caixa,
   claudeCode,
   cofre,
   conexoes,
   contasIa,
+  conversas,
   convites,
   disco,
   entregas,
