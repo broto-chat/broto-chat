@@ -27,6 +27,7 @@ import { PaginaComNav } from '../ui/Pagina'
 import { AutonomiaSecao } from './AutonomiaSecao'
 import { useAjustaWorkspace } from './ajustes/ajustaWorkspace'
 import { buscaAjustes } from './ajustes/indiceDeAjustes'
+import { OndeRoda } from './ajustes/OndeRoda'
 import { PadroesDosAgentes } from './ajustes/PadroesDosAgentes'
 import { VisaoGeral } from './ajustes/VisaoGeral'
 import { AppsSecao } from './apps/Hub'
@@ -156,17 +157,14 @@ export function Ajustes({
       grupos={[
         // no app de computador: a seção do próprio computador
         ...GRUPOS,
-        ...(comServidor
-          ? [{ titulo: 'Servidor', itens: [['servidor', 'Servidor', 'chip']] as [string, string, string][] }]
-          : []),
-        ...(ponteDoApp()
-          ? [
-              {
-                titulo: 'Este computador',
-                itens: [['computador', 'Este computador', 'computador']] as [string, string, string][],
-              },
-            ]
-          : []),
+        {
+          titulo: 'Onde roda',
+          itens: [
+            ['onde', 'Onde o broto roda', 'globo'],
+            ...(comServidor ? [['servidor', 'Servidor', 'chip']] : []),
+            ...(ponteDoApp() ? [['computador', 'Este computador', 'computador']] : []),
+          ] as [string, string, string][],
+        },
       ]
         .map((g) => ({
           ...(g.titulo ? { titulo: g.titulo } : {}),
@@ -193,6 +191,7 @@ export function Ajustes({
             {secao === 'notificacoes' && <NotificacoesSecao />}
             {secao === 'claude' && <ClaudeSecao />}
             {secao === 'inicio' && <VisaoGeral />}
+            {secao === 'onde' && <OndeRoda />}
             {secao === 'geral' && <Geral />}
             {secao === 'agentes' && <PadroesDosAgentes />}
             {secao === 'autonomia' && <AutonomiaSecao />}

@@ -135,6 +135,20 @@ $('#ir-servidor').addEventListener('click', () => mostra('servidor'))
 
 // ---- nuvem
 
+// enquanto a nuvem não abre, o cartão fica à vista mas desligado, com "em breve"
+if (app.nuvemAberta)
+  app
+    .nuvemAberta()
+    .then((aberta) => {
+      if (aberta) return
+      const b = $('#op-nuvem')
+      b.disabled = true
+      b.classList.add('em-breve')
+      b.querySelector('strong').insertAdjacentHTML('beforeend', ' <em class="selo">em breve</em>')
+      b.querySelector('small').textContent = 'Ainda não abriu. Comece neste computador e leve o time depois.'
+    })
+    .catch(() => {})
+
 $('#op-nuvem').addEventListener('click', async () => {
   erro('#erro-boas', '')
   const b = $('#op-nuvem')

@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api, type Nuvens } from '../../api'
+import { vai } from '../../rota'
 import { Botao } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
 import { Icone } from '../../ui/Icone'
@@ -14,6 +15,7 @@ export function NovaNaNuvem({ ws, pronto }: { ws: string; pronto: () => void }) 
   const [chave, setChave] = useState('')
   const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [precos, setPrecos] = useState<Record<string, number>>({})
   const carrega = useCallback(
     () =>
       api
@@ -28,6 +30,16 @@ export function NovaNaNuvem({ ws, pronto }: { ws: string; pronto: () => void }) 
   useEffect(() => {
     carrega()
   }, [carrega])
+  // com a chave no cofre, o preço de cada tamanho vem do provedor
+  const comChave = nuvens?.provedores.find((x) => x.id === prov)?.temChave ?? false
+  useEffect(() => {
+    setPrecos({})
+    if (prov && comChave)
+      api
+        .precosNuvem(ws, prov)
+        .then(setPrecos)
+        .catch(() => {})
+  }, [ws, prov, comChave])
   if (!nuvens) return erro ? <p className="erro-texto">{erro}</p> : null
   const p = nuvens.provedores.find((x) => x.id === prov)
   if (!p) return null
@@ -93,8 +105,18 @@ export function NovaNaNuvem({ ws, pronto }: { ws: string; pronto: () => void }) 
       </div>
       {!nuvens.publico && (
         <p className="nova-nuvem-aviso pequeno">
-          Este servidor está num endereço local. A VPS precisa chegar até ele: rode o broto.chat com
-          PUBLIC_URL num endereço público (um domínio ou o IP da sua VPS).
+          Este servidor só é visto neste computador, e a VPS precisa chegar até ele pela internet.{' '}
+          {'brotoApp' in window ? (
+            <>
+              No app, abra{' '}
+              <button type="button" className="link-botao" onClick={() => vai(`/w/${ws}/ajustes/computador`)}>
+                Este computador › Alcançar
+              </button>{' '}
+              e escolha um endereço público.
+            </>
+          ) : (
+            <>Quem cuida do servidor precisa dar a ele um endereço público (um domínio).</>
+          )}
         </p>
       )}
       {p.temChave ? (
@@ -139,13 +161,21 @@ export function NovaNaNuvem({ ws, pronto }: { ws: string; pronto: () => void }) 
         <Escolha
           rotulo="Tamanho"
           valor={tamanho || p.tamanhos[0]?.id || ''}
-          opcoes={p.tamanhos.map((t) => ({ valor: t.id, rotulo: t.nome }))}
+          opcoes={p.tamanhos.map((t) => ({
+            valor: t.id,
+            rotulo: t.nome,
+            ...(precos[t.id] !== undefined
+              ? { sub: `US$ ${precos[t.id]?.toFixed(2).replace('.', ',')} por mês` }
+              : {}),
+          }))}
           muda={setTamanho}
         />
       </div>
       <div className="linha">
         <span className="discreto pequeno">
-          Ubuntu com tela e navegador, cobrada pela {p.nome}. Remover a máquina aqui apaga a VPS.
+          Ubuntu com tela e navegador, cobrada pela {p.nome}
+          {Object.keys(precos).length ? ' pelo preço acima, de tabela' : ''}. Remover a máquina aqui apaga a
+          VPS.
         </span>
         <span className="espaco" />
         <Botao tipo="principal" type="submit" disabled={ocupado || !p.temChave || !nuvens.publico}>

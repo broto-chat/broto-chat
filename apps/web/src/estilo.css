@@ -7304,3 +7304,65 @@ a.meta-chip:hover {
   gap: 4px;
   white-space: nowrap;
 }
+
+/* onde o broto roda: um bloco por lugar */
+.lista-onde {
+  display: grid;
+  gap: 14px;
+}
+.lista-onde > .bloco-onde {
+  margin: 0;
+}
+.bloco-onde .grupo-ajustes > button {
+  align-self: flex-start;
+}
+.bloco-onde {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+}
+.bloco-onde > header,
+.bloco-onde > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bloco-onde > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.bloco-onde > summary::-webkit-details-marker {
+  display: none;
+}
+.bloco-onde-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--elevada);
+  color: var(--texto-suave);
+}
+.bloco-onde-texto {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.bloco-onde-texto .discreto {
+  font-size: 13px;
+}
+.bloco-onde > :not(header):not(summary) {
+  margin-top: 12px;
+}
+.onde-problemas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}

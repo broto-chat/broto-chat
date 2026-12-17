@@ -28,7 +28,6 @@ import {
   rotuloApagar,
   senhaTrocada,
 } from './contaSeguranca'
-import { ParearCelularSecao } from './ParearCelularSecao'
 
 /** Uma linha de ajuste: título e explicação à esquerda, o controle à direita. */
 export function Linha({
@@ -101,6 +100,19 @@ const atualizaPessoa = (p: Awaited<ReturnType<typeof api.mudaConta>>) =>
   muda((e) => ({ conta: e.conta ? { ...e.conta, pessoa: p } : e.conta }))
 
 // ---- sua conta
+
+/** O celular agora se pareia em Onde o broto roda: aqui, só o caminho até lá. */
+function IrParaOCelular() {
+  const ws = useEstado((e) => e.ws)
+  return (
+    <p className="discreto pequeno">
+      Para entrar pelo celular, sem digitar senha:{' '}
+      <button type="button" className="link-botao" onClick={() => vai(`/w/${ws}/ajustes/onde`)}>
+        Onde o broto roda › Celular
+      </button>
+    </p>
+  )
+}
 
 /** O tema da tela: de cada pessoa, guardado neste navegador. */
 function Aparencia() {
@@ -614,7 +626,7 @@ function Sessoes() {
   )
   return (
     <>
-      <ParearCelularSecao />
+      <IrParaOCelular />
       <Aparencia />
       <section className="grupo-ajustes">
         <h3>Sessões abertas</h3>

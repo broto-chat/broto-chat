@@ -49,6 +49,7 @@ test('todo ajuste aponta para uma seção que existe', () => {
     'workspace',
     'servidor',
     'computador',
+    'onde',
   ])
   for (const a of INDICE_DE_AJUSTES) expect(secoes.has(a.caminho)).toBe(true)
 })
