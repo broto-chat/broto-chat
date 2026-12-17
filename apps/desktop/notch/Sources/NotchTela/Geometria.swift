@@ -50,8 +50,11 @@ public struct DadosTela: Equatable {
 /// clique atravessa.
 public enum Medidas {
   /// O painel nasce com folga sobre o aberto: 660 de largura e a altura do aberto na faixa mais
-  /// alta. Fora do aberto o clique atravessa.
+  /// alta, mais uma orelha de cada lado. Fora do aberto o clique atravessa.
   public static let larguraAberta: CGFloat = 660
+  /// a orelha: a curva com que a ilha escorre para dentro da borda da tela, fora da ilha, de cada
+  /// lado. O painel guarda esse espaço para ela não ser cortada no aberto (as orelhas de notch.css).
+  public static let orelha: CGFloat = 14
   public static let alturaAberta: CGFloat = 340
   /// recolhido: uma orelha de cada lado do notch, para o braço direito e o "pede você"
   public static let abaRecolhida: CGFloat = 44
@@ -83,11 +86,12 @@ public struct Posicao: Equatable {
 public func posicao(em tela: DadosTela, alturaBarra: CGFloat = Medidas.alturaBarraPadrao) -> Posicao {
   let q = tela.quadro
   let altura = tela.temNotch ? tela.topoSeguro : alturaDaBarra(tela, padrao: alturaBarra)
-  let largura = min(Medidas.larguraNotchPadrao, q.width)
-  let vao = (tela.temNotch ? tela.vaoMedido : nil) ?? (q.midX - largura / 2, largura)
+  let padrao = min(Medidas.larguraNotchPadrao, q.width)
+  let vao = (tela.temNotch ? tela.vaoMedido : nil) ?? (q.midX - padrao / 2, padrao)
   let notch = CGRect(x: vao.x, y: q.maxY - altura, width: vao.largura, height: altura)
   let ilha = notch.insetBy(dx: -Medidas.abaRecolhida, dy: 0).intersection(q)
-  let painel = painelCentrado(em: notch.midX, quadro: q, largura: max(Medidas.larguraAberta, ilha.width))
+  let largura = max(Medidas.larguraAberta, ilha.width) + 2 * Medidas.orelha
+  let painel = painelCentrado(em: notch.midX, quadro: q, largura: largura)
   return Posicao(painel: painel, ilha: ilha, notch: notch)
 }
 
@@ -178,23 +182,25 @@ public func alturaDoAberto(faixa: CGFloat) -> CGFloat {
 }
 
 /// A área que a vista ocupa na tela, nas coordenadas da tela: o que se desenha e onde o painel
-/// recebe o mouse. Sempre dentro do painel. Recolhido é a ilha; aviso é a ilha mais larga e mais
-/// alta; aberto tem 660 de largura, centrado no notch.
+/// recebe o mouse. Sempre dentro do painel, com espaço para uma orelha de cada lado. Recolhido é
+/// a ilha; aviso é a ilha mais larga e mais alta; aberto tem 660 de largura, centrado no notch.
 public func areaDaVista(_ p: Posicao, _ v: AreaVista) -> CGRect {
+  // onde a vista pode ir sem cortar as orelhas (em tela estreita demais, o painel inteiro)
+  let livre = p.painel.width > 2 * Medidas.orelha ? p.painel.insetBy(dx: Medidas.orelha, dy: 0) : p.painel
   switch v {
   case .recolhido:
     return p.ilha
   case .aberto:
-    let largura = min(max(Medidas.larguraAberta, p.ilha.width), p.painel.width)
+    let largura = min(max(Medidas.larguraAberta, p.ilha.width), livre.width)
     let altura = min(alturaDoAberto(faixa: p.ilha.height), p.painel.height)
     let meio = p.notch.midX
-    let x = min(max(meio - largura / 2, p.painel.minX), p.painel.maxX - largura)
+    let x = min(max(meio - largura / 2, livre.minX), livre.maxX - largura)
     return CGRect(x: x, y: p.painel.maxY - altura, width: largura, height: altura)
   case .aviso:
-    let largura = min(max(p.ilha.width, Medidas.larguraAviso), p.painel.width)
+    let largura = min(max(p.ilha.width, Medidas.larguraAviso), livre.width)
     let altura = min(p.ilha.height + Medidas.alturaAvisoExtra, p.painel.height)
     let meio = p.notch.midX
-    let x = min(max(meio - largura / 2, p.painel.minX), p.painel.maxX - largura)
+    let x = min(max(meio - largura / 2, livre.minX), livre.maxX - largura)
     return CGRect(x: x, y: p.painel.maxY - altura, width: largura, height: altura)
   }
 }
