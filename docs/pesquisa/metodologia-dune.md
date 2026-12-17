@@ -213,14 +213,40 @@ tentando quebrar o diff). É MIT e é ferramenta de desenvolvimento, não entra 
 - **Ferramentas de terceiros citadas na reconstrução** (dependency-cruiser, eslint-plugin-boundaries,
   anti-slop): o `fronteiras.ts` e o `broto.json` já fazem o papel sem dependência nova.
 
-## Ordem sugerida
+## Estado em 17/12/2026
 
-1. `sem-useEffect` (com a pasta de ganchos), `sem-comentario` e `timer-zero` estendida, cada uma num PR.
-2. Campo `exemplo` nas regras e validade nas exceções.
-3. Fronteira dos preloads no desktop.
-4. ADR da estrutura por pasta e registro; depois, `app.ts` quebrado um domínio por PR, com
-   `arquivo-grande` no fim.
-5. Verificador independente e veredito por `patch-id` no nível 2.
+### O que entrou
+
+| PR | O que entrou | ADR |
+| --- | --- | --- |
+| #727 | `sem-comentario`, `remendo-de-ordem`, exemplos obrigatórios em toda regra, `arquivo-grande`, validade nas exceções, fronteira dos preloads | 0159 |
+| #728 | regras de pasta dentro de cada app, desktop em `principal/` e `preload/`, tipos por domínio, `.quente.ts` | 0157 |
+| #729 | zero `useEffect` no web, ganchos nomeados pelo que fazem, sem escape genérico | 0164 |
+| #730 | rotas do servidor por pasta (registro gerado), timers do servidor encerrados nos testes | 0165 |
+| #731 | verificador independente, veredito preso ao `patch-id` | 0156 |
+| #733 | desempenho medido com catraca, pilotagem por função no mapa | 0158 |
+| #735, #737 | web por funções: `cliente/`, `primitivas/`, `comum/`, `ganchos/`, `funcoes/`, `casca/` | 0167 |
+| #741 | testes não sujam o temporário nem dependem do disco da máquina | 0170 |
+
+### O que falta, e por quê
+
+Cada item tem uma issue com o detalhe, a ordem e o critério de pronto.
+
+- **#742, `app.ts` em rotas por pasta.** Ainda tem cerca de 8.500 linhas e 268 rotas. É a raiz que
+  mais colide entre agentes em paralelo.
+- **#743, comentários antigos.** Cerca de 5.300 na catraca. Enquanto existirem, o vizinho de um
+  arquivo novo ainda ensina o padrão velho. Os que guardam razão de segurança viram teste antes de sair.
+- **#744, arquivos grandes.** `db/index.ts`, `ferramentas.ts`, `motor.ts`, `demo/servidor.ts` e o resto
+  de `tipos/index.ts`. Mesmo motivo do `app.ts`.
+- **#745, app de celular.** 17 `useEffect` e a estrutura antiga, porque ele não pode importar os
+  ganchos da web.
+- **#746, motor do mascote.** Cerca de 240 alocações por quadro; a correção é no repositório de origem.
+- **#747, desempenho no CI.** A medida só roda quando alguém lembra; o bundle está perto da folga.
+  Mais dois erros que a prova achou.
+- **#748, verificador.** Acionar sozinho, guardar vereditos no banco, mostrar no painel.
+- **#749, projetos de clientes.** Contrato inicial com as regras de agente, exemplos obrigatórios,
+  "nas suas palavras", avaliação cega, número de regras como métrica.
+- **#750, verificação.** Diagrama de estados testado do notch e testes de propriedade na lógica pura.
 
 ## Fontes
 
