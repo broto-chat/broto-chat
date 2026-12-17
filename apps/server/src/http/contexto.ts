@@ -96,6 +96,7 @@ export interface Contexto extends Permissoes {
   }
   porTokenIp: Limitador
   doApp: (c: Context) => void
+  dirMaquina: string
 }
 
 export type Area = (ctx: Contexto) => unknown
