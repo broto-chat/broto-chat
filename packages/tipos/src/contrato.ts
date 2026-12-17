@@ -423,14 +423,16 @@ export function falhasDaProva(r: RegraContrato, saida: string): string[] {
 
 /** Conta as ocorrências por regra e arquivo. Toda regra aparece, mesmo sem ocorrência. */
 export function contaAchados(regras: RegraContrato[], achados: Achado[]): Catraca {
-  const c: Catraca = {}
-  for (const r of regras) c[r.id] = {}
+  const contagem = new Map<string, Map<string, number>>()
+  for (const r of regras) contagem.set(r.id, new Map())
   for (const a of achados) {
-    const porArquivo = c[a.regra] ?? {}
-    porArquivo[a.arquivo] = (porArquivo[a.arquivo] ?? 0) + (a.ocorrencias ?? 1)
-    c[a.regra] = porArquivo
+    const porArquivo = contagem.get(a.regra) ?? new Map<string, number>()
+    porArquivo.set(a.arquivo, (porArquivo.get(a.arquivo) ?? 0) + (a.ocorrencias ?? 1))
+    contagem.set(a.regra, porArquivo)
   }
-  return c
+  return Object.fromEntries(
+    [...contagem].map(([regra, porArquivo]) => [regra, Object.fromEntries(porArquivo)]),
+  )
 }
 
 export interface Mudanca {

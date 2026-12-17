@@ -334,3 +334,12 @@ describe('arquivoDeConfianca', () => {
     expect(arquivoDeConfianca('src/a.ts')).toBe(false)
   })
 })
+
+test('contar achados com arquivo chamado __proto__ não mexe no protótipo', () => {
+  const c = contaAchados(
+    [{ id: 'x', padrao: 'a', arquivos: ['*'], mensagem: 'm' }],
+    [{ regra: 'x', arquivo: '__proto__', linha: 1, trecho: 'a' }],
+  )
+  expect(Object.getOwnPropertyNames(c.x ?? {})).toEqual(['__proto__'])
+  expect(Object.getPrototypeOf(c.x)).toBe(Object.prototype)
+})
