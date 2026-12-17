@@ -278,7 +278,7 @@ export function Broto({
   // cliques seguidos no Broto: ele fica bravo (gesto `bravo` do catálogo)
   const toques = useRef<number[]>([])
   useEvento(
-    ref,
+    caixa,
     'broto-toque',
     () => {
       if (!agenteId) return
