@@ -8785,34 +8785,6 @@ export function criaApp(d: Dependencias) {
     void liga(conexao).catch(() => {})
   }
 
-  // ---- relatório de erros (#537): o app conta um erro seu no workspace; só o dono baixa
-  // limite por conta: ninguém empurra os erros de verdade para fora do registro
-  const porContaErros = new Limitador(30, 60_000)
-  w.post('/erros', async (c) => {
-    const p = c.get('pessoa')
-    const espera = porContaErros.espera(p.id)
-    if (espera) return recusaComEspera(c, espera)
-    porContaErros.falhou(p.id)
-    const b = await corpo(
-      c,
-      z.object({
-        tipo: z.string().max(200).optional(),
-        mensagem: z.string().max(2000),
-        pilha: z.string().max(8000).optional(),
-        onde: z.string().max(300).optional(),
-      }),
-    )
-    const r = erros.registra('web', b, b.onde, c.get('workspace').id)
-    log.warn('erro do app', { origem: r.origem, tipo: r.tipo, mensagem: r.mensagem, onde: r.onde })
-    return c.json({ ok: true })
-  })
-
-  w.get('/erros/relatorio', (c) => {
-    if (c.get('cargo') !== 'dono') throw new ErroPedido(403, 'Só quem é dono baixa o relatório de erros.')
-    c.header('content-disposition', 'attachment; filename="broto-relatorio-de-erros.json"')
-    return c.json(erros.relatorio(VERSAO, c.get('workspace').id))
-  })
-
   registraRotas({ app, w, cfg, db, cifra, log, erros, avisa, ...permissoesDoPedido })
 
   app.route('/api/w/:ws', w)
