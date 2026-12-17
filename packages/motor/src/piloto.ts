@@ -46,6 +46,7 @@ const LARGURA = 1440
 const ALTURA = 900
 const QUIETO_MS = 300
 const ASSENTA_MAX_MS = 6_000
+const ESPERA_MUDANCA_MS = 100
 const ESPERA_ALVO_MS = 6_000
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -135,28 +136,51 @@ const noPiloto = (alvo: AlvoPiloto) => `(() => {
 
 const ASSENTA = `new Promise((ok) => {
   const inicio = performance.now()
-  let ultimo = inicio
-  const obs = new MutationObserver(() => { ultimo = performance.now() })
-  obs.observe(document, { subtree: true, childList: true, characterData: true })
-  const confere = () => {
-    const agora = performance.now()
-    if ((document.readyState === 'complete' && agora - ultimo >= ${QUIETO_MS}) || agora - inicio >= ${ASSENTA_MAX_MS}) {
-      obs.disconnect()
-      ok(agora - inicio)
-    } else requestAnimationFrame(confere)
+  let quieto = 0
+  const fim = () => {
+    obs.disconnect()
+    clearTimeout(quieto)
+    clearTimeout(limite)
+    ok(performance.now() - inicio)
   }
-  document.fonts.ready.then(() => requestAnimationFrame(confere))
+  const espera = () => {
+    clearTimeout(quieto)
+    quieto = setTimeout(() => (document.readyState === 'complete' ? fim() : espera()), ${QUIETO_MS})
+  }
+  const obs = new MutationObserver(espera)
+  const limite = setTimeout(fim, ${ASSENTA_MAX_MS})
+  document.fonts.ready.then(() => {
+    obs.observe(document, { subtree: true, childList: true, characterData: true })
+    espera()
+  })
 })`
 
 const OBSERVA_PRONTA = (alvo: AlvoPiloto) => `(() => {
   const acha = ${ACHA}
   const alvo = ${JSON.stringify(alvo)}
   const confere = () => {
-    if (document.body && acha(alvo)) window.__brotoPronta = performance.now()
-    else requestAnimationFrame(confere)
+    if (window.__brotoPronta || !document.body || !acha(alvo)) return
+    window.__brotoPronta = performance.now()
+    obs.disconnect()
+    dispatchEvent(new Event('broto:pronta'))
   }
-  requestAnimationFrame(confere)
+  const obs = new MutationObserver(confere)
+  obs.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+  confere()
 })()`
+
+const ESPERA_MUDANCA = `new Promise((ok) => {
+  const obs = new MutationObserver(() => {
+    obs.disconnect()
+    clearTimeout(t)
+    ok(true)
+  })
+  const t = setTimeout(() => {
+    obs.disconnect()
+    ok(false)
+  }, ${ESPERA_MUDANCA_MS})
+  obs.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+})`
 
 const MEDE_TECLAS = `(() => {
   window.__brotoTeclas = []
@@ -192,7 +216,7 @@ export async function achaAlvo(cdp: Cdp, alvo: AlvoPiloto, ms = ESPERA_ALVO_MS) 
   for (;;) {
     const ponto = await avalia<{ x: number; y: number } | null>(cdp, noPiloto(alvo))
     if (ponto || Date.now() >= fim) return ponto
-    await avalia(cdp, 'new Promise((ok) => requestAnimationFrame(ok))', true)
+    await avalia(cdp, ESPERA_MUDANCA, true)
   }
 }
 
@@ -382,9 +406,9 @@ export async function medeRodada(o: OpcoesDesempenho): Promise<RodadaDesempenho>
     const aberturaMs = await avalia<number | null>(
       cdp,
       `new Promise((ok) => {
-        const fim = performance.now() + ${ESPERA_ALVO_MS * 2}
-        const confere = () => window.__brotoPronta ? ok(window.__brotoPronta) : performance.now() > fim ? ok(null) : requestAnimationFrame(confere)
-        confere()
+        if (window.__brotoPronta) return ok(window.__brotoPronta)
+        const t = setTimeout(() => ok(null), ${ESPERA_ALVO_MS * 2})
+        addEventListener('broto:pronta', () => { clearTimeout(t); ok(window.__brotoPronta) }, { once: true })
       })`,
       true,
     )

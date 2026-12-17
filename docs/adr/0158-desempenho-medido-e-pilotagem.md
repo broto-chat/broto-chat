@@ -22,7 +22,8 @@ em vez de gastar tokens descobrindo a tela de novo.
    explorador (`packages/motor/src/piloto.ts`), cada rodada num Chrome novo, com perfil vazio:
    - `abertura-ms`: do início da navegação até a primeira tela útil, o momento em que o alvo
      `abertura.pronta` (no Início, o botão "Pede você", que só aparece com os dados) está visível.
-     Conferido a cada quadro, não por espera fixa.
+     Conferido a cada mudança da página, por um observador de mudanças, não por espera fixa nem a
+     cada quadro (requestAnimationFrame fica para animação, regra `remendo-de-ordem`).
    - `digitacao-ms`: mediana do tempo entre a tecla e o fim do trabalho que ela causa (o React, os
      efeitos síncronos e o layout forçado), em 40 teclas no campo de mensagem do #geral. A
      demonstração ganhou 160 mensagens antigas no #geral; a tela carrega as últimas 100. O p90 vai
