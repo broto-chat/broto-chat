@@ -308,6 +308,14 @@ para `rotas/` com o tempo.
   dispositivo não há "fora" para resumir; conversa (diretas e threads) a pessoa lê na conversa, e o
   resumo fica no que aconteceu com o trabalho. Repetir a dispensa no mesmo dispositivo em menos de
   1 minuto não gera outro rastro (#377).
+- `rotas/agentes.ts` (`/agentes`, `/agentes/:id/*`): cada reserva com conta precisa de uma conta
+  deste workspace, do mesmo provedor. Sem chapéu nem cor na criação, o padrão é um par que ninguém
+  usa no workspace (#888, #910), e o rosto é automático, um dos menos usados. No PATCH, os padrões
+  do esquema completo não sobrescrevem o que não veio. Autonomia é governança: cuidar do agente não
+  basta, precisa da permissão própria. Trocar de provedor solta a conta fixa, que era do outro.
+  Duplicar copia jeito, instruções, cérebro e acessos, sem memória nem conversas. As versões
+  anteriores das instruções vêm da mais nova para a mais antiga. Nenhum caminho daqui casa com
+  `/agentes/lote` (equipe) nem com `/agentes/:id/memoria*` (memórias).
 
 ## Consequências
 
