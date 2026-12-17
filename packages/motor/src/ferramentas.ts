@@ -1879,6 +1879,77 @@ export const FERRAMENTAS: Ferramenta[] = [
     },
   },
   {
+    nome: 'mover_tarefa',
+    grupo: 'tarefas',
+    nivel: 'escrever',
+    categoria: 'tarefas',
+    descricao:
+      'Muda uma tarefa do quadro pelo número: o estado (a_fazer, fazendo, revisao, feita), o dono (nome do agente, ou "ninguém"), a prioridade (baixa, normal, alta) ' +
+      'ou arquiva (tira do quadro; nada se apaga). Diga o motivo: ele vira comentário na tarefa. Não começa o trabalho de ninguém: para isso, chame o dono.',
+    parametros: obj(
+      {
+        numero: { type: 'number', description: 'número da tarefa' },
+        estado: str('a_fazer, fazendo, revisao ou feita; opcional'),
+        dono: str('nome do agente, ou "ninguém"; opcional'),
+        prioridade: str('baixa, normal ou alta; opcional'),
+        arquivar: { type: 'boolean', description: 'tirar do quadro (fica nas arquivadas)' },
+        motivo: str('por que muda, em uma frase'),
+      },
+      ['numero', 'motivo'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Mudar a tarefa #${Number(a.numero)}`,
+    async executa(ctx, a) {
+      const t = quadroDe(ctx, true).find((x) => x.numero === Number(a.numero))
+      if (!t) throw new Error(`não há tarefa #${Number(a.numero)} que você possa ver`)
+      const motivo = texto(a.motivo).trim()
+      if (!motivo) throw new Error('diga o motivo da mudança')
+      const muda: Partial<Pick<Tarefa, 'estado' | 'agenteId' | 'prioridade' | 'arquivada'>> = {}
+      const feito: string[] = []
+      const estado = texto(a.estado).trim()
+      if (estado) {
+        if (!ESTADOS_TAREFA[estado]) throw new Error('estado é a_fazer, fazendo, revisao ou feita')
+        if (estado !== t.estado) {
+          muda.estado = estado as Tarefa['estado']
+          feito.push(`estado: ${ESTADOS_TAREFA[t.estado]} → ${ESTADOS_TAREFA[estado]}`)
+        }
+      }
+      const dono = texto(a.dono).trim()
+      if (dono) {
+        const ninguem = ['ninguém', 'ninguem', 'sem dono', 'nenhum'].includes(dono.toLowerCase())
+        const alvo = ninguem ? null : ctx.db.agentePorNome(ctx.agente.workspaceId, dono)
+        if (!ninguem && (!alvo || alvo.arquivado)) throw new Error(`não há agente chamado ${dono}`)
+        const novo = alvo?.id ?? null
+        if (novo !== t.agenteId) {
+          muda.agenteId = novo
+          const antes = t.agenteId ? (ctx.db.agente(t.agenteId)?.nome ?? '?') : 'ninguém'
+          feito.push(`dono: ${antes} → ${alvo?.nome ?? 'ninguém'}`)
+        }
+      }
+      const prioridade = texto(a.prioridade).trim()
+      if (prioridade) {
+        if (!ORDEM_PRIORIDADE.includes(prioridade)) throw new Error('prioridade é baixa, normal ou alta')
+        if (prioridade !== t.prioridade) {
+          muda.prioridade = prioridade as Tarefa['prioridade']
+          feito.push(`prioridade: ${t.prioridade} → ${prioridade}`)
+        }
+      }
+      if (a.arquivar === true && !t.arquivada) {
+        muda.arquivada = true
+        feito.push('arquivada')
+      }
+      if (!feito.length) return `A tarefa #${t.numero} já estava assim; nada mudou.`
+      ctx.db.atualizaTarefa(t.id, muda)
+      const x = ctx.db.comentaTarefa(t.id, {
+        autorTipo: 'agente',
+        autorId: ctx.agente.id,
+        texto: `${feito.join('; ')}. Motivo: ${motivo.slice(0, 300)}`,
+      })
+      if (x) ctx.avisa({ tipo: 'tarefa', tarefa: x })
+      return `Tarefa #${t.numero}: ${feito.join('; ')}.`
+    },
+  },
+  {
     nome: 'planejar',
     grupo: 'tarefas',
     nivel: 'escrever',
