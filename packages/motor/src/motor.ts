@@ -374,6 +374,8 @@ export const tempoDaResposta = (e: Pick<Execucao, 'segundoPlano'>, base: number)
 /** Resposta de rotina que não tem nada a dizer: a execução termina sem postar. */
 export const SILENCIO = '[[silencio]]'
 const MAX_TENTATIVAS = 3
+/** conta desconectada: confere a cada 2 minutos, por até meia hora */
+const ESPERAS_DE_CONTA = 15
 /** Erros que passam sozinhos: limite de uso, sobrecarga, rede, provedor fora do ar. */
 const TEMPORARIO =
   /\b(429|500|502|503|504|529)\b|rate.?limit|overload|timed? ?out|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|socket hang up|temporar|unavailable|indispon/i
@@ -476,6 +478,40 @@ export class Motor {
   /** Quantos trabalhos rodam ao mesmo tempo neste servidor. */
   get capacidade() {
     return this.o.paralelas ?? 4
+  }
+
+  /** O motor travado (disco quase cheio): não começa nada até destravar. */
+  private trava: { motivo: string; desde: number } | null = null
+
+  get travado(): { motivo: string; desde: number } | null {
+    return this.trava
+  }
+
+  /**
+   * Trava o motor antes que uma gravação falhe pela metade: para o que roda, devolve à fila (o
+   * histórico salvo fica, e a volta retoma dele) e não começa mais nada. O que chega fica na caixa
+   * de entrada dos agentes. Devolve as execuções paradas; chamar de novo não faz nada.
+   */
+  travar(motivo: string): Execucao[] {
+    if (this.trava) return []
+    this.trava = { motivo, desde: agora() }
+    const ids = [...this.emCurso.keys()]
+    for (const ctrl of this.emCurso.values()) ctrl.abort()
+    this.db.devolveParaFila(ids)
+    const paradas = ids.map((id) => this.db.execucao(id)).filter((e): e is Execucao => Boolean(e))
+    for (const e of paradas) {
+      this.estado(e.workspaceId, e.agenteId, 'parado')
+      this.avisa(e.workspaceId, { tipo: 'execucao', execucao: e })
+    }
+    return paradas
+  }
+
+  /** Volta a trabalhar: o que ficou na fila e na caixa de entrada segue de onde parou. */
+  destravar() {
+    if (!this.trava) return false
+    this.trava = null
+    this.enfileira()
+    return true
   }
 
   /** Põe na fila e acorda o processador. */
@@ -627,6 +663,8 @@ export class Motor {
   }
 
   private processa() {
+    // travado, nem os eventos viram execução: tudo espera na caixa de entrada
+    if (this.trava) return
     this.consomeEventos()
     const max = this.o.paralelas ?? 4
     while (this.emCurso.size < max) {
@@ -1179,7 +1217,7 @@ export class Motor {
         ? 'Tarefa que chegou sozinha (importada, ou que volta para você): antes de começar, confira em #tarefas se a triagem mais recente do PM não deu esse trabalho a outro colega ou mudou a ordem. Se deu, pare e diga isso numa linha, em vez de fazer em paralelo.'
         : '',
       agente.acessos.tarefas === 'ler' || agente.acessos.tarefas === 'escrever'
-        ? 'O quadro de tarefas você lê com ver_quadro (a lista, com dono e estado) e ler_tarefa (uma pelo número). Antes de afirmar quem cuida de quê ou que algo tem dono, confira no quadro; o que não conferiu, diga que não conferiu.'
+        ? `O quadro de tarefas você lê com ver_quadro (a lista, com dono e estado) e ler_tarefa (uma pelo número). Antes de afirmar quem cuida de quê ou que algo tem dono, confira no quadro; o que não conferiu, diga que não conferiu.${agente.acessos.tarefas === 'escrever' ? ' Para mudar estado, dono ou prioridade, ou arquivar uma tarefa repetida, use mover_tarefa com o motivo, em vez de pedir a uma pessoa.' : ''}`
         : '',
       'Num canal, @Nome na sua resposta chama o colega: ele lê e responde ali mesmo. Para o trabalho andar, termine chamando quem faz o próximo passo (o dev, a QA, o PM). Se disser que volta depois, marque com agendar_retorno; se não marcar, o broto marca por você.',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
@@ -2287,6 +2325,27 @@ export class Motor {
       // limite da conta com hora de volta (ou meia hora): a execução espera na fila e retoma
       // sozinha, em vez de alguém precisar mandar "tente de novo". Uma falha sem
       // motivo do provedor tenta de novo uma vez.
+      // conta desconectada ou login vencido: quase sempre é alguém reconectando (a conta sai e
+      // volta em segundos). A execução espera na fila e confere de novo a cada 2 minutos, por até
+      // meia hora; quem pediu lê o aviso uma vez, e retorno ou colega esperam calados
+      if (
+        erro instanceof ErroDeConta &&
+        (erro.codigo === 'conta_desconectada' || erro.codigo === 'login_expirado') &&
+        e.tentativas < ESPERAS_DE_CONTA
+      ) {
+        const aviso = `A conta de IA (${erro.provedor}) está desconectada. Retomo sozinho assim que ela voltar; se ninguém estiver reconectando, reconecte em Configurações › Contas de IA.`
+        passos = [...passos, { texto: aviso, estado: 'esperando', em: agora() }]
+        salva({
+          estado: 'na_fila',
+          erro: aviso,
+          tentativas: e.tentativas + 1,
+          tentarEm: agora() + 2 * 60_000,
+        })
+        if (e.tentativas === 0 && !e.rotinaId && !this.semPessoa(e))
+          this.posta(e, agente, aviso, partes.splice(0))
+        this.estado(ws.id, agente.id, 'trabalhando', 'Esperando a conta de IA voltar')
+        return
+      }
       if (
         erro instanceof ErroDeConta &&
         ((erro.codigo === 'limite_esgotado' && e.tentativas < MAX_TENTATIVAS) ||
@@ -3031,13 +3090,15 @@ export class Motor {
       resumo: `Execução interrompida por queda do motor${agente ? ` (${agente.nome})` : ''}; volta para a fila`,
       dados: { execucaoId: e.id, agenteId: e.agenteId },
     })
-    if (agente)
-      this.posta(
-        e,
-        agente,
-        'O motor foi reiniciado no meio deste trabalho. Retomo de onde parei; o que já foi feito não se repete.',
-        [],
-      )
+    // a volta fica no rastro da execução; na conversa, só quando uma pessoa está esperando e só a
+    // primeira vez (no disco cheio de 17/12/2026, cada queda pôs uma linha por agente em cada conversa)
+    const texto =
+      'O motor foi reiniciado no meio deste trabalho. Retomo de onde parei; o que já foi feito não se repete.'
+    const jaAvisou = e.passos.some((p) => p.texto === texto)
+    const passo: Passo = { texto, estado: 'esperando', em: agora() }
+    this.db.atualizaExecucao(e.id, { passos: [...e.passos, passo] })
+    if (agente && !jaAvisou && !e.rotinaId && !e.segundoPlano && !this.semPessoa(e))
+      this.posta(e, agente, texto, [])
   }
 
   inicia(intervaloMs: number) {
@@ -3045,6 +3106,8 @@ export class Motor {
     this.enfileira()
     this.batimento = setInterval(() => this.bate(), Math.max(1000, Math.floor(this.leaseMs / 3)))
     this.relogio = setInterval(() => {
+      // travado (disco quase cheio): rotina, prazo, vigia e curadoria esperam; nada novo é gravado
+      if (this.trava) return
       this.verificaRotinas()
       this.verificaPrazos()
       this.verificaVigias().catch((erro) => console.error('[motor] vigias', descreveErro(erro)))

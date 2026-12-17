@@ -7000,6 +7000,9 @@ a.meta-chip:hover {
   color: var(--texto-suave);
   font-size: 14px;
 }
+.pergunta-r.pensando > .girando {
+  flex: none;
+}
 
 /* a transcrição, num painel ao lado (filho da página: vence o largura 100% de .pagina > *) */
 .pagina > .painel-transcricao {

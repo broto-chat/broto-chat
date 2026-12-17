@@ -1857,6 +1857,15 @@ export type Aviso =
   | { tipo: 'membros' }
   /** os ajustes mudaram: cada um relê o painel (o que vê depende das permissões dela) */
   | { tipo: 'workspace' }
+  /** a trava de disco do servidor ligou ou desligou: a tela mostra o bloqueio ou volta */
+  | {
+      tipo: 'disco'
+      travado: boolean
+      desde: number | null
+      livre: number | null
+      total: number | null
+      destravaCom: number
+    }
   | { tipo: 'proposta'; proposta: Proposta }
   | { tipo: 'mudanca'; mudanca: Mudanca }
   /** o escopo de um agente nesta conversa mudou (a tela relê; o aviso não leva o escopo) */

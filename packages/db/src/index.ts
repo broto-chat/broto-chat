@@ -2830,6 +2830,20 @@ export class Banco {
   }
 
   /**
+   * Devolve à fila execuções que este worker parou de propósito (disco quase cheio): voltam como
+   * se o worker tivesse caído, e a próxima vez retoma do histórico salvo.
+   */
+  devolveParaFila(ids: Id[]) {
+    let n = 0
+    for (const id of ids)
+      n += this.roda(
+        `UPDATE execucoes SET estado = 'na_fila', dono = NULL, lease_ate = NULL WHERE id = ? AND estado = 'rodando'`,
+        id,
+      ).changes
+    return n
+  }
+
+  /**
    * Execuções rodando cujo worker sumiu (lease vencido, ou sem lease) voltam para a fila. Seguro
    * com vários workers: quem está vivo renova o lease antes de vencer.
    */

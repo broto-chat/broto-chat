@@ -94,6 +94,49 @@ describe('canais: arquivar e modo de resposta (#196)', () => {
     await pede('POST', `/api/w/${ws}/conversas/${geral.id}/mensagens`, { texto: '@Seiva oi' })
     expect(await execucoes()).toBe(meio)
   })
+
+  test("mensagem que chama alguém acorda só o chamado, mesmo com outros em 'sempre'", async () => {
+    const w = await pede('GET', `/api/w/${ws}`)
+    const seiva = w.dados.agentes[0]
+    const geral = w.dados.conversas.find((c: { nome: string }) => c.nome === 'geral')
+    const lia = banco.criaAgente(ws, {
+      nome: 'Lia',
+      funcao: 'Dev',
+      cor: 'turquoise',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'padrão',
+      acessos: {},
+      responsavelId: null,
+    })
+    const tico = banco.criaAgente(ws, {
+      nome: 'Tico',
+      funcao: 'QA',
+      cor: 'turquoise',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'padrão',
+      acessos: {},
+      responsavelId: null,
+    })
+    for (const a of [lia, tico]) banco.adicionaParticipante(geral.id, { tipo: 'agente', id: a.id })
+    await pede('PATCH', `/api/w/${ws}/conversas/${geral.id}`, {
+      respostas: { [seiva.id]: 'sempre', [lia.id]: 'sempre', [tico.id]: 'sempre' },
+    })
+    await app.motor.ocioso()
+    const quem = async () => {
+      await app.motor.ocioso()
+      return (await pede('GET', `/api/w/${ws}/execucoes`)).dados.map((e: { agenteId: string }) => e.agenteId)
+    }
+    const antes = (await quem()).length
+    await pede('POST', `/api/w/${ws}/conversas/${geral.id}/mensagens`, { texto: '@Lia pode olhar isso?' })
+    const depois = await quem()
+    expect(depois.length).toBe(antes + 1)
+    expect(depois).toContain(lia.id)
+    // sem chamar ninguém, os três em 'sempre' respondem
+    await pede('POST', `/api/w/${ws}/conversas/${geral.id}/mensagens`, { texto: 'bom dia, time' })
+    expect((await quem()).length).toBe(antes + 4)
+  })
 })
 
 describe('canais: nome repetido (#703)', () => {

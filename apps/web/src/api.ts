@@ -110,6 +110,26 @@ export type EstadoGithubApp = {
   erro: string | null
 }
 
+// ---- disco do servidor cheio (507): a tela de bloqueio (ui/DiscoCheio) escuta este evento
+
+export const EVENTO_DISCO_CHEIO = 'broto:disco-cheio'
+
+export type EstadoDisco = { travado: boolean; livre: number | null; destravaCom?: number }
+
+/** O servidor recusou por disco cheio (507): a tela abre na hora, sem esperar o aviso. */
+export function avisaDiscoCheio(disco: unknown) {
+  const d = (disco ?? {}) as Partial<EstadoDisco>
+  window.dispatchEvent(
+    new CustomEvent<EstadoDisco>(EVENTO_DISCO_CHEIO, {
+      detail: {
+        travado: true,
+        livre: typeof d.livre === 'number' ? d.livre : null,
+        ...(d.destravaCom ? { destravaCom: d.destravaCom } : {}),
+      },
+    }),
+  )
+}
+
 async function pede<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
   const r = await fetch(`/api${caminho}`, {
     method: metodo,
@@ -119,6 +139,8 @@ async function pede<T>(metodo: string, caminho: string, corpo?: unknown): Promis
   })
   const dados = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text()
   if (!r.ok) {
+    // disco do servidor cheio: a tela de bloqueio abre na hora
+    if (r.status === 507) avisaDiscoCheio((dados as { disco?: unknown })?.disco)
     const espera = Number(r.headers.get('retry-after'))
     throw new ErroApi(
       r.status,

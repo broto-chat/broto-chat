@@ -20,6 +20,7 @@ import { Trabalho } from './telas/Trabalho'
 import { useAcentoDoWorkspace } from './ui/acentoWorkspace'
 import { Broto } from './ui/Broto'
 import { iniciais } from './ui/base'
+import { DiscoCheio } from './ui/DiscoCheio'
 import { Icone } from './ui/Icone'
 import { IconePerfil, lePerfil, PERFIL_PADRAO } from './ui/IconePerfil'
 import { ListaLateral } from './ui/Lista'
@@ -563,6 +564,7 @@ export function Casca({ caminho }: { caminho: string }) {
       </div>
 
       <Novidades />
+      <DiscoCheio />
       {busca && <Busca fecha={() => setBusca(false)} />}
       {atalhos && <Atalhos fecha={() => setAtalhos(false)} />}
     </div>

@@ -3970,6 +3970,8 @@ button.painel-linha {
   white-space: nowrap;
 }
 .busca-topo {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -4278,7 +4280,7 @@ button.painel-linha {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0 0 22px;
+  margin-bottom: 22px;
   padding: 6px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--texto) 3%, transparent);
@@ -6810,4 +6812,40 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 .trilho-vivo.trilho-conta-pede {
   top: -2px;
   right: -2px;
+}
+
+/* disco cheio: o app inteiro fica atrás do aviso até o servidor destravar */
+.disco-cheio {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--fundo) 88%, transparent);
+  backdrop-filter: blur(6px);
+}
+.disco-cheio-cartao {
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  background: var(--superficie);
+  border: 1px solid color-mix(in srgb, var(--atencao) 45%, transparent);
+  border-radius: var(--raio-cartao);
+}
+.disco-cheio-cartao h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--texto);
+}
+.disco-cheio-cartao p {
+  margin: 0;
+  color: var(--texto-suave);
+  line-height: 1.5;
+}
+.disco-cheio-cartao .botao {
+  align-self: flex-start;
 }
