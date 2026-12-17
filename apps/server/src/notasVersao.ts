@@ -161,6 +161,11 @@ const NOTAS: Record<string, string[]> = {
     'Agentes buscam no código, leem arquivos em trechos e editam só o trecho que muda.',
     'Conectar o Datadog não trava mais o Claude Code: o app entra só com o grupo padrão de ferramentas.',
   ],
+  '0.2.31': [
+    'App com muitas ferramentas não trava mais o Claude Code: o agente acha a ferramenta do app quando precisa.',
+    'Converse por voz com o agente, e ele responde falando, com a voz deste servidor.',
+    'Quando um agente não termina, o motivo aparece claro, com o que fazer.',
+  ],
 }
 
 const PASSOS: Record<string, PassoDepois[]> = {}
