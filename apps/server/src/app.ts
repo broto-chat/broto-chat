@@ -244,7 +244,7 @@ import {
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
   type EstadoVersao,
-  lerDisco,
+  type lerDisco,
   montaSaude,
   registraCopia,
   registraVersao,
@@ -274,7 +274,7 @@ export interface Dependencias {
   nuvens?: ProvedorNuvem[]
   /** troca o fetch do webhook de auditoria (testes) */
   fetch?: typeof fetch
-  /** troca a leitura do espaço em disco (testes) */
+  /** a leitura do espaço em disco: o main.ts passa a da máquina; sem ela, nada trava por disco */
   disco?: typeof lerDisco
   /** troca o log (testes) */
   log?: Log
@@ -1053,7 +1053,7 @@ export function criaApp(d: Dependencias) {
       }
   }
   const travaDeDisco = new TravaDeDisco({
-    ler: () => (d.disco ?? lerDisco)(cfg.DATA_DIR),
+    ler: () => d.disco?.(cfg.DATA_DIR) ?? null,
     aoTravar: (livre) => {
       const paradas = motor.travar(textoDaTrava(livre))
       log.warn('disco quase cheio: agentes parados', { livre, paradas: paradas.length })
@@ -1863,7 +1863,7 @@ export function criaApp(d: Dependencias) {
   })
   app.get('/api/servidor/disco', (c) => {
     exigeDonoDoServidor(c)
-    return c.json({ ...ocupacao(cfg.DATA_DIR), disco: lerDisco(cfg.DATA_DIR) })
+    return c.json({ ...ocupacao(cfg.DATA_DIR), disco: d.disco?.(cfg.DATA_DIR) ?? null })
   })
   app.post('/api/servidor/disco/copias-antigas', (c) => {
     exigeDonoDoServidor(c)
@@ -2783,7 +2783,7 @@ export function criaApp(d: Dependencias) {
       publicUrl: cfg.PUBLIC_URL,
       versaoRegistrada: db.estadoServidor<EstadoVersao>('versao')?.valor ?? null,
       copia: db.estadoServidor<UltimaCopia>('copia')?.valor ?? null,
-      disco: (d.disco ?? lerDisco)(cfg.DATA_DIR),
+      disco: d.disco?.(cfg.DATA_DIR) ?? null,
       maquinas: db.maquinas(ws.id),
       agora: Date.now(),
     })

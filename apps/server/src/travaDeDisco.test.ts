@@ -130,3 +130,24 @@ describe('o servidor com o disco quase cheio', () => {
     expect((await pede('GET', '/api/health')).dados.disco).toEqual({ travado: false })
   })
 })
+
+describe('o servidor sem a leitura de disco', () => {
+  test('não trava pelo disco da máquina que roda o teste', async () => {
+    const dir = pastaTemporaria('broto-disco-sem-')
+    const app = criaApp({
+      config: config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' }),
+      db: new Banco(),
+      cifra: await criaCifra('e'.repeat(32)),
+    })
+    expect(app.travaDeDisco.confere()).toBe(false)
+    expect(app.travaDeDisco.estado.livre).toBeNull()
+    const r = await app.app.request('/api/conta/cadastro', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nome: 'Bia', email: 'bia@ex.com', senha: '12345678' }),
+    })
+    expect(r.status).toBe(201)
+    app.encerra()
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
