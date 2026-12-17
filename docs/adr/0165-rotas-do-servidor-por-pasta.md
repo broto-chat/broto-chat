@@ -149,6 +149,8 @@ para `rotas/` com o tempo.
   revisão aceita ou descarta o que um agente sugeriu; "ainda vale" confirma sem mudar o texto e zera
   o aviso de revisão. Exportar dá Markdown com frontmatter (abre no Obsidian); importar cria ou
   atualiza pelo endereço da nota.
+- `rotas/tarefas.ts`: arquivar as feitas mexe só nas tarefas do escopo da pessoa, como a lista
+  (#700). Começar de novo zera as voltas sozinho: a pessoa olhou e mandou seguir.
 
 ## Consequências
 
