@@ -5059,6 +5059,8 @@ export function criaApp(d: Dependencias) {
     loginsClaude,
     buscaLocal: d.buscaLocal,
     txt: d.txt,
+    central,
+    avisoRotinaGithub,
     ...permissoesDoPedido,
   })
 
