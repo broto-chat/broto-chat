@@ -55,7 +55,7 @@ describe('login com TOTP e IP atrás de proxy', () => {
     app = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('w'.repeat(32)) })
   })
   afterAll(() => {
-    app.motor.encerra()
+    app.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
   const pede = (caminho: string, corpo: unknown, headers: Record<string, string> = {}) =>

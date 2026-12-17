@@ -67,7 +67,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await app.apps.encerra()
-  app.motor.encerra()
+  app.encerra()
   a.para()
   b.para()
   rmSync(dir, { recursive: true, force: true })

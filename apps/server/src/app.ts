@@ -35,25 +35,21 @@ import {
   linhaDeAnexos,
   Motor,
   nomeDeHabilidade,
-  nomeDeSlug,
   pastaDoAgente,
   permissaoParaDesfazer,
   proxima,
   STDIO_DESLIGADO,
   segredosDaConexao,
-  slugLivre,
   testaCapacidade,
   valida,
 } from '@broto/motor'
 import {
-  type AcaoCanal,
   type Agente,
   type AjustesSso,
   type Aprovacao,
   type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
   type Aviso,
-  agentesVisiveis,
   aparenciaAutomatica,
   aprovaSoNoApp,
   argsSemSegredo,
@@ -65,13 +61,11 @@ import {
   CORES_BROTO,
   type Conexao,
   type ContaIa,
-  type ContextoPermissao,
   type Conversa,
   cabecalhoInvalido,
   caminhoDoClaudeCode,
   casaComRotina,
   chaveApp,
-  confereSensivel,
   contaEnquete,
   conversaEmMarkdown,
   criaCiclo,
@@ -79,19 +73,15 @@ import {
   DELEGACAO_ABERTA,
   DESFAZER_ESCOPO_MS,
   DIAS_DO_AUDIO_DA_REUNIAO,
-  deMarkdown,
   deSkillMd,
   descreveErro,
   descreveQuandoGithub,
   destinoDoPedido,
   EMOJIS_DE_REACAO,
-  type Entrega,
-  type Evento,
   type EventoAgenda,
   type EventoGithub,
   EXPRESSOES_BROTO,
   type Execucao,
-  escopoDe,
   expressaoAutomatica,
   filtraPassos,
   GRUPOS_FERRAMENTAS,
@@ -115,7 +105,6 @@ import {
   MODELOS_REUNIAO,
   MODELOS_VOZ_LOCAIS,
   type ModeloReuniao,
-  type Mudanca,
   marcadosNoTexto,
   montaCaixa,
   montaLaco,
@@ -128,13 +117,10 @@ import {
   type Proposta,
   type Provedor,
   pacoteDoClaudeCode,
-  paraMarkdown,
   paraSkillMd,
   pareceTexto,
   permissoesDe,
   podeAprovar,
-  podeFalar,
-  podeNoCanal,
   podeReduzir,
   quandoGithub,
   quemRespondeSemMarca,
@@ -148,8 +134,6 @@ import {
   type SituacaoAgenda,
   type SituacaoVoz,
   SSO_PADRAO,
-  saudeDo,
-  setoresVisiveis,
   simboloDeWorkspaceValido,
   somaUsoPorPessoa,
   TENTATIVAS_DO_TRECHO,
@@ -187,14 +171,7 @@ import {
   passoTotp,
   pessoaDoPedido,
 } from './auth'
-import {
-  aprovacaoPara,
-  avisoVisivel,
-  entregaVisivel,
-  execucaoPara,
-  MUDA_VISAO,
-  type VisaoDoAviso,
-} from './avisoVisivel'
+import { avisoVisivel, entregaVisivel, MUDA_VISAO, type VisaoDoAviso } from './avisoVisivel'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
@@ -214,6 +191,9 @@ import {
 import { Central } from './eventos'
 import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
+import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
+import { criaPermissoes } from './http/permissoes'
+import { registraRotas } from './http/registro'
 import { aplica, cerebroDosImportados, contagem, planeja } from './importaTime'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
@@ -240,6 +220,7 @@ import {
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import { criaRelogios, encerraTudo } from './relogios'
 import {
   corrigeNome,
   cruzam,
@@ -280,10 +261,6 @@ import { VigiaGithub } from './vigiaGithub'
 import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
 import { lePcm, VozLocal } from './vozLocal'
 import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
-
-type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
-/** o que as conferências de permissão leem do pedido: dá para montar fora de um pedido (agendadas) */
-type ComQuem = Pick<Context<{ Variables: Vars }>, 'get'>
 
 export interface Dependencias {
   config: Config
@@ -352,26 +329,6 @@ const SEGREDOS = [
   'SEARXNG_URL',
 ] as const
 
-/** Lê o corpo e valida; em erro devolve 400 com a mensagem do zod. */
-async function corpo<T extends z.ZodType>(
-  c: { req: { json: () => Promise<unknown> } },
-  esquema: T,
-): Promise<z.infer<T>> {
-  const bruto = await c.req.json().catch(() => ({}))
-  const r = esquema.safeParse(bruto)
-  if (!r.success) throw new ErroPedido(400, z.prettifyError(r.error))
-  return r.data
-}
-
-/**
- * Login só com corpo JSON: um formulário de outro site só consegue mandar text/plain,
- * form-urlencoded ou multipart sem pré-voo, e assim logaria a vítima numa conta alheia (login CSRF).
- */
-function exigeJson(c: { req: { header: (n: string) => string | undefined } }) {
-  const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
-  if (tipo !== 'application/json') throw new ErroPedido(415, 'Envie o corpo como application/json.')
-}
-
 /** Nome de arquivo seguro para guardar e mostrar: sem pasta, sem controle, até 120 caracteres. */
 export function nomeDeAnexo(bruto: string) {
   const base = bruto.split(/[\\/]/).pop() ?? ''
@@ -407,15 +364,6 @@ export function tipoDeAnexo(dito: string, nome: string) {
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   }
   return porExt[ext] ?? 'application/octet-stream'
-}
-
-class ErroPedido extends Error {
-  constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 415 | 502,
-    msg: string,
-  ) {
-    super(msg)
-  }
 }
 
 const nome = z.string().trim().min(1).max(80)
@@ -604,6 +552,7 @@ function validaModeloReserva(
 export function criaApp(d: Dependencias) {
   const { config: cfg, db, cifra } = d
   const central = new Central()
+  const relogios = criaRelogios()
   registraVersao(db, VERSAO)
   const chaves = new Map<string, string>()
   const loginsClaude =
@@ -1140,7 +1089,7 @@ export function criaApp(d: Dependencias) {
     },
   })
   travaDeDisco.confere()
-  setInterval(() => travaDeDisco.confere(), 30_000).unref()
+  relogios.aCada(() => travaDeDisco.confere(), 30_000)
   // travado, o que grava é recusado (507) antes de chegar ao banco; ler, entrar, sair e apagar passam
   app.use('/api/*', async (c, next) => {
     if (!travaDeDisco.travado || passaTravado(c.req.method, c.req.path)) return next()
@@ -1878,8 +1827,8 @@ export function criaApp(d: Dependencias) {
     atualizador.limpaPedidoVelho()
     const tique = () =>
       void atualizador.tique().catch((e) => log.warn('atualização', { erro: (e as Error).message }))
-    setTimeout(tique, 2 * 60_000).unref()
-    setInterval(tique, 15 * 60_000).unref()
+    relogios.depois(tique, 2 * 60_000)
+    relogios.aCada(tique, 15 * 60_000)
   }
   const exigeDonoDoServidor = (c: Context) => {
     const p = pessoaDoPedido(c, db)
@@ -2034,7 +1983,7 @@ export function criaApp(d: Dependencias) {
 
   app.post('/api/gatilho/:token', async (c) => {
     const r = db.rotinaPorToken(c.req.param('token'))
-    if (!r || !r.ativa) throw new ErroPedido(404, 'Gatilho não encontrado.')
+    if (!r?.ativa) throw new ErroPedido(404, 'Gatilho não encontrado.')
     const texto = (await c.req.text().catch(() => '')).slice(0, 8000)
     // quem reenvia a mesma entrega (GitHub, Stripe, filas) manda o mesmo id: roda uma vez só
     const entrega =
@@ -2193,63 +2142,25 @@ export function criaApp(d: Dependencias) {
     await next()
   })
 
-  /** O que a pessoa pode neste workspace: cargo base, cargos do time e o "Todos". */
-  const contextoDe = (ws: Workspace, pessoaId: Id): ContextoPermissao => {
-    const m = db.membro(ws.id, pessoaId)
-    return {
-      cargo: m?.cargo ?? 'membro',
-      cargos: m?.cargos ?? [],
-      todos: ws.ajustes.permissoesTodos,
-      cargosTime: db.cargosTime(ws.id),
-    }
-  }
-  const contexto = (c: ComQuem) => contextoDe(c.get('workspace'), c.get('pessoa').id)
-
-  /**
-   * Para cortar execuções e pedidos de conversas alheias (#662): participa da conversa? decide os
-   * pedidos do agente? A mesma regra no /eventos e nas rotas.
-   */
-  const leitorDe = (ws: Workspace, pessoaId: Id, perms: Set<Permissao>) => {
-    const conversas = new Map<Id, boolean | null>()
-    const participa = (id: Id) => {
-      if (!conversas.has(id)) {
-        const conv = db.conversa(id)
-        conversas.set(
-          id,
-          !conv || conv.workspaceId !== ws.id
-            ? null
-            : db.participantes(id).some((x) => x.tipo === 'pessoa' && x.id === pessoaId),
-        )
-      }
-      return conversas.get(id) ?? null
-    }
-    const setores = db.setores(ws.id)
-    const decide = (agenteId: Id) => {
-      const a = db.agente(agenteId)
-      return a ? podeAprovar(pessoaId, a, setores, perms) : perms.has('agentes.aprovar')
-    }
-    return {
-      participa,
-      decide,
-      execucao: (e: Execucao) => execucaoPara(e, participa),
-      /** Pode parar ou ver o trabalho inteiro? De conversa alheia, só quem decide os pedidos (#662, #675). */
-      trabalho: (e: Execucao) => !e.conversaId || participa(e.conversaId) === true || decide(e.agenteId),
-      aprovacao: (ap: Aprovacao) => aprovacaoPara(ap, participa, decide),
-    }
-  }
-  const leitor = (c: Context<{ Variables: Vars }>) =>
-    leitorDe(c.get('workspace'), c.get('pessoa').id, permissoes(c))
-  /** undefined quando a execução foi apagada: a entrega fica só para quem decide (#675). */
-  const conversaDaExecucao = (id: Id) => {
-    const ex = db.execucao(id)
-    return ex ? (ex.conversaId ?? null) : undefined
-  }
-  /** Entregas que esta pessoa vê: agente no escopo e, se vieram de uma conversa, a conversa dela (#675). */
-  const entregasPara = (c: Context<{ Variables: Vars }>) => {
-    const v = visao(c)
-    const l = leitor(c)
-    return (e: Entrega) => entregaVisivel(e, { ve: v.ve, decide: l.decide }, l.participa, conversaDaExecucao)
-  }
+  const permissoesDoPedido = criaPermissoes({ db, avisa })
+  const {
+    contextoDe,
+    leitorDe,
+    leitor,
+    conversaDaExecucao,
+    entregasPara,
+    permissoes,
+    visaoDe,
+    visao,
+    doEscopo,
+    notasDoEscopo,
+    eventoNoEscopo,
+    registraMudancaDaTela,
+    exige,
+    exigeGerencia,
+    exigeNoCanal,
+    exigeFalar,
+  } = permissoesDoPedido
 
   /** Os pedidos de ok que esta pessoa decide (responsável, setor ou permissão). */
   const pedidosDe = (ws: Workspace, pessoaId: Id) => {
@@ -2303,117 +2214,6 @@ export function criaApp(d: Dependencias) {
         throw new ErroPedido(409, 'Assim um agente acabaria respondendo a si mesmo.')
     }
   }
-  const permissoes = (c: Context<{ Variables: Vars }>) => permissoesDe(contexto(c))
-
-  /** O que esta pessoa vê: escopo, setores e agentes (os da conversa dela sempre entram). */
-  const visaoDe = (ws: Workspace, pessoaId: Id) => {
-    const m = db.membro(ws.id, pessoaId)
-    const q = {
-      pessoaId,
-      escopo: m?.escopo ?? null,
-      setores: m?.setores ?? [],
-      permissoes: permissoesDe(contextoDe(ws, pessoaId)),
-    }
-    const escopo = escopoDe(q, ws.ajustes.visibilidade)
-    const setores = db.setores(ws.id)
-    if (escopo === 'tudo') return { escopo, setores, agentes: db.agentes(ws.id), ve: (_id: Id) => true }
-    const nasConversas = db.agentesDasConversasDe(ws.id, pessoaId)
-    const agentes = agentesVisiveis(q, ws.ajustes.visibilidade, db.agentes(ws.id), setores, {
-      principalId: ws.ajustes.principalId,
-      nasConversas,
-    })
-    const ids = new Set(agentes.map((a) => a.id))
-    return {
-      escopo,
-      setores: setoresVisiveis(q, ws.ajustes.visibilidade, setores),
-      agentes,
-      ve: (id: Id) => ids.has(id),
-    }
-  }
-  const visao = (c: Context<{ Variables: Vars }>) => visaoDe(c.get('workspace'), c.get('pessoa').id)
-  /**
-   * Corta uma lista pelo escopo da pessoa: fica o que é de um agente que ela vê, ou de nenhum
-   * agente (uma tarefa só de pessoas, uma habilidade do time todo).
-   */
-  const doEscopo = <T>(c: Context<{ Variables: Vars }>, lista: T[], agenteDe: (x: T) => Id | null) => {
-    const v = visao(c)
-    if (v.escopo === 'tudo') return lista
-    return lista.filter((x) => {
-      const id = agenteDe(x)
-      return id === null || v.ve(id)
-    })
-  }
-  /** Notas do cérebro: as de setor só para quem vê o setor. */
-  const notasDoEscopo = <T extends { setorId: Id | null }>(c: Context<{ Variables: Vars }>, lista: T[]) => {
-    const v = visao(c)
-    if (v.escopo === 'tudo') return lista
-    const meus = new Set(v.setores.map((s) => s.id))
-    return lista.filter((n) => !n.setorId || meus.has(n.setorId))
-  }
-  /**
-   * Auditoria no escopo: o que a própria pessoa fez e o que envolve um agente que ela vê (quem
-   * agiu, o agente citado nos dados, o dono da execução ou da rotina).
-   */
-  const eventoNoEscopo = (c: Context<{ Variables: Vars }>) => {
-    const v = visao(c)
-    const eu = c.get('pessoa').id
-    if (v.escopo === 'tudo') return (_e: Evento) => true
-    return (e: Evento) => {
-      if (e.atorTipo === 'pessoa' && e.atorId === eu) return true
-      if (e.atorTipo === 'agente' && e.atorId) return v.ve(e.atorId)
-      const d = e.dados as Record<string, unknown>
-      const ids = [d.agenteId, d.para, d.de].filter((x): x is string => typeof x === 'string')
-      if (typeof d.execucaoId === 'string') {
-        const x = db.execucao(d.execucaoId)
-        if (x) ids.push(x.agenteId)
-      }
-      if (typeof d.rotinaId === 'string') {
-        const r = db.rotina(d.rotinaId)
-        if (r) ids.push(r.agenteId)
-      }
-      return ids.some((id) => v.ve(id))
-    }
-  }
-  /** Uma mudança feita por uma pessoa na tela entra no mesmo histórico que as do braço direito. */
-  const registraMudancaDaTela = (
-    c: Context<{ Variables: Vars }>,
-    d: Pick<Mudanca, 'alvoTipo' | 'alvoId' | 'alvoNome' | 'acao' | 'antes' | 'depois'>,
-  ) => {
-    const m = db.registraMudanca({
-      ...d,
-      workspaceId: c.get('workspace').id,
-      autorTipo: 'pessoa',
-      autorId: c.get('pessoa').id,
-      emNomeDe: c.get('pessoa').id,
-      execucaoId: null,
-      propostaId: null,
-      motivo: '',
-    })
-    avisa(m.workspaceId, { tipo: 'mudanca', mudanca: m })
-  }
-  const exige = (c: Context<{ Variables: Vars }>, p: Permissao) => {
-    if (!permissoes(c).has(p)) {
-      const nome = PERMISSOES.find((x) => x.id === p)?.titulo.toLowerCase() ?? p
-      throw new ErroPedido(403, `Seu cargo não deixa ${nome}. Peça a quem cuida do time.`)
-    }
-  }
-  /** Mudar um agente: quem cuida dele ou quem pode editar qualquer um. */
-  const exigeGerencia = (c: Context<{ Variables: Vars }>, a: Agente | null) => {
-    if (!a) return
-    if (!gerenciaAgente(c.get('pessoa').id, a, permissoes(c)))
-      throw new ErroPedido(403, `Só quem cuida de ${a.nome} (ou pode editar qualquer agente) muda isso.`)
-  }
-  const exigeNoCanal = (c: ComQuem, conv: Conversa, acao: AcaoCanal) => {
-    if (conv.tipo !== 'canal') return
-    if (!podeNoCanal(acao, c.get('pessoa').id, contexto(c), conv.permissoes ?? []).pode) {
-      const t = { enviar: 'mandar mensagens', chamar: 'chamar agentes', gerenciar: 'mudar este canal' }[acao]
-      throw new ErroPedido(403, `Você não pode ${t} em #${conv.nome}.`)
-    }
-  }
-  const exigeFalar = (c: ComQuem, a: Agente) => {
-    if (!podeFalar(c.get('pessoa').id, a, contexto(c)))
-      throw new ErroPedido(403, `Você não está entre quem pode falar com ${a.nome}. Peça a quem cuida dele.`)
-  }
   // prévia de um link nas mensagens: o servidor lê o <head> da página, sem rede interna (ADR 0063)
   const previas =
     d.previas ??
@@ -2427,11 +2227,6 @@ export function criaApp(d: Dependencias) {
     c.header('cache-control', 'private, max-age=3600')
     return c.json({ previa })
   })
-
-  const doWs = <T extends { workspaceId: Id }>(x: T | null, ws: Workspace): T => {
-    if (!x || x.workspaceId !== ws.id) throw new ErroPedido(404, 'Não encontrado.')
-    return x
-  }
 
   w.get('/', (c) => {
     const ws = c.get('workspace')
@@ -2799,36 +2594,6 @@ export function criaApp(d: Dependencias) {
       dados: { pessoaId: alvo },
     })
     return c.json({ ok: true })
-  })
-
-  // ---- preferências desta pessoa (avisos, conversas fixadas e silenciadas)
-
-  w.get('/preferencias', (c) => c.json(db.preferencias(c.get('workspace').id, c.get('pessoa').id)))
-
-  w.put('/preferencias', async (c) => {
-    const hora = z.string().regex(/^\d{2}:\d{2}$/)
-    const b = await corpo(
-      c,
-      z.object({
-        notificacoes: z.object({
-          navegador: z.boolean(),
-          email: z.boolean(),
-          tipos: z.object({
-            aprovacoes: z.boolean(),
-            mencoes: z.boolean(),
-            falhas: z.boolean(),
-            entregas: z.boolean(),
-          }),
-          silencio: z.object({ de: hora, ate: hora }).nullable(),
-        }),
-        conversas: z.object({
-          fixadas: z.array(z.string()).max(500),
-          silenciadas: z.array(z.string()).max(500),
-          arquivadas: z.array(z.string()).max(2000),
-        }),
-      }),
-    )
-    return c.json(db.definePreferencias(c.get('workspace').id, c.get('pessoa').id, b))
   })
 
   // ---- exportar tudo (backup) e apagar o workspace
@@ -3942,7 +3707,7 @@ export function criaApp(d: Dependencias) {
   const fechaEnquete = (m: Mensagem) => {
     const i = m.partes.findIndex((x) => x.tipo === 'enquete')
     const e = m.partes[i]
-    if (!e || e.tipo !== 'enquete' || e.fechada) return
+    if (e?.tipo !== 'enquete' || e.fechada) return
     const partes = m.partes.map((x, j) => (j === i ? { ...e, fechada: true } : x))
     const nova = db.atualizaMensagem(m.id, { partes }) as Mensagem
     const conv = db.conversa(m.conversaId)
@@ -3977,8 +3742,7 @@ export function criaApp(d: Dependencias) {
     }
   }
   conferePrazosDeEnquete()
-  const relogioEnquetes = setInterval(conferePrazosDeEnquete, 60_000)
-  relogioEnquetes.unref?.()
+  relogios.aCada(conferePrazosDeEnquete, 60_000)
 
   w.post('/mensagens/:id/reacao', async (c) => {
     const p = c.get('pessoa')
@@ -4001,7 +3765,7 @@ export function criaApp(d: Dependencias) {
     const conv = conversaVisivel(c, m.conversaId)
     const i = m.partes.findIndex((x) => x.tipo === 'enquete')
     const e = m.partes[i]
-    if (!e || e.tipo !== 'enquete') throw new ErroPedido(404, 'Esta mensagem não tem enquete.')
+    if (e?.tipo !== 'enquete') throw new ErroPedido(404, 'Esta mensagem não tem enquete.')
     if (e.fechada || e.fechaEm <= Date.now()) throw new ErroPedido(409, 'A enquete já fechou.')
     if (!db.participantes(conv.id).some((x) => x.tipo === 'pessoa' && x.id === p.id))
       throw new ErroPedido(403, 'Só quem está na conversa vota.')
@@ -4568,11 +4332,11 @@ export function criaApp(d: Dependencias) {
       }
     }
   }
-  setInterval(
+  relogios.aCada(
     () =>
       void avisaReunioesComecando().catch((e) => log.warn('aviso de reunião falhou', { erro: String(e) })),
     30_000,
-  ).unref()
+  )
 
   w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
 
@@ -4921,10 +4685,10 @@ export function criaApp(d: Dependencias) {
       await transcreveAudio(r, a)
     }
   }
-  setInterval(
+  relogios.aCada(
     () => void tentaPendentes().catch((e) => log.warn('trechos pendentes falharam', { erro: String(e) })),
     60_000,
-  ).unref()
+  )
 
   // o servidor caiu no meio de um resumo: termina agora
   for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
@@ -4936,13 +4700,13 @@ export function criaApp(d: Dependencias) {
       db.esqueceAudiosDaReuniao(id)
     }
   }
-  setInterval(() => {
+  relogios.aCada(() => {
     try {
       esqueceAudiosAntigos()
     } catch (e) {
       log.warn('limpeza do áudio das reuniões falhou', { erro: String(e) })
     }
-  }, 6 * 3_600_000).unref()
+  }, 6 * 3_600_000)
 
   // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros). O áudio é
   // guardado antes; se o motor de voz falhar agora, o trecho fica pendente e vira texto depois.
@@ -5146,8 +4910,7 @@ export function criaApp(d: Dependencias) {
     let voz: { anexo: Id; duracaoMs: number; transcrita: boolean } | null = null
     if (b.voz) {
       const audio = anexos.find((a) => a.id === b.voz?.anexo)
-      if (!audio || !audio.mime.startsWith('audio/'))
-        throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
+      if (!audio?.mime.startsWith('audio/')) throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
       // a tela já transcreveu pelo ditado (o modelo local só lê WAV); senão, o servidor tenta
       let dito: string | null = b.voz.transcricao?.trim() || null
       if (!dito) {
@@ -5439,7 +5202,7 @@ export function criaApp(d: Dependencias) {
       }
     }
   }
-  setInterval(() => void enviaAgendadas(), 20_000).unref()
+  relogios.aCada(() => void enviaAgendadas(), 20_000)
 
   // ---- execuções e aprovações
 
@@ -5618,7 +5381,7 @@ export function criaApp(d: Dependencias) {
       })
     }
   }
-  setInterval(() => void reverificaDominiosSso(), 6 * 60 * 60_000).unref()
+  relogios.aCada(() => void reverificaDominiosSso(), 6 * 60 * 60_000)
 
   w.get('/sso/dominios', (c) => {
     exige(c, 'workspace.ajustes')
@@ -6555,253 +6318,6 @@ export function criaApp(d: Dependencias) {
     return c.json(nova)
   })
 
-  // ---- wiki
-
-  const esquemaPagina = z.object({
-    titulo: z.string().trim().min(1).max(120),
-    corpo: z.string().max(60_000).default(''),
-    slug: z
-      .string()
-      .trim()
-      .max(60)
-      .transform((s) => nomeDeSlug(s))
-      .optional(),
-    fixada: z.boolean().optional(),
-    tipo: z.string().trim().min(1).max(40).optional(),
-    resumo: z.string().trim().max(200).optional(),
-    tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-    setorId: z.string().nullable().optional(),
-    estado: z.enum(['ativa', 'arquivada']).optional(),
-  })
-
-  /** Nota que uma pessoa escreve também não leva segredo: avisa o que tirar. */
-  const confereNota = (
-    ws: Workspace,
-    b: { titulo?: string | undefined; resumo?: string | undefined; corpo?: string | undefined },
-  ) => {
-    const motivos = confereSensivel(
-      [b.titulo, b.resumo, b.corpo].filter(Boolean).join('\n'),
-      ws.ajustes.cerebro.nuncaGuardar,
-    )
-    if (motivos.length) throw new ErroPedido(400, `Não dá para guardar: ${motivos.join('; ')}.`)
-  }
-
-  w.get('/wiki', (c) => c.json(notasDoEscopo(c, db.paginas(c.get('workspace').id))))
-
-  /** Busca do cérebro (a mesma dos agentes), com as sugeridas para quem revisa. */
-  w.get('/cerebro/busca', (c) => {
-    const ws = c.get('workspace')
-    const q = (c.req.query('q') ?? '').slice(0, 200)
-    const tipo = c.req.query('tipo')
-    const achadas = db.buscaCerebro(ws.id, q, {
-      ...(tipo ? { tipo } : {}),
-      limite: 30,
-      estados: ['ativa', 'sugerida'],
-    })
-    const visiveis = new Set(
-      notasDoEscopo(
-        c,
-        achadas.map((x) => x.nota),
-      ).map((n) => n.id),
-    )
-    return c.json(
-      achadas.filter((x) => visiveis.has(x.nota.id)).map(({ nota, trecho }) => ({ id: nota.id, trecho })),
-    )
-  })
-
-  w.get('/cerebro/saude', (c) => {
-    const ws = c.get('workspace')
-    return c.json(saudeDo(db.paginas(ws.id), ws.ajustes.cerebro))
-  })
-
-  /** Aceita ou descarta o que um agente sugeriu (nota nova ou mudança numa nota). */
-  w.post('/wiki/:id/revisao', async (c) => {
-    exige(c, 'memoria.revisar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    const b = await corpo(c, z.object({ acao: z.enum(['aceitar', 'descartar']) }))
-    const quem = { editorTipo: 'pessoa' as const, editorId: c.get('pessoa').id }
-    let nova: typeof p | null = p
-    if (p.estado === 'sugerida') {
-      if (b.acao === 'aceitar')
-        nova = db.atualizaPagina(p.id, { estado: 'ativa', revisadaEm: Date.now(), ...quem })
-      else {
-        db.apagaPagina(p.id)
-        nova = null
-      }
-    } else if (p.proposta) {
-      nova =
-        b.acao === 'aceitar'
-          ? db.atualizaPagina(p.id, {
-              titulo: p.proposta.titulo,
-              resumo: p.proposta.resumo,
-              corpo: p.proposta.corpo,
-              proposta: null,
-              ...quem,
-            })
-          : db.atualizaPagina(p.id, { proposta: null, revisadaEm: p.revisadaEm, ...quem })
-    } else throw new ErroPedido(409, 'Não há nada para revisar nesta nota.')
-    db.registra({
-      workspaceId: ws.id,
-      tipo: b.acao === 'aceitar' ? 'cerebro.aceito' : 'cerebro.descartado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `${b.acao === 'aceitar' ? 'Aceitou' : 'Descartou'} a sugestão em "${p.titulo}"`,
-      dados: { paginaId: p.id },
-    })
-    avisa(ws.id, nova ? { tipo: 'pagina', pagina: nova } : { tipo: 'pagina', pagina: p, removida: true })
-    return c.json(nova ?? { ok: true })
-  })
-
-  /** "Ainda vale": confirma a nota sem mudar o texto (zera o aviso de revisão). */
-  w.post('/wiki/:id/confirmar', (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    const nova = db.atualizaPagina(p.id, {
-      revisadaEm: Date.now(),
-      editorTipo: p.editorTipo,
-      editorId: p.editorId,
-    })
-    if (nova) avisa(ws.id, { tipo: 'pagina', pagina: nova })
-    return c.json(nova)
-  })
-
-  /** O cérebro em Markdown com frontmatter (abre no Obsidian), mais as regras. */
-  w.get('/cerebro/exportar', (c) => {
-    const ws = c.get('workspace')
-    const r = ws.ajustes.cerebro
-    return c.json({
-      regras: r,
-      arquivos: db
-        .paginas(ws.id)
-        .filter((n) => n.estado !== 'sugerida')
-        .map((n) => paraMarkdown(n, r)),
-    })
-  })
-
-  /** Traz notas em Markdown (de um vault do Obsidian ou de outro broto): cria ou atualiza pelo endereço. */
-  w.post('/cerebro/importar', async (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(
-      c,
-      z.object({
-        arquivos: z
-          .array(z.object({ caminho: z.string().max(400), conteudo: z.string().max(200_000) }))
-          .max(2000),
-      }),
-    )
-    let criadas = 0
-    let atualizadas = 0
-    const recusadas: { caminho: string; motivo: string }[] = []
-    for (const a of b.arquivos) {
-      if (!/\.md$/i.test(a.caminho)) continue
-      const n = deMarkdown(a.caminho, a.conteudo, ws.ajustes.cerebro)
-      const motivos = confereSensivel(`${n.titulo}\n${n.resumo}\n${n.corpo}`, ws.ajustes.cerebro.nuncaGuardar)
-      if (motivos.length) {
-        recusadas.push({ caminho: a.caminho, motivo: motivos.join('; ') })
-        continue
-      }
-      const existe = db.paginaPorSlug(ws.id, n.slug)
-      const dados = {
-        titulo: n.titulo.slice(0, 120),
-        resumo: n.resumo.slice(0, 200),
-        corpo: n.corpo.slice(0, 60_000),
-        tipo: n.tipo,
-        tags: n.tags.slice(0, 20),
-      }
-      if (existe) {
-        db.atualizaPagina(existe.id, { ...dados, editorTipo: 'pessoa', editorId: p.id })
-        atualizadas++
-      } else {
-        db.criaPagina({ workspaceId: ws.id, slug: n.slug, ...dados, autorTipo: 'pessoa', autorId: p.id })
-        criadas++
-      }
-    }
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cerebro.importado',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `Importou ${criadas + atualizadas} notas para o cérebro`,
-      dados: { criadas, atualizadas, recusadas: recusadas.length },
-    })
-    for (const n of db.paginas(ws.id)) avisa(ws.id, { tipo: 'pagina', pagina: n })
-    return c.json({ criadas, atualizadas, recusadas })
-  })
-
-  w.get('/wiki/:id', (c) => c.json(doWs(db.pagina(c.req.param('id')), c.get('workspace'))))
-
-  w.post('/wiki', async (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaPagina)
-    const base = b.slug || nomeDeSlug(b.titulo) || 'pagina'
-    if (b.slug && db.paginaPorSlug(ws.id, b.slug)) throw new ErroPedido(409, `Já existe a página ${b.slug}.`)
-    confereNota(ws, b)
-    if (b.setorId) doWs(db.setor(b.setorId), ws)
-    const p = db.criaPagina({
-      workspaceId: ws.id,
-      slug: slugLivre(db, ws.id, base),
-      titulo: b.titulo,
-      corpo: b.corpo,
-      tipo: b.tipo ?? 'nota',
-      resumo: b.resumo ?? '',
-      tags: b.tags ?? [],
-      setorId: b.setorId ?? null,
-      autorTipo: 'pessoa',
-      autorId: c.get('pessoa').id,
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'wiki.criada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Criou a página ${p.titulo} na wiki`,
-      dados: { paginaId: p.id },
-    })
-    avisa(ws.id, { tipo: 'pagina', pagina: p })
-    return c.json(p, 201)
-  })
-
-  w.patch('/wiki/:id', async (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    const b = await corpo(c, esquemaPagina.partial())
-    if (b.slug !== undefined && !b.slug) throw new ErroPedido(400, 'Endereço inválido.')
-    if (b.slug && b.slug !== p.slug && db.paginaPorSlug(ws.id, b.slug))
-      throw new ErroPedido(409, `Já existe a página ${b.slug}.`)
-    confereNota(ws, b)
-    if (b.setorId) doWs(db.setor(b.setorId), ws)
-    const nova = db.atualizaPagina(p.id, {
-      ...b,
-      editorTipo: 'pessoa',
-      editorId: c.get('pessoa').id,
-    })
-    if (nova) avisa(ws.id, { tipo: 'pagina', pagina: nova })
-    return c.json(nova)
-  })
-
-  w.delete('/wiki/:id', (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    db.apagaPagina(p.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'wiki.apagada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Apagou a página ${p.titulo} da wiki`,
-      dados: { paginaId: p.id },
-    })
-    avisa(ws.id, { tipo: 'pagina', pagina: p, removida: true })
-    return c.json({ ok: true })
-  })
-
   // ---- máquinas
 
   const comandoMaquina = (token: string) =>
@@ -6867,7 +6383,7 @@ export function criaApp(d: Dependencias) {
         for (let j = 0; j < 30; j++) {
           await Bun.sleep(20_000)
           const agora = db.maquina(maquinaId)
-          if (!agora || agora.estado !== 'nova') return
+          if (agora?.estado !== 'nova') return
         }
         return falhouNaNuvem(
           ws,
@@ -6885,7 +6401,7 @@ export function criaApp(d: Dependencias) {
   /** A VPS não chegou ao fim: a máquina sai de "criando" e mostra o porquê. */
   const falhouNaNuvem = (ws: Id, maquinaId: Id, erro: string) => {
     const m = db.maquina(maquinaId)
-    if (!m || m.estado !== 'nova') return
+    if (m?.estado !== 'nova') return
     const nova = db.atualizaMaquina(m.id, { estado: 'erro', erro })
     if (nova) avisa(ws, { tipo: 'maquina', maquina: nova })
   }
@@ -7138,115 +6654,6 @@ export function criaApp(d: Dependencias) {
     })
   })
 
-  // ---- cofre: logins e chaves que os agentes usam sem ver
-
-  const esquemaCofre = z.object({
-    tipo: z.enum(['login', 'chave']),
-    nome: z.string().trim().min(1).max(80),
-    site: z.string().trim().max(400).default(''),
-    usuario: z.string().trim().max(200).default(''),
-    descricao: z.string().trim().max(300).default(''),
-    valor: z.string().min(1).max(20_000),
-    agentes: z.array(z.string()).nullable().default(null),
-    expiraEm: z.number().int().positive().nullable().default(null),
-  })
-
-  w.get('/cofre', (c) => c.json(db.cofre(c.get('workspace').id)))
-
-  w.post('/cofre', async (c) => {
-    exige(c, 'cofre.gerenciar')
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaCofre)
-    if (b.tipo === 'chave' && !/^[A-Z][A-Z0-9_]{0,63}$/.test(b.nome))
-      throw new ErroPedido(400, 'O nome de uma chave vai em maiúsculas, como GITHUB_TOKEN.')
-    if (db.itemCofrePorNome(ws.id, b.nome)) throw new ErroPedido(409, `Já existe ${b.nome} no cofre.`)
-    const { valor, ...resto } = b
-    const it = db.criaItemCofre(
-      { workspaceId: ws.id, ...resto, criadoPor: c.get('pessoa').id },
-      await cifra.cifra(valor),
-    )
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cofre.criado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Guardou ${it.nome} no cofre`,
-      dados: { itemId: it.id },
-    })
-    avisa(ws.id, { tipo: 'cofre', item: it })
-    return c.json(it, 201)
-  })
-
-  w.patch('/cofre/:id', async (c) => {
-    exige(c, 'cofre.gerenciar')
-    const ws = c.get('workspace')
-    const it = doWs(db.itemCofre(c.req.param('id')), ws)
-    const b = await corpo(c, esquemaCofre.omit({ tipo: true }).partial())
-    // os padrões do esquema não podem sobrescrever o que não veio
-    const enviado = (await c.req.json().catch(() => ({}))) as Record<string, unknown>
-    const { valor, ...resto } = Object.fromEntries(
-      Object.entries(b).filter(([k]) => k in enviado),
-    ) as typeof b
-    for (const id of resto.agentes ?? []) doWs(db.agente(id), ws)
-    const novo = db.atualizaItemCofre(it.id, {
-      ...resto,
-      ...(valor ? { valorCifrado: await cifra.cifra(valor) } : {}),
-    })
-    // o valor fica só na auditoria: o histórico guarda o que dá para ver e voltar
-    const visiveis = Object.keys(resto)
-    if (visiveis.length)
-      registraMudancaDaTela(c, {
-        alvoTipo: 'cofre',
-        alvoId: it.id,
-        alvoNome: it.nome,
-        acao: 'alterar',
-        antes: Object.fromEntries(visiveis.map((k) => [k, it[k as keyof typeof it]])),
-        depois: resto as Record<string, unknown>,
-      })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cofre.alterado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: valor ? `Trocou o valor de ${it.nome}` : `Mudou ${Object.keys(resto).join(', ')} de ${it.nome}`,
-      dados: { itemId: it.id },
-    })
-    if (novo) avisa(ws.id, { tipo: 'cofre', item: novo })
-    return c.json(novo)
-  })
-
-  /** Quem guardou, trocou e usou este item. */
-  w.get('/cofre/:id/historico', (c) => {
-    const ws = c.get('workspace')
-    const it = doWs(db.itemCofre(c.req.param('id')), ws)
-    return c.json(db.eventos(ws.id, 100, { tipo: 'cofre.', dado: ['itemId', it.id] }))
-  })
-
-  w.delete('/cofre/:id', (c) => {
-    exige(c, 'cofre.gerenciar')
-    const ws = c.get('workspace')
-    const it = doWs(db.itemCofre(c.req.param('id')), ws)
-    db.apagaItemCofre(it.id)
-    registraMudancaDaTela(c, {
-      alvoTipo: 'cofre',
-      alvoId: it.id,
-      alvoNome: it.nome,
-      acao: 'apagar',
-      antes: { tipo: it.tipo, nome: it.nome, site: it.site, usuario: it.usuario, descricao: it.descricao },
-      depois: { apagado: true },
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cofre.apagado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Tirou ${it.nome} do cofre`,
-      dados: { itemId: it.id },
-    })
-    avisa(ws.id, { tipo: 'cofre', item: it, removido: true })
-    return c.json({ ok: true })
-  })
-
   // ---- contas de IA (ADR 0028): várias por pessoa; a credencial vai para o cofre de segredos e nunca volta
 
   const PROVEDORES_CONTA = ['anthropic', 'openai', 'ollama', 'claude-code'] as const
@@ -7307,10 +6714,8 @@ export function criaApp(d: Dependencias) {
       })
     }
   }
-  // a credencial de uma conta removida não pode esperar alguém abrir a lista: o servidor limpa sozinho
-  setInterval(purgaContas, 60_000).unref()
-  // gravação vencida (24 horas, ADR 0031) some do disco mesmo que ninguém a leia
-  setInterval(() => db.expiraGravacoes(), 60_000).unref()
+  relogios.aCada(purgaContas, 60_000)
+  relogios.aCada(() => db.expiraGravacoes(), 60_000)
   /** só mostra os 4 últimos caracteres quando a chave é longa o bastante para não vazar demais */
   const ultimos4De = (credencial?: string) =>
     credencial && credencial.length >= 12 ? credencial.slice(-4) : ''
@@ -8921,9 +8326,9 @@ export function criaApp(d: Dependencias) {
     token: (ws) => apps.tokenGithubDoTime(ws),
     entrega: entregaGithub,
   })
-  setInterval(() => {
+  relogios.aCada(() => {
     if (!travaDeDisco.travado) void vigiaGithub.passo()
-  }, 15_000).unref()
+  }, 15_000)
   /** O motivo, em uma frase curta, de a rotina do GitHub não disparar ou de pedir cuidado. */
   const avisoRotinaGithub = (r: Rotina, repo: string): string => {
     if (!agenteLeGithub(r)) return 'o agente não tem acesso ao GitHub'
@@ -8987,33 +8392,7 @@ export function criaApp(d: Dependencias) {
     void liga(conexao).catch(() => {})
   }
 
-  // ---- relatório de erros (#537): o app conta um erro seu no workspace; só o dono baixa
-  // limite por conta: ninguém empurra os erros de verdade para fora do registro
-  const porContaErros = new Limitador(30, 60_000)
-  w.post('/erros', async (c) => {
-    const p = c.get('pessoa')
-    const espera = porContaErros.espera(p.id)
-    if (espera) return recusaComEspera(c, espera)
-    porContaErros.falhou(p.id)
-    const b = await corpo(
-      c,
-      z.object({
-        tipo: z.string().max(200).optional(),
-        mensagem: z.string().max(2000),
-        pilha: z.string().max(8000).optional(),
-        onde: z.string().max(300).optional(),
-      }),
-    )
-    const r = erros.registra('web', b, b.onde, c.get('workspace').id)
-    log.warn('erro do app', { origem: r.origem, tipo: r.tipo, mensagem: r.mensagem, onde: r.onde })
-    return c.json({ ok: true })
-  })
-
-  w.get('/erros/relatorio', (c) => {
-    if (c.get('cargo') !== 'dono') throw new ErroPedido(403, 'Só quem é dono baixa o relatório de erros.')
-    c.header('content-disposition', 'attachment; filename="broto-relatorio-de-erros.json"')
-    return c.json(erros.relatorio(VERSAO, c.get('workspace').id))
-  })
+  registraRotas({ app, w, cfg, db, cifra, log, erros, avisa, ...permissoesDoPedido })
 
   app.route('/api/w/:ws', w)
 
@@ -9107,6 +8486,7 @@ export function criaApp(d: Dependencias) {
 
   return {
     app,
+    encerra: () => encerraTudo(relogios, [motor, telegram, maquinas, apps]),
     motor,
     travaDeDisco,
     central,

@@ -39,7 +39,7 @@ beforeAll(async () => {
   agenteId = banco.agentes(ws)[0]?.id as string
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

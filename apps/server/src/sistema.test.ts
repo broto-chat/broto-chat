@@ -10,9 +10,9 @@ import { criaCifra } from './cifra'
 const dir = mkdtempSync(join(tmpdir(), 'broto-sistema-'))
 const TOKEN = 'a'.repeat(40)
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', APP_TOKEN: TOKEN })
-const { app, motor } = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('z'.repeat(32)) })
+const { app, encerra } = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('z'.repeat(32)) })
 afterAll(() => {
-  motor.encerra()
+  encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

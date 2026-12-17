@@ -11,7 +11,7 @@ import {
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
-const { app, motor } = criaApp({
+const { app, encerra } = criaApp({
   config: config({
     DATA_DIR: '/tmp/broto-aparencia',
     OLLAMA_URL: 'http://127.0.0.1:1',
@@ -20,7 +20,7 @@ const { app, motor } = criaApp({
   db: new Banco(),
   cifra: await criaCifra('q'.repeat(32)),
 })
-afterAll(() => motor.encerra())
+afterAll(() => encerra())
 
 // biome-ignore lint/suspicious/noExplicitAny: respostas de teste, conferidas com expect
 type Json = any

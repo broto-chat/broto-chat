@@ -176,7 +176,7 @@ describe('rotas', () => {
     ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
   })
   afterAll(() => {
-    criado.motor.encerra()
+    criado.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
 

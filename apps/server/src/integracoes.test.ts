@@ -59,7 +59,7 @@ beforeAll(async () => {
   vendas = banco.criaConversa(ws, 'canal', 'vendas', []).id
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

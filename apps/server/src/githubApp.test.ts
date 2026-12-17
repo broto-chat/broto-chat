@@ -100,7 +100,7 @@ beforeAll(async () => {
   })
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -347,7 +347,7 @@ describe('fluxo completo', () => {
     })
     expect(man.status).toBe(400)
     expect(((await man.json()) as Json).erro).toContain('PUBLIC_URL')
-    local.motor.encerra()
+    local.encerra()
   })
 })
 

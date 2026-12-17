@@ -26,7 +26,7 @@ beforeAll(async () => {
   app = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('z'.repeat(32)) })
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -211,7 +211,7 @@ describe('faixa "servidor sem HTTPS" (#460)', () => {
     return {
       conta,
       fecha: () => {
-        a.motor.encerra()
+        a.encerra()
         rmSync(d, { recursive: true, force: true })
       },
     }
@@ -277,7 +277,7 @@ describe('faixa "servidor sem HTTPS" (#460)', () => {
       expect(doBeto.semHttps).toBeUndefined()
       expect((await conta(cDona)).semHttps).toBe(true)
     } finally {
-      a.motor.encerra()
+      a.encerra()
       rmSync(d, { recursive: true, force: true })
     }
   }, 30_000)

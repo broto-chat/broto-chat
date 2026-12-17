@@ -201,7 +201,7 @@ describe('rotas', () => {
     outro = (await cad('Bia', 'bia@atz.test')).cookie
   })
   afterAll(() => {
-    app.motor.encerra()
+    app.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
 

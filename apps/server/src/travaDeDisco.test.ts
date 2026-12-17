@@ -93,7 +93,7 @@ describe('o servidor com o disco quase cheio', () => {
     })
   })
   afterAll(() => {
-    app.motor.encerra()
+    app.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
 

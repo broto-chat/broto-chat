@@ -96,7 +96,15 @@ chmodSync(c.DATA_DIR, 0o700) // pasta que já existia com permissão ampla (#137
 const db = new Banco(join(c.DATA_DIR, 'broto.db'))
 const cifra = await criaCifra(segredoMestre(c.DATA_DIR, c.BROTO_SECRET))
 const erros = new RegistroErros()
-const { app, motor, apps, maquinas, religaMaquinas, confereContasIaAntigas, telegram } = criaApp({
+const {
+  app,
+  encerra: encerraApp,
+  motor,
+  maquinas,
+  religaMaquinas,
+  confereContasIaAntigas,
+  telegram,
+} = criaApp({
   config: c,
   db,
   cifra,
@@ -136,10 +144,7 @@ telegram.religa().catch((e) => console.error('bots do Telegram:', descreveErro(e
 console.log(`broto.chat em http://localhost:${servidor.port} · dados em ${c.DATA_DIR}`)
 
 const encerra = async () => {
-  motor.encerra()
-  telegram.encerra()
-  maquinas.encerra()
-  await apps.encerra()
+  await encerraApp()
   db.fecha()
   process.exit(0)
 }

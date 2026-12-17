@@ -135,7 +135,7 @@ describe('rotas', () => {
     })
   })
   afterAll(() => {
-    app.motor.encerra()
+    app.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
 

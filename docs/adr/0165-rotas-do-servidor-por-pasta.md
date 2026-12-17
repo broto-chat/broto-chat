@@ -1,0 +1,183 @@
+# 0165. Rotas do servidor por pasta: cada área num arquivo, descoberto por uma lista gerada
+
+- Status: aceito
+- Data: 2026-12-17
+- Relacionados: 0087 (contrato do projeto e catraca), 0093 (escala para 50 agentes)
+
+## Contexto
+
+`apps/server/src/app.ts` tem cerca de 9.200 linhas e quase 290 registros de rota e middleware numa
+função só, `criaApp`. Dos últimos 200 commits, 58 mexeram nele. Com dezenas de agentes em paralelo
+(ADR 0093), toda função nova abre um ramo na mesma raiz: os PRs entram em conflito entre si, cada
+rebase gasta contexto, e o agente lê milhares de linhas para achar onde encaixar uma rota.
+
+A regra que queremos é a de qualquer código que escala com muitos autores: trabalho novo cria
+arquivos isolados, achados por convenção, em vez de editar um arquivo comum. Função nova não edita
+`app.ts`.
+
+Uma restrição pesa na escolha da descoberta: o servidor roda de quatro jeitos, e três são um
+binário compilado.
+
+- `bun apps/server/src/main.ts` (desenvolvimento e a imagem Docker);
+- `bun build src/main.ts` (o `build` do pacote);
+- `bun build --compile` no `scripts/build-release.ts` (o servidor da VPS);
+- `bun build --compile` no `apps/desktop/scripts/empacota.ts` (o servidor dentro do app de
+  computador, para Mac, Windows e Linux).
+
+No binário compilado não há pasta `src/rotas` para listar: um glob em tempo de execução
+(`readdir`, `Bun.Glob`, `import()` com caminho montado) acha nada, ou acha só na máquina de quem
+compilou. Só `import` estático entra no pacote com certeza.
+
+## Decisão
+
+### Onde fica cada coisa
+
+| Caminho | O que é |
+| --- | --- |
+| `apps/server/src/rotas/<area>.ts` | Uma área de rotas (cofre, wiki, preferências...). Um arquivo por área. |
+| `apps/server/src/rotas/indice.ts` | Lista gerada das áreas. Ninguém edita à mão. |
+| `apps/server/src/http/pedido.ts` | O comum de todo pedido: `Vars`, `ComQuem`, `ErroPedido`, `corpo`, `exigeJson`, `doWs`. |
+| `apps/server/src/http/permissoes.ts` | `criaPermissoes({ db, avisa })`: quem pode o quê e quem vê o quê. |
+| `apps/server/src/http/contexto.ts` | O tipo `Contexto`, o que cada área recebe. |
+| `apps/server/src/http/registro.ts` | `registraRotas(ctx)`: chama cada área da lista, na ordem dela. |
+| `scripts/gera-rotas.ts` | Gera o `indice.ts` (`bun run rotas`). |
+
+### O que uma área exporta
+
+Uma função só, sempre com o mesmo nome:
+
+```ts
+import { corpo, doWs, ErroPedido } from '../http/pedido'
+import type { Contexto } from '../http/contexto'
+
+export function rotas({ w, db, avisa, exige }: Contexto) {
+  w.get('/coisas', (c) => c.json(db.coisas(c.get('workspace').id)))
+}
+```
+
+- `w` é o roteador do workspace: o caminho é relativo a `/api/w/:ws`, e quem chega ali já passou
+  pela entrada (pessoa da sessão, membro do workspace, chaves carregadas). `c.get('pessoa')`,
+  `c.get('workspace')` e `c.get('cargo')` estão sempre preenchidos.
+- `app` é a raiz, para rotas públicas ou fora de um workspace (`/api/...`). Passa pelos middlewares
+  globais (log, limite por IP, cabeçalhos de segurança, limite de corpo e trava de disco).
+- Esquemas zod, constantes e estado da área (um limitador, um cache) ficam no próprio arquivo,
+  dentro de `rotas` ou no topo do módulo.
+
+### Como recebe as dependências
+
+Pelo `Contexto`, montado uma vez em `criaApp` e passado a todas as áreas. Ele tem a raiz e o
+roteador do workspace, `cfg`, `db`, `cifra`, `log`, `erros`, `avisa` e tudo de
+`criaPermissoes` (`exige`, `permissoes`, `visao`, `visaoDe`, `leitor`, `doEscopo`,
+`notasDoEscopo`, `eventoNoEscopo`, `registraMudancaDaTela`, `exigeGerencia`, `exigeNoCanal`,
+`exigeFalar`, `entregasPara`...).
+
+Os ajudantes puros (`corpo`, `ErroPedido`, `doWs`, `exigeJson`) a área importa direto de
+`http/pedido.ts`: não dependem do servidor montado.
+
+Quando uma área precisa de algo que ainda vive dentro de `criaApp` (o motor, as máquinas, a agenda),
+o passo é tirar esse algo para um módulo próprio ou acrescentá-lo ao `Contexto`, num commit só para
+isso, antes de mover a área. Nunca um parâmetro avulso para uma área só.
+
+### Ajudantes comuns que saíram de `criaApp`
+
+Saíram sem mudar comportamento. Os comentários ficaram aqui, porque arquivo novo nasce sem
+comentário:
+
+- `corpo` lê o JSON e valida com zod; inválido vira 400 com a mensagem do zod.
+- `exigeJson` existe contra login CSRF: um formulário de outro site só manda `text/plain`,
+  form-urlencoded ou multipart sem pré-voo, então login aceita só `application/json`.
+- `doWs` devolve 404 quando o registro não existe ou é de outro workspace.
+- `leitorDe` é a regra que corta execuções e pedidos de conversas alheias, a mesma no `/eventos` e
+  nas rotas: participa da conversa? decide os pedidos do agente? Ver o trabalho inteiro de uma
+  conversa alheia é só de quem decide os pedidos.
+- `conversaDaExecucao` devolve `undefined` quando a execução foi apagada: a entrega fica só para quem
+  decide.
+- `visaoDe` é o que a pessoa vê (escopo, setores, agentes); os agentes das conversas dela sempre
+  entram. `doEscopo` mantém o que não é de agente nenhum (tarefa só de pessoas, habilidade do time
+  todo). `notasDoEscopo` dá as notas de setor só a quem vê o setor. `eventoNoEscopo` mostra na
+  auditoria o que a pessoa fez e o que envolve um agente que ela vê.
+- `registraMudancaDaTela` põe a mudança feita na tela no mesmo histórico das do braço direito.
+
+### Como o registro acha os arquivos
+
+Por uma lista gerada, conferida no teste:
+
+1. `bun run rotas` lê `apps/server/src/rotas/*.ts` (menos `indice.ts` e os `.test.ts`) e escreve
+   `rotas/indice.ts`: um `import { rotas as <area> }` por arquivo e a lista `AREAS`, em ordem
+   alfabética.
+2. `scripts/rotas.test.ts` gera de novo e compara com o arquivo. Área nova sem lista atualizada, ou
+   lista editada à mão, quebra o `bun test` (e o CI) com a mensagem de rodar `bun run rotas`.
+3. Como são `import` estáticos, a lista entra no binário dos quatro jeitos de rodar.
+
+O glob em tempo de execução foi descartado pela restrição do binário. Um plugin do bundler que
+gerasse a lista na hora resolveria o binário, mas não o `bun src/main.ts` sem build, e seria uma peça
+a mais em cada empacotamento.
+
+### Ordem de registro
+
+O roteador do Hono roda os handlers na ordem em que foram registrados, e um caminho com parâmetro
+(`/x/:id`) pode pegar o pedido de outro (`/x/novo`) registrado depois. Por isso:
+
+- As áreas entram depois de todas as rotas que ainda estão em `app.ts` e antes de
+  `app.route('/api/w/:ws', w)`, do 404 em JSON de `/api/*` e dos arquivos da web. O `app.route`
+  copia as rotas de `w` no momento em que é chamado: o que entrasse depois não existiria.
+- Entre si, as áreas entram em ordem alfabética.
+- Uma área é dona de um prefixo: nenhum caminho dela pode casar com o de outra área ou com uma rota
+  que ficou em `app.ts`. Antes de mover, confira com `grep` que o prefixo é só dela.
+- Middleware global continua em `app.ts`, que define a ordem dele. Middleware de uma área só vale
+  para o prefixo dela (`w.use('/coisas/*', ...)`) e fica no arquivo da área.
+
+### A trava
+
+A regra `rota-fora-da-pasta` no `broto.json` conta registros de rota e middleware
+(`app.get(`, `w.post(`, `app.use(`, `app.route(`...) em `apps/server/src`, fora de `rotas/` e dos
+testes. A catraca (ADR 0087) guarda quantos cada arquivo já tinha: o número só cai, e arquivo novo
+começa do zero. Rota nova em `app.ts` quebra a verificação; mover uma área pede
+`bun run verificar --descer` no mesmo PR. Os módulos antigos que já registram rotas
+(`githubApp.ts`, `rotasSso.ts`, `scim.ts`, `recuperaSenha.ts`) entram na mesma catraca e migram
+para `rotas/` com o tempo.
+
+### O porquê do que saiu de `app.ts` nas primeiras áreas
+
+- `rotas/erros.ts`: cada pessoa conta no máximo 30 erros por minuto, para ninguém empurrar os
+  erros de verdade para fora do registro. Só quem é dono baixa o relatório.
+- `rotas/cofre.ts`: no PATCH, os padrões do esquema não sobrescrevem o que não veio no corpo. O
+  valor de um item fica só na auditoria; o histórico de mudanças guarda o que dá para ver e voltar.
+  O histórico do item diz quem guardou, trocou e usou.
+- `rotas/wiki.ts` (também `/cerebro/*`): nota escrita por pessoa também não leva segredo, e o
+  motivo volta na mensagem. A busca é a mesma dos agentes, com as sugeridas para quem revisa. A
+  revisão aceita ou descarta o que um agente sugeriu; "ainda vale" confirma sem mudar o texto e zera
+  o aviso de revisão. Exportar dá Markdown com frontmatter (abre no Obsidian); importar cria ou
+  atualiza pelo endereço da nota.
+
+## Consequências
+
+- Função nova no servidor: um arquivo em `rotas/`, `bun run rotas`, e o diff de `app.ts` fica
+  vazio. Dois agentes com áreas diferentes só se encontram no `indice.ts`, uma linha cada, gerado e
+  fácil de refazer num rebase (`bun run rotas`).
+- Comentário não vai junto quando um trecho muda para arquivo novo: o nome melhora ou o porquê vem
+  para este ADR (ou para o ADR da área).
+- Quem move uma área move o código como está, sem reescrever a lógica: outros agentes mexem em
+  `app.ts` ao mesmo tempo, e o rebase deles fica fácil quando o trecho só mudou de lugar.
+
+## Plano para o resto de `app.ts`
+
+Uma área por PR, primeiro as de prefixo próprio e poucos ajudantes, depois as que pedem tirar
+algo de `criaApp` antes:
+
+1. Prefixo próprio e só o `Contexto` de hoje: tarefas, rotinas, entregas, resumo de volta, convites,
+   Web Push, provedores e segredos, uso e auditoria, pessoas do time.
+2. Pedem um ajudante a mais no `Contexto` (um commit para o ajudante, outro para a área):
+   habilidades e gravações (o esquema de habilidade é usado também nas aprovações), máquinas (a
+   central de máquinas e a nuvem), contas de IA e logins do Claude (as chaves em memória), conexões
+   com apps (`apps`), voz e reuniões (o motor de voz e a agenda), equipe (setores e cargos).
+3. As que têm relógio ou devolvem algo para o `main.ts` (mensagens agendadas, enquetes, reuniões
+   começando, domínios do SSO, GitHub): a área passa a exportar também a tarefa de fundo, e o
+   registro devolve as tarefas para o `criaApp` repassar.
+4. Por último, o miolo que depende de tudo: conversas e mensagens, execuções e aprovações, agentes,
+   caixa e início, tempo real (`/eventos`).
+5. Os módulos antigos de rotas (`githubApp.ts`, `rotasSso.ts`, `scim.ts`, `recuperaSenha.ts`)
+   viram áreas com a mesma assinatura.
+
+No fim, `criaApp` monta as dependências, os middlewares globais e o `Contexto`, e chama
+`registraRotas`.

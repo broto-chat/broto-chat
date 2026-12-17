@@ -11,7 +11,7 @@ import { criaCifra } from './cifra'
 const dirs: string[] = []
 const apps: ReturnType<typeof criaApp>[] = []
 afterAll(() => {
-  for (const a of apps) a.motor.encerra()
+  for (const a of apps) a.encerra()
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
 

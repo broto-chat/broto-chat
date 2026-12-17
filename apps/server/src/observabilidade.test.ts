@@ -17,7 +17,7 @@ async function sobe(extra: Record<string, string> = {}) {
 }
 
 test('token brt_, Bearer e campos sensíveis não aparecem no log', async () => {
-  const { app, motor, linhas } = await sobe()
+  const { app, encerra, linhas } = await sobe()
   await app.request('/api/gatilho/segredo-do-gatilho-123456', {
     method: 'POST',
     headers: { authorization: `Bearer ${TOKEN_PESSOAL}` },
@@ -28,7 +28,7 @@ test('token brt_, Bearer e campos sensíveis não aparecem no log', async () => 
     senha: 'hunter2',
     aninhado: { api_key: 'x', texto: `Bearer ${TOKEN_PESSOAL}` },
   })
-  motor.encerra()
+  encerra()
   const tudo = linhas.join('\n')
   expect(linhas.length).toBeGreaterThan(2)
   expect(tudo).not.toContain(TOKEN_PESSOAL)
@@ -41,9 +41,9 @@ test('token brt_, Bearer e campos sensíveis não aparecem no log', async () => 
 })
 
 test('cada pedido tem id e uma linha de log com nível', async () => {
-  const { app, motor, linhas } = await sobe()
+  const { app, encerra, linhas } = await sobe()
   const r = await app.request('/api/nada-aqui')
-  motor.encerra()
+  encerra()
   const id = r.headers.get('x-request-id')
   expect(id).toBeTruthy()
   const l = JSON.parse(linhas[0] ?? '{}')
@@ -55,9 +55,9 @@ test('métricas: fechadas sem token configurado, sem token certo, abertas com o 
   expect(
     (await fechado.app.request('/api/metricas', { headers: { authorization: `Bearer ${METRICAS}` } })).status,
   ).toBe(401)
-  fechado.motor.encerra()
+  fechado.encerra()
 
-  const { app, motor } = await sobe({ METRICAS_TOKEN: METRICAS })
+  const { app, encerra } = await sobe({ METRICAS_TOKEN: METRICAS })
   expect((await app.request('/api/metricas')).status).toBe(401)
   // token com caractere fora do ASCII: 401, nunca 500
   expect(
@@ -72,7 +72,7 @@ test('métricas: fechadas sem token configurado, sem token certo, abertas com o 
   ).toBe(401)
   await app.request('/api/health')
   const r = await app.request('/api/metricas', { headers: { authorization: `Bearer ${METRICAS}` } })
-  motor.encerra()
+  encerra()
   expect(r.status).toBe(200)
   const t = await r.text()
   expect(t).toContain('broto_pedidos_total{metodo="GET",rota="/api/health",status="2xx"} 1')

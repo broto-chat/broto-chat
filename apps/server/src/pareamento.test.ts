@@ -7,14 +7,17 @@ import { BilhetesDePareamento, enderecoDoPareamento } from './pareamento'
 
 const J = { 'content-type': 'application/json' }
 const real = Date.now
+const montados: (() => unknown)[] = []
 afterEach(() => {
   Date.now = real
+  for (const encerra of montados.splice(0)) encerra()
 })
 
 async function monta(extra: Record<string, string> = {}) {
   const cfg = config({ DATA_DIR: '/tmp/broto-pareamento', OLLAMA_URL: 'http://127.0.0.1:1', ...extra })
   const db = new Banco()
-  const { app } = criaApp({ config: cfg, db, cifra: await criaCifra('e'.repeat(32)) })
+  const { app, encerra } = criaApp({ config: cfg, db, cifra: await criaCifra('e'.repeat(32)) })
+  montados.push(encerra)
   const r = await app.request('/api/conta/cadastro', {
     method: 'POST',
     headers: J,

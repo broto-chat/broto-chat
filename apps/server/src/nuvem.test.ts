@@ -75,7 +75,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   app.maquinas.encerra()
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

@@ -81,7 +81,7 @@ test('registro separa por workspace: um não empurra os erros do outro', () => {
 })
 
 test('app conta erro só com sessão; relatório só para o dono, sem dados pessoais e como anexo', async () => {
-  const { app, motor, erros } = await sobe()
+  const { app, encerra, erros } = await sobe()
   const { cookie, ws } = await entra(app)
   expect(cookie).toBeTruthy()
   const semSessao = await contaErro(app, ws, '', { mensagem: 'x' })
@@ -96,7 +96,7 @@ test('app conta erro só com sessão; relatório só para o dono, sem dados pess
   expect(ok.status).toBe(200)
 
   const rel = await app.request(`/api/w/${ws}/erros/relatorio`, { headers: { cookie } })
-  motor.encerra()
+  encerra()
   expect(rel.status).toBe(200)
   expect(rel.headers.get('content-disposition')).toContain('attachment')
   const corpo = await rel.text()
@@ -107,7 +107,7 @@ test('app conta erro só com sessão; relatório só para o dono, sem dados pess
 })
 
 test('dono de outro workspace não vê nem manda erros no workspace de A', async () => {
-  const { app, motor, erros } = await sobe()
+  const { app, encerra, erros } = await sobe()
   const a = await entra(app, 'Ana')
   const b = await entra(app, 'Beto')
   expect(a.ws).not.toBe(b.ws)
@@ -131,17 +131,17 @@ test('dono de outro workspace não vê nem manda erros no workspace de A', async
 
   const relA = await app.request(`/api/w/${a.ws}/erros/relatorio`, { headers: { cookie: a.cookie } })
   const ja = JSON.parse(await relA.text())
-  motor.encerra()
+  encerra()
   expect(ja.erros.map((e: { mensagem: string }) => e.mensagem)).toEqual(['erro só de A'])
 })
 
 test('cada conta manda no máximo 30 erros por minuto', async () => {
-  const { app, motor, erros } = await sobe()
+  const { app, encerra, erros } = await sobe()
   const { cookie, ws } = await entra(app)
   for (let i = 0; i < 30; i++)
     expect((await contaErro(app, ws, cookie, { mensagem: `e${i}` })).status).toBe(200)
   const passou = await contaErro(app, ws, cookie, { mensagem: 'demais' })
-  motor.encerra()
+  encerra()
   expect(passou.status).toBe(429)
   expect(passou.headers.get('retry-after')).toBeTruthy()
   expect(erros.lista(ws).map((e) => e.mensagem)).not.toContain('demais')

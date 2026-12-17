@@ -1,0 +1,25 @@
+import type { Config } from '@broto/config'
+import type { Banco } from '@broto/db'
+import type { Aviso, Id } from '@broto/tipos'
+import type { Hono } from 'hono'
+import type { Cifra } from '../cifra'
+import type { Log, RegistroErros } from '../observabilidade'
+import type { Vars } from './pedido'
+import type { criaPermissoes } from './permissoes'
+
+export type Roteador = Hono<{ Variables: Vars }>
+
+export type Permissoes = ReturnType<typeof criaPermissoes>
+
+export interface Contexto extends Permissoes {
+  app: Roteador
+  w: Roteador
+  cfg: Config
+  db: Banco
+  cifra: Cifra
+  log: Log
+  erros: RegistroErros
+  avisa: (ws: Id, a: Aviso) => void
+}
+
+export type Area = (ctx: Contexto) => void

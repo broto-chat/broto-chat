@@ -30,7 +30,7 @@ beforeAll(async () => {
   app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)) })
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 
