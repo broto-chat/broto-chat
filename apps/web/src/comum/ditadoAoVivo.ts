@@ -34,7 +34,7 @@ const PROCESSADOR = `registerProcessor('broto-microfone', class extends AudioWor
   }
 })`
 
-async function abreMicrofone(recebe: (x: Float32Array, taxa: number) => void): Promise<() => void> {
+export async function abreMicrofone(recebe: (x: Float32Array, taxa: number) => void): Promise<() => void> {
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined')
     throw new Error('Este navegador não grava áudio.')
   const stream = await navigator.mediaDevices
