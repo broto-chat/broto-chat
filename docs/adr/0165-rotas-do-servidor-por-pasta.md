@@ -161,6 +161,9 @@ para `rotas/` com o tempo.
 - `rotas/push.ts` (`/api/push/*`, #478): a chave pública é do servidor; a inscrição é de cada
   aparelho da pessoa. O app de celular nativo guarda o token do Expo do aparelho com o prefixo
   `expo:`.
+- `rotas/uso.ts`: o agregado soma por modelo, agente e conta de IA, com o custo estimado pela
+  tabela de preço e a versão dela. A conta aparece só pelo apelido, nunca e-mail, chave ou final da
+  chave. Sem cérebro guardado ou sem preço conhecido, só os tokens.
 
 ## Consequências
 

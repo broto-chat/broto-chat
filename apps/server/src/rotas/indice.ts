@@ -5,6 +5,7 @@ import { rotas as erros } from './erros'
 import { rotas as preferencias } from './preferencias'
 import { rotas as push } from './push'
 import { rotas as tarefas } from './tarefas'
+import { rotas as uso } from './uso'
 import { rotas as wiki } from './wiki'
 
-export const AREAS: Area[] = [cofre, entregas, erros, preferencias, push, tarefas, wiki]
+export const AREAS: Area[] = [cofre, entregas, erros, preferencias, push, tarefas, uso, wiki]
