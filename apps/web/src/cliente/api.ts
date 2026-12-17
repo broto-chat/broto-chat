@@ -337,7 +337,7 @@ export const api = {
   discoServidor: () => pede<OcupacaoServidor>('GET', '/servidor/disco'),
   apagaCopiasAntigas: () =>
     pede<{ apagadas: number; bytes: number }>('POST', '/servidor/disco/copias-antigas'),
-  notasVersao: () => pede<{ versao: string; notas: string[]; visto: boolean }>('GET', '/conta/notas-versao'),
+  notasVersao: () => pede<import('@broto/tipos/versoes').NotasDaVersao>('GET', '/conta/notas-versao'),
   vistoNotasVersao: () => pede<{ ok: boolean }>('POST', '/conta/notas-versao/visto'),
   mudaAtualizacao: (automatica: boolean) =>
     pede<EstadoAtualizacao>('PATCH', '/servidor/atualizacao', { automatica }),

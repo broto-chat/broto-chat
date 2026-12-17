@@ -6673,6 +6673,46 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 .notas-versao-lista li + li {
   margin-top: 0.4rem;
 }
+.novidades-passos {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--raio-cartao);
+  border: 1px solid color-mix(in srgb, var(--risco) 35%, var(--linha));
+  background: color-mix(in srgb, var(--risco) 8%, var(--superficie));
+}
+.novidades-passos h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.novidades-passos h3 > .icone {
+  color: var(--risco);
+}
+.novidades-passos ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.novidades-passos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.novidades-versao + .novidades-versao {
+  margin-top: 14px;
+}
+.novidades-versao h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-fraco);
+  font-variant-numeric: tabular-nums;
+}
 
 /* Trazer e levar o time */
 .time-passos {

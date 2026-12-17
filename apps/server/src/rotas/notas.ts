@@ -1,0 +1,36 @@
+import { VERSAO } from '@broto/config'
+import { pessoaDoPedido } from '../auth'
+import type { Contexto } from '../http/contexto'
+import { ErroPedido } from '../http/pedido'
+import { notasDaVersao, notasDesde } from '../notasVersao'
+import { comparaVersao } from '../saude'
+
+export function rotas({ app, db }: Contexto) {
+  const eu = (c: Parameters<typeof pessoaDoPedido>[0]) => {
+    const p = pessoaDoPedido(c, db)
+    if (!p) throw new ErroPedido(401, 'Entre na sua conta.')
+    return p
+  }
+
+  app.get('/api/conta/notas-versao', (c) => {
+    const p = eu(c)
+    const vistas = db.notasVistas(p.id)
+    const vista =
+      vistas
+        .filter((v) => comparaVersao(v, VERSAO) < 0)
+        .sort(comparaVersao)
+        .at(-1) ?? null
+    return c.json({
+      versao: VERSAO,
+      desde: vista,
+      notas: notasDaVersao(VERSAO),
+      ...notasDesde(vista, VERSAO),
+      visto: vistas.includes(VERSAO),
+    })
+  })
+
+  app.post('/api/conta/notas-versao/visto', (c) => {
+    db.marcaNotaVista(eu(c).id, VERSAO)
+    return c.json({ ok: true })
+  })
+}
