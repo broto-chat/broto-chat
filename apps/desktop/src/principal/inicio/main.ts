@@ -49,7 +49,7 @@ import {
   permissoes,
   registra,
 } from '../computador/computador'
-import { cifra, config, salva } from '../config/config'
+import { cifra, config, horaDasCopias, salva } from '../config/config'
 import { lembra, normaliza, servidoresConhecidos } from '../config/servidores'
 import {
   criaPonteNotch,
@@ -666,7 +666,7 @@ function pastasDoApp(local: boolean) {
 trata('estado', estado)
 trata('permissao', (id: string) => pedePermissao(String(id)).then(avisa))
 trata('ajustes-sistema', (id: string) => abreAjustesDoSistema(String(id)))
-trata('muda', (a: AjustesApp) => {
+function mudaAjustes(a: AjustesApp) {
   const c = config()
   if (typeof a.abreAoLigar === 'boolean') mudaAbreAoLigar(a.abreAoLigar)
   salva({
@@ -681,11 +681,7 @@ trata('muda', (a: AjustesApp) => {
           copias: {
             ...c.copias,
             ...(typeof a.copias.ligadas === 'boolean' ? { ligadas: a.copias.ligadas } : {}),
-            ...(Number.isInteger(a.copias.hora) &&
-            (a.copias.hora as number) >= 0 &&
-            (a.copias.hora as number) < 24
-              ? { hora: a.copias.hora as number }
-              : {}),
+            ...horaDasCopias(a.copias.hora),
           },
         }
       : {}),
@@ -707,7 +703,8 @@ trata('muda', (a: AjustesApp) => {
   if (a.notchTelas !== undefined) mandaTelas()
   avisa()
   atualizaBandeja()
-})
+}
+trata('muda', mudaAjustes)
 trata('alcance', (a: AlcanceApp) =>
   tenta(async () => {
     if (config().modo !== 'local') throw new Error('só vale para o servidor deste computador')
@@ -951,6 +948,7 @@ function aplicaNotch() {
             await assinanteNotch?.recarrega()
           },
           abre: () => abreJanela(),
+          esconde: () => mudaAjustes({ notch: false }),
           registra: (texto) => console.warn(`[notch] ${texto}`),
         }),
     },

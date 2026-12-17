@@ -242,6 +242,14 @@ describe('ponte do notch', () => {
     ])
   })
 
+  test('o botão direito na ilha pede para esconder o notch', () => {
+    const t = montaPonte()
+    t.ponte.liga()
+    t.ultimo().fala(PRONTO)
+    t.ultimo().fala('{"v":1,"tipo":"esconder"}\n')
+    expect(t.acoes).toEqual([{ tipo: 'esconder' }])
+  })
+
   test('decisão sobre versão velha não decide e o notch recebe a lista atual (#557)', () => {
     const t = montaPonte()
     t.ponte.liga()
@@ -683,6 +691,14 @@ describe('decisão do notch no servidor (#557, #504)', () => {
     expect(t.chamadas).toEqual([])
     expect(t.respondidas).toEqual([['ms_1', 'feita']])
     expect(t.recargas()).toBe(1)
+  })
+
+  test('esconder desliga o notch, sem ir ao servidor', async () => {
+    const t = monta([])
+    let escondeu = 0
+    expect(await levaAcaoDoNotch({ tipo: 'esconder' }, { ...t.deps, esconde: () => escondeu++ })).toBeNull()
+    expect(escondeu).toBe(1)
+    expect(t.chamadas).toEqual([])
   })
 
   test('falar vai para quem manda ao braço direito, sem resultado de pedido', async () => {

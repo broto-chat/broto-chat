@@ -213,6 +213,7 @@ export type SaidaNotch =
   | { v: 1; tipo: 'terminar' }
   /** abrir no app a reunião gravando */
   | { v: 1; tipo: 'abrirReuniao' }
+  | { v: 1; tipo: 'esconder' }
   | { v: 1; tipo: 'dispensar'; id: string }
   /**
    * o microfone deste Mac está em uso: o app decide se é uma chamada. `apps` diz quais (sem o
@@ -494,6 +495,7 @@ export function leSaidaNotch(linha: string): LeituraNotch<SaidaNotch> {
         )
       case 'terminar':
       case 'abrirReuniao':
+      case 'esconder':
         return soCampos(m, ['v', 'tipo'])
       case 'dispensar':
         return soCampos(m, ['v', 'tipo', 'id']) && ehId(m.id)
