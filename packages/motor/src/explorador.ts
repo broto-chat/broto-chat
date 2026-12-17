@@ -48,7 +48,7 @@ export const NAO_CLICAR =
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-class Cdp {
+export class Cdp {
   private seq = 0
   private readonly pendentes = new Map<number, { ok: (v: unknown) => void; falha: (e: Error) => void }>()
   private readonly ouvintes = new Map<string, ((p: Record<string, unknown>) => void)[]>()
@@ -123,7 +123,7 @@ export function achaChrome(dado?: string): string {
   return achado
 }
 
-async function abreChrome(binario: string, semSandbox: boolean) {
+export async function abreChrome(binario: string, semSandbox: boolean) {
   const dados = mkdtempSync(join(tmpdir(), 'explorador-'))
   const proc = spawn(
     binario,
