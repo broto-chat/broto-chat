@@ -423,5 +423,6 @@
     "packages/mascote/src/motor/reacoes.ts": 997
   },
   "temporaria-de-teste": {},
-  "fora-da-estrutura": {}
+  "fora-da-estrutura": {},
+  "mascara-segredo-so-por-funcao": {}
 }

@@ -1,3 +1,4 @@
+import { mascaraValores } from '@broto/tipos'
 import { confereConsulta, consultaSoLeitura, formataLinhas } from '../bancoLeitura'
 import { comTunelSePreciso } from '../tunelDoBanco'
 import {
@@ -111,7 +112,7 @@ export const ferramentas: Ferramenta[] = [
           campo: tipo,
           ...(site ? { site } : {}),
         })
-        const esconde = (t: string) => (valor.length >= 3 ? t.split(valor).join('••••') : t)
+        const esconde = mascaraValores([valor], 3)
         const resposta = `Pus ${qual} de "${it.nome}" no campo "${alvo}"${a.enviar ? ' e enviei' : ''}.\n\n${esconde(descrevePagina(r.pagina, 2000))}`
         return tipo === 'senha' ? resposta : comFoto(ctx, resposta)
       }

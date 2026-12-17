@@ -3,6 +3,7 @@ import type { Conversa, Mensagem } from './conversa'
 import type { Aprovacao, Execucao } from './execucao'
 import type { Proposta } from './gestao'
 import type { Id } from './id'
+import { redige } from './logSeguro'
 import type { PaginaWiki } from './memoria'
 import type { Entrega, Tarefa } from './tarefa'
 
@@ -86,7 +87,7 @@ const ERRO_CRU = /saiu com \d+\s*:|duration_api_ms|session_id|"is_error"|"usage"
  * (JSON do Claude Code etc.) vira uma frase curta em português; o bruto nunca aparece.
  */
 export function erroLegivel(erro: string): string {
-  if (!ERRO_CRU.test(erro)) return erro
+  if (!ERRO_CRU.test(erro)) return redige(erro)
   if (/credit balance|insufficient|out of credits?|payment required|sem crédito/i.test(erro))
     return 'O crédito da conta de IA acabou. Adicione crédito ou troque a conta em Configurações › Contas de IA.'
   if (/usage limit|limit reached|rate[ _-]?limit|too many requests|hit your limit/i.test(erro))
