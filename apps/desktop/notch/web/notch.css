@@ -774,7 +774,8 @@ broto-pet {
   height: 100%;
   border-radius: 1px;
   background: var(--pronto);
-  transform: scaleY(0.15);
+  /* a altura vem da página, de 0,15 a 1, conforme o volume */
+  transform: scaleY(var(--altura, 0.15));
   transition: transform 0.14s ease-out;
 }
 .tempoRec {

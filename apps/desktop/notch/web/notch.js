@@ -577,7 +577,7 @@
     const n = Math.max(0, Math.min(10, nivel || 0)) / 10
     caixa.childNodes.forEach((b, i) => {
       const peso = PESOS[(i + Math.floor(Date.now() / 300)) % PESOS.length]
-      b.style.transform = `scaleY(${Math.max(0.15, Math.min(1, n * peso * 1.6))})`
+      b.style.setProperty('--altura', String(Math.max(0.15, Math.min(1, n * peso * 1.6))))
     })
   }
   const ESTADO_REUNIAO = { gravando: 'Gravando', terminando: 'Terminando', escrevendo: 'Escrevendo as notas' }
