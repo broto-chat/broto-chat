@@ -4,9 +4,13 @@ import {
   type AchadoZeladoria,
   type Agente,
   type DecisaoZeladoria,
+  discoApertado,
+  espacoLegivel,
   GRUPO_ZELADORIA,
   type Id,
+  type MedicaoPasta,
   OPCOES_ZELADORIA,
+  saudeDo,
   sugereNomes,
   type Tarefa,
   type Workspace,
@@ -14,17 +18,29 @@ import {
 } from '@broto/tipos'
 import {
   ADIAMENTO_MS,
+  ARQUIVADO_HA_MS,
+  ARRUMAR_A_CADA_MS,
+  AVISO_DE_DISCO_MS,
+  AVISO_DO_CEREBRO_MS,
+  COMANDO_APAGAR_PASTA,
   type CopiaNaPasta,
   comandoGuardarERemover,
   comandoRemover,
   destinoDaCopia,
   FOLGA_CONTINUAR_MS,
+  leArrumacao,
   leCopias,
+  leEspaco,
+  MANTER_PASTA_MS,
+  MEDIR_A_CADA_MS,
   PRAZO_DO_AGENTE_MS,
   pedidoAoZelador,
   prefixoDaCopia,
   problemaDaTarefa,
+  RESOLVIDO_ESQUECE_MS,
+  ROTEIRO_ARRUMA,
   ROTEIRO_COPIAS,
+  ROTEIRO_ESPACO,
   recadoCopia,
   recadoTarefa,
   ZELAR_A_CADA_MS,
@@ -37,6 +53,7 @@ export interface DepsZeladoria {
   recebe: (d: NovoEvento) => unknown
   direta: (workspaceId: Id, pessoaId: Id, agente: Agente) => { id: Id }
   roda: (agente: Agente, comando: string) => Promise<{ codigo: number; saida: string } | null>
+  posta: (conversaId: Id, agente: Agente, texto: string) => void
   agora?: () => number
 }
 
@@ -46,6 +63,11 @@ export interface ResumoZeladoria {
   cutucados: number
   perguntados: number
   resolvidos: number
+  medidas: number
+  avisos: number
+  apagadas: string[]
+  ramos: string[]
+  clones: { pasta: string; kb: number }[]
 }
 
 const NOME_DO_ZELADOR = 'Zeca'
@@ -56,6 +78,7 @@ const INSTRUCOES_ZELADOR =
 
 export class Zeladoria {
   private ultima = new Map<Id, number>()
+  private arrumado = new Map<string, number>()
   private rodando = false
   private readonly achados: TabelaZeladoria
 
@@ -89,20 +112,56 @@ export class Zeladoria {
     if (!ajustes.ligada) return null
     const zelador = this.garanteZelador(ws)
     if (zelador === 'desligada') return null
-    const r: ResumoZeladoria = { removidas: [], guardadas: [], cutucados: 0, perguntados: 0, resolvidos: 0 }
+    const r: ResumoZeladoria = {
+      removidas: [],
+      guardadas: [],
+      cutucados: 0,
+      perguntados: 0,
+      resolvidos: 0,
+      medidas: 0,
+      avisos: 0,
+      apagadas: [],
+      ramos: [],
+      clones: [],
+    }
     this.zelaTarefas(ws, zelador, r)
     for (const agente of this.d.db.agentes(ws.id)) {
       if ((agente.acessos.comandos ?? 'nenhum') === 'nenhum') continue
       await this.zelaCopias(ws, agente, zelador, r)
     }
-    if (r.removidas.length || r.guardadas.length)
+    await this.arruma(ws, r)
+    for (const agente of this.d.db.agentes(ws.id, true)) await this.mede(ws, agente, r)
+    this.zelaDisco(ws, zelador, r)
+    this.zelaCerebro(ws, zelador, r)
+    await this.zelaArquivados(ws, zelador, r)
+    this.achados.esqueceResolvidos(ws.id, this.agora - RESOLVIDO_ESQUECE_MS)
+    this.achados.esqueceMedicoesSemAgente(ws.id)
+    if (r.apagadas.length)
+      this.d.db.registra({
+        workspaceId: ws.id,
+        tipo: 'zeladoria.pasta_apagada',
+        atorTipo: 'sistema',
+        atorId: null,
+        resumo: `A zeladoria apagou a pasta de ${r.apagadas.join(', ')}, como decidido`,
+        dados: { agentes: r.apagadas },
+      })
+    const limpou = [
+      r.removidas.length + r.guardadas.length
+        ? `${r.removidas.length + r.guardadas.length} cópia(s) de trabalho`
+        : '',
+      r.ramos.length ? `${r.ramos.length} ramo(s) já no remoto` : '',
+      r.clones.length
+        ? `${r.clones.length} clone(s) sem uso (${espacoLegivel(r.clones.reduce((t, c) => t + c.kb, 0))})`
+        : '',
+    ].filter(Boolean)
+    if (limpou.length)
       this.d.db.registra({
         workspaceId: ws.id,
         tipo: 'zeladoria.limpeza',
         atorTipo: 'sistema',
         atorId: null,
-        resumo: `A zeladoria limpou ${r.removidas.length + r.guardadas.length} cópia(s) de trabalho`,
-        dados: { removidas: r.removidas, guardadas: r.guardadas },
+        resumo: `A zeladoria limpou ${limpou.join(', ')}`,
+        dados: { removidas: r.removidas, guardadas: r.guardadas, ramos: r.ramos, clones: r.clones },
       })
     return r
   }
@@ -234,6 +293,13 @@ export class Zeladoria {
         }
         continue
       }
+      if (destino === 'guardar') {
+        if (await this.limpa(agente, c, true)) {
+          r.guardadas.push(c.pasta)
+          if (antes && antes.estado !== 'resolvido') this.achados.muda(antes.id, { estado: 'resolvido' })
+        }
+        continue
+      }
       if (destino === 'remover') {
         if (await this.limpa(agente, c, false)) {
           r.removidas.push(c.pasta)
@@ -278,6 +344,171 @@ export class Zeladoria {
         pergunta: `A cópia ${c.pasta} de ${agente.nome} tem trabalho não salvo de um trabalho que acabou${
           tarefa ? ` (tarefa #${tarefa.numero})` : ''
         }. Continuar pede para ${agente.nome} salvar; descontinuar guarda tudo num commit no ramo local e tira a pasta. O que faço?`,
+      })
+    }
+  }
+
+  private async arruma(ws: Workspace, r: ResumoZeladoria) {
+    const porDisco = new Map<string, Agente>()
+    for (const a of this.d.db.agentes(ws.id))
+      if ((a.acessos.comandos ?? 'nenhum') !== 'nenhum' && !porDisco.has(a.maquinaId ?? 'servidor'))
+        porDisco.set(a.maquinaId ?? 'servidor', a)
+    for (const [disco, agente] of porDisco) {
+      if (this.agora - (this.arrumado.get(disco) ?? 0) < ARRUMAR_A_CADA_MS) continue
+      const saida = await this.d.roda(agente, ROTEIRO_ARRUMA).catch(() => null)
+      if (!saida || saida.codigo !== 0) continue
+      this.arrumado.set(disco, this.agora)
+      const a = leArrumacao(saida.saida)
+      r.ramos.push(...a.ramos)
+      r.clones.push(...a.clones)
+    }
+  }
+
+  private async mede(ws: Workspace, agente: Agente, r: ResumoZeladoria) {
+    const antes = this.achados.medicao(agente.id)
+    if (antes && this.agora - antes.medidoEm < MEDIR_A_CADA_MS) return
+    const saida = await this.d.roda(agente, ROTEIRO_ESPACO).catch(() => null)
+    const espaco = saida?.codigo === 0 ? leEspaco(saida.saida) : null
+    if (!espaco) return
+    this.achados.guardaMedicao(ws.id, {
+      agenteId: agente.id,
+      maquinaId: agente.maquinaId,
+      ...espaco,
+      medidoEm: this.agora,
+    })
+    r.medidas++
+  }
+
+  private destinatario(ws: Workspace, zelador: Agente | null, preferida: Id | null = null) {
+    if (!zelador) return null
+    const membros = new Set(this.d.db.membros(ws.id).map((m) => m.id))
+    return [preferida, zelador.responsavelId].find((p): p is Id => Boolean(p && membros.has(p))) ?? null
+  }
+
+  private aviso(
+    ws: Workspace,
+    zelador: Agente | null,
+    a: AchadoZeladoria,
+    texto: string,
+    intervalo: number,
+    r: ResumoZeladoria,
+  ) {
+    const t0 = this.agora
+    if (a.estado === 'cutucado' && (a.ate ?? 0) > t0) return
+    const pessoa = this.destinatario(ws, zelador)
+    if (!zelador || !pessoa) return
+    this.d.posta(this.d.direta(ws.id, pessoa, zelador).id, zelador, texto)
+    this.achados.muda(a.id, { estado: 'cutucado', ate: t0 + intervalo })
+    r.avisos++
+  }
+
+  private resolve(ws: Workspace, chave: string, r: ResumoZeladoria) {
+    const a = this.achados.porChave(ws.id, chave)
+    if (!a || a.estado === 'resolvido') return
+    this.achados.muda(a.id, { estado: 'resolvido' })
+    r.resolvidos++
+  }
+
+  private abreOuSegue(
+    ws: Workspace,
+    chave: string,
+    d: Pick<AchadoZeladoria, 'tipo' | 'agenteId' | 'motivo'>,
+  ) {
+    const antes = this.achados.porChave(ws.id, chave)
+    if (antes && antes.estado !== 'resolvido') return antes
+    return this.achados.abre({ workspaceId: ws.id, chave, tarefaId: null, pasta: null, ...d })
+  }
+
+  private zelaDisco(ws: Workspace, zelador: Agente | null, r: ResumoZeladoria) {
+    const agentes = new Map(this.d.db.agentes(ws.id, true).map((a) => [a.id, a]))
+    const porDisco = new Map<string, MedicaoPasta[]>()
+    for (const m of this.achados.medicoes(ws.id)) {
+      const k = m.maquinaId ?? 'servidor'
+      porDisco.set(k, [...(porDisco.get(k) ?? []), m])
+    }
+    for (const [disco, medidas] of porDisco) {
+      const chave = `disco:${disco}`
+      const recente = medidas.reduce((x, y) => (y.medidoEm > x.medidoEm ? y : x))
+      if (!discoApertado(recente)) {
+        this.resolve(ws, chave, r)
+        continue
+      }
+      const nome = disco === 'servidor' ? 'este servidor' : (this.d.db.maquina(disco)?.nome ?? 'uma máquina')
+      const maiores = [...medidas]
+        .sort((x, y) => y.pastaKb - x.pastaKb)
+        .slice(0, 3)
+        .map(
+          (m) =>
+            `${agentes.get(m.agenteId)?.nome ?? 'um agente'}, ${espacoLegivel(m.pastaKb)}${
+              m.trabalhosKb ? ` (${espacoLegivel(m.trabalhosKb)} em cópias de trabalho)` : ''
+            }`,
+        )
+      const compartilhada = Math.max(...medidas.map((m) => m.compartilhadaKb))
+      const pct = Math.round((recente.livreKb / recente.totalKb) * 100)
+      const motivo = `o disco de ${nome} está com ${espacoLegivel(recente.livreKb)} livres (${pct}%)`
+      const a = this.abreOuSegue(ws, chave, { tipo: 'disco_apertado', agenteId: null, motivo })
+      this.aviso(
+        ws,
+        zelador,
+        a,
+        [
+          `O disco de ${nome} está com ${espacoLegivel(recente.livreKb)} livres (${pct}%).`,
+          `O que mais ocupa: ${maiores.join('; ')}${compartilhada ? `; a pasta compartilhada, ${espacoLegivel(compartilhada)}` : ''}.`,
+          'As cópias que não perdem nada eu já limpo sozinho. O resto está em Trabalho › Organização.',
+        ].join('\n'),
+        AVISO_DE_DISCO_MS,
+        r,
+      )
+    }
+  }
+
+  private zelaCerebro(ws: Workspace, zelador: Agente | null, r: ResumoZeladoria) {
+    const saude = saudeDo(this.d.db.paginas(ws.id), ws.ajustes.cerebro, this.agora)
+    const partes = [
+      saude.vencidas.length ? `${saude.vencidas.length} nota(s) vencida(s)` : '',
+      saude.quebrados.length ? `${saude.quebrados.length} ligação(ões) quebrada(s)` : '',
+      saude.vazias.length ? `${saude.vazias.length} nota(s) vazia(s)` : '',
+    ].filter(Boolean)
+    if (!partes.length) return this.resolve(ws, 'cerebro', r)
+    const motivo = `o cérebro do time tem ${partes.join(', ')}`
+    const a = this.abreOuSegue(ws, 'cerebro', { tipo: 'cerebro', agenteId: null, motivo })
+    this.aviso(
+      ws,
+      zelador,
+      a,
+      `O cérebro do time precisa de uma revisão: ${partes.join(', ')}. Em Biblioteca › Cérebro do time, a saúde mostra quais são; "ainda vale" renova uma nota sem reescrever.`,
+      AVISO_DO_CEREBRO_MS,
+      r,
+    )
+  }
+
+  private async zelaArquivados(ws: Workspace, zelador: Agente | null, r: ResumoZeladoria) {
+    const t0 = this.agora
+    for (const agente of this.d.db.agentes(ws.id, true)) {
+      const chave = `pasta:${agente.id}`
+      const medida = this.achados.medicao(agente.id)
+      const parado = agente.arquivado && t0 - agente.estadoDesde >= ARQUIVADO_HA_MS
+      if (!parado || !medida || medida.pastaKb < 1024) {
+        this.resolve(ws, chave, r)
+        continue
+      }
+      const antes = this.achados.porChave(ws.id, chave)
+      if (antes?.decisao === 'descontinuar' && antes.estado === 'perguntado') {
+        const feito = await this.d.roda(agente, COMANDO_APAGAR_PASTA).catch(() => null)
+        if (feito?.codigo === 0) {
+          this.achados.esqueceMedicao(agente.id)
+          this.achados.muda(antes.id, { estado: 'resolvido' })
+          r.apagadas.push(agente.nome)
+        }
+        continue
+      }
+      const dias = Math.round((t0 - agente.estadoDesde) / (24 * 60 * 60_000))
+      const motivo = `${agente.nome} foi arquivado há ${dias} dias e a pasta ainda ocupa ${espacoLegivel(medida.pastaKb)}`
+      const a = this.abreOuSegue(ws, chave, { tipo: 'pasta_arquivada', agenteId: agente.id, motivo })
+      this.avanca(a, motivo, zelador, r, {
+        cutuca: null,
+        pessoa: () => agente.responsavelId,
+        pergunta: `${motivo}. Continuar mantém a pasta; descontinuar apaga os arquivos dele, sem volta. O que faço?`,
       })
     }
   }
@@ -363,6 +594,10 @@ export function aplicaDecisao(
     achados.muda(a.id, { estado: 'adiado', decisao, ate: t0 + ADIAMENTO_MS })
     return 'Fica para depois: a zeladoria não volta a perguntar nas próximas 2 semanas.'
   }
+  if (decisao === 'continuar' && a.tipo === 'pasta_arquivada') {
+    achados.muda(a.id, { estado: 'adiado', decisao, ate: t0 + MANTER_PASTA_MS })
+    return 'A pasta fica. A zeladoria volta a perguntar daqui a 90 dias.'
+  }
   if (decisao === 'continuar') {
     achados.muda(a.id, { estado: 'cutucado', decisao, ate: t0 + FOLGA_CONTINUAR_MS })
     if (agente && !agente.arquivado)
@@ -389,6 +624,10 @@ export function aplicaDecisao(
       autorId: quem.agenteId,
       texto: `Descontinuada por decisão de ${nomePessoa}. As cópias de trabalho dela são guardadas num commit no ramo local e saem da pasta.`,
     })
+  }
+  if (a.tipo === 'pasta_arquivada') {
+    achados.muda(a.id, { estado: 'perguntado', decisao })
+    return `A pasta de ${agente?.nome ?? 'o agente'} será apagada na próxima passada da zeladoria.`
   }
   if (a.tipo === 'copia_pendente') {
     achados.muda(a.id, { estado: 'perguntado', decisao })

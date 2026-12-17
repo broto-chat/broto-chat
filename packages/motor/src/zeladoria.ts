@@ -23,7 +23,7 @@ export const ROTEIRO_COPIAS = [
   '  d=${d%/}',
   '  kb=$(du -sk "$d" 2>/dev/null | cut -f1)',
   '  if [ ! -e "$d/.git" ]; then printf "SOLTA\\t%s\\t%s\\n" "$d" "${kb:-0}"; continue; fi',
-  '  sujos=$(git -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d " ")',
+  '  sujos=$(git --no-optional-locks -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d " ")',
   '  sempush=$(git -C "$d" rev-list --count HEAD --not --remotes 2>/dev/null || echo 1)',
   '  quando=$(git -C "$d" log -1 --format=%ct 2>/dev/null || echo 0)',
   '  ramo=$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null)',
@@ -79,7 +79,7 @@ export function leCopias(saida: string): CopiaNaPasta[] {
 
 export const prefixoDaCopia = (pasta: string) => pasta.slice('trabalhos/'.length).split('-')[0] ?? ''
 
-export type DestinoCopia = 'manter' | 'remover' | 'pendente'
+export type DestinoCopia = 'manter' | 'remover' | 'guardar' | 'pendente'
 
 export function destinoDaCopia(
   c: CopiaNaPasta,
@@ -92,7 +92,8 @@ export function destinoDaCopia(
   const parada = exec ? agora - exec.atualizadoEm >= COPIA_ESPERA_MS : agora - c.commitEm >= COPIA_SOLTA_MS
   if (!parada) return 'manter'
   if (!c.git) return 'pendente'
-  return c.sujos === 0 && c.semPush === 0 ? 'remover' : 'pendente'
+  if (c.sujos === 0 && c.semPush === 0) return 'remover'
+  return tarefa ? 'guardar' : 'pendente'
 }
 
 export const comandoRemover = (pasta: string) =>
@@ -179,4 +180,87 @@ export function pedidoAoZelador(achadoId: string, pergunta: string, opcoes: read
     `Use perguntar uma vez, com a pergunta: "${pergunta}", as opções ${JSON.stringify(opcoes.map((o) => o.texto))} e outra falsa.`,
     `Quando a pessoa responder, chame decidir_zeladoria com achado "${achadoId}". Não decida no lugar dela e não mude o texto das opções.`,
   ].join('\n')
+}
+
+export const MEDIR_A_CADA_MS = 6 * HORA
+export const ARQUIVADO_HA_MS = 30 * DIA
+export const AVISO_DE_DISCO_MS = DIA
+export const AVISO_DO_CEREBRO_MS = 7 * DIA
+export const MANTER_PASTA_MS = 90 * DIA
+
+export const ROTEIRO_ESPACO = [
+  'kb() { du -sk "$@" 2>/dev/null | awk \'{s+=$1} END {print s+0}\'; }',
+  't=$(kb trabalhos)',
+  'p=$(kb .)',
+  'c=$( [ -e compartilhada ] && du -skL compartilhada 2>/dev/null | cut -f1 )',
+  'd=$(df -Pk . 2>/dev/null | awk \'NR==2 {print $4 "\\t" $2}\')',
+  'printf "ESPACO\\t%s\\t%s\\t%s\\t%s\\n" "${t:-0}" "${p:-0}" "${c:-0}" "${d:-0\t0}"',
+].join('\n')
+
+export interface Espaco {
+  trabalhosKb: number
+  pastaKb: number
+  compartilhadaKb: number
+  livreKb: number
+  totalKb: number
+}
+
+export function leEspaco(saida: string): Espaco | null {
+  const linha = saida.split('\n').find((l) => l.startsWith('ESPACO\t'))
+  if (!linha) return null
+  const [, t, p, c, livre, total] = linha.trim().split('\t')
+  return {
+    trabalhosKb: inteiro(t, 0),
+    pastaKb: inteiro(p, 0),
+    compartilhadaKb: inteiro(c, 0),
+    livreKb: inteiro(livre, 0),
+    totalKb: inteiro(total, 0),
+  }
+}
+
+export const COMANDO_APAGAR_PASTA = 'find . -mindepth 1 -maxdepth 1 ! -name compartilhada -exec rm -rf {} +'
+
+export const ARRUMAR_A_CADA_MS = DIA
+export const RESOLVIDO_ESQUECE_MS = 90 * DIA
+
+export const ROTEIRO_ARRUMA = [
+  'for r in compartilhada/repos/*/ compartilhada/repos/*/*/; do',
+  '  [ -d "$r.git" ] || continue',
+  '  r=${r%/}',
+  '  vivo=$(find "$r/.git" -maxdepth 1 \\( -name FETCH_HEAD -o -name HEAD -o -name index \\) -mtime -30 2>/dev/null | head -1)',
+  '  git -C "$r" worktree prune 2>/dev/null',
+  '  base=$(git -C "$r" symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)',
+  '  atual=$(git -C "$r" symbolic-ref -q --short HEAD)',
+  '  usados=$(git -C "$r" worktree list --porcelain | sed -n "s#^branch refs/heads/##p")',
+  '  for b in $(git -C "$r" for-each-ref --format="%(refname:short)" refs/heads); do',
+  '    [ "$b" = "$atual" ] && continue',
+  '    printf "%s\n" "$usados" | grep -qxF "$b" && continue',
+  '    git -C "$r" merge-base --is-ancestor "$b" "$base" 2>/dev/null && git -C "$r" branch -q -D "$b" && printf "RAMO\t%s\t%s\n" "$r" "$b"',
+  '  done',
+  '  copias=$(git -C "$r" worktree list --porcelain | grep -c "^worktree ")',
+  '  sempush=$(git -C "$r" rev-list --count --branches --not --remotes 2>/dev/null || echo 1)',
+  '  sujos=$(git --no-optional-locks -C "$r" status --porcelain 2>/dev/null | wc -l | tr -d " ")',
+  '  if [ "$copias" = 1 ] && [ "$sempush" = 0 ] && [ "$sujos" = 0 ] && [ -z "$vivo" ]; then',
+  '    kb=$(du -sk "$r" 2>/dev/null | cut -f1)',
+  '    rm -rf "$r" && printf "CLONE\t%s\t%s\n" "$r" "${kb:-0}" && continue',
+  '  fi',
+  '  git -C "$r" gc --auto -q 2>/dev/null',
+  'done',
+  'exit 0',
+].join('\n')
+
+export interface Arrumacao {
+  ramos: string[]
+  clones: { pasta: string; kb: number }[]
+}
+
+export function leArrumacao(saida: string): Arrumacao {
+  const a: Arrumacao = { ramos: [], clones: [] }
+  for (const linha of saida.split('\n')) {
+    const [tipo, pasta = '', extra = ''] = linha.trim().split('\t')
+    if (!pasta.startsWith('compartilhada/repos/') || pasta.includes('..')) continue
+    if (tipo === 'RAMO' && extra) a.ramos.push(`${pasta.slice('compartilhada/repos/'.length)}:${extra}`)
+    if (tipo === 'CLONE') a.clones.push({ pasta, kb: inteiro(extra, 0) })
+  }
+  return a
 }

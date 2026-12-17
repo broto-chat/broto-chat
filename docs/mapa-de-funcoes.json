@@ -321,6 +321,12 @@
       "oQue": "O time inteiro de uma vez: capacidade em uso, quem faz o quê, a fila em ordem e os contratos dos projetos, cada um com o seu laço: entregas por semana, reversões e o que falta para juntar sozinho."
     },
     {
+      "id": "trabalho-organizacao",
+      "nome": "Organização",
+      "rota": "/trabalho/organizacao",
+      "oQue": "A zeladoria do time: o que espera decisão, o que está com os agentes, o que ficou para depois, o espaço de cada pasta e o que foi limpo sozinho, com o botão de ligar e desligar."
+    },
+    {
       "id": "reunioes",
       "nome": "Reuniões",
       "rota": "/reunioes",

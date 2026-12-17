@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { AchadoZeladoria, DecisaoZeladoria, EstadoAchado, Execucao, Id, TipoAchado } from '@broto/tipos'
+import type {
+  AchadoZeladoria,
+  DecisaoZeladoria,
+  EstadoAchado,
+  Execucao,
+  Id,
+  MedicaoPasta,
+  TipoAchado,
+} from '@broto/tipos'
 import type { Banco } from './index'
 
 export const MIGRACAO_ZELADORIA = `
@@ -23,7 +31,33 @@ export const MIGRACAO_ZELADORIA = `
   CREATE INDEX zeladoria_abertos ON zeladoria (workspace_id, estado) WHERE estado <> 'resolvido';
 `
 
+export const MIGRACAO_PASTAS = `
+  CREATE TABLE zeladoria_pastas (
+    agente_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    maquina_id TEXT,
+    trabalhos_kb INTEGER NOT NULL,
+    pasta_kb INTEGER NOT NULL,
+    compartilhada_kb INTEGER NOT NULL,
+    livre_kb INTEGER NOT NULL,
+    total_kb INTEGER NOT NULL,
+    medido_em INTEGER NOT NULL
+  );
+  CREATE INDEX zeladoria_pastas_ws ON zeladoria_pastas (workspace_id);
+`
+
 type Linha = Record<string, unknown>
+
+const paraMedicao = (l: Linha): MedicaoPasta => ({
+  agenteId: String(l.agente_id),
+  maquinaId: l.maquina_id == null ? null : String(l.maquina_id),
+  trabalhosKb: Number(l.trabalhos_kb),
+  pastaKb: Number(l.pasta_kb),
+  compartilhadaKb: Number(l.compartilhada_kb),
+  livreKb: Number(l.livre_kb),
+  totalKb: Number(l.total_kb),
+  medidoEm: Number(l.medido_em),
+})
 
 const textoOuNulo = (v: unknown) => (v == null ? null : String(v))
 
@@ -144,5 +178,57 @@ export class TabelaZeladoria {
       prefixo,
     )
     return l ? this.banco.execucao(String(l.id)) : null
+  }
+
+  guardaMedicao(workspaceId: Id, m: MedicaoPasta) {
+    this.banco.sql
+      .query(
+        `INSERT INTO zeladoria_pastas (agente_id, workspace_id, maquina_id, trabalhos_kb, pasta_kb, compartilhada_kb, livre_kb, total_kb, medido_em)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (agente_id) DO UPDATE SET maquina_id = excluded.maquina_id, trabalhos_kb = excluded.trabalhos_kb,
+            pasta_kb = excluded.pasta_kb, compartilhada_kb = excluded.compartilhada_kb, livre_kb = excluded.livre_kb,
+            total_kb = excluded.total_kb, medido_em = excluded.medido_em`,
+      )
+      .run(
+        m.agenteId,
+        workspaceId,
+        m.maquinaId,
+        m.trabalhosKb,
+        m.pastaKb,
+        m.compartilhadaKb,
+        m.livreKb,
+        m.totalKb,
+        m.medidoEm,
+      )
+  }
+
+  medicao(agenteId: Id): MedicaoPasta | null {
+    const l = this.um('SELECT * FROM zeladoria_pastas WHERE agente_id = ?', agenteId)
+    return l ? paraMedicao(l) : null
+  }
+
+  medicoes(workspaceId: Id): MedicaoPasta[] {
+    return this.todos(
+      'SELECT * FROM zeladoria_pastas WHERE workspace_id = ? ORDER BY pasta_kb DESC',
+      workspaceId,
+    ).map(paraMedicao)
+  }
+
+  esqueceMedicao(agenteId: Id) {
+    this.banco.sql.query('DELETE FROM zeladoria_pastas WHERE agente_id = ?').run(agenteId)
+  }
+
+  esqueceResolvidos(workspaceId: Id, antesDe: number) {
+    this.banco.sql
+      .query("DELETE FROM zeladoria WHERE workspace_id = ? AND estado = 'resolvido' AND atualizado_em < ?")
+      .run(workspaceId, antesDe)
+  }
+
+  esqueceMedicoesSemAgente(workspaceId: Id) {
+    this.banco.sql
+      .query(
+        'DELETE FROM zeladoria_pastas WHERE workspace_id = ? AND agente_id NOT IN (SELECT id FROM agentes WHERE workspace_id = ?)',
+      )
+      .run(workspaceId, workspaceId)
   }
 }

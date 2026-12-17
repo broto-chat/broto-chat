@@ -1,6 +1,12 @@
 import type { Id } from './id'
 
-export type TipoAchado = 'tarefa_parada' | 'tarefa_esquecida' | 'copia_pendente'
+export type TipoAchado =
+  | 'tarefa_parada'
+  | 'tarefa_esquecida'
+  | 'copia_pendente'
+  | 'disco_apertado'
+  | 'cerebro'
+  | 'pasta_arquivada'
 
 export type EstadoAchado = 'aberto' | 'cutucado' | 'perguntado' | 'adiado' | 'resolvido'
 
@@ -42,3 +48,33 @@ export interface AjustesZeladoria {
 export const ZELADORIA_PADRAO: AjustesZeladoria = { ligada: true, agenteId: null }
 
 export const GRUPO_ZELADORIA = 'zeladoria'
+
+export interface MedicaoPasta {
+  agenteId: Id
+  maquinaId: Id | null
+  trabalhosKb: number
+  pastaKb: number
+  compartilhadaKb: number
+  livreKb: number
+  totalKb: number
+  medidoEm: number
+}
+
+export interface PainelZeladoria {
+  ligada: boolean
+  zeladorId: Id | null
+  achados: AchadoZeladoria[]
+  pastas: MedicaoPasta[]
+  feitos: { em: number; resumo: string }[]
+}
+
+export function discoApertado(m: Pick<MedicaoPasta, 'livreKb' | 'totalKb'>) {
+  if (m.totalKb <= 0) return false
+  return m.livreKb < 5 * 1024 * 1024 || m.livreKb / m.totalKb < 0.1
+}
+
+export function espacoLegivel(kb: number) {
+  if (kb >= 1024 * 1024) return `${(kb / 1024 / 1024).toFixed(1).replace('.', ',')} GB`
+  if (kb >= 1024) return `${Math.round(kb / 1024)} MB`
+  return `${kb} KB`
+}

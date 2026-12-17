@@ -121,7 +121,7 @@ export function avisaDiscoCheio(disco: unknown) {
   )
 }
 
-async function pede<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+export async function pede<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
   const r = await fetch(`/api${caminho}`, {
     method: metodo,
     headers: corpo === undefined ? {} : { 'content-type': 'application/json' },
