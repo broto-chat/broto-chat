@@ -1,0 +1,78 @@
+import type { Agente, Conversa, Setor } from '@broto/tipos'
+
+export type Agrupamento = 'setor' | 'tipo' | 'atividade'
+
+export const AGRUPAMENTOS: readonly (readonly [Agrupamento, string])[] = [
+  ['setor', 'Setor'],
+  ['tipo', 'Tipo'],
+  ['atividade', 'Atividade'],
+]
+
+export interface ItemDaLista {
+  chave: string
+  agente?: Agente
+  conversa?: Conversa
+}
+
+export interface Grupo<T> {
+  chave: string
+  nome: string
+  cor: string | null
+  itens: T[]
+}
+
+export function setorDoCanal(agentesDoCanal: readonly string[], agentes: readonly Agente[]): string | null {
+  const setores = new Set(
+    agentesDoCanal.flatMap((id) => {
+      const a = agentes.find((x) => x.id === id)
+      return a ? [a.setorId] : []
+    }),
+  )
+  if (setores.size !== 1) return null
+  return [...setores][0] ?? null
+}
+
+export function podeAgruparPorSetor(setores: readonly Setor[], agentes: readonly Agente[]): boolean {
+  const ids = new Set(setores.map((s) => s.id))
+  return new Set(agentes.flatMap((a) => (a.setorId && ids.has(a.setorId) ? [a.setorId] : []))).size >= 2
+}
+
+export function agrupa<T extends ItemDaLista>(
+  itens: readonly T[],
+  modo: Agrupamento,
+  { setores, canais }: { setores: readonly Setor[]; canais: ReadonlyMap<string, string | null> },
+): Grupo<T>[] {
+  if (modo === 'atividade')
+    return itens.length ? [{ chave: 'tudo', nome: '', cor: null, itens: [...itens] }] : []
+  const grupos: Grupo<T>[] =
+    modo === 'tipo'
+      ? [
+          { chave: 'agentes', nome: 'Agentes', cor: null, itens: itens.filter((i) => i.agente) },
+          { chave: 'canais', nome: 'Canais', cor: null, itens: itens.filter((i) => !i.agente) },
+        ]
+      : [
+          ...[...setores]
+            .sort((x, y) => x.ordem - y.ordem)
+            .map((s) => ({
+              chave: s.id,
+              nome: s.nome,
+              cor: s.cor,
+              itens: itens.filter((i) => setorDoItem(i, canais) === s.id),
+            })),
+          {
+            chave: 'time',
+            nome: 'Todo o time',
+            cor: null,
+            itens: itens.filter((i) => {
+              const s = setorDoItem(i, canais)
+              return !s || !setores.some((x) => x.id === s)
+            }),
+          },
+        ]
+  return grupos.filter((g) => g.itens.length > 0)
+}
+
+function setorDoItem(i: ItemDaLista, canais: ReadonlyMap<string, string | null>) {
+  if (i.agente) return i.agente.setorId
+  return i.conversa ? (canais.get(i.conversa.id) ?? null) : null
+}

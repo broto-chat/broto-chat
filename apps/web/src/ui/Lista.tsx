@@ -1,10 +1,13 @@
 import type { Agente, Conversa } from '@broto/tipos'
-import { useMemo, useState } from 'react'
-import { api } from '../cliente/api'
+import { type CSSProperties, useMemo, useState } from 'react'
+import { api, type MapaEquipe } from '../cliente/api'
 import { useRascunhosDaLista } from '../cliente/rascunhoNoAparelho'
 import { alternaConversa, recarrega, useEstado } from '../cliente/store'
+import { useCarrega } from '../ganchos/carga'
+import { usePreferencia } from '../ganchos/preferencia'
 import { Broto } from './Broto'
 import { Icone } from './Icone'
+import { AGRUPAMENTOS, type Agrupamento, agrupa, podeAgruparPorSetor, setorDoCanal } from './listaAgrupa'
 import { Menu } from './Menu'
 import { ItemComPonteiro } from './ponteiro'
 import { SeletorWorkspace } from './Workspaces'
@@ -31,8 +34,9 @@ interface Item {
 
 /**
  * A lista de conversas: um item por agente (a conversa direta com ele) e por canal, do mais
- * recente para o mais antigo, com as fixadas no topo. Quem precisa de você ganha um cadeado no
- * Broto (o número mora no Início). Recolhida, mostra só os Brotos.
+ * recente para o mais antigo, com as fixadas no topo. O resto se agrupa por setor, por tipo
+ * (agentes e canais) ou fica corrido por atividade; cada grupo recolhe. Quem precisa de você
+ * ganha um cadeado no Broto (o número mora no Início). Recolhida, mostra só os Brotos.
  */
 const ocupadoAgente = (e?: string) => e === 'pensando' || e === 'trabalhando'
 
@@ -61,6 +65,23 @@ export function ListaLateral({
   const [busca, setBusca] = useState('')
   const [criaCanal, setCriaCanal] = useState(false)
   const [nomeCanal, setNomeCanal] = useState('')
+  const [escolhido, setAgrupamento] = usePreferencia<Agrupamento>('lista-agrupa', 'setor')
+  const [recolhidos, setRecolhidos] = usePreferencia<string[]>('lista-recolhidos', [])
+  const temSetores = painel ? podeAgruparPorSetor(painel.setores, painel.agentes) : false
+  const agrupamento: Agrupamento = escolhido === 'setor' && !temSetores ? 'tipo' : escolhido
+  const [mapa, setMapa] = useState<MapaEquipe | null>(null)
+  const wsAtual = painel?.workspace.id
+  useCarrega(
+    (vivo) =>
+      wsAtual && agrupamento === 'setor'
+        ? api
+            .mapa(wsAtual)
+            .then((m) => vivo() && setMapa(m))
+            .catch(() => {})
+        : undefined,
+    [wsAtual, agrupamento],
+    { aviso: (a) => a.tipo === 'conversa' || a.tipo === 'setor' || a.tipo === 'agente' },
+  )
 
   const dados = useMemo(() => {
     if (!painel) return null
@@ -103,6 +124,13 @@ export function ListaLateral({
     .filter((i) => fixadas.has(i.chave))
     .sort((x, y) => [...fixadas].indexOf(x.chave) - [...fixadas].indexOf(y.chave))
   const resto = visiveis.filter((i) => !fixadas.has(i.chave))
+  const canaisPorSetor = new Map(
+    (mapa?.canais ?? []).map((c) => [c.id, setorDoCanal(c.agentes, painel.agentes)] as const),
+  )
+  const grupos = agrupa(resto, agrupamento, { setores: painel.setores, canais: canaisPorSetor })
+  const recolhido = new Set(recolhidos)
+  const alternaGrupo = (chave: string) =>
+    setRecolhidos((r) => (r.includes(chave) ? r.filter((x) => x !== chave) : [...r, chave]))
 
   const abre = async (i: Item) => {
     if (i.conversa) return ir(`/c/${i.conversa.id}`)
@@ -376,6 +404,22 @@ export function ListaLateral({
               </button>
             ))}
           </div>
+          <div className="lista-agrupa">
+            <span>Agrupar por</span>
+            <div className="lista-agrupa-opcoes">
+              {AGRUPAMENTOS.filter(([k]) => k !== 'setor' || temSetores).map(([k, rotulo]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={agrupamento === k}
+                  className={agrupamento === k ? 'sel' : ''}
+                  onClick={() => setAgrupamento(k)}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+          </div>
           {criaCanal && (
             <form
               className="form-canal"
@@ -407,7 +451,52 @@ export function ListaLateral({
             {resto.length > 0 && <hr className="lista-divisa" />}
           </>
         )}
-        <ul>{resto.map(linha)}</ul>
+        {grupos.map((g, n) => {
+          if (!g.nome || compacta)
+            return (
+              <div key={g.chave}>
+                {compacta && n > 0 && <hr className="lista-divisa" />}
+                <ul>{g.itens.map(linha)}</ul>
+              </div>
+            )
+          const fechado = recolhido.has(`${agrupamento}:${g.chave}`)
+          const novas = g.itens.reduce(
+            (t, i) => t + (silenciadas.has(i.chave) ? 0 : (i.conversa?.naoLidas ?? 0)),
+            0,
+          )
+          const pedem = g.itens.some((i) => i.agente && dados.pend.has(i.agente.id))
+          return (
+            <section key={g.chave} className="lista-grupo" aria-label={g.nome}>
+              <button
+                type="button"
+                className="lista-grupo-topo"
+                aria-expanded={!fechado}
+                onClick={() => alternaGrupo(`${agrupamento}:${g.chave}`)}
+              >
+                <Icone
+                  nome="direita"
+                  tamanho={12}
+                  className={`lista-grupo-seta ${fechado ? '' : 'aberta'}`}
+                />
+                {g.cor && (
+                  <span
+                    className="lista-grupo-cor"
+                    style={{ '--cor-setor': `var(--agente-${g.cor})` } as CSSProperties}
+                  />
+                )}
+                <span className="lista-grupo-nome">{g.nome}</span>
+                {fechado && pedem && (
+                  <span className="selo-atencao lista-grupo-pede" title="Precisa de você">
+                    <Icone nome="cadeado" tamanho={10} />
+                  </span>
+                )}
+                {fechado && novas > 0 && <span className="nao-lidas">{novas}</span>}
+                <span className="lista-grupo-qtd">{g.itens.length}</span>
+              </button>
+              {!fechado && <ul className="lista-grupo-itens">{g.itens.map(linha)}</ul>}
+            </section>
+          )
+        })}
         {visiveis.length === 0 && !compacta && (
           <p className="discreto pequeno lista-nada">
             {filtro === 'naoLidas'
