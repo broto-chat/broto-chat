@@ -5609,6 +5609,7 @@ export function criaApp(d: Dependencias) {
     apps,
     liga,
     githubApp,
+    relogios,
     ...permissoesDoPedido,
   })
 
