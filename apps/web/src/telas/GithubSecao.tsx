@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api, type EstadoGithubApp } from '../api'
-import { ouveAvisos, useEstado } from '../store'
+import { useCarrega } from '../ganchos/carga'
+import { useSincroniza } from '../ganchos/sincroniza'
+import { useEstado } from '../store'
 import { avisa } from '../ui/Avisos'
 import { Botao, Etiqueta } from '../ui/base'
 import { Esqueleto, Falha } from '../ui/Estados'
@@ -44,18 +46,14 @@ export function GithubAppDetalhe({ voltar }: { voltar: () => void }) {
       .then(setEstado)
       .catch(() => setFalhou(true))
   }, [ws])
-  useEffect(() => {
-    carrega()
-    // a volta do GitHub chega com ?github=ok|erro&mensagem=...
+  useCarrega(carrega, [carrega], { aviso: (a) => a.tipo === 'conexao' })
+  useSincroniza(() => {
     const q = new URLSearchParams(location.search)
     const msg = q.get('mensagem')
     if (q.get('github') && msg) {
       avisa(msg, q.get('github') === 'erro' ? { erro: true } : {})
       history.replaceState(null, '', location.pathname)
     }
-    return ouveAvisos((a) => {
-      if (a.tipo === 'conexao') carrega()
-    })
   }, [carrega])
 
   const faz = async (f: () => Promise<void>) => {

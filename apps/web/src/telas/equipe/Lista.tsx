@@ -1,10 +1,10 @@
 import { type Agente, PROVEDORES } from '@broto/tipos'
 import { corAgente } from '@broto/tokens'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api, type MapaEquipe, type Membro, type UsoEquipe } from '../../api'
 import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
-import { ouveAvisos, useEstado } from '../../store'
+import { useEstado } from '../../store'
 import { avisa, avisaErro } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
 import { Escolha } from '../../ui/Escolha'
@@ -23,17 +23,15 @@ type Agrupa = 'setor' | 'responsavel' | 'nada'
 export function useCanaisDosAgentes() {
   const ws = useEstado((e) => e.ws) as string
   const [mapa, setMapa] = useState<MapaEquipe | null>(null)
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .mapa(ws)
         .then(setMapa)
-        .catch(() => {})
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'conversa') carrega()
-    })
-  }, [ws])
+        .catch(() => {}),
+    [ws],
+    { aviso: (a) => a.tipo === 'conversa' },
+  )
   return mapa
 }
 

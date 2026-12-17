@@ -1,8 +1,10 @@
 import type { Execucao } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type RotinaD } from '../api'
+import { useCarrega } from '../ganchos/carga'
+import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
 import { Botao, duracao, ESTADO_INFO, Vazio } from '../ui/base'
 import { Icone } from '../ui/Icone'
@@ -34,32 +36,30 @@ export function Agente({ id, aba }: { id: string; aba: string }) {
   const agente = painel?.agentes.find((a) => a.id === id)
   const [execucoes, setExecucoes] = useState<Execucao[]>([])
   // abriu a tela do agente: o Broto grande varre a sala, uma vez (o Broto monta no quadro seguinte)
-  useEffect(() => {
-    const t = setTimeout(() => reage(id, 'varre-sala', { prioridade: 'ocioso' }), 600)
-    return () => clearTimeout(t)
-  }, [id])
+  useDepois(() => reage(id, 'varre-sala', { prioridade: 'ocioso' }), 600, [id])
   const [rotinas, setRotinas] = useState<RotinaD[]>([])
   const [uso, setUso] = useState({ execucoes: 0, entrada: 0, saida: 0 })
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
   const [menu, setMenu] = useState(false)
   const [confirmaArquivo, setConfirmaArquivo] = useState(false)
 
-  useEffect(() => {
-    const carrega = () =>
-      api.agente(ws, id).then((d) => {
-        setExecucoes(d.execucoes)
-        setRotinas(d.rotinas)
-        setUso(d.uso)
-      })
-    carrega().catch(() => {})
-    return ouveAvisos((a) => {
-      if (
+  useCarrega(
+    () =>
+      api
+        .agente(ws, id)
+        .then((d) => {
+          setExecucoes(d.execucoes)
+          setRotinas(d.rotinas)
+          setUso(d.uso)
+        })
+        .catch(() => {}),
+    [ws, id],
+    {
+      aviso: (a) =>
         (a.tipo === 'execucao' && a.execucao.agenteId === id) ||
-        (a.tipo === 'rotina' && a.rotina.agenteId === id)
-      )
-        carrega().catch(() => {})
-    })
-  }, [ws, id])
+        (a.tipo === 'rotina' && a.rotina.agenteId === id),
+    },
+  )
 
   if (!painel) return null
   if (!agente)

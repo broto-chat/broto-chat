@@ -1,6 +1,7 @@
 import type { SaudeServidor } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type OcupacaoServidor } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
@@ -24,17 +25,16 @@ export function SaudeDoServidor() {
   const [copiando, setCopiando] = useState(false)
   const [disco, setDisco] = useState<OcupacaoServidor | null>(null)
   const [vez, setVez] = useState(0)
-  useEffect(() => {
-    let vivo = true
-    if (ws && vez >= 0)
-      api
-        .saudeServidor(ws)
-        .then((s) => vivo && setSaude(s))
-        .catch(() => vivo && setSaude(null))
-    return () => {
-      vivo = false
-    }
-  }, [ws, vez])
+  useCarrega(
+    (vivo) => {
+      if (ws && vez >= 0)
+        api
+          .saudeServidor(ws)
+          .then((s) => vivo() && setSaude(s))
+          .catch(() => vivo() && setSaude(null))
+    },
+    [ws, vez],
+  )
   if (!saude || !ws) return null
 
   const copia = async () => {

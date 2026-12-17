@@ -1,4 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
+import { useEvento } from '../ganchos/evento'
 import { Icone } from './Icone'
 
 /**
@@ -49,15 +50,15 @@ export function Avisos() {
     () => lista,
   )
   // Esc fecha o último
-  useEffect(() => {
-    if (!atuais.length) return
-    const esc = (e: KeyboardEvent) => {
+  useEvento(
+    'janela',
+    'keydown',
+    (e) => {
       const ultimo = atuais.at(-1)
       if (e.key === 'Escape' && ultimo && !document.querySelector('.fundo-modal, .balao')) fecha(ultimo.id)
-    }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [atuais])
+    },
+    { ligado: atuais.length > 0 },
+  )
   return (
     <div className="avisos" aria-live="polite">
       {atuais.map((a) => (

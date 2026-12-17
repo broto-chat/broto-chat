@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEvento } from '../ganchos/evento'
 import { BotaoIcone } from '../ui/base'
 
 const LISTA: [string, string][] = [
@@ -20,11 +20,7 @@ const LISTA: [string, string][] = [
 
 /** Atalhos de teclado (⌘/), como no Grok Bot. No Windows e no Linux, ⌘ é Ctrl. */
 export function Atalhos({ fecha }: { fecha: () => void }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && fecha()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [fecha])
+  useEvento('janela', 'keydown', (e) => e.key === 'Escape' && fecha())
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicar fora fecha; o teclado fecha com Esc
     <div className="fundo-modal" onMouseDown={(e) => e.target === e.currentTarget && fecha()}>

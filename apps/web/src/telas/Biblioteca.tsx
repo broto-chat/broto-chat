@@ -1,8 +1,9 @@
 import { type Entrega, HABILIDADES_PRONTAS, type Habilidade, paraSkillMd } from '@broto/tipos'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useMemo, useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { baixa } from '../ui/baixar'
 import { Botao, Campo, quando, Vazio } from '../ui/base'
@@ -55,17 +56,15 @@ function Arquivos() {
   const [busca, setBusca] = useState('')
   const [agente, setAgente] = useState('')
   const [tipo, setTipo] = useState('todos')
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .entregas(ws)
         .then(setLista)
-        .catch(() => setLista([]))
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'entrega') carrega()
-    })
-  }, [ws])
+        .catch(() => setLista([])),
+    [ws],
+    { aviso: (a) => a.tipo === 'entrega' },
+  )
   const filtrada = useMemo(
     () =>
       (lista ?? []).filter(

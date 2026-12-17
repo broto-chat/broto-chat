@@ -11,8 +11,9 @@ import {
   type Reuniao,
   type TrechoReuniao,
 } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { avisa } from '../../ui/Avisos'
 import { Botao, Caixinha } from '../../ui/base'
@@ -128,9 +129,7 @@ function LinhaDaAcao({
 /** Os próximos passos em aberto de todas as reuniões da pessoa, no alto da lista. */
 export function AcoesAbertas({ ws }: { ws: string }) {
   const [acoes, setAcoes] = useState<(AcaoDeReuniao & { titulo: string })[] | null>(null)
-  useEffect(() => {
-    api.acoesReunioes(ws).then(setAcoes, () => setAcoes(null))
-  }, [ws])
+  useCarrega(() => api.acoesReunioes(ws).then(setAcoes, () => setAcoes(null)), [ws])
   const abertas = (acoes ?? []).filter((a) => !a.feita)
   if (!abertas.length) return null
   return (

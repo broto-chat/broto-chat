@@ -1,7 +1,8 @@
 import type { Agente as Ag, Memoria } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
-import { ouveAvisos, useEstado } from '../../store'
+import { useCarrega } from '../../ganchos/carga'
+import { useEstado } from '../../store'
 import { Botao, quando } from '../../ui/base'
 import { Icone } from '../../ui/Icone'
 
@@ -13,17 +14,15 @@ export function MemoriaAba({ agente }: { agente: Ag }) {
   const [erro, setErro] = useState('')
   const [organizando, setOrganizando] = useState(false)
   const [aviso, setAviso] = useState('')
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .memorias(ws, agente.id)
         .then(setLista)
-        .catch(() => setLista([]))
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'memoria' && a.memoria.agenteId === agente.id) carrega()
-    })
-  }, [ws, agente.id])
+        .catch(() => setLista([])),
+    [ws, agente.id],
+    { aviso: (a) => a.tipo === 'memoria' && a.memoria.agenteId === agente.id },
+  )
   const semAcesso = (agente.acessos.memoria ?? 'nenhum') === 'nenhum'
   const adiciona = async () => {
     const t = nova.trim()

@@ -1,6 +1,7 @@
 import type { Agente } from '@broto/tipos'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../../api'
+import { useVisivel } from '../../ganchos/dom'
 import { useSincroniza } from '../../ganchos/sincroniza'
 import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
@@ -230,20 +231,12 @@ export function MiniaturaTela({ agente, abre }: { agente: Agente; abre: () => vo
     e.painel?.maquinas.find((x) => x.id === maquinaDoAgente(agente, e.painel?.workspace)),
   )
   const [foto, setFoto] = useState<string | null>(null)
-  const [visivel, setVisivel] = useState(true)
   const caixa = useRef<HTMLButtonElement>(null)
+  const visivel = useVisivel(caixa)
   const trabalhando =
     agente.estado === 'trabalhando' || agente.estado === 'pensando' || agente.estado === 'esperando'
   const ligada = Boolean(m && m.estado === 'ligada' && m.sistema?.tela)
   const maquinaId = m?.id
-
-  useEffect(() => {
-    const el = caixa.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const o = new IntersectionObserver(([x]) => setVisivel(Boolean(x?.isIntersecting)))
-    o.observe(el)
-    return () => o.disconnect()
-  }, [])
 
   useSincroniza(() => {
     if (!ligada || !maquinaId || !visivel) return

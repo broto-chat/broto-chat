@@ -1,7 +1,8 @@
 import { type Mudanca, NOME_CAMPO, valorLegivel } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
-import { ouveAvisos, useEstado } from '../store'
+import { useCarrega } from '../ganchos/carga'
+import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, iniciais, quando, Vazio } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
@@ -20,18 +21,17 @@ export function HistoricoSecao() {
   const [filtro, setFiltro] = useState('')
   const [aberta, setAberta] = useState<string | null>(null)
   const [erro, setErro] = useState<{ id: string; texto: string } | null>(null)
-  useEffect(() => {
-    if (!ws) return
-    const carrega = () =>
+  useCarrega(
+    () => {
+      if (!ws) return
       api
         .mudancas(ws, filtro || undefined)
         .then(setLista)
         .catch(() => setLista([]))
-    carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'mudanca') carrega()
-    })
-  }, [ws, filtro])
+    },
+    [ws, filtro],
+    { aviso: (a) => a.tipo === 'mudanca' },
+  )
   if (!painel) return null
   const agente = (id: string | null) => painel.agentes.find((a) => a.id === id)
   const pessoa = (id: string | null) => painel.membros.find((m) => m.id === id)

@@ -1,6 +1,7 @@
 import type { Evento, Maquina, OrdemRegistrada, RespostaSaude } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
 import { Botao, quando } from '../../ui/base'
@@ -36,26 +37,21 @@ export function DetalheMaquina({ maquina: m, pode }: { maquina: Maquina; pode: b
   const [msg, setMsg] = useState('')
   const [remover, setRemover] = useState(false)
   const ligada = m.estado === 'ligada'
-  useEffect(() => {
-    let vivo = true
-    const carrega = () => {
+  useCarrega(
+    (vivo) => {
       if (ligada)
         api
           .saudeMaquina(ws, m.id)
-          .then((x) => vivo && setSaude(x))
+          .then((x) => vivo() && setSaude(x))
           .catch(() => {})
       api
         .registroMaquina(ws, m.id)
-        .then((x) => vivo && setRegistro(x))
+        .then((x) => vivo() && setRegistro(x))
         .catch(() => {})
-    }
-    carrega()
-    const t = setInterval(carrega, 5000)
-    return () => {
-      vivo = false
-      clearInterval(t)
-    }
-  }, [ws, m.id, ligada])
+    },
+    [ws, m.id, ligada],
+    { aCada: 5000 },
+  )
   const nomeAgente = (id: string | null) => agentes.find((a) => a.id === id)
   return (
     <div className="maquina-detalhe">

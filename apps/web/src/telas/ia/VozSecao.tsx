@@ -11,9 +11,10 @@ import {
   tamanhoDoModeloVoz,
   tamanhoLegivel,
 } from '@broto/tipos'
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useState } from 'react'
 import { api } from '../../api'
 import { useCarrega } from '../../ganchos/carga'
+import { useIntervalo } from '../../ganchos/tempo'
 import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
 import { Botao, Campo, Etiqueta, Segmentado } from '../../ui/base'
@@ -71,16 +72,14 @@ export function VozSecao() {
 
   // enquanto um modelo baixa, a barra anda
   const baixando = situacao?.locais.some((l) => l.situacao.estado === 'baixando')
-  useEffect(() => {
-    if (!baixando) return
-    const t = setInterval(() => {
+  useIntervalo(
+    () =>
       api
         .voz(ws)
         .then(setSituacao)
-        .catch(() => {})
-    }, 1000)
-    return () => clearInterval(t)
-  }, [baixando, ws])
+        .catch(() => {}),
+    baixando ? 1000 : null,
+  )
 
   const salva = async (motor: MotorVoz | null, chave?: string | null) => {
     setErro('')
@@ -449,9 +448,7 @@ export function DicionarioDaVoz() {
   const pode = useEstado((e) => e.painel?.permissoes.includes('workspace.ajustes')) ?? false
   const [termos, setTermos] = useState<string[] | null>(null)
   const [novo, setNovo] = useState('')
-  useEffect(() => {
-    api.dicionarioVoz(ws).then(setTermos, () => setTermos([]))
-  }, [ws])
+  useCarrega(() => api.dicionarioVoz(ws).then(setTermos, () => setTermos([])), [ws])
   const poe = (e: FormEvent) => {
     e.preventDefault()
     const t = novo.trim()

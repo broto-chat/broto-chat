@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { Botao } from '../ui/base'
 
 type Conta = Awaited<ReturnType<typeof api.conta>>
@@ -44,16 +45,12 @@ export function EntrarNesteComputador({ aoEntrar }: { aoEntrar: (conta: Conta) =
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
 
-  useEffect(() => {
+  useCarrega((vivo) => {
     if (!pedeBilhete()) return
-    let vivo = true
     api
       .entradaLocalDisponivel()
-      .then((r) => vivo && setDisponivel(r.disponivel))
-      .catch(() => vivo && setDisponivel(false))
-    return () => {
-      vivo = false
-    }
+      .then((r) => vivo() && setDisponivel(r.disponivel))
+      .catch(() => vivo() && setDisponivel(false))
   }, [])
 
   if (!disponivel) return null

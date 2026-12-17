@@ -1,21 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { Botao } from '../../ui/base'
 import { Modal } from '../../ui/Modal'
 
 /** "O que há de novo" (#483, #480): uma vez por pessoa depois de atualizar; "Entendi" marca como visto. */
 export function Novidades() {
   const [n, setN] = useState<{ versao: string; notas: string[] } | null>(null)
-  useEffect(() => {
-    let vivo = true
-    api
-      .notasVersao()
-      .then((r) => vivo && !r.visto && r.notas.length > 0 && setN({ versao: r.versao, notas: r.notas }))
-      .catch(() => {})
-    return () => {
-      vivo = false
-    }
-  }, [])
+  useCarrega(
+    (vivo) =>
+      api
+        .notasVersao()
+        .then((r) => vivo() && !r.visto && r.notas.length > 0 && setN({ versao: r.versao, notas: r.notas }))
+        .catch(() => {}),
+    [],
+  )
   if (!n) return null
   const entendi = () => {
     setN(null)

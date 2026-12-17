@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../api'
+import { useIntervalo } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { useEstado } from '../store'
 import { Botao } from '../ui/base'
@@ -48,15 +49,15 @@ export function ParearCelularSecao({ semTitulo = false }: { semTitulo?: boolean 
   const [semAlcance, setSemAlcance] = useState(false)
   const ws = useEstado((e) => e.ws)
 
-  useEffect(() => {
-    if (!qr) return
-    const t = setInterval(() => {
+  useIntervalo(
+    () => {
+      if (!qr) return
       const s = Math.round((qr.ate - Date.now()) / 1000)
       setRestante(s)
       if (s <= 0) setQr(null)
-    }, 1000)
-    return () => clearInterval(t)
-  }, [qr])
+    },
+    qr ? 1000 : null,
+  )
 
   const pede = async () => {
     setErro('')

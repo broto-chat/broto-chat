@@ -1,8 +1,9 @@
 import type { PainelOperacao, PrioridadeFila } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto } from '../ui/Broto'
 import { Etiqueta, quando } from '../ui/base'
 import { LacoProjeto } from './LacoProjeto'
@@ -26,24 +27,15 @@ export function Operacao() {
   const ws = useEstado((e) => e.ws) as string
   const [p, setP] = useState<PainelOperacao | null>(null)
   const [aberto, setAberto] = useState<string | null>(null)
-  useEffect(() => {
-    let vivo = true
-    const carrega = () =>
+  useCarrega(
+    (vivo) =>
       api
         .operacao(ws)
-        .then((x) => vivo && setP(x))
-        .catch(() => {})
-    carrega()
-    const t = setInterval(carrega, 5000)
-    const sai = ouveAvisos((a) => {
-      if (a.tipo === 'execucao') carrega()
-    })
-    return () => {
-      vivo = false
-      clearInterval(t)
-      sai()
-    }
-  }, [ws])
+        .then((x) => vivo() && setP(x))
+        .catch(() => {}),
+    [ws],
+    { aCada: 5000, aviso: (a) => a.tipo === 'execucao' },
+  )
   if (!p) return null
   const ocupacao = Math.min(100, Math.round((p.rodando / Math.max(1, p.capacidade)) * 100))
   const nome = (id: string) => p.agentes.find((a) => a.id === id)?.nome ?? 'Agente'

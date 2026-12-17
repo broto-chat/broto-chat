@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { type EstadoDisco, EVENTO_DISCO_CHEIO } from '../api'
-import { ouveAvisos } from '../store'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
+import { useEvento } from '../ganchos/evento'
+import { useIntervalo } from '../ganchos/tempo'
 
 /**
  * A tela de disco cheio, como um app de celular sem espaço: com o servidor travado, nada que grava
@@ -23,31 +26,26 @@ async function confere(): Promise<boolean | null> {
 export function DiscoCheio() {
   const [disco, setDisco] = useState<EstadoDisco | null>(null)
 
-  useEffect(() => {
-    confere().then((t) => {
-      if (t) setDisco((d) => d ?? { travado: true, livre: null })
-    })
-    const doServidor = (ev: Event) => setDisco((ev as CustomEvent<EstadoDisco>).detail)
-    window.addEventListener(EVENTO_DISCO_CHEIO, doServidor)
-    const sai = ouveAvisos((a) => {
-      if (a.tipo === 'disco') setDisco(a.travado ? a : null)
-    })
-    return () => {
-      window.removeEventListener(EVENTO_DISCO_CHEIO, doServidor)
-      sai()
-    }
-  }, [])
+  useCarrega(
+    () =>
+      confere().then((t) => {
+        if (t) setDisco((d) => d ?? { travado: true, livre: null })
+      }),
+    [],
+  )
+  useEvento('janela', EVENTO_DISCO_CHEIO, (ev) => setDisco((ev as CustomEvent<EstadoDisco>).detail))
+  useAvisos((a) => {
+    if (a.tipo === 'disco') setDisco(a.travado ? a : null)
+  })
 
   // travado: confere de novo a cada 20 s, para sair mesmo se o aviso ao vivo se perder
-  useEffect(() => {
-    if (!disco?.travado) return
-    const t = setInterval(() => {
+  useIntervalo(
+    () =>
       confere().then((x) => {
         if (x === false) setDisco(null)
-      })
-    }, 20_000)
-    return () => clearInterval(t)
-  }, [disco?.travado])
+      }),
+    disco?.travado ? 20_000 : null,
+  )
 
   if (!disco?.travado) return null
   return (

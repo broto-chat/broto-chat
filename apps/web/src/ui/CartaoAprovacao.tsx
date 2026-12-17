@@ -1,5 +1,6 @@
 import type { Aprovacao } from '@broto/tipos'
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
+import { useFoco } from '../ganchos/dom'
 import { useEstado } from '../store'
 import { horaMensagem } from './base'
 import { Icone } from './Icone'
@@ -35,9 +36,7 @@ export function VistaAprovacao({
   quem?: string | undefined
 }) {
   const titulo = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (vistosPendentes.delete(ap.id)) titulo.current?.focus()
-  }, [ap.id])
+  useFoco(() => (vistosPendentes.delete(ap.id) ? titulo.current : null), [ap.id])
   if (ap.estado === 'pendente') return null
   const aprovada = ap.estado === 'aprovada'
   const quem = ap.decididaPor ? (nomeQuem ?? 'alguém') : null

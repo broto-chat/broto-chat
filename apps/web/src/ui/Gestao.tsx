@@ -8,10 +8,11 @@ import {
   resumoDaMudanca as resumoGeral,
   valorLegivel,
 } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useAvisos } from '../ganchos/avisos'
 import { useCarrega } from '../ganchos/carga'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { Broto } from './Broto'
 import { Botao, Etiqueta, quando } from './base'
 import { Icone } from './Icone'
@@ -33,16 +34,12 @@ function usaProposta(id: string) {
       })
       .catch(() => {})
   }, [ws, id, aberta, outra])
-  useEffect(
-    () =>
-      ouveAvisos((a) => {
-        if (a.tipo === 'proposta' && a.proposta.id === id) {
-          decididas.set(id, a.proposta)
-          setOutra(a.proposta)
-        }
-      }),
-    [id],
-  )
+  useAvisos((a) => {
+    if (a.tipo === 'proposta' && a.proposta.id === id) {
+      decididas.set(id, a.proposta)
+      setOutra(a.proposta)
+    }
+  })
   return aberta ?? outra
 }
 

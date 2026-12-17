@@ -1,7 +1,9 @@
 import { DELEGACAO_ABERTA, type Delegacao } from '@broto/tipos'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../../api'
-import { ouveAvisos, useEstado } from '../../store'
+import { useAvisos } from '../../ganchos/avisos'
+import { useCarrega } from '../../ganchos/carga'
+import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
 import { quando, Segmentado, Vazio } from '../../ui/base'
 import { CartaoDelegacao } from '../../ui/Delegacao'
@@ -18,16 +20,18 @@ export function Pedidos() {
   const [filtro, setFiltro] = useState<'abertos' | 'problemas' | 'todos'>('abertos')
   const [agente, setAgente] = useState('')
 
-  useEffect(() => {
-    api
-      .delegacoes(ws)
-      .then(setLista)
-      .catch(() => setLista([]))
-    return ouveAvisos((a) => {
-      if (a.tipo !== 'delegacao') return
-      setLista((l) => (l ? [a.delegacao, ...l.filter((x) => x.id !== a.delegacao.id)] : l))
-    })
-  }, [ws])
+  useCarrega(
+    () =>
+      api
+        .delegacoes(ws)
+        .then(setLista)
+        .catch(() => setLista([])),
+    [ws],
+  )
+  useAvisos((a) => {
+    if (a.tipo !== 'delegacao') return
+    setLista((l) => (l ? [a.delegacao, ...l.filter((x) => x.id !== a.delegacao.id)] : l))
+  })
 
   const contas = useMemo(() => {
     const m = new Map<string, { recebe: number; abertos: number; falhas: number; tempo: number[] }>()
