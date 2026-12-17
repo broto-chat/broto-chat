@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>chat.broto.app.som</string>
+  <key>CFBundleName</key>
+  <string>broto-som</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Para transcrever o que os outros dizem nas suas reuniões.</string>
+</dict>
+</plist>

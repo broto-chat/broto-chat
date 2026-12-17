@@ -1,4 +1,12 @@
-# Ajudante do notch (Mac)
+# Ajudantes do Mac: o notch e o som
+
+O pacote tem dois programas: `broto-notch`, o notch (abaixo), e `broto-som`, o som do sistema
+das reuniões (ADR 0149). O `broto-som` é ligado pelo app só durante uma reunião: capta o áudio do
+Mac por uma tap do CoreAudio, refaz a captura quando a saída, o formato ou o áudio do Mac mudam,
+e manda PCM de 16 kHz pelo stdout. As regras (quando refazer, fone ou não, a ponte) ficam em
+`Sources/SomPonte`, testáveis sem som.
+
+## O notch
 
 O broto no notch do Mac (ADR 0039). Um programa pequeno em Swift que o app liga e desliga; ele
 só desenha o notch. Não fala com o servidor, não guarda sessão nem segredo, não abre rede.

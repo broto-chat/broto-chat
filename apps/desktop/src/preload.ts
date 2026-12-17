@@ -21,6 +21,21 @@ contextBridge.exposeInMainWorld('brotoApp', {
     lista: pede('servidores') as () => Promise<{ atual: string | null; lista: string[] }>,
     troca: pede('troca-servidor') as (alvo: string) => Promise<{ ok: boolean; erro?: string }>,
   },
+  /** o som do sistema das reuniões (Mac): o ajudante captura e refaz a captura sozinho */
+  som: {
+    comeca: () => ipcRenderer.invoke('broto:som:comeca') as Promise<boolean>,
+    para: () => ipcRenderer.invoke('broto:som:para') as Promise<void>,
+    aoEstado: (f: (e: unknown) => void) => {
+      const h = (_: unknown, e: unknown) => f(e)
+      ipcRenderer.on('broto:som:estado', h)
+      return () => ipcRenderer.removeListener('broto:som:estado', h)
+    },
+    aoAudio: (f: (ms: number, pcm: Uint8Array) => void) => {
+      const h = (_: unknown, ms: number, pcm: Uint8Array) => f(ms, pcm)
+      ipcRenderer.on('broto:som:audio', h)
+      return () => ipcRenderer.removeListener('broto:som:audio', h)
+    },
+  },
   entradaLocal: {
     bilhete: pede('entrada-local-bilhete') as () => Promise<string | null>,
   },

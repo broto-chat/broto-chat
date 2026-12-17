@@ -7,6 +7,7 @@ on:
     paths:
       - apps/desktop/notch/**
       - apps/desktop/src/notch*.ts
+      - apps/desktop/src/somDoSistema*.ts
       - packages/tipos/src/notch.ts
       - apps/desktop/scripts/assinaturaMac*.ts
       - apps/desktop/recursos/entitlements.mac*.plist
@@ -49,6 +50,7 @@ jobs:
         run: |
           swift build -c release --arch arm64 --arch x86_64
           lipo -archs "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/broto-notch" | tee /dev/stderr | grep -q 'x86_64 arm64'
+          lipo -archs "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/broto-som" | tee /dev/stderr | grep -q 'x86_64 arm64'
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5

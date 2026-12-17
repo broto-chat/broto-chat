@@ -509,6 +509,7 @@ function Agenda({
 
 const FONTE: Record<SituacaoFonte, string> = {
   ouvindo: 'ouvindo',
+  religando: 'voltando',
   'sem-som': 'sem som',
   recusado: 'sem permissão',
   parou: 'parou',
@@ -522,7 +523,7 @@ const ponte = () =>
     }
   ).brotoApp
 const noMac = () => noAppDoComputador() && ponte()?.plataforma === 'darwin'
-const abreAjustesDoSom = () => void ponte()?.computador?.abreAjustesDoSistema?.('tela')
+const abreAjustesDoSom = () => void ponte()?.computador?.abreAjustesDoSistema?.('audio')
 
 const religa = async () => {
   if (!(await religaSomDaChamada()))
@@ -532,9 +533,11 @@ const religa = async () => {
 /** Por que os outros da chamada não entram, e o que fazer. */
 function dicaDoSomDaChamada(s: SituacaoFonte): string {
   if (s === 'parou') return 'O som do computador parou: daqui em diante só a sua voz entra.'
+  if (s === 'religando')
+    return 'O som do computador está voltando (a saída de som mudou). A gravação segue; o intervalo fica em silêncio.'
   const comeco = `Chamada ${FONTE[s]}: só a sua voz entra.`
   if (noMac())
-    return `${comeco} Ative o broto.chat em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela e Áudio do Sistema (pode ser em "Só áudio do sistema"), reabra o app e grave de novo.`
+    return `${comeco} Ative o broto.chat em Ajustes do Sistema › Privacidade e Segurança › Gravação de Áudio do Sistema. A gravação volta a ouvir os outros sozinha assim que o Mac deixar.`
   if (noAppDoComputador())
     return `${comeco} Confira se o sistema deixa o broto.chat gravar o áudio do computador.`
   return `${comeco} Para ouvir os outros, grave escolhendo a aba da chamada com o áudio.`
@@ -561,7 +564,7 @@ function PilulaGravando({
               Religar
             </button>
           )}
-          {!g.aviso && g.fontes.outros !== 'parou' && noMac() && (
+          {!g.aviso && g.fontes.outros === 'recusado' && noMac() && (
             <button type="button" className="link-botao" onClick={() => abreAjustesDoSom()}>
               Abrir os Ajustes
             </button>

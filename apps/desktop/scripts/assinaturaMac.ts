@@ -16,6 +16,8 @@ export interface Peca {
 
 /** Nome do binário do ajudante do notch dentro de Contents/Resources. */
 export const AJUDANTE_NOTCH = 'broto-notch'
+/** Nome do binário do ajudante do som do sistema das reuniões, ao lado do notch. */
+export const AJUDANTE_SOM = 'broto-som'
 
 const PACOTES = ['.app', '.framework', '.appex', '.xpc', '.bundle']
 // FEEDFACE, FEEDFACF (32/64 bits, nas duas ordens de bytes) e CAFEBABE (universal)

@@ -18,7 +18,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join, resolve } from 'node:path'
 import { packager } from '@electron/packager'
 import { $ } from 'bun'
-import { AJUDANTE_NOTCH, assinaApp, entitlementsPara } from './assinaturaMac'
+import { AJUDANTE_NOTCH, AJUDANTE_SOM, assinaApp, entitlementsPara } from './assinaturaMac'
 import { montaNotchWeb, PASTA_NOTCH_WEB } from './notchWeb'
 
 const aqui = resolve(import.meta.dir, '..')
@@ -161,8 +161,16 @@ async function ajudanteNotch(): Promise<string | undefined> {
   for (const a of ['arm64', 'x86_64'])
     if (!archs.includes(a)) throw new Error(`ajudante do notch sem ${a} (lipo -archs: ${archs.join(' ')})`)
   console.log(`  ${binario} (${archs.join(' ')})`)
+  // o som do sistema das reuniões sai da mesma compilação (mesmo pacote Swift)
+  const som = join(bin, AJUDANTE_SOM)
+  const archsSom = (await $`lipo -archs ${som}`.text()).trim().split(/\s+/)
+  for (const a of ['arm64', 'x86_64'])
+    if (!archsSom.includes(a))
+      throw new Error(`ajudante do som sem ${a} (lipo -archs: ${archsSom.join(' ')})`)
+  ajudanteSom = som
   return binario
 }
+let ajudanteSom: string | undefined
 const notch = await ajudanteNotch()
 // a página do notch (broto-pet.js e tokens) vai ao lado do binário, em Contents/Resources; no
 // Windows ela vai sozinha: o notch de lá é uma janela do app
@@ -203,6 +211,7 @@ const [saida] = await packager({
     join(recursos, 'trayTemplate.png'),
     join(recursos, 'trayTemplate@2x.png'),
     ...(notch ? [notch] : []),
+    ...(ajudanteSom ? [ajudanteSom] : []),
     ...(notchWeb ? [notchWeb] : []),
   ],
   extendInfo: {
