@@ -11,6 +11,7 @@ import { avisa, avisaErro } from '../../primitivas/Avisos'
 import { Broto } from '../../primitivas/Broto'
 import { CartaoComPonteiro } from '../../primitivas/CartaoComPonteiro'
 import { Escolha } from '../../primitivas/Escolha'
+import { EscolheCor } from '../../primitivas/EscolheCor'
 import { AvatarPessoa, dinheiro, MarcaSetor, NOME_CARGO } from '../../primitivas/Gente'
 import { Icone } from '../../primitivas/Icone'
 import { type ItemMenu, Menu } from '../../primitivas/Menu'
@@ -645,28 +646,6 @@ export function NovoSetor({ agentes: iniciais = [], fecha }: { agentes?: Agente[
         )}
       </form>
     </Modal>
-  )
-}
-
-const CORES = ['violet', 'bleu', 'turquoise', 'vert', 'ouro', 'ambre', 'orange', 'rose']
-export function EscolheCor({ cor, muda }: { cor: string; muda: (c: string) => void }) {
-  return (
-    <div className="escolhe-cor" role="radiogroup" aria-label="Cor">
-      {CORES.map((c) => (
-        // biome-ignore lint/a11y/useSemanticElements: bolinhas de cor com teclado de rádio
-        <button
-          key={c}
-          type="button"
-          role="radio"
-          aria-checked={cor === c}
-          aria-label={c}
-          className={`bolinha-cor ${cor === c ? 'sel' : ''}`}
-          onClick={() => muda(c)}
-        >
-          <MarcaSetor setor={{ cor: c }} tamanho={18} />
-        </button>
-      ))}
-    </div>
   )
 }
 

@@ -40,7 +40,7 @@ test('toda seção dos ajustes e toda aba do agente estão no mapa', () => {
   const bloco = ajustes.slice(0, ajustes.indexOf('export type Tema'))
   for (const [, k] of bloco.matchAll(/\['([a-z]+)', '[^']+', '[a-z]+'\]/g))
     expect(rotas).toContain(`/ajustes/${k}`)
-  const agente = le('apps/web/src/telas/Agente.tsx')
+  const agente = le('apps/web/src/funcoes/agente/Agente.tsx')
   const abas = agente.slice(
     agente.indexOf('const ABAS'),
     agente.indexOf(']\n\n', agente.indexOf('const ABAS')),

@@ -1,7 +1,6 @@
 import type { Agente as Ag } from '@broto/tipos'
 import { baixa } from '../../primitivas/baixar'
 
-/** Baixa o agente como JSON (para importar em outro workspace, em Novo agente). */
 export function exportaAgente(a: Ag) {
   const dados = {
     formato: 'broto.chat/agente/1',

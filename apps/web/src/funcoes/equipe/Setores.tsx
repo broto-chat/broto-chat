@@ -11,18 +11,15 @@ import { avisa, avisaErro } from '../../primitivas/Avisos'
 import { Broto } from '../../primitivas/Broto'
 import { Botao } from '../../primitivas/base'
 import { Escolha } from '../../primitivas/Escolha'
+import { EscolheCor } from '../../primitivas/EscolheCor'
 import { AvatarPessoa, MarcaSetor, opcoesAgentesMini, opcoesPessoas } from '../../primitivas/Gente'
 import { Icone } from '../../primitivas/Icone'
 import { Menu } from '../../primitivas/Menu'
 import { Confirma, Modal } from '../../primitivas/Modal'
-import { EscolheCor, NovoSetor, useCanaisDosAgentes } from './Lista'
+import { NovoSetor, useCanaisDosAgentes } from './Lista'
 
 const TIPO = 'application/x-broto-setor'
 
-/**
- * Setores: cada área do time com quem cuida (responsável e substituto), o agente supervisor, os
- * agentes, as pessoas, os canais e as rotinas. Avisa o que falta (sem responsável, sem quem cubra).
- */
 export function Setores() {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string
@@ -550,7 +547,6 @@ function EditaSetor({ setor: s, fecha }: { setor: Setor; fecha: () => void }) {
   )
 }
 
-/** Autonomia do setor: o modo (ou herdar do workspace), liberar por um tempo e as regras. */
 function AutonomiaSetor({ setor: s, fecha }: { setor: Setor; fecha: () => void }) {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string

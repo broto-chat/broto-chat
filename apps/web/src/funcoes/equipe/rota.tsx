@@ -1,5 +1,5 @@
-import { Equipe } from '../../telas/Equipe'
 import type { Funcao } from '../funcao'
+import { Equipe } from './Equipe'
 
 export const funcao: Funcao = {
   ids: ['equipe-lista', 'equipe-organograma', 'equipe-mapa'],

@@ -1,14 +1,14 @@
-import { vai } from '../cliente/rota'
-import { useEstado, usePode } from '../cliente/store'
-import { Botao } from '../primitivas/base'
-import { Icone } from '../primitivas/Icone'
-import { DicaTitulo } from '../primitivas/Pagina'
-import { Governanca } from './equipe/Governanca'
-import { Lista } from './equipe/Lista'
-import { Mapa } from './equipe/Mapa'
-import { Organograma } from './equipe/Organograma'
-import { Pedidos } from './equipe/Pedidos'
-import { Setores } from './equipe/Setores'
+import { vai } from '../../cliente/rota'
+import { useEstado, usePode } from '../../cliente/store'
+import { Botao } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
+import { DicaTitulo } from '../../primitivas/Pagina'
+import { Governanca } from './Governanca'
+import { Lista } from './Lista'
+import { Mapa } from './Mapa'
+import { Organograma } from './Organograma'
+import { Pedidos } from './Pedidos'
+import { Setores } from './Setores'
 
 const VISTAS: [string, string, string][] = [
   ['lista', 'Lista', 'menu'],
@@ -19,12 +19,6 @@ const VISTAS: [string, string, string][] = [
   ['governanca', 'Governança e uso', 'escudo'],
 ]
 
-/**
- * A equipe: pessoas e agentes do workspace, em seis jeitos de ver. A lista para agir em vários
- * de uma vez; o organograma para a hierarquia; o mapa para onde cada um trabalha; os pedidos
- * para o que um agente pediu a outro; os setores
- * para quem cuida de cada área; a governança para quanto cada pessoa usa e os limites.
- */
 export function Equipe({ vista, novoAgente }: { vista: string; novoAgente: () => void }) {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string

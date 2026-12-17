@@ -1,5 +1,5 @@
-import { Agente } from '../../telas/Agente'
 import type { Funcao, RotaDaFuncao } from '../funcao'
+import { Agente } from './Agente'
 
 const tela: RotaDaFuncao['tela'] = (p) => <Agente key={p.id} id={p.id as string} aba={p.aba ?? 'visao'} />
 

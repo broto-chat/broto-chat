@@ -2,10 +2,10 @@ import { type Agente as Ag, acessoEfetivo, type Execucao } from '@broto/tipos'
 import { useState } from 'react'
 import { vai } from '../../cliente/rota'
 import { useEstado } from '../../cliente/store'
+import { ComQuem } from '../../comum/ComQuem'
 import { DetalheExecucao } from '../../comum/DetalheExecucao'
 import { Etiqueta, quando } from '../../primitivas/base'
 import { Texto } from '../../primitivas/Texto'
-import { ComQuem } from '../equipe/ComQuem'
 
 const ESTADO_EXEC: Record<
   Execucao['estado'],

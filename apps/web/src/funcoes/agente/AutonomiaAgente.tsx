@@ -3,7 +3,6 @@ import { useEstado } from '../../cliente/store'
 import { camadasDoAgente, Efeito, EscolheModo, heranca, Regras, Temporario } from '../../primitivas/Autonomia'
 import { Salvar, useSalva } from './comum'
 
-/** Autonomia do agente: o modo (ou herdar), liberar por um tempo, regras próprias e o efeito. */
 export function AutonomiaAgente({ agente }: { agente: Ag }) {
   const painel = useEstado((e) => e.painel)
   const { salva, estado } = useSalva(agente)

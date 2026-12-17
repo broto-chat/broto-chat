@@ -1,23 +1,23 @@
 import type { Execucao } from '@broto/tipos'
 import { useState } from 'react'
-import { api, type RotinaD } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { gerencio } from '../comum/time'
-import { useCarrega } from '../ganchos/carga'
-import { useDepois } from '../ganchos/tempo'
-import { Broto, reage } from '../primitivas/Broto'
-import { Botao, duracao, ESTADO_INFO, Vazio } from '../primitivas/base'
-import { Icone } from '../primitivas/Icone'
-import { AcessoAba } from './agente/Acesso'
-import { Aparencia } from './agente/Aparencia'
-import { CerebroAba } from './agente/CerebroAba'
-import { ComputadorAba } from './agente/ComputadorAba'
-import { exportaAgente } from './agente/exporta'
-import { Instrucoes } from './agente/Instrucoes'
-import { MemoriaAba } from './agente/Memoria'
-import { RotinasDoAgente } from './agente/Rotinas'
-import { Visao } from './agente/Visao'
+import { api, type RotinaD } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { ComputadorAba } from '../../comum/ComputadorAba'
+import { gerencio } from '../../comum/time'
+import { useCarrega } from '../../ganchos/carga'
+import { useDepois } from '../../ganchos/tempo'
+import { Broto, reage } from '../../primitivas/Broto'
+import { Botao, duracao, ESTADO_INFO, Vazio } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
+import { AcessoAba } from './Acesso'
+import { Aparencia } from './Aparencia'
+import { CerebroAba } from './CerebroAba'
+import { exportaAgente } from './exporta'
+import { Instrucoes } from './Instrucoes'
+import { MemoriaAba } from './Memoria'
+import { RotinasDoAgente } from './Rotinas'
+import { Visao } from './Visao'
 
 const ABAS: [string, string][] = [
   ['visao', 'Visão geral'],
@@ -35,7 +35,6 @@ export function Agente({ id, aba }: { id: string; aba: string }) {
   const painel = useEstado((e) => e.painel)
   const agente = painel?.agentes.find((a) => a.id === id)
   const [execucoes, setExecucoes] = useState<Execucao[]>([])
-  // abriu a tela do agente: o Broto grande varre a sala, uma vez (o Broto monta no quadro seguinte)
   useDepois(() => reage(id, 'varre-sala', { prioridade: 'ocioso' }), 600, [id])
   const [rotinas, setRotinas] = useState<RotinaD[]>([])
   const [uso, setUso] = useState({ execucoes: 0, entrada: 0, saida: 0 })
@@ -153,7 +152,6 @@ export function Agente({ id, aba }: { id: string; aba: string }) {
                   type="button"
                   className="perigo"
                   onClick={async () => {
-                    // dois cliques: o primeiro pede confirmação no próprio menu
                     if (!confirmaArquivo) {
                       setConfirmaArquivo(true)
                       return

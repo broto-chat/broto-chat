@@ -20,7 +20,6 @@ export function CerebroAba({ agente }: { agente: Ag }) {
       .provedores(ws)
       .then(setProv)
       .catch(() => {})
-    // só quem cuida das contas lista; sem permissão, o agente usa a ordem automática
     api
       .contasIa(ws)
       .then((cs) => setContas(cs.filter((c) => !c.removidaEm)))
@@ -160,7 +159,6 @@ export function CerebroAba({ agente }: { agente: Ag }) {
   )
 }
 
-/** Teto de gasto do mês deste agente: passou, ele para e avisa. */
 function LimiteDeGasto({ agente }: { agente: Ag }) {
   const { salva, estado } = useSalva(agente)
   const [valor, setValor] = useState(agente.limiteMensal === null ? '' : String(agente.limiteMensal))

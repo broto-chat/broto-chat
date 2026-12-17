@@ -4,7 +4,7 @@ import { vai } from '../../cliente/rota'
 import { useEstado } from '../../cliente/store'
 import { Botao, Segmentado } from '../../primitivas/base'
 import { Icone } from '../../primitivas/Icone'
-import { IconeApp } from '../Apps'
+import { IconeApp } from '../../primitivas/IconeApp'
 import { AutonomiaAgente } from './AutonomiaAgente'
 import { Salvar, useSalva } from './comum'
 
@@ -123,7 +123,6 @@ export function AcessoAba({ agente }: { agente: Ag }) {
   )
 }
 
-/** Os sites que o navegador e a internet do agente podem abrir; vazio = qualquer um. */
 function SitesLiberados({ agente }: { agente: Ag }) {
   const { salva, estado } = useSalva(agente)
   const [novo, setNovo] = useState('')

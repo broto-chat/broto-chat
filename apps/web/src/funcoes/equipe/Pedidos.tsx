@@ -9,10 +9,6 @@ import { Broto } from '../../primitivas/Broto'
 import { quando, Segmentado, Vazio } from '../../primitivas/base'
 import { Escolha } from '../../primitivas/Escolha'
 
-/**
- * Pedidos entre agentes: quem pediu o quê a quem, em que pé está e o que não voltou. Serve para
- * ver gargalos (quem recebe pedidos demais), pedidos que vencem e cadeias longas.
- */
 export function Pedidos() {
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)

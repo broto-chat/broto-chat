@@ -1,27 +1,22 @@
 import { type Agente, criaCiclo, type QuemFala } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../../cliente/api'
-import { useEstado } from '../../cliente/store'
-import { gerencio, nomePessoa } from '../../comum/time'
-import { avisa, avisaErro } from '../../primitivas/Avisos'
-import { Escolha } from '../../primitivas/Escolha'
+import { api } from '../cliente/api'
+import { useEstado } from '../cliente/store'
+import { avisa, avisaErro } from '../primitivas/Avisos'
+import { Escolha } from '../primitivas/Escolha'
 import {
   AvatarPessoa,
   NOME_CARGO,
   opcoesAgentesMini,
   opcoesPessoas,
   opcoesSetores,
-} from '../../primitivas/Gente'
-import { Icone } from '../../primitivas/Icone'
-import { Modal } from '../../primitivas/Modal'
+} from '../primitivas/Gente'
+import { Icone } from '../primitivas/Icone'
+import { Modal } from '../primitivas/Modal'
+import { gerencio, nomePessoa } from './time'
 
 type Campo = 'responsavelId' | 'setorId' | 'respondeA' | 'quemFala'
 
-/**
- * Com quem o agente trabalha: a pessoa que cuida dele (recebe os pedidos de ok e os avisos de
- * gasto), o setor, o agente a quem ele responde e quem pode falar com ele. Muda na hora, com
- * Desfazer; quem não gerencia o agente só vê.
- */
 export function ComQuem({ agente: a, compacto = false }: { agente: Agente; compacto?: boolean }) {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string

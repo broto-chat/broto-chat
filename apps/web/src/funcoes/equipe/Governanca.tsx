@@ -17,10 +17,6 @@ import { BarraUso } from './Lista'
 
 type Faixa = 'perto' | 'no' | 'sem'
 
-/**
- * Governança e uso: quanto cada pessoa usa dos agentes (pedidos, gasto, agentes mais usados),
- * o que está rodando agora em nome de quem, e os limites do mês por pessoa e por cargo.
- */
 export function Governanca() {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string
@@ -380,7 +376,6 @@ function UsoPorPessoa({ irLimites }: { irLimites: () => void }) {
 const opcoesLimite = (valor: number | null | undefined) =>
   valor === undefined ? 'padrao' : valor === null ? 'livre' : 'valor'
 
-/** Limites do mês: o padrão do time, por cargo e por pessoa, e o que acontece ao chegar nele. */
 function Limites() {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string
@@ -559,7 +554,6 @@ function Limites() {
   )
 }
 
-/** Uma linha de limite: usar o padrão, sem limite ou um valor em US$. */
 function LinhaLimite({
   titulo,
   dica,
@@ -572,7 +566,6 @@ function LinhaLimite({
   titulo: string
   dica?: string
   marca?: React.ReactNode
-  /** undefined: herda; null: sem limite */
   valor: number | null | undefined
   podeHerdar: boolean
   textoHerdar?: string

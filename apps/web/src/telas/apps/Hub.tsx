@@ -19,8 +19,9 @@ import { Broto } from '../../primitivas/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../../primitivas/base'
 import { Escolha } from '../../primitivas/Escolha'
 import { Icone } from '../../primitivas/Icone'
+import { IconeApp } from '../../primitivas/IconeApp'
 import { Menu } from '../../primitivas/Menu'
-import { ConectarApp, ESTADO, IconeApp, ListaFerramentas } from '../Apps'
+import { ConectarApp, ESTADO, ListaFerramentas } from '../Apps'
 import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
 import { AtividadeDaConexao } from './Atividade'
@@ -30,10 +31,6 @@ import { falhandoMuito, linhaDeUso } from './usos'
 
 const chaveDe = (c: Conexao) => `app:${c.id}`
 
-/**
- * O catálogo que este servidor roda: sem os apps de comando local quando o servidor não os
- * permite. Até a resposta chegar (ou na falta dela), o catálogo inteiro.
- */
 let catalogoDoServidor: AppCatalogo[] | null = null
 function useCatalogo(ws: string): AppCatalogo[] {
   const [c, setC] = useState<AppCatalogo[]>(catalogoDoServidor ?? CATALOGO_APPS)
@@ -49,15 +46,12 @@ function useCatalogo(ws: string): AppCatalogo[] {
   }, [ws])
   return c
 }
-/** Conexão que nunca terminou de ligar: sem entrar na conta, ou com erro e nenhuma ferramenta ainda. */
 export const semTerminar = (c: Conexao) =>
   c.estado === 'nova' || c.estado === 'precisa-entrar' || (c.estado === 'erro' && c.ferramentas.length === 0)
-/** Conexão que funcionava e quebrou: com erro, mas já teve ferramentas. Os agentes ficam sem ela. */
 export const quebrada = (c: Conexao) => c.estado === 'erro' && c.ferramentas.length > 0
 const comAcesso = (agentes: Agente[], c: Conexao) =>
   agentes.filter((a) => (a.acessos[chaveDe(c)] ?? 'nenhum') !== 'nenhum')
 
-/** O endereço sem o caminho, para a linha da conexão (o comando, numa local). */
 const ondeRoda = (c: Conexao) => {
   if (c.transporte === 'stdio') return 'no seu computador'
   try {
@@ -67,7 +61,6 @@ const ondeRoda = (c: Conexao) => {
   }
 }
 
-/** Alguns Brotos lado a lado, para "quem usa". */
 function Brotos({ agentes, max = 3 }: { agentes: Agente[]; max?: number }) {
   return (
     <span className="pilha-brotos" aria-hidden="true">
@@ -78,10 +71,6 @@ function Brotos({ agentes, max = 3 }: { agentes: Agente[]; max?: number }) {
   )
 }
 
-/**
- * Configurações › Apps: os apps conectados, a loja e quem acessa o quê. Sub-rotas:
- * `apps` (conectados), `apps/acesso`, `apps/loja`, `apps/github` e `apps/c/<id>` (uma conexão).
- */
 export function AppsSecao({ sub, id }: { sub?: string | undefined; id?: string | undefined }) {
   const ws = useEstado((e) => e.ws) as string
   const ir = (resto = '') => vai(`/w/${ws}/ajustes/apps${resto}`)
@@ -125,7 +114,6 @@ export function AppsSecao({ sub, id }: { sub?: string | undefined; id?: string |
   )
 }
 
-/** A aba Apps: a entrada da loja, o que falta configurar e os conectados. */
 function Conectados({ ir }: { ir: (resto?: string) => void }) {
   const ws = useEstado((e) => e.ws) as string
   const conexoes = useEstado((e) => e.painel?.conexoes) ?? []
@@ -150,7 +138,6 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
         .catch(() => setGithub(null)),
     [ws],
   )
-  // a volta do OAuth chega no endereço: lida uma vez, e o endereço fica limpo (recarregar não repete)
   const [volta] = useState(() => {
     try {
       const q = new URLSearchParams(location.search)
@@ -165,12 +152,10 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
     : volta.erro
       ? { papel: 'erro', texto: `A entrada não deu certo: ${volta.erro}` }
       : null
-  // a conexão que acabou de entrar: ganha a rotina sugerida logo abaixo do aviso
   const recemConectada = volta.conectado ? (conexoes.find((c) => c.id === volta.conectado) ?? null) : null
   const catalogo = useCatalogo(ws)
   const vitrine = catalogo.filter((a) => a.destaque).slice(0, 5)
   const githubFalta = github && github.estado !== 'instalado'
-  // conexão que nunca terminou (OAuth sem entrar, sem ferramentas): fica em Para configurar
   const pendentes = conexoes.filter(semTerminar)
   const quebradas = conexoes.filter(quebrada)
   const prontas = conexoes.filter((c) => !semTerminar(c) && !quebrada(c))
@@ -197,12 +182,9 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
         setEntrarEm((x) => ({ ...x, [c.id]: r.entrar as string }))
         try {
           window.open(r.entrar, '_blank', 'noopener')
-        } catch {
-          // o link fica na linha
-        }
+        } catch {}
       }
     } catch {
-      // o estado novo chega pelo aviso da conexão
     } finally {
       setTerminando(null)
     }
@@ -387,7 +369,6 @@ const OPCOES_ACESSO: { valor: Acesso; rotulo: string }[] = [
   { valor: 'escrever', rotulo: 'Ler e escrever' },
 ]
 
-/** A aba Agentes e acesso: uma linha por agente, uma coluna por app. */
 function AcessoDosAgentes() {
   const ws = useEstado((e) => e.ws) as string
   const conexoes = useEstado((e) => e.painel?.conexoes) ?? []
@@ -464,7 +445,6 @@ function AcessoDosAgentes() {
   )
 }
 
-/** Uma conexão: estado, quem usa (e com que acesso), ferramentas, testar, ligar e remover. */
 function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const c = useEstado((e) => e.painel?.conexoes.find((x) => x.id === id))
@@ -491,9 +471,7 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
         setEntrar(r.entrar)
         try {
           window.open(r.entrar, '_blank', 'noopener')
-        } catch {
-          // o link fica na tela
-        }
+        } catch {}
       }
     } finally {
       setOcupado(false)
@@ -678,7 +656,6 @@ function Voltar({ voltar, texto = 'Apps' }: { voltar: () => void; texto?: string
 
 type Prateleira = 'destaques' | CategoriaApp
 
-/** A loja: destaques, prateleiras por categoria e busca. */
 function Loja({ voltar }: { voltar: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const conexoes = useEstado((e) => e.painel?.conexoes) ?? []
@@ -797,7 +774,6 @@ function Loja({ voltar }: { voltar: () => void }) {
   )
 }
 
-/** Apps em duas colunas: ícone, nome, o que faz e se já está conectado. */
 function ListaLoja({ apps, abre }: { apps: string[]; abre: (app: string) => void }) {
   const conexoes = useEstado((e) => e.painel?.conexoes) ?? []
   return (

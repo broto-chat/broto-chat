@@ -68,7 +68,6 @@ export function Instrucoes({ agente }: { agente: Ag }) {
   )
 }
 
-/** As instruções de antes: ver e trazer de volta para o editor (salvar é com o botão). */
 function Versoes({ agente, usa }: { agente: Ag; usa: (t: string) => void }) {
   const ws = useEstado((e) => e.ws) as string
   const [lista, setLista] = useState<{ em: number; por: string; instrucoes: string }[] | null>(null)

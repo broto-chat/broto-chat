@@ -7,7 +7,8 @@ import { avisa } from '../primitivas/Avisos'
 import { Botao, Etiqueta } from '../primitivas/base'
 import { Esqueleto, Falha } from '../primitivas/Estados'
 import { Icone } from '../primitivas/Icone'
-import { ConectarApp, IconeApp } from './Apps'
+import { IconeApp } from '../primitivas/IconeApp'
+import { ConectarApp } from './Apps'
 import { Linha } from './Conta'
 
 /** Manda o manifest ao GitHub num formulário (é assim que o GitHub recebe o app novo). */

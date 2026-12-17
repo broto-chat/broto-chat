@@ -1,4 +1,4 @@
-import { type AppCatalogo, appOficial, CATALOGO_APPS, type Conexao, valeLeitura } from '@broto/tipos'
+import { appOficial, CATALOGO_APPS, type Conexao, valeLeitura } from '@broto/tipos'
 import { type FormEvent, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, type Ligacao, type NovaConexao } from '../cliente/api'
@@ -7,19 +7,10 @@ import { useEvento } from '../ganchos/evento'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { avisa } from '../primitivas/Avisos'
 import { Broto } from '../primitivas/Broto'
-import {
-  Botao,
-  BotaoIcone,
-  Campo,
-  Etiqueta,
-  Interruptor,
-  type Papel,
-  quando,
-  Segmentado,
-} from '../primitivas/base'
+import { Botao, BotaoIcone, Campo, Etiqueta, Interruptor, type Papel, Segmentado } from '../primitivas/base'
 import { Escolha } from '../primitivas/Escolha'
 import { Icone } from '../primitivas/Icone'
-import { Logo, temLogo } from '../primitivas/Logo'
+import { IconeApp } from '../primitivas/IconeApp'
 
 export const ESTADO: Record<Conexao['estado'], { papel: Papel; texto: string }> = {
   nova: { papel: 'neutro', texto: 'nova' },
@@ -30,25 +21,6 @@ export const ESTADO: Record<Conexao['estado'], { papel: Papel; texto: string }> 
 }
 
 /** Ícone de um app: a inicial sobre a cor dele. */
-export function IconeApp({ app, nome, tamanho = 36 }: { app: string; nome: string; tamanho?: number }) {
-  const cor = CATALOGO_APPS.find((x) => x.id === app)?.cor ?? '#9d80f0'
-  return (
-    <span
-      className="icone-app"
-      style={{ width: tamanho, height: tamanho, '--cor-app': cor } as never}
-      aria-hidden="true"
-    >
-      {app === 'mcp' ? (
-        <Icone nome="tomada" tamanho={tamanho * 0.5} />
-      ) : temLogo(app) ? (
-        <Logo id={app} tamanho={Math.round(tamanho * 0.55)} />
-      ) : (
-        nome.charAt(0)
-      )}
-    </span>
-  )
-}
-
 /** Um cabeçalho em edição: a chave estável é só para a lista do React. */
 interface LinhaCabecalho {
   chave: number

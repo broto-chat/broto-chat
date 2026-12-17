@@ -13,10 +13,6 @@ import { Icone } from '../../primitivas/Icone'
 
 const TIPO = 'application/x-broto-mapa'
 
-/**
- * O mapa: em que canal cada agente trabalha, quem cuida dele e quem pediu ajuda a quem hoje
- * (as linhas tracejadas). Arrastar um agente de um canal para outro muda onde ele trabalha.
- */
 export function Mapa() {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string
@@ -46,7 +42,6 @@ export function Mapa() {
     [carrega, ws],
   )
 
-  // as linhas de quem pediu ajuda: do primeiro cartão de um ao primeiro cartão do outro
   const desenha = useCallback(() => {
     const el = area.current
     if (!el || !mapa) return
@@ -265,7 +260,6 @@ function useSolta(id: string | null, move: (a: string, de: string | null, para: 
         const d = dadosArrasto(e)
         if (!d) return
         e.preventDefault()
-        // ⌥: só coloca, sem tirar de onde estava
         move(d.agenteId, e.altKey ? null : d.de, id)
       },
     },

@@ -4,10 +4,9 @@ import { useCallback, useRef } from 'react'
 import type { BrotoPetElement } from '../../broto.d'
 import { Broto } from '../../primitivas/Broto'
 import { Botao } from '../../primitivas/base'
-import { Linha } from '../Conta'
+import { Linha } from '../../telas/Conta'
 import { Salvar, useSalva } from './comum'
 
-/** Gestos do catálogo do mascote para a prévia; "Outro gesto" sorteia qualquer um dos 59. */
 const GESTOS = [
   { id: 'pulinho', texto: 'Pulinho' },
   { id: 'ri', texto: 'Rir' },
@@ -19,7 +18,6 @@ function gestoAleatorio(): string | undefined {
   return lista?.length ? lista[Math.floor(Math.random() * lista.length)]?.id : undefined
 }
 
-/** Agentes › [nome] › Aparência: chapéu e cor do Broto deste agente, com a prévia viva. O rosto é automático. */
 export function Aparencia({ agente }: { agente: Ag }) {
   const { salva, estado } = useSalva(agente)
   const el = useRef<BrotoPetElement | null>(null)

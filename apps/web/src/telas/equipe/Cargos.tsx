@@ -5,11 +5,11 @@ import { recarrega, useEstado } from '../../cliente/store'
 import { avisa, avisaErro } from '../../primitivas/Avisos'
 import { Broto } from '../../primitivas/Broto'
 import { Botao, Interruptor } from '../../primitivas/base'
+import { EscolheCor } from '../../primitivas/EscolheCor'
 import { AvatarPessoa, MarcaSetor } from '../../primitivas/Gente'
 import { Icone } from '../../primitivas/Icone'
 import { Confirma, Modal } from '../../primitivas/Modal'
 import { TopoAjustes } from '../TopoAjustes'
-import { EscolheCor } from './Lista'
 
 type Sel = 'todos' | 'dono' | 'admin' | string
 

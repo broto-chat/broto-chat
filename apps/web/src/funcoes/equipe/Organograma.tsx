@@ -3,6 +3,7 @@ import { type DragEvent, type ReactNode, useState } from 'react'
 import { api } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { useEstado } from '../../cliente/store'
+import { ComQuem } from '../../comum/ComQuem'
 import { arvore, gerencio, mudaEmLote, type No } from '../../comum/time'
 import { avisa, avisaErro } from '../../primitivas/Avisos'
 import { Broto } from '../../primitivas/Broto'
@@ -10,7 +11,6 @@ import { Segmentado } from '../../primitivas/base'
 import { AvatarPessoa, MarcaSetor, NOME_CARGO } from '../../primitivas/Gente'
 import { Icone } from '../../primitivas/Icone'
 import { Modal } from '../../primitivas/Modal'
-import { ComQuem } from './ComQuem'
 
 type Arrasto = { tipo: 'agente' | 'setor'; id: string }
 const TIPO = 'application/x-broto-equipe'
@@ -23,7 +23,6 @@ const pegaArrasto = (e: DragEvent): Arrasto | null => {
   }
 }
 
-/** Alvo de soltar: realça enquanto algo passa por cima. */
 function useAlvo(aceita: (a: Arrasto) => boolean, solta: (a: Arrasto) => void) {
   const [sobre, setSobre] = useState(false)
   return {
@@ -247,7 +246,6 @@ function CartaoAgente({
 }: {
   agente: Agente
   organiza: (a: Agente) => void
-  /** na raiz da árvore, diz a quem responde (o chefe está em outra coluna) */
   mostraChefe: boolean
 }) {
   const painel = useEstado((e) => e.painel)
