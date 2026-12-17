@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
-import { pareceTexto } from './index'
+import { pareceTexto } from './arquivos'
 
 const PASTAS_FORA = new Set(['node_modules', '__pycache__', 'dist', 'coverage', 'target', 'venv'])
 const NOME_DE_SEGREDO =
