@@ -537,6 +537,11 @@
     if (cena && cena.vista !== 'aberto' && !(e.target instanceof HTMLInputElement))
       manda({ tipo: 'abreNotch' })
   })
+  // botão direito na ilha fechada tira o notch; ele volta em Ajustes › Este computador
+  raiz.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    if (cena && cena.vista !== 'aberto') manda({ tipo: 'esconder' })
+  })
   botaoSeiva.addEventListener('click', () => {
     const t = Date.now()
     cliques = [...cliques.filter((x) => t - x < 1700), t]

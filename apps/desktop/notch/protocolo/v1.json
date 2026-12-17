@@ -322,6 +322,7 @@
       "{\"v\":1,\"tipo\":\"gravar\",\"id\":null,\"entrar\":false}",
       "{\"v\":1,\"tipo\":\"terminar\"}",
       "{\"v\":1,\"tipo\":\"abrirReuniao\"}",
+      "{\"v\":1,\"tipo\":\"esconder\"}",
       "{\"v\":1,\"tipo\":\"dispensar\",\"id\":\"chamada-1\"}",
       "{\"v\":1,\"tipo\":\"microfone\",\"emUso\":true}",
       "{\"v\":1,\"tipo\":\"microfone\",\"emUso\":true,\"apps\":[{\"id\":\"us.zoom.xos\",\"nome\":\"zoom.us\"},{\"id\":\"com.google.Chrome\",\"nome\":\"Google Chrome\"}]}",

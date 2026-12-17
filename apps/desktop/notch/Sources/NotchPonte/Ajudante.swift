@@ -15,6 +15,8 @@ public enum AcaoPessoa: Equatable {
   case gravar(String?, entrar: Bool)
   case terminar
   case abrirReuniao
+  /// tirar o notch: só por clique (botão direito na ilha)
+  case esconder
   case dispensar(String)
   /// não perguntar mais pelo app da chamada deste convite
   case ignorar(String)
@@ -324,6 +326,9 @@ public final class Ajudante {
       if case .teclado(painelEmFoco: false) = origem { return nil }
       guard reuniao?.estado == .gravando else { return nil }
       return escreve(.terminar)
+    case .esconder:
+      if case .teclado = origem { return nil }
+      return escreve(.esconder)
     case .abrirReuniao:
       guard reuniao != nil else { return nil }
       return escreve(.abrirReuniao)

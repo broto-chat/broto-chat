@@ -40,6 +40,7 @@ enum PedidoDaPagina {
   case gravar(String?, entrar: Bool)
   case terminar
   case abrirReuniao
+  case esconder
   case dispensar(String)
   case ignorar(String)
 
@@ -72,6 +73,7 @@ enum PedidoDaPagina {
       self = .gravar(id, entrar: (o["entrar"] as? Bool) ?? false)
     case ("terminar", _): self = .terminar
     case ("abrirReuniao", _): self = .abrirReuniao
+    case ("esconder", _): self = .esconder
     case ("dispensar", let id?): self = .dispensar(id)
     case ("ignorar", let id?): self = .ignorar(id)
     default: return nil

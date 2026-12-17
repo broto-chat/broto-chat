@@ -194,6 +194,8 @@ public enum Saida: Equatable {
   case gravar(id: String?, entrar: Bool)
   case terminar
   case abrirReuniao
+  /// a pessoa pediu para tirar o notch (botão direito na ilha)
+  case esconder
   case dispensar(id: String)
   /// o microfone deste Mac está em uso, e por quais apps (sem o broto)
   case microfone(emUso: Bool, apps: [AppMicrofone])
@@ -535,6 +537,8 @@ public func leSaida(_ linha: String) -> Leitura<Saida> {
     m = soCampos(o, ["v", "tipo"]) ? .terminar : nil
   case "abrirReuniao":
     m = soCampos(o, ["v", "tipo"]) ? .abrirReuniao : nil
+  case "esconder":
+    m = soCampos(o, ["v", "tipo"]) ? .esconder : nil
   case "dispensar":
     if soCampos(o, ["v", "tipo", "id"]), let id = ehId(o["id"]) { m = .dispensar(id: id) } else { m = nil }
   case "microfone":
@@ -598,6 +602,8 @@ public func escreve(_ s: Saida) -> String {
     corpo = "\"tipo\":\"terminar\""
   case .abrirReuniao:
     corpo = "\"tipo\":\"abrirReuniao\""
+  case .esconder:
+    corpo = "\"tipo\":\"esconder\""
   case .dispensar(let id):
     corpo = "\"tipo\":\"dispensar\",\"id\":\(json(id))"
   case .microfone(let emUso, let apps):
