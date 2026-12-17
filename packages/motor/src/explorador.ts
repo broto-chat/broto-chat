@@ -146,23 +146,33 @@ export async function abreChrome(binario: string, semSandbox: boolean) {
   proc.stderr?.on('data', (d) => {
     erroDoChrome = `${erroDoChrome}${d}`.slice(-800)
   })
-  const arquivoPorta = join(dados, 'DevToolsActivePort')
-  for (let i = 0; i < 300 && !existsSync(arquivoPorta) && proc.exitCode === null; i++) await espera(100)
-  if (!existsSync(arquivoPorta)) throw new Error(`o Chrome não abriu: ${erroDoChrome}`)
-  const [porta] = readFileSync(arquivoPorta, 'utf8').split('\n')
-  const alvos = (await (await fetch(`http://127.0.0.1:${porta}/json/list`)).json()) as {
-    type: string
-    webSocketDebuggerUrl: string
-  }[]
-  const pagina = alvos.find((a) => a.type === 'page')
-  if (!pagina) throw new Error('o Chrome abriu sem página')
-  const cdp = await Cdp.abre(pagina.webSocketDebuggerUrl)
-  const fecha = () => {
-    cdp.fecha()
-    proc.kill()
+  const rodando = () => proc.exitCode === null && proc.signalCode === null
+  const encerra = async () => {
+    if (rodando()) proc.kill()
+    for (let i = 0; i < 50 && rodando(); i++) await espera(100)
     rmSync(dados, { recursive: true, force: true })
   }
-  return { cdp, fecha }
+  try {
+    const arquivoPorta = join(dados, 'DevToolsActivePort')
+    for (let i = 0; i < 300 && !existsSync(arquivoPorta) && proc.exitCode === null; i++) await espera(100)
+    if (!existsSync(arquivoPorta)) throw new Error(`o Chrome não abriu: ${erroDoChrome}`)
+    const [porta] = readFileSync(arquivoPorta, 'utf8').split('\n')
+    const alvos = (await (await fetch(`http://127.0.0.1:${porta}/json/list`)).json()) as {
+      type: string
+      webSocketDebuggerUrl: string
+    }[]
+    const pagina = alvos.find((a) => a.type === 'page')
+    if (!pagina) throw new Error('o Chrome abriu sem página')
+    const cdp = await Cdp.abre(pagina.webSocketDebuggerUrl)
+    const fecha = async () => {
+      cdp.fecha()
+      await encerra()
+    }
+    return { cdp, fecha }
+  } catch (e) {
+    await encerra()
+    throw e
+  }
 }
 
 /** O endereço de uma rota: com {rota} no lugar, ou a rota no fim. */
@@ -264,7 +274,7 @@ export async function explora(o: OpcoesExplorador): Promise<Tiro[]> {
           tiros.push({ funcao: f.id, tema, tela: t.nome, arquivo, erros: [...new Set(daTela)] })
         }
   } finally {
-    fecha()
+    await fecha()
   }
   return tiros
 }

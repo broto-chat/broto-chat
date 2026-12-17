@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { OpcoesContas } from './contas'
 import { numerosDeAdr, pastaDoAgente } from './ferramentas'
 import { comDiscoConferido, comPipefail, ehPesado, FreioDeCarga, stashBarrado } from './freio'
@@ -36,7 +36,7 @@ const chama = (nome: string, argumentos: Record<string, unknown>) => (): Respost
 })
 
 function cena(provedor: Provedor, extra: Partial<ConstructorParameters<typeof Motor>[0]> = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-sematrito-'))
+  const dataDir = pastaTemporaria('broto-sematrito-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('a@b.c', 'Ana', 'x')

@@ -1,15 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { demo, Motor, type Provedor } from '@broto/motor'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { emFluxo } from './mcp'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-mcp-'))
+const dir = pastaTemporaria('broto-mcp-')
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>

@@ -69,10 +69,29 @@
       }
     },
     {
+      "id": "movimento-so-por-token",
+      "padrao": "(^|[[:space:](,:])[0-9]*\\.?[0-9]+m?s([[:space:],;)]|$)|cubic-bezier\\(",
+      "arquivos": ["apps/web/src/*.css"],
+      "mensagem": "Movimento só por token: use var(--duracao-...) e var(--curva-...) de packages/tokens. Falta uma duração ou curva? Ela entra nos tokens, e o movimento reduzido já vem junto.",
+      "exemplos": {
+        "casa": [
+          "transition: opacity 0.12s ease-out;",
+          "  border-color 0.12s,",
+          "animation: gira 900ms linear infinite;",
+          "transition: transform var(--duracao-sai) cubic-bezier(0.2, 0.8, 0.2, 1);"
+        ],
+        "naoCasa": [
+          "transition: opacity var(--duracao-rapido) var(--curva-sai);",
+          "animation: gira var(--duracao-giro) linear infinite;",
+          "width: 12px;"
+        ]
+      }
+    },
+    {
       "id": "controle-nativo",
       "padrao": "<select|type=\"(checkbox|radio|date|time|range|color)\"",
       "arquivos": ["apps/web/src/*.tsx"],
-      "mensagem": "Controle do navegador com a cara padrão. Use os componentes de apps/web/src/ui (Escolha, DataEscolha, HoraEscolha, Numero). Falta peça? Ela entra em ui/, nunca local na tela.",
+      "mensagem": "Controle do navegador com a cara padrão. Use os componentes de apps/web/src/primitivas (Escolha, DataEscolha, HoraEscolha, Numero). Falta peça? Ela entra em primitivas/, nunca local na tela.",
       "exemplos": {
         "casa": ["<select value={valor}>", "<input type=\"checkbox\" />", "<input type=\"date\" />"],
         "naoCasa": ["<Escolha valor={valor} />", "<input type=\"text\" />"]
@@ -270,7 +289,7 @@
         "packages/*.ts",
         "packages/*.tsx",
         ":!packages/mascote/*",
-        ":!apps/web/src/ui/Broto.tsx",
+        ":!apps/web/src/primitivas/Broto.tsx",
         ":!apps/mobile/src/ui/Broto.tsx",
         ":!*.test.ts",
         ":!*.test.tsx"
@@ -325,6 +344,19 @@
       ],
       "mensagem": "Arquivo com mais de 800 linhas vira colisão entre agentes e contexto desperdiçado. Não faça ele crescer: o trabalho novo vai para um arquivo próprio, do domínio dele. Arquivo grande antigo só diminui; arquivo novo nasce abaixo do limite.",
       "exemplos": { "casa": [801, 1500], "naoCasa": [800, 12] }
+    },
+    {
+      "id": "temporaria-de-teste",
+      "padrao": "mkdtemp(Sync)?\\(",
+      "arquivos": ["*.test.ts", "*.test.tsx"],
+      "mensagem": "Pasta temporária em teste só por pastaTemporaria('prefixo-') de @broto/tipos/temporaria. Ela nasce na pasta da rodada, que o preload dos testes apaga no fim; mkdtemp solto deixava centenas de pastas no temporário do sistema a cada bun test e encheu o disco.",
+      "exemplos": {
+        "casa": [
+          "const dir = mkdtempSync(join(tmpdir(), 'broto-x-'))",
+          "const dir = await mkdtemp(join(tmpdir(), 'x-'))"
+        ],
+        "naoCasa": ["const dir = pastaTemporaria('broto-x-')", "import { mkdtempSync } from 'node:fs'"]
+      }
     }
   ],
   "mapa": "docs/mapa-de-funcoes.json",

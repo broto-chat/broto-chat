@@ -1,8 +1,9 @@
 /** ADR 0083: arquivos do agente na máquina e a pasta compartilhada. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { arquivo, dentroDaPasta, ligaCompartilhada } from './arquivos'
 
 const pastas: string[] = []
@@ -10,7 +11,7 @@ afterEach(() => {
   for (const p of pastas.splice(0)) rmSync(p, { recursive: true, force: true })
 })
 function raiz() {
-  const r = mkdtempSync(join(tmpdir(), 'broto-arquivos-'))
+  const r = pastaTemporaria('broto-arquivos-')
   pastas.push(r)
   const a = join(r, 'agentes', 'a1')
   const b = join(r, 'agentes', 'b2')
@@ -75,5 +76,30 @@ describe('arquivo', () => {
     })
     await expect(arquivo(a, { acao: 'ler', caminho: 'x' })).rejects.toThrow('não é um arquivo')
     await expect(arquivo(a, { acao: 'ler', caminho: '../b2/z' })).rejects.toThrow('fora da pasta')
+  })
+})
+
+describe('busca na máquina', () => {
+  test('buscar e achar na pasta do agente; ordem desconhecida é recusada', async () => {
+    const { a } = raiz()
+    mkdirSync(join(a, 'app', 'src'), { recursive: true })
+    writeFileSync(join(a, 'app', 'src', 'index.ts'), 'export const nome = "broto"\n')
+    writeFileSync(join(a, 'app', '.env'), 'NOME=broto\n')
+    expect(await arquivo(a, { acao: 'buscar', caminho: 'app', padrao: 'broto' })).toEqual({
+      achados: [{ caminho: 'app/src/index.ts', linha: 1, texto: 'export const nome = "broto"' }],
+      cortado: false,
+      parou: null,
+    })
+    expect(await arquivo(a, { acao: 'achar', caminho: '.', padrao: '**/*.ts' })).toEqual({
+      caminhos: ['app/src/index.ts'],
+      cortado: false,
+      parou: null,
+    })
+    await expect(arquivo(a, { acao: 'buscar', caminho: '../b2', padrao: 'x' })).rejects.toThrow(
+      'fora da pasta',
+    )
+    await expect(arquivo(a, { acao: 'apagar', caminho: 'x' } as never)).rejects.toThrow(
+      'ordem de arquivo desconhecida',
+    )
   })
 })

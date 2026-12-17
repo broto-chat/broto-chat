@@ -1,0 +1,51 @@
+import { useRef } from 'react'
+import { useFoco } from '../ganchos/dom'
+import { Botao } from './base'
+
+export function Esqueleto({
+  rotulo = 'Carregando',
+  linhas = 3,
+  alturaMinima,
+}: {
+  rotulo?: string
+  linhas?: number
+  alturaMinima?: number
+}) {
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: o spec pede role=status com aria-busy numa caixa de linhas
+    <div
+      className="esqueleto"
+      role="status"
+      aria-busy="true"
+      aria-label={rotulo}
+      style={alturaMinima ? { minHeight: alturaMinima } : undefined}
+    >
+      {Array.from({ length: linhas }, (_, i) => (
+        <span key={i} className="esqueleto-linha" />
+      ))}
+    </div>
+  )
+}
+
+export function Falha({
+  titulo = 'Não deu para carregar',
+  texto = 'Confira a conexão e tente de novo.',
+  aoTentar,
+  nivel = 'h2',
+}: {
+  titulo?: string
+  texto?: string
+  aoTentar: () => void
+  nivel?: 'h2' | 'h3' | 'h4'
+}) {
+  const Titulo = nivel
+  const caixa = useRef<HTMLDivElement>(null)
+  useFoco(() => caixa.current?.querySelector('button'), [])
+  return (
+    <div className="falha" role="alert" ref={caixa}>
+      <Titulo className="falha-titulo">{titulo}</Titulo>
+      <p className="falha-texto">{texto}</p>
+      <Botao onClick={aoTentar}>Tentar de novo</Botao>
+    </div>
+  )
+}

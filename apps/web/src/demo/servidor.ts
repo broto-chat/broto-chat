@@ -86,6 +86,7 @@ import {
 } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
 import { falasAntigasDoGeral } from './conversaLonga'
+import { zeladoriaDeExemplo } from './zeladoria'
 
 /** A voz da demonstração: o Parakeet já baixado e em uso. */
 const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando' | 'local'> = {
@@ -1437,7 +1438,6 @@ async function roda(e: Execucao) {
     )
     return
   }
-  // modo automático: o mesmo verificador por regras do motor; barrado, o agente não insiste
   const verificado =
     plano.aprova && veredito?.verificar
       ? verificaPorRegras(
@@ -1678,7 +1678,6 @@ function planeja(e: Execucao, a: Agente): Plano {
   const pedido = (e.pedido.split(/(?:^|\n)(?:Pedido|Tarefa #\d+|Rotina agendada): /).pop() ?? e.pedido).trim()
   const baixo = pedido.toLowerCase()
   const acesso = (g: string): Acesso => a.acessos[g] ?? 'nenhum'
-  // "peça ao Rui para ...": pede a outro agente e espera a resposta
   const pedeA = pedido.match(
     /^(?:@\w+\s+)?(?:peça|pede|pedir|pergunte|pergunta)\s+(?:ao|à|a|para o|para a)\s+([A-ZÀ-Ú][\wÀ-ú]+)\s+(?:para |que |se )?(.+)$/is,
   )
@@ -4431,7 +4430,8 @@ function trata(p: Pedido): [number, unknown] {
       return [200, it]
     }
 
-    // a demonstração não guarda visitas: o resumo só aparece com ?resumo=1, para ver e capturar
+    case 'zeladoria':
+      return [200, zeladoriaDeExemplo(m, b, agentes)]
     case 'resumo':
       return [200, m === 'GET' ? resumoDeExemplo() : { ok: true }]
 

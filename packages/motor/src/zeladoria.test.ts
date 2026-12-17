@@ -1,0 +1,890 @@
+import { describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Banco } from '@broto/db'
+import { TabelaZeladoria } from '@broto/db/zeladoria'
+import { type Agente, decisaoDaResposta, OPCOES_ZELADORIA, type Tarefa } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
+import { type Contexto, disponiveis, FERRAMENTAS, pastaDoAgente } from './ferramentas'
+import {
+  COMANDO_APAGAR_PASTA,
+  type CopiaNaPasta,
+  comandoGuardarERemover,
+  comandoRemover,
+  destinoDaCopia,
+  leArrumacao,
+  leCopias,
+  leEspaco,
+  PARADA_APOS_MS,
+  PRAZO_DO_AGENTE_MS,
+  prefixoDaCopia,
+  problemaDaTarefa,
+  ROTEIRO_ARRUMA,
+  ROTEIRO_COPIAS,
+  ROTEIRO_ESPACO,
+  ZELAR_A_CADA_MS,
+} from './zeladoria'
+import { aplicaDecisao, Zeladoria } from './zeladoriaMotor'
+import { rodaNaPastaDoAgente } from './zeladoriaPasta'
+import { candidatasASubstituta, leJulgamento, resumoDaSemana } from './zeladoriaSemana'
+
+const HORA = 60 * 60_000
+const DIA = 24 * HORA
+
+const copia = (d: Partial<CopiaNaPasta> = {}): CopiaNaPasta => ({
+  pasta: 'trabalhos/ab12cd34-feat-x',
+  git: true,
+  sujos: 0,
+  semPush: 0,
+  commitEm: 0,
+  kb: 10,
+  ramo: 'feat/x',
+  ...d,
+})
+
+const tarefa = (d: Partial<Tarefa> = {}) => ({
+  estado: 'fazendo' as Tarefa['estado'],
+  arquivada: false,
+  agenteId: 'a1',
+  atualizadoEm: 0,
+  progresso: [],
+  plano: [],
+  ...d,
+})
+
+describe('leCopias', () => {
+  test('lê cópias e pastas soltas, e deixa de fora o que não é de trabalhos/', () => {
+    const saida = [
+      'COPIA\ttrabalhos/ab12cd34-feat-x\t2\t1\t1700000000\t512\tfeat/x',
+      'SOLTA\ttrabalhos/velha\t40',
+      'COPIA\t../fora\t0\t0\t0\t0\tx',
+      'COPIA\ttrabalhos/a;rm -rf\t0\t0\t0\t0\tx',
+      'lixo',
+    ].join('\n')
+    expect(leCopias(saida)).toEqual([
+      {
+        pasta: 'trabalhos/ab12cd34-feat-x',
+        git: true,
+        sujos: 2,
+        semPush: 1,
+        commitEm: 1_700_000_000_000,
+        kb: 512,
+        ramo: 'feat/x',
+      },
+      { pasta: 'trabalhos/velha', git: false, sujos: 0, semPush: 0, commitEm: 0, kb: 40, ramo: '' },
+    ])
+  })
+
+  test('sem conseguir ler o estado, conta como trabalho não salvo', () => {
+    const [c] = leCopias('COPIA\ttrabalhos/x\t\t\t\t\t')
+    expect(c?.sujos).toBe(1)
+    expect(c?.semPush).toBe(1)
+  })
+
+  test('o prefixo é o começo do id da execução', () => {
+    expect(prefixoDaCopia('trabalhos/ab12cd34-feat-x')).toBe('ab12cd34')
+  })
+
+  test('o roteiro só lê e limpa registros de worktree', () => {
+    expect(ROTEIRO_COPIAS).not.toMatch(/\brm\b|worktree remove|reset|checkout|clean/)
+  })
+})
+
+describe('destinoDaCopia', () => {
+  const agora = 30 * DIA
+  const acabou = { estado: 'pronta' as const, atualizadoEm: agora - 2 * DIA }
+
+  test('trabalho rodando: fica', () => {
+    expect(destinoDaCopia(copia(), { estado: 'rodando', atualizadoEm: 0 }, null, agora)).toBe('manter')
+  })
+
+  test('tarefa ainda aberta: fica, mesmo limpa', () => {
+    expect(destinoDaCopia(copia(), acabou, { estado: 'revisao', arquivada: false }, agora)).toBe('manter')
+  })
+
+  test('acabou há pouco: espera', () => {
+    expect(destinoDaCopia(copia(), { estado: 'pronta', atualizadoEm: agora - HORA }, null, agora)).toBe(
+      'manter',
+    )
+  })
+
+  test('acabou, limpa e com tudo no remoto: sai sozinha', () => {
+    expect(destinoDaCopia(copia(), acabou, { estado: 'feita', arquivada: false }, agora)).toBe('remover')
+  })
+
+  test('tarefa completa com trabalho solto: guarda num commit e sai, sem perguntar', () => {
+    expect(destinoDaCopia(copia({ sujos: 2 }), acabou, { estado: 'feita', arquivada: false }, agora)).toBe(
+      'guardar',
+    )
+    expect(destinoDaCopia(copia({ semPush: 1 }), acabou, { estado: 'a_fazer', arquivada: true }, agora)).toBe(
+      'guardar',
+    )
+  })
+
+  test('acabou com mudança sem commit ou commit sem push: pendente, nunca sai sozinha', () => {
+    expect(destinoDaCopia(copia({ sujos: 3 }), acabou, null, agora)).toBe('pendente')
+    expect(destinoDaCopia(copia({ semPush: 1 }), acabou, null, agora)).toBe('pendente')
+  })
+
+  test('sem execução conhecida, conta o tempo do último commit', () => {
+    expect(destinoDaCopia(copia({ commitEm: agora - DIA }), null, null, agora)).toBe('manter')
+    expect(destinoDaCopia(copia({ commitEm: agora - 8 * DIA }), null, null, agora)).toBe('remover')
+  })
+
+  test('pasta solta (sem .git) é pendente', () => {
+    expect(destinoDaCopia(copia({ git: false }), acabou, null, agora)).toBe('pendente')
+  })
+})
+
+describe('problemaDaTarefa', () => {
+  const agora = 30 * DIA
+
+  test('feita, arquivada ou com trabalho rodando: sem problema', () => {
+    expect(problemaDaTarefa(tarefa({ estado: 'feita' }), [], agora)).toBeNull()
+    expect(problemaDaTarefa(tarefa({ arquivada: true }), [], agora)).toBeNull()
+    expect(
+      problemaDaTarefa(tarefa(), [{ estado: 'esperando', atualizadoEm: 0, erro: null }], agora),
+    ).toBeNull()
+  })
+
+  test('em andamento sem trabalho rodando, depois do prazo: parada, com o porquê', () => {
+    const p = problemaDaTarefa(
+      tarefa({ plano: [{ id: '1', texto: 'x', feito: false, verificacao: '' }] }),
+      [{ estado: 'falhou', atualizadoEm: agora - PARADA_APOS_MS - HORA, erro: 'limite de uso' }],
+      agora,
+    )
+    expect(p?.tipo).toBe('tarefa_parada')
+    expect(p?.motivo).toContain('falhou (limite de uso)')
+    expect(p?.motivo).toContain('1 item aberto')
+  })
+
+  test('antes do prazo não é parada', () => {
+    expect(problemaDaTarefa(tarefa({ atualizadoEm: agora - HORA }), [], agora)).toBeNull()
+  })
+
+  test('revisão esquecida e atribuída sem começar viram pergunta para pessoa', () => {
+    expect(
+      problemaDaTarefa(tarefa({ estado: 'revisao', atualizadoEm: agora - 4 * DIA }), [], agora)?.tipo,
+    ).toBe('tarefa_esquecida')
+    expect(
+      problemaDaTarefa(tarefa({ estado: 'a_fazer', atualizadoEm: agora - 15 * DIA }), [], agora)?.tipo,
+    ).toBe('tarefa_esquecida')
+    expect(
+      problemaDaTarefa(tarefa({ estado: 'a_fazer', agenteId: null, atualizadoEm: 0 }), [], agora),
+    ).toBeNull()
+  })
+})
+
+test('a resposta do cartão vira decisão só quando é uma das opções', () => {
+  expect(OPCOES_ZELADORIA.map((o) => decisaoDaResposta(o.texto))).toEqual([
+    'continuar',
+    'descontinuar',
+    'depois',
+  ])
+  expect(decisaoDaResposta('  continuar ')).toBe('continuar')
+  expect(decisaoDaResposta('acho que sim')).toBeNull()
+})
+
+function cena(op: { julga?: (sistema: string, texto: string) => Promise<string> } = {}) {
+  const db = new Banco()
+  const rita = db.criaPessoa('rita@a.com', 'Rita', 'x')
+  const w = db.criaWorkspace('Time', rita.id)
+  const novo = (nome: string, extra: Partial<Agente> = {}) =>
+    db.criaAgente(w.id, {
+      nome,
+      funcao: '',
+      cor: 'ouro',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: rita.id,
+      ...extra,
+    })
+  const seiva = novo('Seiva')
+  db.atualizaWorkspace(w.id, { ajustes: { principalId: seiva.id } })
+  const teo = novo('Teo', { acessos: { comandos: 'escrever' } })
+  const eventos: Parameters<Banco['criaEvento']>[0][] = []
+  const comandos: string[] = []
+  let relogio = Date.now()
+  let saidaRoteiro = ''
+  const espacos = new Map<string, string>()
+  const postadas: { conversaId: string; agenteId: string; texto: string }[] = []
+  const z = new Zeladoria({
+    db,
+    recebe: (d) => eventos.push(d),
+    direta: (_w, pessoaId, agente) => ({ id: `dm:${pessoaId}:${agente.id}` }),
+    roda: async (a, comando) => {
+      comandos.push(comando)
+      if (comando === ROTEIRO_ESPACO) return { codigo: 0, saida: espacos.get(a.id) ?? '' }
+      return { codigo: 0, saida: comando === ROTEIRO_COPIAS ? saidaRoteiro : '' }
+    },
+    posta: (conversaId, agente, texto) => postadas.push({ conversaId, agenteId: agente.id, texto }),
+    ...(op.julga
+      ? {
+          julga: (_a: Agente, sistema: string, texto: string) =>
+            op.julga?.(sistema, texto) ?? Promise.resolve(''),
+        }
+      : {}),
+    agora: () => relogio,
+  })
+  return {
+    db,
+    tab: new TabelaZeladoria(db),
+    w,
+    rita,
+    seiva,
+    teo,
+    z,
+    eventos,
+    comandos,
+    postadas,
+    espaco: (agenteId: string, kb: { trabalhos?: number; pasta: number; livre: number; total: number }) => {
+      espacos.set(agenteId, `ESPACO\t${kb.trabalhos ?? 0}\t${kb.pasta}\t0\t${kb.livre}\t${kb.total}`)
+    },
+    avanca: (ms: number) => {
+      relogio += ms
+    },
+    get agora() {
+      return relogio
+    },
+    roteiro: (s: string) => {
+      saidaRoteiro = s
+    },
+  }
+}
+
+describe('Zeladoria', () => {
+  test('cria o zelador uma vez, com o cérebro do braço direito', async () => {
+    const x = cena()
+    await x.z.zela(x.w.id)
+    await x.z.zela(x.w.id)
+    const zeladores = x.db.agentes(x.w.id).filter((a) => a.funcao === 'Zeladoria')
+    expect(zeladores.map((a) => a.nome)).toEqual(['Zeca'])
+    expect(x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId).toBe(zeladores[0]?.id)
+    expect(zeladores[0]?.provedor).toBe(x.seiva.provedor)
+  })
+
+  test('zelador arquivado por uma pessoa desliga a zeladoria', async () => {
+    const x = cena()
+    await x.z.zela(x.w.id)
+    const id = x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId as string
+    x.db.atualizaAgente(id, { arquivado: true })
+    expect(await x.z.zela(x.w.id)).toBeNull()
+    expect(x.db.workspace(x.w.id)?.ajustes.zeladoria).toEqual({ ligada: false, agenteId: null })
+    expect(x.db.agentes(x.w.id).some((a) => a.funcao === 'Zeladoria')).toBe(false)
+  })
+
+  test('tarefa parada: recado ao dono, depois do prazo a pergunta vai para a pessoa', async () => {
+    const x = cena()
+    const t = x.db.criaTarefa({
+      workspaceId: x.w.id,
+      titulo: 'Arrumar o login',
+      agenteId: x.teo.id,
+      criadaPor: x.rita.id,
+    })
+    x.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+    x.avanca(PARADA_APOS_MS + HORA)
+    const r1 = await x.z.zela(x.w.id)
+    expect(r1?.cutucados).toBe(1)
+    expect(x.eventos.at(-1)).toMatchObject({ agenteId: x.teo.id, tipo: 'tarefa', tarefaId: t.id })
+    expect(x.eventos.at(-1)?.texto).toContain('tarefa #1 (Arrumar o login)')
+
+    // outra passada antes do prazo não insiste
+    await x.z.zela(x.w.id)
+    expect(x.eventos).toHaveLength(1)
+
+    x.avanca(PRAZO_DO_AGENTE_MS + HORA)
+    const r2 = await x.z.zela(x.w.id)
+    expect(r2?.perguntados).toBe(1)
+    const zeca = x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId
+    const pedido = x.eventos.at(-1)
+    expect(pedido).toMatchObject({ agenteId: zeca, tipo: 'rotina', pessoaId: x.rita.id })
+    expect(pedido?.conversaId).toBe(`dm:${x.rita.id}:${zeca}`)
+    const achado = x.tab.porChave(x.w.id, `tarefa:${t.id}`)
+    expect(achado?.estado).toBe('perguntado')
+    expect(pedido?.texto).toContain(achado?.pergunta as string)
+
+    // perguntado: espera a pessoa, não pergunta de novo
+    x.avanca(ZELAR_A_CADA_MS)
+    await x.z.zela(x.w.id)
+    expect(x.eventos).toHaveLength(2)
+  })
+
+  test('tarefa que voltou a andar resolve o achado', async () => {
+    const x = cena()
+    const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'X', agenteId: x.teo.id })
+    x.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+    x.avanca(PARADA_APOS_MS + HORA)
+    await x.z.zela(x.w.id)
+    x.db.atualizaTarefa(t.id, { estado: 'feita' })
+    const r = await x.z.zela(x.w.id)
+    expect(r?.resolvidos).toBe(1)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.estado).toBe('resolvido')
+  })
+
+  test('cópia limpa e com push de trabalho acabado sai sozinha; com trabalho não salvo, vira recado', async () => {
+    const x = cena()
+    const e1 = x.db.criaExecucao({ workspaceId: x.w.id, agenteId: x.teo.id, pedido: 'a' })
+    const e2 = x.db.criaExecucao({ workspaceId: x.w.id, agenteId: x.teo.id, pedido: 'b' })
+    x.db.atualizaExecucao(e1.id, { estado: 'pronta' })
+    x.db.atualizaExecucao(e2.id, { estado: 'pronta' })
+    const limpa = `trabalhos/${e1.id.slice(0, 8)}-feat-a`
+    const suja = `trabalhos/${e2.id.slice(0, 8)}-feat-b`
+    x.roteiro([`COPIA\t${limpa}\t0\t0\t0\t100\tfeat/a`, `COPIA\t${suja}\t2\t0\t0\t100\tfeat/b`].join('\n'))
+    x.avanca(2 * DIA)
+    const r = await x.z.zela(x.w.id)
+    expect(r?.removidas).toEqual([limpa])
+    expect(
+      x.comandos.some(
+        (c) => c.includes(`'${limpa}'`) && c.includes('worktree remove') && !c.includes('--force'),
+      ),
+    ).toBe(true)
+    expect(x.comandos.some((c) => c.includes(suja) && c.includes('worktree remove'))).toBe(false)
+    expect(x.eventos.at(-1)).toMatchObject({ agenteId: x.teo.id, tipo: 'rotina' })
+    expect(x.eventos.at(-1)?.texto).toContain(suja)
+    expect(x.tab.porChave(x.w.id, `copia:${x.teo.id}:${suja}`)?.estado).toBe('cutucado')
+  })
+
+  test('agente sem terminal não tem cópias para conferir', async () => {
+    const x = cena()
+    x.db.atualizaAgente(x.teo.id, { acessos: { comandos: 'nenhum' } })
+    await x.z.zela(x.w.id)
+    expect(x.comandos.filter((c) => c === ROTEIRO_COPIAS)).toEqual([])
+  })
+
+  test('descontinuar uma cópia guarda num commit e tira a pasta na passada seguinte', async () => {
+    const x = cena()
+    const e = x.db.criaExecucao({ workspaceId: x.w.id, agenteId: x.teo.id, pedido: 'a' })
+    x.db.atualizaExecucao(e.id, { estado: 'falhou' })
+    const pasta = `trabalhos/${e.id.slice(0, 8)}-feat-c`
+    x.roteiro(`COPIA\t${pasta}\t1\t0\t0\t100\tfeat/c`)
+    x.avanca(2 * DIA)
+    await x.z.zela(x.w.id)
+    const a = x.tab.porChave(x.w.id, `copia:${x.teo.id}:${pasta}`)
+    if (!a) throw new Error('sem achado')
+    x.tab.muda(a.id, { estado: 'perguntado', pergunta: 'p' })
+    const zeca = x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId as string
+    aplicaDecisao({ db: x.db, recebe: () => {} }, x.tab.achado(a.id) as never, 'descontinuar', {
+      pessoaId: x.rita.id,
+      agenteId: zeca,
+    })
+    const r = await x.z.zela(x.w.id)
+    expect(r?.guardadas).toEqual([pasta])
+    expect(
+      x.comandos.some((c) => c.includes("commit -q --no-verify -m 'wip: guardado pela zeladoria'")),
+    ).toBe(true)
+    expect(x.tab.achado(a.id)?.estado).toBe('resolvido')
+  })
+})
+
+describe('aplicaDecisao', () => {
+  const prepara = () => {
+    const x = cena()
+    const t = x.db.criaTarefa({
+      workspaceId: x.w.id,
+      titulo: 'Relatório',
+      agenteId: x.teo.id,
+      criadaPor: x.rita.id,
+    })
+    const a = x.tab.abre({
+      workspaceId: x.w.id,
+      tipo: 'tarefa_parada',
+      chave: `tarefa:${t.id}`,
+      tarefaId: t.id,
+      agenteId: x.teo.id,
+      pasta: null,
+      motivo: 'parou',
+    })
+    const eventos: unknown[] = []
+    const aplica = (d: 'continuar' | 'descontinuar' | 'depois') =>
+      aplicaDecisao({ db: x.db, recebe: (e) => eventos.push(e), agora: x.agora }, a, d, {
+        pessoaId: x.rita.id,
+        agenteId: x.seiva.id,
+      })
+    return { x, t, a, eventos, aplica }
+  }
+
+  test('descontinuar arquiva a tarefa com um comentário de quem decidiu', () => {
+    const { x, t, a, aplica } = prepara()
+    expect(aplica('descontinuar')).toContain('descontinuada')
+    const depois = x.db.tarefa(t.id)
+    expect(depois?.arquivada).toBe(true)
+    expect(depois?.comentarios.at(-1)?.texto).toContain('decisão de Rita')
+    expect(x.tab.achado(a.id)).toMatchObject({ estado: 'resolvido', decisao: 'descontinuar' })
+  })
+
+  test('continuar devolve ao agente e dá folga antes de olhar de novo', () => {
+    const { x, a, eventos, aplica } = prepara()
+    aplica('continuar')
+    expect(eventos).toHaveLength(1)
+    expect(eventos[0]).toMatchObject({ agenteId: x.teo.id, tipo: 'tarefa' })
+    const depois = x.tab.achado(a.id)
+    expect(depois?.estado).toBe('cutucado')
+    expect((depois?.ate ?? 0) - x.agora).toBeGreaterThan(2 * DIA)
+  })
+
+  test('depois fica quieto por duas semanas', () => {
+    const { x, a, eventos, aplica } = prepara()
+    aplica('depois')
+    expect(eventos).toHaveLength(0)
+    expect(x.tab.achado(a.id)?.estado).toBe('adiado')
+    expect((x.tab.achado(a.id)?.ate ?? 0) - x.agora).toBe(14 * DIA)
+  })
+})
+
+describe('decidir_zeladoria', () => {
+  const ferramenta = FERRAMENTAS.find((f) => f.nome === 'decidir_zeladoria')
+  const prepara = async () => {
+    const x = cena()
+    await x.z.zela(x.w.id)
+    const zeca = x.db.agente(x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId as string) as Agente
+    const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'Relatório', agenteId: x.teo.id })
+    const a = x.tab.abre({
+      workspaceId: x.w.id,
+      tipo: 'tarefa_esquecida',
+      chave: `tarefa:${t.id}`,
+      tarefaId: t.id,
+      agenteId: x.teo.id,
+      pasta: null,
+      motivo: 'esquecida',
+    })
+    x.tab.muda(a.id, { estado: 'perguntado', pergunta: 'A tarefa #1 parou. O que faço com ela?' })
+    const execucao = x.db.criaExecucao({ workspaceId: x.w.id, agenteId: zeca.id, pedido: 'zeladoria' })
+    const pasta = pastaTemporaria('broto-zeladoria-')
+    const ctx = (agente: Agente) =>
+      ({
+        db: x.db,
+        agente,
+        execucao,
+        pasta,
+        avisa: () => {},
+        partes: [],
+        enfileira: () => {},
+        recebe: () => {},
+      }) as unknown as Contexto
+    const cartao = (pergunta: string, opcoes: string[], resposta: string) => {
+      const ap = x.db.criaAprovacao({
+        workspaceId: x.w.id,
+        execucaoId: execucao.id,
+        agenteId: zeca.id,
+        conversaId: null,
+        ferramenta: 'perguntar',
+        argumentos: { pergunta, opcoes, outra: false },
+        chamadaId: `c${Math.random()}`,
+        titulo: pergunta,
+        resumo: '',
+        risco: 'baixo',
+        motivo: '',
+        liberavel: false,
+      })
+      x.db.respondeAprovacao(ap.id, resposta)
+      x.db.decide(ap.id, 'aprovada', x.rita.id)
+    }
+    const limpa = () => rmSync(pasta, { recursive: true, force: true })
+    return { x, zeca, t, a, ctx, cartao, limpa }
+  }
+
+  test('só o zelador recebe e usa a ferramenta', async () => {
+    const { x, a, ctx, limpa } = await prepara()
+    expect(disponiveis(x.teo.acessos).some((f) => f.nome === 'decidir_zeladoria')).toBe(false)
+    expect(disponiveis(x.seiva.acessos).some((f) => f.nome === 'decidir_zeladoria')).toBe(false)
+    const zeca = x.db.agente(x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId as string) as Agente
+    expect(disponiveis(zeca.acessos).some((f) => f.nome === 'decidir_zeladoria')).toBe(true)
+    await expect(ferramenta?.executa(ctx(x.teo), { achado: a.id }) as Promise<unknown>).rejects.toThrow(
+      'só o zelador',
+    )
+    limpa()
+  })
+
+  test('sem resposta no cartão certo, nada muda', async () => {
+    const { x, zeca, a, ctx, cartao, limpa } = await prepara()
+    // pergunta com outro texto: não vale para este achado
+    cartao(
+      'Outra coisa?',
+      OPCOES_ZELADORIA.map((o) => o.texto),
+      'Descontinuar',
+    )
+    await expect(ferramenta?.executa(ctx(zeca), { achado: a.id }) as Promise<unknown>).rejects.toThrow(
+      'ainda não há resposta',
+    )
+    expect(x.tab.achado(a.id)?.estado).toBe('perguntado')
+    limpa()
+  })
+
+  test('opções trocadas pelo modelo não valem', async () => {
+    const { zeca, a, ctx, cartao, limpa } = await prepara()
+    cartao('A tarefa #1 parou. O que faço com ela?', ['Sim', 'Não'], 'Sim')
+    await expect(ferramenta?.executa(ctx(zeca), { achado: a.id }) as Promise<unknown>).rejects.toThrow(
+      'ainda não há resposta',
+    )
+    limpa()
+  })
+
+  test('aplica a resposta que a pessoa tocou', async () => {
+    const { x, zeca, t, a, ctx, cartao, limpa } = await prepara()
+    cartao(
+      'A tarefa #1 parou. O que faço com ela?',
+      OPCOES_ZELADORIA.map((o) => o.texto),
+      'Descontinuar',
+    )
+    const r = await ferramenta?.executa(ctx(zeca), { achado: a.id })
+    expect(String(r)).toContain('descontinuada')
+    expect(x.db.tarefa(t.id)?.arquivada).toBe(true)
+    // de novo: já decidido, nada muda
+    expect(String(await ferramenta?.executa(ctx(zeca), { achado: a.id }))).toContain('não espera decisão')
+    limpa()
+  })
+})
+
+describe('roteiro na pasta de verdade', () => {
+  const git = (cwd: string, ...args: string[]) => {
+    const r = Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
+    if (r.exitCode !== 0) throw new Error(r.stderr.toString())
+    return r.stdout.toString().trim()
+  }
+
+  test('lista, remove a cópia limpa e guarda a suja num commit do ramo', async () => {
+    const dataDir = pastaTemporaria('broto-zeladoria-git-')
+    try {
+      const db = new Banco()
+      const rita = db.criaPessoa('r@a.com', 'Rita', 'x')
+      const w = db.criaWorkspace('T', rita.id)
+      const teo = db.criaAgente(w.id, {
+        nome: 'Teo',
+        funcao: '',
+        cor: 'ouro',
+        instrucoes: '',
+        provedor: 'demo',
+        modelo: 'demo',
+      })
+      const pasta = pastaDoAgente(dataDir, teo.id)
+      const remoto = join(dataDir, 'remoto.git')
+      mkdirSync(remoto, { recursive: true })
+      git(remoto, 'init', '-q', '--bare', '-b', 'main')
+      const espelho = join(pasta, 'compartilhada', 'repos', 'app')
+      mkdirSync(espelho, { recursive: true })
+      git(espelho, 'init', '-q', '-b', 'main')
+      writeFileSync(join(espelho, 'a.txt'), 'a')
+      git(espelho, 'add', '.')
+      git(espelho, 'commit', '-q', '-m', 'um')
+      git(espelho, 'remote', 'add', 'origin', remoto)
+      git(espelho, 'push', '-q', 'origin', 'main')
+      git(
+        espelho,
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        'feat/limpa',
+        join(pasta, 'trabalhos', 'aaaa1111-feat-limpa'),
+        'main',
+      )
+      git(
+        espelho,
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        'feat/suja',
+        join(pasta, 'trabalhos', 'bbbb2222-feat-suja'),
+        'main',
+      )
+      writeFileSync(join(pasta, 'trabalhos', 'bbbb2222-feat-suja', 'b.txt'), 'b')
+
+      const roda = rodaNaPastaDoAgente({ db, dataDir })
+      const lista = await roda(teo, ROTEIRO_COPIAS)
+      const copias = leCopias(lista?.saida ?? '')
+      expect(copias.map((c) => [c.pasta, c.sujos, c.semPush])).toEqual([
+        ['trabalhos/aaaa1111-feat-limpa', 0, 0],
+        ['trabalhos/bbbb2222-feat-suja', 1, 0],
+      ])
+
+      expect((await roda(teo, comandoRemover('trabalhos/bbbb2222-feat-suja')))?.codigo).not.toBe(0)
+      expect(existsSync(join(pasta, 'trabalhos', 'bbbb2222-feat-suja', 'b.txt'))).toBe(true)
+
+      expect((await roda(teo, comandoRemover('trabalhos/aaaa1111-feat-limpa')))?.codigo).toBe(0)
+      expect(existsSync(join(pasta, 'trabalhos', 'aaaa1111-feat-limpa'))).toBe(false)
+
+      expect((await roda(teo, comandoGuardarERemover('trabalhos/bbbb2222-feat-suja')))?.codigo).toBe(0)
+      expect(existsSync(join(pasta, 'trabalhos', 'bbbb2222-feat-suja'))).toBe(false)
+      expect(git(espelho, 'show', 'feat/suja:b.txt')).toBe('b')
+      expect(git(espelho, 'log', '-1', '--format=%s', 'feat/suja')).toBe('wip: guardado pela zeladoria')
+
+      const morto = join(pasta, 'compartilhada', 'repos', 'morto')
+      mkdirSync(morto, { recursive: true })
+      git(morto, 'init', '-q', '-b', 'main')
+      writeFileSync(join(morto, 'm.txt'), 'm')
+      git(morto, 'add', '.')
+      git(morto, 'commit', '-q', '-m', 'm')
+      git(morto, 'remote', 'add', 'origin', remoto)
+      git(morto, 'push', '-q', 'origin', 'main:morto')
+      git(morto, 'branch', '-q', '-u', 'origin/morto')
+      git(morto, 'update-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/morto')
+      for (const f of ['HEAD', 'index', 'FETCH_HEAD']) {
+        const alvo = join(morto, '.git', f)
+        if (!existsSync(alvo)) writeFileSync(alvo, '')
+        Bun.spawnSync(['touch', '-t', '202001010000', alvo])
+      }
+
+      const arrumou = leArrumacao((await roda(teo, ROTEIRO_ARRUMA))?.saida ?? '')
+      expect(arrumou.ramos).toEqual(['app:feat/limpa'])
+      expect(arrumou.clones.map((c) => c.pasta)).toEqual(['compartilhada/repos/morto'])
+      expect(existsSync(morto)).toBe(false)
+      expect(existsSync(espelho)).toBe(true)
+      expect(git(espelho, 'branch', '--list', 'feat/suja')).toContain('feat/suja')
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true })
+    }
+  }, 30_000)
+})
+
+test('quem criou a tarefa e saiu do time não recebe a pergunta: vai para quem cuida do zelador', async () => {
+  const x = cena()
+  x.db.adicionaMembro(x.w.id, x.rita.id, 'dono')
+  const ex = x.db.criaPessoa('ex@a.com', 'Ex', 'x')
+  const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'Velha', agenteId: x.teo.id, criadaPor: ex.id })
+  x.db.atualizaTarefa(t.id, { estado: 'revisao' })
+  x.avanca(4 * DIA)
+  await x.z.zela(x.w.id)
+  expect(x.eventos.at(-1)?.pessoaId).toBe(x.rita.id)
+})
+
+describe('armazenamento, cérebro e pastas de arquivados', () => {
+  const GB = 1024 * 1024
+
+  test('lê a medição do roteiro de espaço', () => {
+    expect(leEspaco('ESPACO\t10\t200\t30\t4000\t9000')).toEqual({
+      trabalhosKb: 10,
+      pastaKb: 200,
+      compartilhadaKb: 30,
+      livreKb: 4000,
+      totalKb: 9000,
+    })
+    expect(leEspaco('nada')).toBeNull()
+  })
+
+  test('o roteiro de espaço só mede', () => {
+    expect(ROTEIRO_ESPACO).not.toMatch(/\brm\b|worktree|-delete/)
+  })
+
+  test('mede cada pasta no máximo a cada 6 horas', async () => {
+    const x = cena()
+    x.espaco(x.teo.id, { pasta: 100, livre: 100 * GB, total: 200 * GB })
+    await x.z.zela(x.w.id)
+    expect(x.tab.medicao(x.teo.id)?.pastaKb).toBe(100)
+    const antes = x.comandos.filter((c) => c === ROTEIRO_ESPACO).length
+    x.avanca(HORA)
+    await x.z.zela(x.w.id)
+    const depois = x.comandos.filter((c) => c === ROTEIRO_ESPACO).length
+    expect(depois - antes).toBe(2)
+  })
+
+  test('disco apertado vira um aviso por dia para quem cuida, com o que mais ocupa', async () => {
+    const x = cena()
+    x.espaco(x.teo.id, { trabalhos: 3 * GB, pasta: 8 * GB, livre: 2 * GB, total: 100 * GB })
+    const r = await x.z.zela(x.w.id)
+    expect(r?.avisos).toBe(1)
+    expect(x.postadas[0]?.texto).toContain('este servidor está com 2,0 GB livres (2%)')
+    expect(x.postadas[0]?.texto).toContain('Teo, 8,0 GB (3,0 GB em cópias de trabalho)')
+    expect(x.postadas[0]?.conversaId).toContain(`dm:${x.rita.id}:`)
+    x.avanca(HORA)
+    await x.z.zela(x.w.id)
+    expect(x.postadas).toHaveLength(1)
+    x.espaco(x.teo.id, { pasta: GB, livre: 60 * GB, total: 100 * GB })
+    x.avanca(7 * HORA)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, 'disco:servidor')?.estado).toBe('resolvido')
+  })
+
+  test('cérebro com nota vazia recebe um aviso por semana', async () => {
+    const x = cena()
+    x.db.criaPagina({
+      workspaceId: x.w.id,
+      slug: 'vazia',
+      titulo: 'Vazia',
+      corpo: '',
+      autorTipo: 'pessoa',
+      autorId: x.rita.id,
+    })
+    await x.z.zela(x.w.id)
+    expect(x.postadas.at(-1)?.texto).toContain('1 nota(s) vazia(s)')
+    x.avanca(2 * DIA)
+    await x.z.zela(x.w.id)
+    expect(x.postadas.filter((p) => p.texto.includes('cérebro'))).toHaveLength(1)
+  })
+
+  test('pasta de agente arquivado há um mês: o zelador pergunta, e descontinuar apaga', async () => {
+    const x = cena()
+    const velho = x.db.criaAgente(x.w.id, {
+      nome: 'Rui',
+      funcao: '',
+      cor: 'ouro',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: x.rita.id,
+    })
+    x.db.atualizaAgente(velho.id, { arquivado: true, estado: 'dormindo' })
+    x.espaco(velho.id, { pasta: 2 * GB, livre: 100 * GB, total: 200 * GB })
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `pasta:${velho.id}`)).toBeNull()
+
+    x.avanca(31 * DIA)
+    await x.z.zela(x.w.id)
+    const a = x.tab.porChave(x.w.id, `pasta:${velho.id}`)
+    expect(a?.estado).toBe('perguntado')
+    expect(a?.pergunta).toContain('Rui foi arquivado há 31 dias e a pasta ainda ocupa 2,0 GB')
+    expect(x.comandos.includes(COMANDO_APAGAR_PASTA)).toBe(false)
+
+    const zeca = x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId as string
+    aplicaDecisao({ db: x.db, recebe: () => {} }, a as never, 'descontinuar', {
+      pessoaId: x.rita.id,
+      agenteId: zeca,
+    })
+    const r = await x.z.zela(x.w.id)
+    expect(r?.apagadas).toEqual(['Rui'])
+    expect(x.comandos.includes(COMANDO_APAGAR_PASTA)).toBe(true)
+    expect(x.tab.medicao(velho.id)).toBeNull()
+  })
+
+  test('continuar numa pasta de arquivado mantém por 90 dias', () => {
+    const x = cena()
+    const a = x.tab.abre({
+      workspaceId: x.w.id,
+      tipo: 'pasta_arquivada',
+      chave: 'pasta:x',
+      tarefaId: null,
+      agenteId: x.teo.id,
+      pasta: null,
+      motivo: 'm',
+    })
+    aplicaDecisao({ db: x.db, recebe: () => {}, agora: x.agora }, a, 'continuar', {
+      pessoaId: x.rita.id,
+      agenteId: x.seiva.id,
+    })
+    expect(x.tab.achado(a.id)).toMatchObject({ estado: 'adiado', decisao: 'continuar' })
+    expect((x.tab.achado(a.id)?.ate ?? 0) - x.agora).toBe(90 * DIA)
+  })
+})
+
+describe('julgamento e resumo da semana', () => {
+  test('lê o julgamento só com um número que estava entre as candidatas', () => {
+    expect(leJulgamento('{"substituidaPor": 14, "porque": "faz o mesmo login."}', [14, 15])).toEqual({
+      substituidaPor: 14,
+      porque: 'faz o mesmo login.',
+    })
+    expect(leJulgamento('{"substituidaPor": 99, "porque": "x"}', [14])).toBeNull()
+    expect(leJulgamento('{"substituidaPor": null, "porque": ""}', [14])).toBeNull()
+    expect(leJulgamento('não sei', [14])).toBeNull()
+  })
+
+  test('candidatas: outras tarefas criadas depois e mexidas no último mês', () => {
+    const agora = 100 * DIA
+    const base = { titulo: 't', descricao: '', estado: 'a_fazer' as const, arquivada: false }
+    const c = candidatasASubstituta(
+      { id: 'p', criadoEm: 50 * DIA },
+      [
+        { id: 'p', numero: 1, criadoEm: 50 * DIA, atualizadoEm: agora, ...base },
+        { id: 'a', numero: 2, criadoEm: 60 * DIA, atualizadoEm: agora - DIA, ...base },
+        { id: 'b', numero: 3, criadoEm: 10 * DIA, atualizadoEm: agora, ...base },
+        { id: 'c', numero: 4, criadoEm: 60 * DIA, atualizadoEm: agora - 40 * DIA, ...base },
+      ],
+      agora,
+    )
+    expect(c.map((t) => t.numero)).toEqual([2])
+  })
+
+  test('tarefa parada substituída: a pergunta conta qual tomou o lugar dela', async () => {
+    const pedidos: string[] = []
+    const x = cena({
+      julga: async (_s, texto) => {
+        pedidos.push(texto)
+        return '{"substituidaPor": 2, "porque": "o login novo cobre o mesmo pedido"}'
+      },
+    })
+    x.db.atualizaAgente(x.seiva.id, { provedor: 'anthropic', modelo: 'claude-sonnet-5-5' })
+    const velha = x.db.criaTarefa({
+      workspaceId: x.w.id,
+      titulo: 'Login antigo',
+      agenteId: x.teo.id,
+      criadaPor: x.rita.id,
+    })
+    x.db.atualizaTarefa(velha.id, { estado: 'revisao' })
+    x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'Login novo', agenteId: x.teo.id })
+    x.avanca(4 * DIA)
+    await x.z.zela(x.w.id)
+    expect(pedidos[0]).toContain('Tarefa parada: #1')
+    expect(pedidos[0]).toContain('#2 [a_fazer] Login novo')
+    const a = x.tab.porChave(x.w.id, `tarefa:${velha.id}`)
+    expect(a?.pergunta).toContain(
+      'Parece que a #2 (Login novo) tomou o lugar dela: o login novo cobre o mesmo pedido.',
+    )
+    expect(x.eventos.at(-1)?.texto).toContain(a?.pergunta as string)
+  })
+
+  test('sem julgamento confiável, pergunta do jeito simples', async () => {
+    const x = cena({ julga: async () => 'talvez' })
+    x.db.atualizaAgente(x.seiva.id, { provedor: 'anthropic', modelo: 'claude-sonnet-5-5' })
+    const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'X', agenteId: x.teo.id, criadaPor: x.rita.id })
+    x.db.atualizaTarefa(t.id, { estado: 'revisao' })
+    x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'Y', agenteId: x.teo.id })
+    x.avanca(4 * DIA)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.pergunta).toMatch(
+      /ninguém olhou\. O que faço com ela\?$/,
+    )
+  })
+
+  test('tarefa apagada resolve o achado dela', async () => {
+    const x = cena()
+    const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'X', agenteId: x.teo.id })
+    x.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+    x.avanca(PARADA_APOS_MS + HORA)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.estado).toBe('cutucado')
+    x.db.apagaTarefa(t.id)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.estado).toBe('resolvido')
+  })
+
+  test('o resumo conta o que foi limpo e decidido, e some quando nada aconteceu', () => {
+    const texto = resumoDaSemana(
+      [
+        {
+          tipo: 'zeladoria.limpeza',
+          dados: { removidas: ['a'], guardadas: ['b'], ramos: ['r'], clones: [{ kb: 2 * 1024 * 1024 }] },
+        },
+        { tipo: 'zeladoria.decisao', dados: { decisao: 'descontinuar' } },
+        { tipo: 'zeladoria.decisao', dados: { decisao: 'depois' } },
+      ],
+      [{ estado: 'perguntado' }, { estado: 'cutucado' }],
+    )
+    expect(texto).toContain(
+      'Limpei sozinho: 2 cópia(s) de trabalho, 1 ramo(s) já no remoto, 1 clone(s) sem uso (2,0 GB).',
+    )
+    expect(texto).toContain('Decisões do time: 1 descontinuada(s), 1 para depois.')
+    expect(texto).toContain('Em aberto: 1 esperando decisão, 1 com os agentes.')
+    expect(resumoDaSemana([], [])).toBeNull()
+  })
+
+  test('uma semana depois de o zelador entrar, manda o resumo uma vez', async () => {
+    const x = cena()
+    await x.z.zela(x.w.id)
+    x.db.registra({
+      workspaceId: x.w.id,
+      tipo: 'zeladoria.limpeza',
+      atorTipo: 'sistema',
+      atorId: null,
+      resumo: 'limpou',
+      dados: { removidas: ['a', 'b'] },
+    })
+    x.avanca(8 * DIA)
+    await x.z.zela(x.w.id)
+    const resumos = x.postadas.filter((p) => p.texto.startsWith('A semana da organização'))
+    expect(resumos).toHaveLength(1)
+    expect(resumos[0]?.texto).toContain('2 cópia(s) de trabalho')
+    x.avanca(HORA)
+    await x.z.zela(x.w.id)
+    expect(x.postadas.filter((p) => p.texto.startsWith('A semana da organização'))).toHaveLength(1)
+  })
+})

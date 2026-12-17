@@ -2,12 +2,13 @@
  * Contas Claude por login (ADR 0053): o `claude` faz o login e guarda o próprio login numa pasta
  * por conta. Aqui o `claude` é um falso; o servidor só repassa o código e confere o status.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { ambienteDaConta, codigoValido, type Executa, LoginsClaude, leStatus } from './loginClaude'
@@ -120,7 +121,7 @@ function claudeFalso() {
 type Json = any
 
 describe('contas Claude por login', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-login-claude-'))
+  const dir = pastaTemporaria('broto-login-claude-')
   const cfg = config({
     DATA_DIR: dir,
     OLLAMA_URL: 'http://127.0.0.1:1',

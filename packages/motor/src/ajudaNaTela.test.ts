@@ -2,12 +2,12 @@
  * ADR 0059: o agente sem máquina própria usa a do time, e pede a mão da pessoa na tela quando só
  * ela pode fazer algo. Sem rede: o provedor segue um roteiro e a máquina é falsa.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import type { Agente, Id, Ordem } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { dicaDePaginaVazia } from './ferramentas'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { type MaquinasDoMotor, Motor } from './motor'
@@ -18,7 +18,7 @@ afterEach(() => {
 })
 
 function prepara(chamadas: Chamada[], comMaquinaDoTime = true) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-ajuda-tela-'))
+  const dataDir = pastaTemporaria('broto-ajuda-tela-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('ana@b.c', 'Ana', 'x')

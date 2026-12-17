@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import { verificaPorRegras } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { leAvaliacao, leCuradoria } from './curadoria'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { indiceDaMemoria, Motor, SILENCIO } from './motor'
@@ -40,7 +39,7 @@ function cena(
   extra: Partial<ConstructorParameters<typeof Motor>[0]> = {},
   somenteLocal = false,
 ) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-premissas-'))
+  const dataDir = pastaTemporaria('broto-premissas-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('a@b.c', 'Ana', 'x')

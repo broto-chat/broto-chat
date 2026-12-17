@@ -4,22 +4,21 @@ import {
   linkSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { spawnSync } from 'bun'
 import { Retratos } from '../src/retratos'
 
 let raiz = ''
 let pasta = ''
 beforeEach(() => {
-  raiz = mkdtempSync(join(tmpdir(), 'retratos-'))
+  raiz = pastaTemporaria('retratos-')
   pasta = join(raiz, 'agentes', 'ana')
   mkdirSync(pasta, { recursive: true })
 })

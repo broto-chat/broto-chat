@@ -11,12 +11,20 @@ export function areasDaPasta(arquivos: string[]) {
     .sort()
 }
 
+const LARGURA_DO_BIOME = 110
+
+function listaDasAreas(areas: string[]) {
+  const umaLinha = `export const AREAS: Area[] = [${areas.join(', ')}]`
+  if (umaLinha.length <= LARGURA_DO_BIOME) return umaLinha
+  return ['export const AREAS: Area[] = [', ...areas.map((a) => `  ${a},`), ']'].join('\n')
+}
+
 export function indiceDasRotas(areas: string[]) {
   return [
     "import type { Area } from '../http/contexto'",
     ...areas.map((a) => `import { rotas as ${a} } from './${a}'`),
     '',
-    `export const AREAS: Area[] = [${areas.join(', ')}]`,
+    listaDasAreas(areas),
     '',
   ].join('\n')
 }

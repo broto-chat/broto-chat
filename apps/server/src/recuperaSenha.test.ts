@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { hashSenha } from './auth'
 import { criaCifra } from './cifra'
@@ -45,7 +44,7 @@ describe('links de senha nova (#710)', () => {
   })
 })
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-senha-'))
+const dir = pastaTemporaria('broto-senha-')
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', PUBLIC_URL: 'http://broto.test' })
 let app: ReturnType<typeof criaApp>
 const banco = new Banco()

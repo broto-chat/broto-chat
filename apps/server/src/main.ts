@@ -2,10 +2,12 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaDoAgente, rodaNaPastaDoAgente, Zeladoria } from '@broto/motor'
 import { descreveErro } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra, segredoMestre } from './cifra'
 import { RegistroErros } from './observabilidade'
+import { lerDisco } from './saude'
 import { ErroTroca, geraSegredo, trocaSegredo } from './trocaSegredo'
 
 const c = config()
@@ -104,11 +106,13 @@ const {
   religaMaquinas,
   confereContasIaAntigas,
   telegram,
+  avisa,
 } = criaApp({
   config: c,
   db,
   cifra,
   erros,
+  disco: lerDisco,
 })
 // erro que escapou de tudo vai para o log. Promessa rejeitada não derruba o servidor e fica
 // no registro sem workspace, fora do relatório de qualquer dono (#537). Exceção síncrona
@@ -122,6 +126,31 @@ process.on('unhandledRejection', (e) => {
   console.error('promessa rejeitada sem tratamento:', descreveErro(e))
 })
 motor.inicia(c.AGENDADOR_MS)
+const zeladoria = new Zeladoria({
+  db,
+  recebe: (d) => motor.recebe(d),
+  direta: (workspaceId, pessoaId, agente) => motor.direta(workspaceId, pessoaId, agente),
+  roda: rodaNaPastaDoAgente({ db, dataDir: c.DATA_DIR, maquinas }),
+  posta: (conversaId, agente, texto) => {
+    const mensagem = db.criaMensagem({ conversaId, autorTipo: 'agente', autorId: agente.id, texto })
+    avisa(agente.workspaceId, { tipo: 'mensagem', conversaId, mensagem })
+  },
+  julga: async (agente, sistema, texto) => {
+    const r = await motor.provedor(agente).responde({
+      sistema,
+      turnos: [{ papel: 'usuario', texto }],
+      ferramentas: [],
+      modelo: agente.modelo,
+      esforco: 'baixo',
+      pasta: pastaDoAgente(c.DATA_DIR, agente.id),
+    })
+    return r.texto
+  },
+})
+const relogioDaZeladoria = setInterval(
+  () => zeladoria.volta().catch((e) => console.error('zeladoria:', descreveErro(e))),
+  c.AGENDADOR_MS,
+)
 
 // as máquinas e quem assiste uma tela chegam por WebSocket; o resto é a API
 const servidor = Bun.serve({
@@ -144,6 +173,7 @@ telegram.religa().catch((e) => console.error('bots do Telegram:', descreveErro(e
 console.log(`broto.chat em http://localhost:${servidor.port} · dados em ${c.DATA_DIR}`)
 
 const encerra = async () => {
+  clearInterval(relogioDaZeladoria)
   await encerraApp()
   db.fecha()
   process.exit(0)

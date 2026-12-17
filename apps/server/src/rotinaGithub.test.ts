@@ -1,11 +1,11 @@
 /** Rotinas do GitHub: o leitor de eventos, as rotas e o disparo, com o GitHub falso. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { type EventoGithub, leEventoGithub } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { VigiaGithub } from './vigiaGithub'
@@ -82,7 +82,7 @@ describe('leitor de eventos', () => {
 })
 
 describe('rotas e disparo', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-rotina-github-'))
+  const dir = pastaTemporaria('broto-rotina-github-')
   const banco = new Banco()
   let app: ReturnType<typeof criaApp>
   let cookie = ''

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { Banco, hashDoGatilho, novoId } from './index'
 import { MIGRACOES } from './migracoes'
 
@@ -186,10 +187,9 @@ test('migração 25 renomeia a principal Lia para Seiva e deixa as outras', () =
 
 describe('permissão do arquivo do banco (#137)', () => {
   test('banco em disco fica só do dono (0600)', async () => {
-    const { mkdtempSync, statSync, rmSync } = await import('node:fs')
-    const { tmpdir } = await import('node:os')
+    const { statSync, rmSync } = await import('node:fs')
     const { join } = await import('node:path')
-    const dir = mkdtempSync(join(tmpdir(), 'broto-perm-'))
+    const dir = pastaTemporaria('broto-perm-')
     try {
       const b = new Banco(join(dir, 'broto.db'))
       expect(statSync(join(dir, 'broto.db')).mode & 0o777).toBe(0o600)
@@ -320,10 +320,9 @@ describe('segredo do endereço do webhook (#1089)', () => {
   })
 
   test('token antigo em texto vira hash na abertura e a URL segue valendo', async () => {
-    const { mkdtempSync, rmSync } = await import('node:fs')
-    const { tmpdir } = await import('node:os')
+    const { rmSync } = await import('node:fs')
     const { join } = await import('node:path')
-    const dir = mkdtempSync(join(tmpdir(), 'broto-hook-'))
+    const dir = pastaTemporaria('broto-hook-')
     try {
       const caminho = join(dir, 'broto.db')
       const a = new Banco(caminho)

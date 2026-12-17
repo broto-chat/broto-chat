@@ -2,12 +2,12 @@
  * O agente que recebeu um login do cofre consegue usá-lo na tela sem ver o valor, mesmo com o
  * cofre só em leitura. Sem rede: o provedor segue um roteiro e a máquina é falsa.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import type { Agente, Id, Ordem } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { type MaquinasDoMotor, Motor } from './motor'
 
@@ -22,7 +22,7 @@ function prepara(
   acessoCofre: 'ler' | 'escrever' | 'nenhum' = 'ler',
   pagina: { url: string; texto?: string; valor?: string } = { url: 'https://homolog.x' },
 ) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-cofre-digitar-'))
+  const dataDir = pastaTemporaria('broto-cofre-digitar-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('ana@b.c', 'Ana', 'x')

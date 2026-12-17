@@ -2,12 +2,12 @@
  * Habilidades por link do GitHub: leitura do link, busca dos SKILL.md (GitHub falso, sem rede),
  * prévia que marca o que já existe e importação só do que a pessoa escolheu.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
@@ -119,7 +119,7 @@ describe('cota do GitHub', () => {
 })
 
 describe('rotas', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-skills-github-'))
+  const dir = pastaTemporaria('broto-skills-github-')
   let app: ReturnType<typeof criaApp>
   beforeAll(async () => {
     app = criaApp({

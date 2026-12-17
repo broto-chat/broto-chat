@@ -44,3 +44,36 @@ export function avisoDeVersao(
     }
   return null
 }
+
+export interface PassoDepois {
+  tipo: string
+  texto: string
+  ir?: string
+}
+
+export interface NotasDaVersao {
+  versao: string
+  desde: string | null
+  notas: string[]
+  versoes: { versao: string; notas: string[] }[]
+  passos: PassoDepois[]
+  visto: boolean
+}
+
+export interface VersaoClaudeCode {
+  instalada: string | null
+  maisNova: string | null
+  atrasada: boolean
+}
+
+export type NivelDoDisco = 'ok' | 'quase'
+
+export interface LivreNoDisco {
+  livre: number
+  total: number
+  nivel: NivelDoDisco
+}
+
+export function nivelDoDisco(livre: number, total: number): NivelDoDisco {
+  return livre < Math.min(total * 0.1, 5 * 1024 ** 3) ? 'quase' : 'ok'
+}

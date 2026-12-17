@@ -97,6 +97,22 @@ comentário:
   todo). `notasDoEscopo` dá as notas de setor só a quem vê o setor. `eventoNoEscopo` mostra na
   auditoria o que a pessoa fez e o que envolve um agente que ela vê.
 - `registraMudancaDaTela` põe a mudança feita na tela no mesmo histórico das do braço direito.
+- `http/arquivo.ts` (`nomeDeAnexo`, `tipoDeAnexo`, `cabecalhosDeArquivo`): o nome guardado perde a
+  pasta, os caracteres de controle e os que o Windows não aceita, e fica em até 120 caracteres. O
+  tipo gravado é o do navegador quando parece um tipo, senão o da extensão. Na volta, HTML e SVG
+  vão como texto para não rodarem nada; sem extensão conhecida, vai como texto só se o conteúdo for
+  texto, senão como binário para baixar; o nome vai com a extensão, para o arquivo baixado não
+  virar "arquivo" sem tipo.
+- `chaves.ts` (`SEGREDOS`) e `chaves`, `carregaChaves`, `ambiente` no `Contexto`: os segredos do
+  workspace que o cofre de chaves aceita. Sem `VOZ_*`, a transcrição das mensagens de voz usa a
+  conta OpenAI ou Groq (ADR 0077); sem `BRAVE_API_KEY` nem `SEARXNG_URL`, a busca na web dos
+  agentes vai pelo DuckDuckGo (ADR 0074). As chaves decifradas ficam só em memória.
+- `http/esquemas.ts`: os esquemas e validações que mais de uma área usa (agente, política, SSO,
+  rotina). A rotina como a tela vê vai sem o segredo do endereço, que só sai em `url`, uma vez; o
+  segredo de um webhook são 24 bytes aleatórios em base64url. Do SSO, quem não cuida dos ajustes vê
+  só se está ligado. `contaIaId` null no agente volta para a conta automática (ADR 0029). Agente
+  "somente local" nunca usa a nuvem, nem como cérebro nem como reserva. As reservas vão em ordem
+  de tentativa, sem repetir o mesmo modelo na mesma conta.
 
 ### Como o registro acha os arquivos
 
@@ -149,6 +165,51 @@ para `rotas/` com o tempo.
   revisão aceita ou descarta o que um agente sugeriu; "ainda vale" confirma sem mudar o texto e zera
   o aviso de revisão. Exportar dá Markdown com frontmatter (abre no Obsidian); importar cria ou
   atualiza pelo endereço da nota.
+- `rotas/tarefas.ts`: arquivar as feitas mexe só nas tarefas do escopo da pessoa, como a lista
+  (#700). Começar de novo zera as voltas sozinho: a pessoa olhou e mandou seguir.
+- `rotas/entregas.ts`: a entrega de quem não a vê dá 404, no arquivo e no fixar (#675).
+- `rotas/push.ts` (`/api/push/*`, #478): a chave pública é do servidor; a inscrição é de cada
+  aparelho da pessoa. O app de celular nativo guarda o token do Expo do aparelho com o prefixo
+  `expo:`.
+- `rotas/uso.ts`: o agregado soma por modelo, agente e conta de IA, com o custo estimado pela
+  tabela de preço e a versão dela. A conta aparece só pelo apelido, nunca e-mail, chave ou final da
+  chave. Sem cérebro guardado ou sem preço conhecido, só os tokens.
+- `rotas/auditoria.ts`: a lista lê mais do que mostra, porque no escopo restrito parte dos eventos
+  fica de fora. A exportação leva os eventos do período pedido, no escopo de quem pede, sem
+  segredos.
+- `rotas/convites.ts` (`/api/convite/*` e `/convites`): o link do convite é público e mostra de
+  quem é; aceitar pede conta. O limite por IP de `/api/convite/*` continua global, em `app.ts`.
+- `rotas/pessoas.ts` (`/pessoas` e `/membros`): sair do time é sempre possível; tirar outra pessoa
+  é para donos e admins.
+- `rotas/telegram.ts` (ADR 0071): quando ligar o bot falha, a mensagem bruta não volta, porque pode
+  trazer a URL com o token.
+- `rotas/memorias.ts` (`/memorias/*` e `/agentes/:id/memoria*`): organizar agora roda a mesma
+  curadoria que roda sozinha uma vez por dia. Nenhum caminho dela casa com as outras rotas de
+  `/agentes/:id/...`.
+- `rotas/mudancas.ts` (`/mudancas` e `/propostas`, o histórico e as propostas do braço direito):
+  quem vê a auditoria vê todas as mudanças; os outros, as dos agentes que veem, as das rotinas e as
+  feitas nela mesma. Desfazer pede a mesma permissão que fazer. Uma proposta é conferida inteira,
+  com as permissões de quem aplica, e só então aplicada numa transação: se um item falha no meio,
+  nada fica pela metade. Cada item é conferido de novo na hora, porque pode depender de um
+  anterior (criar o setor e pôr alguém nele). O que sai do banco (e-mail, app, máquina) só
+  acontece depois que tudo foi gravado.
+- `rotas/equipe.ts` (`/setores`, `/cargos`, `/equipe/*` e `/agentes/lote`): o supervisor do setor
+  faz todos os agentes do setor responderem a ele. A mudança em lote (setor, responsável, cérebro,
+  pausa) deixa como está cada agente que a pessoa não gerencia e o devolve na lista de recusados,
+  com o motivo. O mapa mostra cada canal com os agentes dele e quem pediu ajuda a quem nas últimas
+  24 horas; arrastar no mapa põe o agente num canal e o tira do outro, se veio de lá. O uso por
+  pessoa traz pedidos, gasto, agentes mais usados, de quantos cuida e quantos criou, com o limite
+  de cada um; sem "ver gastos de todos", só a própria linha. `/agentes/lote` não casa com nenhuma
+  rota de `/agentes/:id` (não há POST de dois segmentos).
+- `rotas/habilidades.ts`: o formato SKILL.md deixa a mesma habilidade servir para outros agentes
+  (Claude Code e afins). Ativar uma proposta é a pessoa dizer que revisou; daí em diante vale para
+  os agentes.
+- `rotas/gravacoes.ts` (#277, ADR 0031): gravar uma tarefa só vale no servidor desta máquina, e o
+  filtro de segredos roda no servidor. Aprovar guarda só a habilidade (proposta, versão 1) e apaga
+  o bruto; descartar apaga o bruto, e a trilha guarda quem e quando, sem conteúdo.
+- `rotas/time.ts` (`/time/*`): trazer e levar o time lê o arquivo de novo no servidor, nunca só no
+  navegador. O time do Claude Code de um repositório do GitHub (`.claude/agents`, skills, commands e
+  o `CLAUDE.md`) vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time.
 
 ## Consequências
 

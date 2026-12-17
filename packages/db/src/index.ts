@@ -1503,9 +1503,8 @@ export class Banco {
     else this.roda('DELETE FROM push_inscricoes WHERE endpoint = ?', endpoint)
   }
 
-  /** A pessoa já viu as notas desta versão? */
-  notaVista(pessoaId: Id, versao: string): boolean {
-    return !!this.um('SELECT 1 AS x FROM notas_vistas WHERE pessoa_id = ? AND versao = ?', pessoaId, versao)
+  notasVistas(pessoaId: Id): string[] {
+    return this.todos('SELECT versao FROM notas_vistas WHERE pessoa_id = ?', pessoaId).map((r) => s(r.versao))
   }
 
   marcaNotaVista(pessoaId: Id, versao: string, em = Date.now()) {

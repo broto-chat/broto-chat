@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./zeladoria": "./src/zeladoria.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

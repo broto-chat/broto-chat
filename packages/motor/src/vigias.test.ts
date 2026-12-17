@@ -1,9 +1,10 @@
 /** ADR 0081: voltar quando uma página mudar ou quando chamarem um link. Página servida aqui mesmo, sem rede. */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { FERRAMENTAS } from './ferramentas'
 import { Motor } from './motor'
 import { type AlvoPagina, condicaoAtendida, hashDoGancho, trechoDaPagina } from './vigias'
@@ -30,7 +31,7 @@ afterEach(async () => {
 })
 
 function cena() {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-vigias-'))
+  const dir = pastaTemporaria('broto-vigias-')
   pastas.push(dir)
   const db = new Banco(join(dir, 'broto.db'))
   const motor = new Motor({

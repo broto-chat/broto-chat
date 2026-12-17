@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FuncaoDoMapa } from '@broto/tipos/contrato'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { achaChrome } from './explorador'
 import { baseDoEndereco, descreveAlvo, descrevePasso, medeRodada, pilota, rotaAtual } from './piloto'
 
@@ -14,7 +14,7 @@ const temChrome = (() => {
   }
 })()
 
-const pasta = mkdtempSync(join(tmpdir(), 'broto-piloto-'))
+const pasta = pastaTemporaria('broto-piloto-')
 process.on('exit', () => rmSync(pasta, { recursive: true, force: true }))
 
 const APP = `<!doctype html><html><body><main id="m"></main><script>

@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Apps } from './apps'
 import {
   BUSCAR_FERRAMENTAS,
@@ -196,7 +195,7 @@ function prepara(
   consulta = 'listar issues',
   alvo = 'git__listar_issue',
 ) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-busca-'))
+  const dataDir = pastaTemporaria('broto-busca-')
   pastas.push(dataDir)
   const estado = { conector: conectorFalso() }
   const db = new Banco()
@@ -252,6 +251,15 @@ function prepara(
   })
   return { db, motor, e, pedidos, conversa, w, p, estado }
 }
+
+describe('teto por tamanho', () => {
+  test('poucas ferramentas, mas grandes demais: as do app ficam adiadas', () => {
+    const gorda = conectorFalso(10).map((f) => ({ ...f, descricao: f.descricao.repeat(400) }))
+    expect(separa([...FERRAMENTAS.slice(0, 5), ...gorda], 60).adiadas).toHaveLength(10)
+    expect(separa([...FERRAMENTAS.slice(0, 5), ...conectorFalso(10)], 60).adiadas).toEqual([])
+    expect(separa(gorda, 0).adiadas).toEqual([])
+  })
+})
 
 describe('ferramentas sob demanda no motor', () => {
   test('demo/OpenAI: começa sem o conector, busca e a achada entra na lista', async () => {

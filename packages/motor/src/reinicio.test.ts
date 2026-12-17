@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { Motor } from './motor'
 
 const pastas: string[] = []
@@ -16,7 +16,7 @@ afterEach(async () => {
 /** Um "processo" do motor sobre o mesmo arquivo de banco: derrubar é abrir outro e largar o antigo. */
 function processo(arquivo: string, workerId: string) {
   const db = new Banco(arquivo)
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-reinicio-'))
+  const dataDir = pastaTemporaria('broto-reinicio-')
   pastas.push(dataDir)
   const motor = new Motor({
     db,
@@ -34,7 +34,7 @@ function processo(arquivo: string, workerId: string) {
 }
 
 function cena() {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-banco-'))
+  const dir = pastaTemporaria('broto-banco-')
   pastas.push(dir)
   const arquivo = join(dir, 'broto.db')
   const a = processo(arquivo, 'a')

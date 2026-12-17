@@ -2,12 +2,12 @@
  * Agentes conversam: falar num canal (com @ que acorda colegas) ou com uma pessoa, e perguntar à pessoa
  * com opções. Sem rede: o provedor segue um roteiro.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import type { Agente } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { Motor } from './motor'
 
@@ -33,7 +33,7 @@ function roteiros(por: Record<string, Chamada[]>): (a: Agente) => Provedor {
 }
 
 function prepara(por: Record<string, Chamada[]>) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-conversam-'))
+  const dataDir = pastaTemporaria('broto-conversam-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('ana@b.c', 'Ana', 'x')

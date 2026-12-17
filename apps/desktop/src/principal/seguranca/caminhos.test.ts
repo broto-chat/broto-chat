@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { pastaPermitida } from './caminhos'
 
-const raiz = mkdtempSync(join(tmpdir(), 'broto-caminhos-'))
+const raiz = pastaTemporaria('broto-caminhos-')
 const dados = join(raiz, 'dados')
 const registros = join(raiz, 'registros')
 mkdirSync(dados)

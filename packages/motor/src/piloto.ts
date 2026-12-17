@@ -387,7 +387,7 @@ export async function pilota(
       efeito = { oQue: pil.efeito.oQue, ok: !faltou.length, faltou }
     }
   } finally {
-    fecha()
+    await fecha()
   }
   const ok = passos.every((p) => p.ok) && efeito.ok && !erros.length
   return {
@@ -448,7 +448,7 @@ export async function medeRodada(o: OpcoesDesempenho): Promise<RodadaDesempenho>
       ordenados[Math.min(ordenados.length - 1, Math.floor(q * ordenados.length))] as number
     return { aberturaMs, digitacaoMs: no(0.5), digitacaoP90Ms: no(0.9), memoriaJsBytes: usedSize }
   } finally {
-    fecha()
+    await fecha()
   }
 }
 

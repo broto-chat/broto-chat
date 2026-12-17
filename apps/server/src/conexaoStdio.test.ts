@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
@@ -17,7 +17,7 @@ const servidorStdio = join(import.meta.dir, '../../../packages/motor/src/teste/s
 const pastas: string[] = []
 
 const sobe = async (env: Record<string, string>) => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-stdio-'))
+  const dir = pastaTemporaria('broto-stdio-')
   pastas.push(dir)
   const banco = new Banco()
   const app = criaApp({

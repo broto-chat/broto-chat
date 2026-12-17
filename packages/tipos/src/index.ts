@@ -20,10 +20,12 @@ import {
 import type { Acesso } from './ferramentas'
 import type { Mudanca, Proposta } from './gestao'
 import type { Id } from './id'
+import type { Passo } from './passo'
 import type { Esforco, PrecosDoWorkspace, Provedor } from './provedores'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
 import type { MotorVoz } from './voz'
+import type { AjustesZeladoria } from './zeladoria'
 
 export interface Pessoa {
   id: Id
@@ -108,10 +110,8 @@ export interface AjustesWorkspace {
   fuso: string
   /** o agente principal: responde no Início e resume o que os outros fizeram */
   principalId: Id | null
-  /**
-   * a máquina de quem não escolheu uma (ADR 0059): sem valor, numa VPS o servidor liga "Este
-   * servidor" sozinho; null: os agentes sem máquina ficam só com a pasta
-   */
+  zeladoria?: AjustesZeladoria
+  /** a máquina de quem não escolheu uma (ADR 0059); null: sem máquina, só a pasta */
   maquinaPadraoId?: Id | null
   /** o cérebro que um agente novo já traz; null: o melhor disponível */
   cerebroPadrao: { provedor: Provedor; modelo: string } | null
@@ -337,7 +337,7 @@ export type Parte =
   | {
       tipo: 'erro'
       texto: string
-      /** erro de conta de IA: sem_conta, conta_desconectada, login_expirado, credito_esgotado, limite_esgotado, falha_do_provedor */
+      /** erro de conta de IA: sem_conta, conta_desconectada, login_expirado, credito_esgotado, limite_esgotado, falha_do_provedor, pedido_grande_demais */
       codigo?: string
       /** quando o limite volta (ms desde 1970), se o provedor disse */
       voltaEm?: number
@@ -378,22 +378,6 @@ export type Parte =
       /** mensagem de voz (ADR 0077): quanto dura e se o texto da mensagem é a transcrição */
       voz?: { duracaoMs: number; transcrita: boolean }
     }
-
-export interface Passo {
-  texto: string
-  estado: 'feito' | 'rodando' | 'falhou' | 'esperando'
-  em: number
-  /**
-   * passo da busca de ferramentas (ADR 0041): a consulta e o que ficou liberado, só nome e app
-   * (nunca a descrição, que vem do servidor do app). Vazia quando nada foi achado.
-   */
-  busca?: { consulta: string; liberadas: { nome: string; app: string }[] }
-  /**
-   * passo que diz quantas ferramentas a execução começou com (carregadas) e quantas ficaram
-   * para a busca (sob demanda). Só aparece quando alguma ficou sob demanda.
-   */
-  kit?: { carregadas: number; sobDemanda: number }
-}
 
 /**
  * Quantas ferramentas a execução carregou no início e quantas ficaram sob demanda. null quando
@@ -1183,6 +1167,7 @@ export * from './maquina'
 export * from './notch'
 export * from './operacao'
 export * from './papeis'
+export * from './passo'
 export * from './provedores'
 export * from './reuniao'
 export * from './rotinaGithub'
@@ -1235,3 +1220,4 @@ export interface Vigia {
 }
 export * from './time'
 export * from './timeClaudeCode'
+export * from './zeladoria'

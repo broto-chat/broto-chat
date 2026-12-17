@@ -1,14 +1,16 @@
 /** ADR 0068: anexos nas mensagens. Sem rede. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { pastaDoAgente } from '@broto/motor'
 import { caminhoRecebido } from '@broto/tipos'
-import { criaApp, nomeDeAnexo, tipoDeAnexo } from './app'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
+import { criaApp } from './app'
 import { criaCifra } from './cifra'
+import { nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 
 setDefaultTimeout(30_000)
 
@@ -30,7 +32,7 @@ describe('nome e tipo do anexo', () => {
   })
 })
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-anexos-'))
+const dir = pastaTemporaria('broto-anexos-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let ws = ''

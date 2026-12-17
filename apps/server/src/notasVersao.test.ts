@@ -3,7 +3,7 @@ import { config, VERSAO } from '@broto/config'
 import { Banco } from '@broto/db'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
-import { notasDaVersao } from './notasVersao'
+import { notasDaVersao, notasDesde } from './notasVersao'
 
 const { app, encerra } = criaApp({
   config: config({ DATA_DIR: '/tmp/broto-notas', OLLAMA_URL: 'http://127.0.0.1:1', CADASTRO_ABERTO: 'true' }),
@@ -47,4 +47,46 @@ test('notas da versão atual: sem login 401; depois de ver, só quem viu fica co
   expect(((await (await pede('/api/conta/notas-versao', bia)).json()) as { visto: boolean }).visto).toBe(
     false,
   )
+}, 30_000)
+
+const NOTAS = { '0.1.0': ['a'], '0.2.0': ['b'], '0.2.1': ['c'], '0.3.0': ['d'] }
+const PASSOS = {
+  '0.2.0': [{ tipo: 'servidor', texto: 'Atualize o servidor para a 0.2.0.' }],
+  '0.2.1': [{ tipo: 'chave', texto: 'Cole de novo a chave SSH.', ir: 'ajustes/cofre' }],
+  '0.3.0': [{ tipo: 'servidor', texto: 'Atualize o servidor para a 0.3.0.' }],
+}
+
+test('quem pulou versões vê as notas de todas, da mais nova para a mais antiga', () => {
+  expect(notasDesde('0.1.0', '0.3.0', NOTAS, PASSOS).versoes).toEqual([
+    { versao: '0.3.0', notas: ['d'] },
+    { versao: '0.2.1', notas: ['c'] },
+    { versao: '0.2.0', notas: ['b'] },
+  ])
+})
+
+test('pessoa nova vê só a versão atual', () => {
+  expect(notasDesde(null, '0.2.1', NOTAS, PASSOS).versoes).toEqual([{ versao: '0.2.1', notas: ['c'] }])
+})
+
+test('passos do mesmo tipo ficam só o da versão mais nova', () => {
+  expect(notasDesde('0.1.0', '0.3.0', NOTAS, PASSOS).passos).toEqual([
+    { tipo: 'servidor', texto: 'Atualize o servidor para a 0.3.0.' },
+    { tipo: 'chave', texto: 'Cole de novo a chave SSH.', ir: 'ajustes/cofre' },
+  ])
+})
+
+test('versão posterior à atual não entra', () => {
+  expect(notasDesde('0.2.0', '0.2.1', NOTAS, PASSOS).versoes.map((v) => v.versao)).toEqual(['0.2.1'])
+})
+
+test('a rota junta as versões que a pessoa não viu', async () => {
+  const cris = await cadastra('cris@x.com')
+  const r = (await (await pede('/api/conta/notas-versao', cris)).json()) as {
+    desde: string | null
+    versoes: { versao: string }[]
+    passos: unknown[]
+  }
+  expect(r.desde).toBeNull()
+  expect(r.versoes.map((v) => v.versao)).toEqual([VERSAO])
+  expect(Array.isArray(r.passos)).toBe(true)
 }, 30_000)

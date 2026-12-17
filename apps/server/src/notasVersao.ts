@@ -1,3 +1,6 @@
+import type { PassoDepois } from '@broto/tipos/versoes'
+import { comparaVersao } from './saude'
+
 /**
  * Notas curtas por versão, mostradas uma vez a cada pessoa depois de atualizar (#480). Texto como o
  * broto escreve: curto, direto, sem travessão. Versão nova = linha nova aqui.
@@ -153,7 +156,47 @@ const NOTAS: Record<string, string[]> = {
     'O notch sabe qual app está na chamada, pergunta uma vez e para de gravar quando ela acaba.',
     'Próximos passos viram tarefas do quadro, os nomes certos entram no dicionário e cada tópico das notas abre a fala de onde veio.',
   ],
+  '0.2.30': [
+    'O time se arruma sozinho: limpa as cópias de trabalho paradas e só pergunta o que é decisão, na tela Organização.',
+    'Agentes buscam no código, leem arquivos em trechos e editam só o trecho que muda.',
+    'Conectar o Datadog não trava mais o Claude Code: o app entra só com o grupo padrão de ferramentas.',
+  ],
+  '0.2.31': [
+    'App com muitas ferramentas não trava mais o Claude Code: o agente acha a ferramenta do app quando precisa.',
+    'Converse por voz com o agente, e ele responde falando, com a voz deste servidor.',
+    'Quando um agente não termina, o motivo aparece claro, com o que fazer.',
+  ],
+}
+
+const PASSOS: Record<string, PassoDepois[]> = {}
+
+export interface NotasDesde {
+  versoes: { versao: string; notas: string[] }[]
+  passos: PassoDepois[]
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
 export const notasDaVersao = (versao: string): string[] => NOTAS[versao] ?? []
+
+export function notasDesde(
+  vista: string | null,
+  atual: string,
+  notas: Record<string, string[]> = NOTAS,
+  passos: Record<string, PassoDepois[]> = PASSOS,
+): NotasDesde {
+  const versoes = [...new Set([...Object.keys(notas), ...Object.keys(passos)])]
+    .filter((v) => comparaVersao(v, atual) <= 0 && (vista ? comparaVersao(v, vista) > 0 : v === atual))
+    .sort((a, b) => comparaVersao(b, a))
+  const tipos = new Set<string>()
+  const juntos: PassoDepois[] = []
+  for (const v of versoes)
+    for (const p of passos[v] ?? []) {
+      if (tipos.has(p.tipo)) continue
+      tipos.add(p.tipo)
+      juntos.push(p)
+    }
+  return {
+    versoes: versoes.map((v) => ({ versao: v, notas: notas[v] ?? [] })).filter((v) => v.notas.length > 0),
+    passos: juntos,
+  }
+}

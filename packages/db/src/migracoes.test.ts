@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { Banco } from './index'
 import { MIGRACOES } from './migracoes'
 
@@ -79,7 +79,7 @@ test('sobe da versão 1 até a última sem perder dados, uma migração por vez'
 })
 
 test('Banco abre um arquivo antigo, migra até a última versão e os dados continuam lá', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-mig-'))
+  const dir = pastaTemporaria('broto-mig-')
   try {
     const caminho = join(dir, 'antigo.db')
     const velho = novoBancoNaVersao1(caminho)
@@ -109,7 +109,7 @@ test('Banco abre um arquivo antigo, migra até a última versão e os dados cont
 test('volta: a cópia feita antes de migrar restaura o banco como era, sem perda', () => {
   // As migrações só andam para frente. A volta é restaurar a cópia que o procedimento manda
   // fazer antes de subir (docs/migracoes.md).
-  const dir = mkdtempSync(join(tmpdir(), 'broto-volta-'))
+  const dir = pastaTemporaria('broto-volta-')
   try {
     const caminho = join(dir, 'broto.db')
     const copia = join(dir, 'broto.antes.db')

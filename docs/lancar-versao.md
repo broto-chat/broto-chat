@@ -11,6 +11,9 @@ tudo e publica a release. Para conferir uma release depois de publicada, veja
    - a linha do workspace `@broto/desktop` no `bun.lock`;
    - uma entrada nova em `apps/server/src/notasVersao.ts`, com até três frases curtas que a pessoa
      lê depois de atualizar (sem travessão).
+   - se a pessoa precisa fazer algo depois de atualizar (atualizar o servidor, conectar um app de
+     novo), um passo em `PASSOS` no mesmo arquivo, com um `tipo` (passos do mesmo tipo em versões
+     seguidas aparecem uma vez, o da versão mais nova) e, se houver, o caminho no app em `ir`.
 2. **Merge do PR.**
 3. **Só depois do merge, a tag**, no commit em que a versão já mudou:
 

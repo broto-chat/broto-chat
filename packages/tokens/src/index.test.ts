@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { claro, corAgente, corBroto, coresDeNome, coresDoBroto, escuro, notch, variavel } from './index'
+import {
+  claro,
+  corAgente,
+  corBroto,
+  coresDeNome,
+  coresDoBroto,
+  curvas,
+  duracoes,
+  escuro,
+  notch,
+  variavel,
+} from './index'
 
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 
@@ -123,4 +134,17 @@ test('no tema claro, nomes de agente e texto de atenção passam 4,5:1 em todos 
 test('corBroto e corAgente têm as mesmas chaves de coresDoBroto', () => {
   expect(Object.keys(corBroto).sort()).toEqual([...coresDoBroto].sort())
   expect(Object.keys(corAgente).sort()).toEqual([...coresDoBroto].sort())
+})
+
+test('o CSS tem as durações e curvas de movimento', () => {
+  for (const [nome, valor] of Object.entries(duracoes))
+    expect(css).toContain(`${variavel(`duracao-${nome}`)}: ${valor};`)
+  for (const [nome, valor] of Object.entries(curvas))
+    expect(css).toContain(`${variavel(`curva-${nome}`)}: ${valor};`)
+})
+
+test('com movimento reduzido, o que entra e sai fica instantâneo', () => {
+  const reduzido = css.slice(css.indexOf('prefers-reduced-motion'))
+  for (const nome of ['rapido', 'normal', 'lento', 'entra', 'sai'])
+    expect(reduzido).toContain(`--duracao-${nome}: 0.01ms;`)
 })

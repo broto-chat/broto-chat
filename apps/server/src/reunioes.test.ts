@@ -1,11 +1,12 @@
 /** Reuniões transcritas. Sem rede: o motor de voz e a IA são falsos. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import type { Reuniao, TrechoReuniao } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import {
@@ -95,7 +96,7 @@ describe('o texto da reunião', () => {
   })
 })
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-reunioes-'))
+const dir = pastaTemporaria('broto-reunioes-')
 const banco = new Banco(join(dir, 'b.db'))
 let app: ReturnType<typeof criaApp>
 let cookie = ''

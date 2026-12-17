@@ -1,18 +1,18 @@
 /** ADR 0078: enquetes do agente. Sem rede. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { FERRAMENTAS } from '@broto/motor'
 import { contaEnquete, type Parte } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-enquete-'))
+const dir = pastaTemporaria('broto-enquete-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let cookie = ''

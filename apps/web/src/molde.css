@@ -593,6 +593,94 @@ body {
   border-bottom-color: var(--texto);
   font-weight: 500;
 }
+.lista-agrupa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 2px;
+  font-size: 12px;
+  color: var(--texto-fraco);
+}
+.lista-agrupa-opcoes {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--superficie);
+}
+.lista-agrupa-opcoes button {
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--texto-suave);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.lista-agrupa-opcoes button:hover {
+  color: var(--texto);
+}
+.lista-agrupa-opcoes button.sel {
+  background: var(--elevada);
+  color: var(--texto);
+}
+.lista-grupo + .lista-grupo {
+  margin-top: 4px;
+}
+.lista-grupo-topo {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--texto-suave);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.lista-grupo-topo:hover {
+  background: var(--superficie);
+  color: var(--texto);
+}
+.lista-grupo-seta {
+  flex: none;
+  transition: transform 0.15s;
+}
+.lista-grupo-seta.aberta {
+  transform: rotate(90deg);
+}
+.lista-grupo-cor {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--cor-setor);
+}
+.lista-grupo-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lista-grupo-topo .lista-grupo-pede {
+  position: static;
+}
+.lista-grupo-qtd {
+  color: var(--texto-fraco);
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lista-grupo-seta {
+    transition: none;
+  }
+}
 .lista-rolagem {
   flex: 1;
   min-height: 0;
@@ -4421,6 +4509,82 @@ button.painel-linha {
 .busca-conversa-abre:disabled {
   opacity: 0.35;
 }
+.busca-conversa-abre.voz-conversa-abre {
+  right: 122px;
+}
+.barra-voz {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 180px);
+  padding: 5px 6px 5px 6px;
+  border-radius: var(--raio-pilula, 999px);
+  border: 1px solid var(--linha);
+  background: color-mix(in srgb, var(--elevada) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--moldura) 45%, transparent);
+  transform: translateX(-50%);
+  animation: barra-voz-entra var(--duracao-entra) var(--curva-sai) both;
+}
+@keyframes barra-voz-entra {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(calc(var(--desloca-entra) * -1)) scale(var(--escala-entra));
+  }
+}
+.barra-voz-broto {
+  display: grid;
+  place-items: center;
+}
+.barra-voz-nivel {
+  --nivel: 0;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ao-vivo);
+  opacity: calc(0.35 + var(--nivel) * 0.65);
+  transform: scale(calc(1 + var(--nivel) * 1.4));
+  transition: transform var(--duracao-rapido) linear;
+}
+.estado-falando .barra-voz-nivel,
+.estado-pensando .barra-voz-nivel,
+.estado-entendendo .barra-voz-nivel {
+  background: var(--texto-fraco);
+}
+.barra-voz-estado {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.barra-voz-botao {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--raio-pilula, 999px);
+  background: color-mix(in srgb, var(--texto) 6%, transparent);
+  color: var(--texto-suave);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.barra-voz-botao:hover {
+  background: color-mix(in srgb, var(--texto) 11%, transparent);
+  color: var(--texto);
+}
+.barra-voz-modo[aria-pressed="true"] {
+  color: var(--texto);
+}
 .topo-botao-32 {
   width: 32px;
   height: 32px;
@@ -4465,6 +4629,20 @@ button.painel-linha {
 .busca-conversa:focus-within {
   border-color: color-mix(in srgb, var(--texto) 55%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--texto) 8%, transparent);
+}
+.linha-msg.chega {
+  animation: msg-chega var(--duracao-entra) var(--curva-sai) both;
+  transform-origin: bottom left;
+}
+.linha-msg.chega-pessoa {
+  animation-duration: var(--duracao-lento);
+  transform-origin: bottom right;
+}
+@keyframes msg-chega {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--desloca-entra) * 1.5)) scale(calc((1 + var(--escala-entra)) / 2));
+  }
 }
 .linha-msg.achada .bolha {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--atencao) 45%, transparent);
@@ -5570,21 +5748,16 @@ details > summary::-webkit-details-marker {
     0 12px 32px rgb(0 0 0 / 0.38),
     0 2px 6px rgb(0 0 0 / 0.2);
   color: var(--texto);
-  animation: balao-entra 0.12s ease-out;
+  animation: menu-entra var(--duracao-rapido) var(--curva-sai);
   transform-origin: top center;
 }
 .balao.acima {
   transform-origin: bottom center;
 }
-@keyframes balao-entra {
+@keyframes menu-entra {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .balao {
-    animation: none;
   }
 }
 .balao-lista {
@@ -5831,10 +6004,23 @@ details > summary::before {
   border-right: 1.6px solid currentColor;
   border-bottom: 1.6px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform 0.15s;
+  transition: transform var(--duracao-normal) var(--curva-sai);
 }
 details[open] > summary::before {
   transform: rotate(45deg);
+}
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  transition:
+    block-size var(--duracao-normal) var(--curva-sai),
+    content-visibility var(--duracao-normal) allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
 }
 
 /* importar SKILL.md: botão de verdade, sem o empurrão para a direita do importar agente */
@@ -6590,6 +6776,46 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 .notas-versao-lista li + li {
   margin-top: 0.4rem;
 }
+.novidades-passos {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--raio-cartao);
+  border: 1px solid color-mix(in srgb, var(--risco) 35%, var(--linha));
+  background: color-mix(in srgb, var(--risco) 8%, var(--superficie));
+}
+.novidades-passos h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.novidades-passos h3 > .icone {
+  color: var(--risco);
+}
+.novidades-passos ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.novidades-passos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.novidades-versao + .novidades-versao {
+  margin-top: 14px;
+}
+.novidades-versao h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-fraco);
+  font-variant-numeric: tabular-nums;
+}
 
 /* Trazer e levar o time */
 .time-passos {
@@ -6848,4 +7074,76 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
 }
 .disco-cheio-cartao .botao {
   align-self: flex-start;
+}
+
+.cartao-disco {
+  position: relative;
+  flex: none;
+  display: flex;
+  gap: 12px;
+  margin: 8px 10px 10px;
+  padding: 12px 12px 12px 12px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-cartao);
+  background: var(--superficie);
+  animation: modal-entra var(--duracao-entra) var(--curva-sai) both;
+}
+.cartao-disco-anel {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.cartao-disco-anel circle {
+  fill: none;
+  stroke-width: 3.2;
+}
+.cartao-disco-fundo {
+  stroke: var(--linha);
+}
+.cartao-disco-uso {
+  stroke: var(--risco);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+.cartao-disco-anel text {
+  fill: var(--texto);
+  font-size: 9.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.cartao-disco-textos {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+.cartao-disco-textos strong {
+  padding-right: 18px;
+  color: var(--texto);
+  font-size: 13px;
+}
+.cartao-disco-textos .botao {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.cartao-disco-fecha {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--texto-fraco);
+  cursor: pointer;
+}
+.cartao-disco-fecha:hover {
+  color: var(--texto);
+  background: var(--linha);
 }

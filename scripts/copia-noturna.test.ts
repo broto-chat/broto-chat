@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pastaTemporaria } from '../packages/tipos/src/temporaria'
 
 // o script da cópia mora dentro do instalar.sh (o instalador roda por curl | sh); aqui ele é
 // extraído e executado de verdade com um "servidor" de mentira que só cria o arquivo.
@@ -10,7 +10,7 @@ const instalador = readFileSync(new URL('../instalar.sh', import.meta.url), 'utf
 const script = instalador.split("<<'COPIA_SH'\n")[1]?.split('\nCOPIA_SH\n')[0] ?? ''
 
 function prepara() {
-  const raiz = mkdtempSync(join(tmpdir(), 'broto-copia-'))
+  const raiz = pastaTemporaria('broto-copia-')
   const bin = join(raiz, 'broto-servidor')
   writeFileSync(bin, '#!/bin/sh\n[ "$1" = copia ] && echo "banco de $(date +%s%N)" > "$2"\n')
   chmodSync(bin, 0o755)
@@ -91,7 +91,7 @@ test('sem a senha não envia nada para fora (nunca sem cifrar)', () => {
 })
 
 test('broto-servidor copia sem o banco sai com erro e não cria nada', () => {
-  const dados = mkdtempSync(join(tmpdir(), 'broto-copia-sem-banco-'))
+  const dados = pastaTemporaria('broto-copia-sem-banco-')
   const destino = join(dados, 'copia.db')
   const main = fileURLToPath(new URL('../apps/server/src/main.ts', import.meta.url))
   const r = Bun.spawnSync(['bun', main, 'copia', destino], {

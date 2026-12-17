@@ -53,7 +53,7 @@ Cada app ou pacote só importa o que está na linha dele. O CI confere com `bun 
 
 Pacote nunca importa app. Ler o `package.json` (versão) vale em qualquer lugar. Exceção só com motivo e issue, na lista `EXCECOES` do script.
 
-Dentro de um app, a pasta diz o que o arquivo pode importar (`REGRAS_DE_PASTA` no mesmo script, com catraca em `broto.fronteiras.json`; ADR 0157): função não importa outra função, primitiva não importa cliente nem função, o processo principal do app de computador não importa o preload, e arquivo de domínio dos tipos não importa o `index.ts`. Limpou um caso antigo? `bun scripts/fronteiras.ts --descer`.
+Dentro de um app, a pasta diz o que o arquivo pode importar (`REGRAS_DE_PASTA` no mesmo script, com catraca em `broto.fronteiras.json`; ADR 0157): função não importa outra função, primitiva não importa cliente nem função, `comum/` (o que mais de uma função usa) não importa função, a casca só acha as funções pela lista gerada (`bun run funcoes`), o processo principal do app de computador não importa o preload, e arquivo de domínio dos tipos não importa o `index.ts`. Limpou um caso antigo? `bun scripts/fronteiras.ts --descer`.
 
 Dependência nova precisa de licença compatível com a AGPL-3.0 (`bun scripts/licencas.ts`) e de justificativa na issue.
 
@@ -66,3 +66,4 @@ PRs do Dependabot (`.github/dependabot.yml`): toda segunda, um PR agrupado com a
 - `docs/como-testar.md`: do teste automático ao app de computador.
 - `docs/adr/`: o porquê de cada decisão.
 - `docs/pesquisa/`: concorrentes e agentes sempre ligados.
+- `docs/conectores.md`: antes de pôr ou mudar um app do catálogo.

@@ -11,11 +11,16 @@ import { createRequire } from 'node:module'
 import { arch, availableParallelism, platform } from 'node:os'
 import { join } from 'node:path'
 import {
+  type CatalogoFalaLocal,
   type CatalogoVozLocal,
   type EstadoModeloVoz,
+  MODELO_FALA_LOCAL,
   MODELOS_VOZ_LOCAIS,
+  type ModeloFalaLocal,
   type ModeloVozLocal,
 } from '@broto/tipos'
+
+type ModeloLocal = ModeloVozLocal | ModeloFalaLocal
 
 const VERSAO_SHERPA = '2.0.4'
 
@@ -99,6 +104,12 @@ export interface AddonSherpa {
   createOfflineStream(reconhecedor: unknown): unknown
   acceptWaveformOffline(fluxo: unknown, onda: { samples: Float32Array; sampleRate: number }): void
   decodeOfflineStreamAsync(reconhecedor: unknown, fluxo: unknown): Promise<string>
+  createOfflineTtsAsync?(config: unknown): Promise<unknown>
+  getOfflineTtsSampleRate?(tts: unknown): number
+  offlineTtsGenerateAsyncWithConfig?(
+    tts: unknown,
+    pedido: unknown,
+  ): Promise<{ samples: Float32Array; sampleRate: number }>
 }
 
 export interface OpcoesVozLocal {
@@ -114,6 +125,7 @@ export interface OpcoesVozLocal {
   plataforma?: string | null
   /** troca o catálogo de modelos e o pacote nativo (os testes, que não baixam o de verdade) */
   catalogo?: CatalogoVozLocal[]
+  catalogoFala?: CatalogoFalaLocal
   pacote?: { sha512: string; bytes: number }
   log?: { warn: (msg: string, dados?: Record<string, unknown>) => void }
 }
@@ -132,8 +144,10 @@ export class VozLocal {
   private readonly extrai: (tgz: string, destino: string) => Promise<void>
   private readonly ociosoMs: number
   private readonly plataforma: string | null
-  private readonly baixando = new Map<ModeloVozLocal, { feitos: number; total: number }>()
-  private readonly erros = new Map<ModeloVozLocal, string>()
+  private readonly baixando = new Map<ModeloLocal, { feitos: number; total: number }>()
+  private readonly erros = new Map<ModeloLocal, string>()
+  private falante: Promise<unknown> | null = null
+  private relogioFala: ReturnType<typeof setTimeout> | null = null
   private addon: AddonSherpa | null = null
   private carregado: { id: ModeloVozLocal; reconhecedor: Promise<unknown> } | null = null
   private fila: Promise<unknown> = Promise.resolve()
@@ -163,11 +177,15 @@ export class VozLocal {
   private caminhoAddon() {
     return join(this.pastaRuntime(), 'package', 'sherpa-onnx.node')
   }
-  private pastaModelo(id: ModeloVozLocal) {
+  private pastaModelo(id: ModeloLocal) {
     return join(this.o.dataDir, 'voz', 'modelos', id)
   }
-  private catalogo(id: ModeloVozLocal): CatalogoVozLocal {
-    const m = (this.o.catalogo ?? MODELOS_VOZ_LOCAIS).find((x) => x.id === id)
+  get modeloFala(): ModeloFalaLocal {
+    return (this.o.catalogoFala ?? MODELO_FALA_LOCAL).id
+  }
+  private catalogo(id: ModeloLocal): CatalogoVozLocal | CatalogoFalaLocal {
+    const fala = this.o.catalogoFala ?? MODELO_FALA_LOCAL
+    const m = id === fala.id ? fala : (this.o.catalogo ?? MODELOS_VOZ_LOCAIS).find((x) => x.id === id)
     if (!m) throw new Error('Modelo de voz desconhecido.')
     return m
   }
@@ -182,12 +200,12 @@ export class VozLocal {
     return existsSync(this.caminhoAddon())
   }
   /** só os arquivos que passaram pelo hash ganham o nome final; aqui basta conferir o tamanho */
-  private modeloPronto(id: ModeloVozLocal) {
+  private modeloPronto(id: ModeloLocal) {
     const m = this.catalogo(id)
     return m.arquivos.every((a) => this.arquivoPronto(join(this.pastaModelo(id), a.nome), a.bytes))
   }
 
-  situacao(id: ModeloVozLocal): EstadoModeloVoz {
+  situacao(id: ModeloLocal): EstadoModeloVoz {
     const b = this.baixando.get(id)
     if (b) return { estado: 'baixando', feitos: b.feitos, total: b.total }
     const erro = this.erros.get(id)
@@ -197,12 +215,12 @@ export class VozLocal {
       : { estado: 'ausente' }
   }
 
-  pronto(id: ModeloVozLocal) {
+  pronto(id: ModeloLocal) {
     return this.situacao(id).estado === 'pronto'
   }
 
   /** Começa a baixar em segundo plano; quem quer saber do progresso lê `situacao`. */
-  baixa(id: ModeloVozLocal) {
+  baixa(id: ModeloLocal) {
     if (!this.disponivel) throw new Error('Este servidor não roda modelos de voz locais.')
     if (this.baixando.has(id) || this.pronto(id)) return
     this.erros.delete(id)
@@ -298,9 +316,10 @@ export class VozLocal {
     await rename(parcial, destino)
   }
 
-  async apaga(id: ModeloVozLocal) {
+  async apaga(id: ModeloLocal) {
     if (this.baixando.has(id)) throw new Error('Espere o download terminar.')
     if (this.carregado?.id === id) this.solta()
+    if (id === this.modeloFala) this.soltaFala()
     this.erros.delete(id)
     await rm(this.pastaModelo(id), { recursive: true, force: true })
   }
@@ -315,7 +334,7 @@ export class VozLocal {
     if (this.carregado?.id === id) return this.carregado.reconhecedor
     this.addon ??= this.carregaAddon(this.caminhoAddon())
     const addon = this.addon
-    const m = this.catalogo(id)
+    const m = this.catalogo(id) as CatalogoVozLocal
     const arq = (n: string) => join(this.pastaModelo(id), n)
     const [a, b, c, d] = m.arquivos.map((x) => arq(x.nome)) as [string, string, string, string]
     const comum = { numThreads: Math.min(4, availableParallelism()), provider: 'cpu', debug: 0 }
@@ -358,6 +377,75 @@ export class VozLocal {
         // parado por um tempo, o modelo sai da memória (são perto de 1 GB)
         this.relogio = setTimeout(() => this.solta(), this.ociosoMs)
         this.relogio.unref?.()
+      }
+    })
+    this.fila = vez.catch(() => {})
+    return vez
+  }
+
+  private soltaFala() {
+    this.falante = null
+    if (this.relogioFala) clearTimeout(this.relogioFala)
+    this.relogioFala = null
+  }
+
+  private carregaFalante(addon: AddonSherpa): Promise<unknown> {
+    if (this.falante) return this.falante
+    if (!addon.createOfflineTtsAsync) throw new Error('Este binário do sherpa-onnx não fala.')
+    const id = this.modeloFala
+    const arq = (n: string) => join(this.pastaModelo(id), n)
+    const falante = addon.createOfflineTtsAsync({
+      model: {
+        supertonic: {
+          durationPredictor: arq('duration_predictor.int8.onnx'),
+          textEncoder: arq('text_encoder.int8.onnx'),
+          vectorEstimator: arq('vector_estimator.int8.onnx'),
+          vocoder: arq('vocoder.int8.onnx'),
+          ttsJson: arq('tts.json'),
+          unicodeIndexer: arq('unicode_indexer.bin'),
+          voiceStyle: arq('voice.bin'),
+        },
+        numThreads: Math.min(4, availableParallelism()),
+        provider: 'cpu',
+        debug: false,
+      },
+      maxNumSentences: 1,
+    })
+    this.falante = falante
+    falante.catch(() => {
+      if (this.falante === falante) this.falante = null
+    })
+    return falante
+  }
+
+  fala(
+    texto: string,
+    o: { voz: number; velocidade: number; lingua: string; passos: number },
+  ): Promise<{ amostras: Float32Array; taxa: number }> {
+    if (!this.pronto(this.modeloFala)) return Promise.reject(new Error('A voz falada ainda não foi baixada.'))
+    const vez = this.fila.then(async () => {
+      if (this.relogioFala) clearTimeout(this.relogioFala)
+      try {
+        const addon = this.addon ?? this.carregaAddon(this.caminhoAddon())
+        this.addon = addon
+        const tts = await this.carregaFalante(addon)
+        if (!addon.offlineTtsGenerateAsyncWithConfig) throw new Error('Este binário do sherpa-onnx não fala.')
+        const r = await addon.offlineTtsGenerateAsyncWithConfig(tts, {
+          text: texto,
+          sid: o.voz,
+          speed: o.velocidade,
+          enableExternalBuffer: false,
+          generationConfig: {
+            sid: o.voz,
+            speed: o.velocidade,
+            numSteps: o.passos,
+            extra: { lang: o.lingua },
+          },
+        })
+        return { amostras: r.samples, taxa: r.sampleRate }
+      } finally {
+        this.relogioFala = setTimeout(() => this.soltaFala(), this.ociosoMs)
+        this.relogioFala.unref?.()
       }
     })
     this.fila = vez.catch(() => {})

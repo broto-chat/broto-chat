@@ -2,19 +2,19 @@
  * Conformidade do SCIM 2.0 (RFC 7643/7644) com o que Okta, Entra e Google mandam de verdade
  * (issue #10). Sem rede e sem banco externo.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 // cadastro faz hash de senha: em máquina cheia passa dos 5s padrão
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-scim-'))
+const dir = pastaTemporaria('broto-scim-')
 // vários cadastros e erros esperados do mesmo IP: sobe o limite de tentativas (#22) só aqui
 const cfg = config({
   DATA_DIR: dir,

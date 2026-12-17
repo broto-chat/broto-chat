@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { envelope, htmlParaTexto, limpaInvisiveis, MARCA_ENVELOPE, REGRA_ENVELOPE } from './conteudoDeFora'
 import { FERRAMENTAS, pastaDoAgente } from './ferramentas'
 import type { Provedor } from './historico'
@@ -178,7 +178,7 @@ describe('motor: todo resultado de fora vai no envelope', () => {
   })
 
   test('arquivo malicioso chega ao modelo limpo e embrulhado; o sistema diz que é dado', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'broto-'))
+    const dataDir = pastaTemporaria('broto-')
     pastas.push(dataDir)
     const db = new Banco()
     const p = db.criaPessoa('a@b.c', 'Ana', 'x')

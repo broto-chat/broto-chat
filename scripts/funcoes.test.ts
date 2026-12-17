@@ -1,0 +1,45 @@
+import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { validaMapa } from '../packages/tipos/src/contrato'
+import {
+  indiceDasFuncoes,
+  indiceEsperado,
+  indiceGravado,
+  PASTA_DAS_FUNCOES,
+  pastasComRota,
+  pastasDasFuncoes,
+} from './gera-funcoes'
+import { leContrato } from './verificar'
+
+const RAIZ = join(import.meta.dir, '..')
+const contrato = leContrato(RAIZ)
+const v = validaMapa(JSON.parse(readFileSync(join(RAIZ, contrato.mapa ?? ''), 'utf8')))
+const idsDoMapa = v.ok ? v.mapa.funcoes.map((f) => f.id) : []
+
+test('a lista das funções está em dia: rode bun run funcoes', () => {
+  expect(indiceGravado()).toBe(indiceEsperado())
+})
+
+test('a lista pega só as pastas com rota.tsx, em ordem, e o nome com hífen vira camelCase', () => {
+  expect(
+    pastasComRota([
+      { nome: 'trabalho', temRota: true },
+      { nome: 'novo-agente', temRota: true },
+      { nome: 'sem-rota', temRota: false },
+    ]),
+  ).toEqual(['novo-agente', 'trabalho'])
+  expect(indiceDasFuncoes(['novo-agente'])).toContain('export const FUNCOES: Funcao[] = [novoAgente]')
+})
+
+test('cada função do mapa é atendida por uma pasta de funcoes/, e só uma', () => {
+  const donos = new Map<string, string[]>()
+  for (const pasta of pastasDasFuncoes()) {
+    const rota = readFileSync(join(PASTA_DAS_FUNCOES, pasta, 'rota.tsx'), 'utf8')
+    const bloco = /ids: \[([^\]]*)\]/.exec(rota)?.[1] ?? ''
+    for (const [, id] of bloco.matchAll(/'([^']+)'/g))
+      donos.set(id as string, [...(donos.get(id as string) ?? []), pasta])
+  }
+  expect(idsDoMapa.filter((id) => (donos.get(id) ?? []).length !== 1)).toEqual([])
+  expect([...donos.keys()].filter((id) => !idsDoMapa.includes(id))).toEqual([])
+})

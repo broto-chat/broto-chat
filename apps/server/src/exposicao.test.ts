@@ -3,16 +3,16 @@
  * Sem rede e sem banco externo. Os `test.todo` são as lacunas achadas na revisão: viram teste de
  * verdade quando a correção entrar (ver as issues ligadas à #29).
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-exposicao-'))
+const dir = pastaTemporaria('broto-exposicao-')
 const APP_TOKEN = 'a'.repeat(40)
 const cfg = config({
   DATA_DIR: dir,
@@ -194,7 +194,7 @@ describe('cabeçalhos, corpo e Origin (#38)', () => {
 
 describe('faixa "servidor sem HTTPS" (#460)', () => {
   const abre = async (publicUrl: string) => {
-    const d = mkdtempSync(join(tmpdir(), 'broto-semhttps-'))
+    const d = pastaTemporaria('broto-semhttps-')
     const a = criaApp({
       config: config({ DATA_DIR: d, OLLAMA_URL: 'http://127.0.0.1:1', APP_TOKEN, PUBLIC_URL: publicUrl }),
       db: new Banco(),
@@ -232,7 +232,7 @@ describe('faixa "servidor sem HTTPS" (#460)', () => {
   }, 60_000)
 
   test('quem não é dono não recebe', async () => {
-    const d = mkdtempSync(join(tmpdir(), 'broto-semhttps-membro-'))
+    const d = pastaTemporaria('broto-semhttps-membro-')
     const a = criaApp({
       config: config({
         DATA_DIR: d,

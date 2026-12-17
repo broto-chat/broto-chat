@@ -1,10 +1,9 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { conectaMaquina } from '../src/conecta'
 
-const raiz = mkdtempSync(join(tmpdir(), 'maquina-retrato-'))
+const raiz = pastaTemporaria('maquina-retrato-')
 afterAll(() => rmSync(raiz, { recursive: true, force: true }))
 
 test('comando na pasta do agente volta com o id do retrato, no máximo um a cada 30 s', async () => {

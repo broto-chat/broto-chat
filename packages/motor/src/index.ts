@@ -56,10 +56,10 @@ export {
   linhaDeAnexos,
   Motor,
   type OpcoesMotor,
-  type PonteDaExecucao,
   type ResultadoParada,
   type SituacaoDoTime,
 } from './motor'
+export type { PonteDaExecucao } from './ponteSobDemanda'
 export { demo } from './provedores/demo'
 export { type LeituraLaco, lerLaco } from './remotoGithub'
 export {
@@ -72,3 +72,5 @@ export {
   testaCapacidade,
 } from './runtimesLocais'
 export { hashDoGancho, novoGancho } from './vigias'
+export { aplicaDecisao, type ResumoZeladoria, Zeladoria } from './zeladoriaMotor'
+export { rodaNaPastaDoAgente } from './zeladoriaPasta'

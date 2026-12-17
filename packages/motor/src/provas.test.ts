@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import { leEstados, montaCaixa } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { ferramenta } from './ferramentas'
 
-const pasta = mkdtempSync(join(tmpdir(), 'broto-provas-'))
+const pasta = pastaTemporaria('broto-provas-')
 process.on('exit', () => rmSync(pasta, { recursive: true, force: true }))
 
 function cena() {

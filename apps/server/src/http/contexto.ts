@@ -1,9 +1,13 @@
 import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
-import type { Aviso, Id } from '@broto/tipos'
-import type { Hono } from 'hono'
+import type { GanchosGestao, Motor } from '@broto/motor'
+import type { Agente, Aviso, Id, Pessoa, SituacaoVoz, Workspace } from '@broto/tipos'
+import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
+import type { Enviador } from '../email'
 import type { Log, RegistroErros } from '../observabilidade'
+import type { PonteTelegram } from '../telegram'
+import type { VozLocal } from '../vozLocal'
 import type { Vars } from './pedido'
 import type { criaPermissoes } from './permissoes'
 
@@ -20,6 +24,20 @@ export interface Contexto extends Permissoes {
   log: Log
   erros: RegistroErros
   avisa: (ws: Id, a: Aviso) => void
+  motor: Motor
+  eu: (c: Context) => Pessoa
+  buscaAuditoria: typeof fetch
+  enviador: Enviador | null
+  chaves: Map<string, string>
+  carregaChaves: (ws: Id) => Promise<void>
+  ambiente: Record<string, string | undefined>
+  voz: { local: VozLocal; situacao: (ws: Workspace) => SituacaoVoz }
+  telegram: PonteTelegram
+  ganchosGestao: GanchosGestao
+  precoDe: (ws: Workspace) => (agenteId: Id, entrada: number, saida: number) => number
+  donoDe: (agenteId: Id) => Id | null
+  validaOrganizacao: (ws: Workspace, antes: Agente, m: Partial<Agente>) => void
+  buscaGithub: typeof fetch | undefined
 }
 
 export type Area = (ctx: Contexto) => void

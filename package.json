@@ -1,6 +1,6 @@
 {
   "name": "broto-chat",
-  "version": "0.2.29",
+  "version": "0.2.31",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -20,6 +20,7 @@
     "verificar": "bun scripts/verificar.ts",
     "prova": "bun scripts/prova.ts",
     "rotas": "bun scripts/gera-rotas.ts",
+    "funcoes": "bun scripts/gera-funcoes.ts",
     "confere:mascote": "bun scripts/confere-mascote.ts",
     "format": "biome check --write .",
     "app:mac": "bun run --filter '@broto/desktop' build",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/bun": "1.4.5",
+    "fast-check": "4.11.1",
     "typescript": "5.9.3"
   }
 }

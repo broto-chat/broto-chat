@@ -1,11 +1,12 @@
 /** A agenda do Google nas Reuniões. Sem rede: o Google é falso. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import type { Aviso, Reuniao, SituacaoAgenda } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { AgendaGoogle, ehReuniao, paraEvento } from './agendaGoogle'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
@@ -69,7 +70,7 @@ describe('evento do Google em evento do broto', () => {
   })
 })
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-agenda-'))
+const dir = pastaTemporaria('broto-agenda-')
 const banco = new Banco(join(dir, 'b.db'))
 let app: ReturnType<typeof criaApp>
 let cookie = ''

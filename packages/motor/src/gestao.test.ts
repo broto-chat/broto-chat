@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import { limpaDadosCofre } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { disponiveis } from './ferramentas'
 import { aplicaItem, confereItem, desfaz, type GanchosGestao } from './gestao'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
@@ -33,7 +32,7 @@ const chama = (nome: string, argumentos: Record<string, unknown>) => (): Respost
 })
 
 function cena(provedor: Provedor) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-gestao-'))
+  const dataDir = pastaTemporaria('broto-gestao-')
   pastas.push(dataDir)
   const db = new Banco()
   const dona = db.criaPessoa('rita@a.com', 'Rita', 'x')

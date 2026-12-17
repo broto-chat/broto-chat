@@ -26,3 +26,8 @@ O modo "neste servidor" da voz usa o sherpa-onnx (k2-fsa/sherpa-onnx, Apache-2.0
 que vem no pacote nativo (MIT). Os modelos são o Parakeet TDT v3 da NVIDIA (CC-BY-4.0, convertido pelo
 projeto sherpa-onnx) e o Whisper Small da OpenAI (MIT). Nenhum deles vem no repositório nem na imagem: o
 servidor baixa na primeira vez, com versão e hash fixos.
+
+A voz falada usa o Supertonic 3 da Supertone (modelo sob a licença OpenRAIL-M, código de exemplo sob MIT,
+convertido pelo projeto sherpa-onnx). Ele também não vem no repositório: o servidor baixa quando alguém
+liga a voz falada, com revisão e hash fixos. A OpenRAIL-M proíbe certos usos do modelo (por exemplo,
+enganar alguém se passando por outra pessoa); quem baixa aceita esses termos.

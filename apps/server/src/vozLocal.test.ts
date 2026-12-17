@@ -1,10 +1,12 @@
 /** Voz neste servidor: WAV, download conferido pelo hash e o modelo que sai da memória. Sem rede. */
+
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CatalogoVozLocal } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { type AddonSherpa, lePcm, plataformaSherpa, VozLocal } from './vozLocal'
 
 /** WAV PCM de 16 bits com estas amostras inteiras. */
@@ -82,7 +84,7 @@ function cria(
     segura?: Promise<void>
   } = {},
 ) {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-vozlocal-'))
+  const dir = pastaTemporaria('broto-vozlocal-')
   const pedidos: string[] = []
   const busca = (async (url: string) => {
     pedidos.push(url)
