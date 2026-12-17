@@ -419,6 +419,11 @@ para `rotas/` com o tempo.
   computador que ligou este servidor abre, pelo `APP_TOKEN` (`doApp`, que fica em `app.ts` e chega
   pelo `Contexto`). A cópia do banco vai para uma pasta que o app escolheu (o backup da noite ou o
   "copiar agora").
+- `rotas/mcp.ts` (`/api/mcp/*`): a ponte das ferramentas para o Claude Code dos agentes e o
+  conector de cada pessoa. O conector aceita um token pessoal (`brt_…`) no cabeçalho ou no fim do
+  endereço, porque o claude.ai não deixa pôr cabeçalho num conector; cada ferramenta chama a
+  própria API com o token, então vale exatamente o que a pessoa pode. O limite por IP de
+  `/api/mcp/*` continua global, em `app.ts`.
 
 ## Consequências
 

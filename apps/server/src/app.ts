@@ -92,7 +92,6 @@ import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } fro
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
-import { catalogoDaPessoa, respondeMcp } from './mcp'
 import { criaNuvens, type ProvedorNuvem } from './nuvem'
 import {
   caminhoSeguro,
@@ -767,48 +766,6 @@ export function criaApp(d: Dependencias) {
       disco: { travado: travaDeDisco.travado },
     }),
   )
-
-  // ---- MCP: a ponte das ferramentas para o Claude Code dos agentes, e o conector de cada pessoa
-
-  app.all('/api/mcp/ponte', (c) => {
-    const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''
-    const p = token ? motor.ponte(token) : null
-    return respondeMcp(
-      c,
-      p
-        ? {
-            nome: 'broto',
-            instrucoes:
-              'Ferramentas do broto.chat para esta execução: criar e mudar agentes, tarefas, memória, cofre, mandar trabalho a colegas. Ações sensíveis podem esperar o ok de uma pessoa: a chamada só volta quando ela decidir.',
-            ferramentas: p.ferramentas,
-            chama: p.chama,
-          }
-        : null,
-    )
-  })
-
-  /**
-   * O conector de uma pessoa: um token pessoal (brt_…) no cabeçalho ou no fim do endereço (o
-   * claude.ai não deixa pôr cabeçalho num conector). Cada ferramenta chama a própria API com o
-   * token, então vale exatamente o que a pessoa pode.
-   */
-  const conectorDaPessoa = (c: Context, token: string) => {
-    const pessoa = /^brt_[\w-]+$/.test(token) ? db.pessoaDaSessao(hashDoToken(token), 'token') : null
-    const api = async (metodo: string, caminho: string, dados?: unknown) => {
-      const r = await app.request(caminho, {
-        method: metodo,
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        ...(dados ? { body: JSON.stringify(dados) } : {}),
-      })
-      const tipo = r.headers.get('content-type') ?? ''
-      return { status: r.status, dados: tipo.includes('json') ? await r.json() : await r.text() }
-    }
-    return respondeMcp(c, pessoa ? catalogoDaPessoa(api, pessoa.nome) : null)
-  }
-  app.all('/api/mcp/pessoa', (c) =>
-    conectorDaPessoa(c, c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''),
-  )
-  app.all('/api/mcp/pessoa/:token', (c) => conectorDaPessoa(c, c.req.param('token')))
 
   // ---- o app de computador que ligou este servidor (rotas que só ele abre, pelo APP_TOKEN)
   const doApp = (c: Context) => {
