@@ -88,7 +88,6 @@ import { descreve, proxima, valida } from '@broto/tipos/cron'
 import { falasAntigasDoGeral } from './conversaLonga'
 import { zeladoriaDeExemplo } from './zeladoria'
 
-/** A voz da demonstração: o Parakeet já baixado e em uso. */
 const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando' | 'local'> = {
   motor: { tipo: 'local', modelo: 'parakeet-tdt-v3' },
   localDisponivel: true,
@@ -350,7 +349,6 @@ function aplicaDemo(
   return m
 }
 
-/** Desfaz uma mudança de pessoas, cargos, setores ou apps na demonstração. */
 function desfazEquipeDemo(mu: Mudanca) {
   const tira = <T extends { id: string }>(l: T[]) => {
     const i = l.findIndex((x) => x.id === mu.alvoId)
@@ -1263,6 +1261,7 @@ function criaPagina(
     editorTipo: autor.tipo,
     editorId: autor.id,
     fixada: false,
+    sempre: false,
     tipo: 'nota',
     resumo: '',
     tags: [],
@@ -5376,6 +5375,7 @@ function trata(p: Pedido): [number, unknown] {
         if (novo.titulo !== undefined) p.titulo = String(novo.titulo).trim() || p.titulo
         if (novo.corpo !== undefined) p.corpo = String(novo.corpo)
         if (novo.fixada !== undefined) p.fixada = Boolean(novo.fixada)
+        if (novo.sempre !== undefined) p.sempre = Boolean(novo.sempre)
         confereDemo(b)
         for (const k of ['tipo', 'resumo', 'tags', 'setorId', 'estado'] as const)
           if (novo[k] !== undefined) Object.assign(p, { [k]: novo[k] })

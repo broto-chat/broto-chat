@@ -930,7 +930,10 @@ export const api = {
     ws: string,
     id: string,
     d: Partial<
-      Pick<PaginaWiki, 'titulo' | 'corpo' | 'slug' | 'fixada' | 'tipo' | 'resumo' | 'tags' | 'setorId'> & {
+      Pick<
+        PaginaWiki,
+        'titulo' | 'corpo' | 'slug' | 'fixada' | 'sempre' | 'tipo' | 'resumo' | 'tags' | 'setorId'
+      > & {
         estado: 'ativa' | 'arquivada'
       }
     >,

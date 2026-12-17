@@ -1,6 +1,7 @@
 import {
   type PaginaWiki,
   type RegrasCerebro,
+  regrasSempre,
   type SaudeCerebro,
   TIPO_SOLTO,
   tipoDe,
@@ -22,6 +23,7 @@ export function custoDoIndice(notas: PaginaWiki[], regras: RegrasCerebro) {
         .join(', ')}\n`
   }
   for (const n of ativas.filter((x) => x.fixada)) texto += `${n.slug}: ${n.resumo}\n`
+  for (const n of regrasSempre(notas).entram) texto += `${n.titulo}\n${n.corpo}\n`
   return tokensDe(texto) + 80
 }
 

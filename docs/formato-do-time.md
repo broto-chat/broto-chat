@@ -37,7 +37,7 @@ O broto.chat exporta o time de um workspace num JSON aberto, e importa o mesmo a
       "ativa": true
     }
   ],
-  "memorias": [{ "chave": "id", "agente": "chave do agente, ou null para o time todo", "titulo": null, "texto": "..." }],
+  "memorias": [{ "chave": "id", "agente": "chave do agente, ou null para o time todo", "titulo": null, "texto": "...", "sempre": false }],
   "deFora": [{ "tipo": "rotina", "rotulo": "nome", "motivo": "por que não veio" }]
 }
 ```
@@ -53,7 +53,7 @@ O broto.chat exporta o time de um workspace num JSON aberto, e importa o mesmo a
   quando é chamado.
 - **rotinas**: `quando` é cron de 5 campos, `"webhook"` ou `"uma vez"` (com `em`, data e hora ISO).
   `ativa` diz como estava na origem; ao importar, toda rotina chega desligada.
-- **memorias**: com `agente`, vai para a memória daquele agente; sem, vira página do cérebro.
+- **memorias**: com `agente`, vai para a memória daquele agente; sem, vira página do cérebro. Com `sempre: true` (só sem agente), a página vira regra do time e entra inteira no prompt de todo agente.
 - **deFora**: o que a origem tinha e o arquivo não traz (para a pessoa configurar à mão).
 
 ## O que nunca vai no arquivo

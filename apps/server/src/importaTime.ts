@@ -71,6 +71,7 @@ interface DadosItem {
   canal?: string | null
   em?: number
   texto?: string
+  sempre?: boolean
 }
 
 interface Previsto {
@@ -314,7 +315,7 @@ function monta(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: PedidoImp
     }
     const corpo = cabe(m.texto, LIMITES_PACOTE.memoria)
     const limpo = semSegredo(corpo.texto)
-    const dados = { agente: m.agente, titulo, texto: limpo.texto }
+    const dados = { agente: m.agente, titulo, texto: limpo.texto, ...(m.sempre ? { sempre: true } : {}) }
     const imp = impressao(dados)
     const marcas = {
       ...(corpo.cortou ? { cortado: ['texto'] } : {}),
@@ -527,6 +528,7 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
             corpo: n.corpo.slice(0, 60_000),
             tipo: n.tipo,
             tags: n.tags.slice(0, 20),
+            ...(d.sempre === true ? { sempre: true } : {}),
           }
           if (id) db.atualizaPagina(id, { ...dadosPagina, editorTipo: 'pessoa', editorId: pessoaId })
           else {

@@ -559,6 +559,7 @@ export function paraMarkdown(n: PaginaWiki, regras: RegrasCerebro): { caminho: s
     `created: ${dia(n.criadoEm)}`,
     `updated: ${dia(n.atualizadoEm)}`,
     `reviewed: ${dia(n.revisadaEm)}`,
+    ...(n.sempre ? ['always: true'] : []),
     '---',
     '',
   ].join('\n')
@@ -575,6 +576,7 @@ export interface NotaImportada {
   resumo: string
   tags: string[]
   corpo: string
+  sempre: boolean
 }
 
 /** Lê um .md (com ou sem frontmatter). O tipo vem do frontmatter ou da pasta. */
@@ -616,5 +618,8 @@ export function deMarkdown(caminho: string, texto: string, regras: RegrasCerebro
     resumo: tira(fm.summary ?? fm.description ?? ''),
     tags,
     corpo: corpo.trim(),
+    sempre: tira(fm.always) === 'true',
   }
 }
+
+export { LIMITE_SEMPRE, regrasSempre } from './regrasSempre'

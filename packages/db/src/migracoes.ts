@@ -1085,4 +1085,5 @@ export const MIGRACOES: string[] = [
   `,
   MIGRACAO_ZELADORIA,
   MIGRACAO_PASTAS,
+  'ALTER TABLE paginas ADD COLUMN sempre INTEGER NOT NULL DEFAULT 0;',
 ]

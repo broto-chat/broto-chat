@@ -202,6 +202,7 @@ export function Cerebro({ id }: { id: string | undefined }) {
                           >
                             <span className="wiki-item-titulo">
                               {p.fixada && <Icone nome="fixar" tamanho={12} />}
+                              {p.sempre && <Icone nome="regras" tamanho={12} />}
                               {p.titulo}
                               {p.estado === 'sugerida' && <Etiqueta papel="ia">sugerida</Etiqueta>}
                               {p.proposta && <Etiqueta papel="atencao">mudança</Etiqueta>}
