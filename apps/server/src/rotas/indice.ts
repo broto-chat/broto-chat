@@ -1,5 +1,6 @@
 import type { Area } from '../http/contexto'
 import { rotas as auditoria } from './auditoria'
+import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as convites } from './convites'
 import { rotas as entregas } from './entregas'
@@ -16,6 +17,7 @@ import { rotas as zeladoria } from './zeladoria'
 
 export const AREAS: Area[] = [
   auditoria,
+  claudeCode,
   cofre,
   convites,
   entregas,
