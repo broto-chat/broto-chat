@@ -25,13 +25,12 @@ afterAll(() => {
 const fluxo = (...f: Faixa[]) => new FluxoFalso(f) as unknown as MediaStream
 
 describe('situacaoDoSom', () => {
-  test('áudio vivo: ouvindo, com o vídeo desligado mas vivo', () => {
+  test('áudio vivo: ouvindo, e o vídeo exigido sai na hora', () => {
     const v = faixa('video')
     const r = situacaoDoSom(fluxo(faixa('audio'), v), true)
     expect(r.situacao).toBe('ouvindo')
-    expect(v.enabled).toBe(false)
-    expect(v.parou).toBe(false)
-    expect(r.stream?.getTracks()).toHaveLength(2)
+    expect(v.parou).toBe(true)
+    expect(r.stream?.getTracks()).toHaveLength(1)
   })
   test('no Mac sem permissão a faixa chega encerrada: sem permissão, e solta tudo', () => {
     const v = faixa('video')

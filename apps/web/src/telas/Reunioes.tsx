@@ -19,6 +19,7 @@ import {
   comecaReuniao,
   type GravacaoReuniao,
   noAppDoComputador,
+  religaSomDaChamada,
   type SituacaoFonte,
   terminaReuniao,
   useGravacaoReuniao,
@@ -523,8 +524,14 @@ const ponte = () =>
 const noMac = () => noAppDoComputador() && ponte()?.plataforma === 'darwin'
 const abreAjustesDoSom = () => void ponte()?.computador?.abreAjustesDoSistema?.('tela')
 
+const religa = async () => {
+  if (!(await religaSomDaChamada()))
+    avisa('O som do computador não voltou. Confira as permissões e tente de novo.', { erro: true })
+}
+
 /** Por que os outros da chamada não entram, e o que fazer. */
 function dicaDoSomDaChamada(s: SituacaoFonte): string {
+  if (s === 'parou') return 'O som do computador parou: daqui em diante só a sua voz entra.'
   const comeco = `Chamada ${FONTE[s]}: só a sua voz entra.`
   if (noMac())
     return `${comeco} Ative o broto.chat em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela e Áudio do Sistema (pode ser em "Só áudio do sistema"), reabra o app e grave de novo.`
@@ -549,7 +556,12 @@ function PilulaGravando({
       {(semChamada || g.aviso) && (
         <p className={`pilula-dica ${g.aviso ? 'erro' : ''}`}>
           {g.aviso ?? dicaDoSomDaChamada(g.fontes.outros)}
-          {!g.aviso && noMac() && (
+          {!g.aviso && g.fontes.outros === 'parou' && (
+            <button type="button" className="link-botao" onClick={() => void religa()}>
+              Religar
+            </button>
+          )}
+          {!g.aviso && g.fontes.outros !== 'parou' && noMac() && (
             <button type="button" className="link-botao" onClick={() => abreAjustesDoSom()}>
               Abrir os Ajustes
             </button>

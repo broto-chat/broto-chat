@@ -35,6 +35,8 @@ interface Lado {
   fatiador: Fatiador
   fila: { inicio: number; audio: Float32Array }[]
   enviando: boolean
+  /** amostras desde o começo da reunião em que este fluxo começou (o som religado começa depois) */
+  deslocamento: number
 }
 
 let atual: GravacaoReuniao | null = null
@@ -121,7 +123,8 @@ function ouve(quem: LadoDaFala, cru: Float32Array, taxa: number) {
     muda({ niveis: { ...niveis } })
   }
   l.reamostrador ??= new Reamostrador(taxa)
-  for (const t of l.fatiador.empurraComPosicao(l.reamostrador.empurra(cru))) l.fila.push(t)
+  for (const t of l.fatiador.empurraComPosicao(l.reamostrador.empurra(cru)))
+    l.fila.push({ ...t, inicio: t.inicio + l.deslocamento })
   if (l.fila.length) {
     muda({ pendentes: conta() })
     void envia(quem)
@@ -129,22 +132,96 @@ function ouve(quem: LadoDaFala, cru: Float32Array, taxa: number) {
 }
 
 async function liga(quem: LadoDaFala, stream: MediaStream) {
+  const antes = lados[quem]
   const l: Lado = {
     fecha: () => {},
     reamostrador: null,
     fatiador: new Fatiador({ pausaMs: 600, maximoMs: TRECHO_REUNIAO_MAXIMO_MS }),
-    fila: [],
-    enviando: false,
+    // o que ainda não foi enviado do fluxo anterior continua na fila
+    fila: antes?.fila ?? [],
+    enviando: antes?.enviando ?? false,
+    deslocamento: antes && atual ? Math.round(((Date.now() - atual.inicio) / 1000) * TAXA_DITADO) : 0,
   }
   lados[quem] = l
   l.fecha = await ouveFluxo(stream, (x, taxa) => ouve(quem, x, taxa))
+  if (quem === 'outros') vigiaSomDaChamada(stream)
+}
+
+// ---- o som da chamada que cai no meio
+
+/** Muda por tanto tempo seguido conta como caído (uma troca de fone emudece por um instante). */
+const MUDO_MAXIMO_MS = 4000
+const RELIGAR_TENTATIVAS = 3
+let religando = false
+let tentativasDeReligar = 0
+
+/** Fica de olho na faixa do som da chamada: terminou ou ficou muda, religa. */
+function vigiaSomDaChamada(stream: MediaStream) {
+  const faixa = stream.getAudioTracks()[0]
+  if (!faixa) return
+  let mudo: ReturnType<typeof setTimeout> | null = null
+  const caiu = () => {
+    if (mudo) clearTimeout(mudo)
+    mudo = null
+    if (!lados.outros || !atual || atual.terminando) return
+    // no navegador, religar abre de novo a escolha da aba: fica com a pessoa, pelo botão
+    if (noAppDoComputador()) void religaSomDaChamada(false)
+    else muda({ fontes: { ...atual.fontes, outros: 'parou' } })
+  }
+  faixa.addEventListener('ended', caiu)
+  faixa.addEventListener('mute', () => {
+    if (!mudo) mudo = setTimeout(caiu, MUDO_MAXIMO_MS)
+  })
+  faixa.addEventListener('unmute', () => {
+    if (mudo) clearTimeout(mudo)
+    mudo = null
+  })
+}
+
+/**
+ * Religa o som da chamada sem parar a reunião: o trecho que estava aberto vai para a fila, o
+ * fluxo novo continua contando o tempo da reunião. Sozinho tenta poucas vezes; pelo botão
+ * Religar (`daPessoa`), sempre.
+ */
+export async function religaSomDaChamada(daPessoa = true): Promise<boolean> {
+  const g = atual
+  if (!g || g.terminando || religando) return false
+  if (!daPessoa && ++tentativasDeReligar > RELIGAR_TENTATIVAS) {
+    muda({ fontes: { ...g.fontes, outros: 'parou' } })
+    return false
+  }
+  religando = true
+  try {
+    const l = lados.outros
+    if (l) {
+      l.fecha()
+      const aberto = l.fatiador.fechaComPosicao()
+      if (aberto) l.fila.push({ ...aberto, inicio: aberto.inicio + l.deslocamento })
+      if (l.fila.length) void envia('outros')
+    }
+    const chamada = await abreSomDaChamada()
+    if (!atual || atual.terminando || atual.reuniaoId !== g.reuniaoId) {
+      for (const t of chamada.stream?.getTracks() ?? []) t.stop()
+      return false
+    }
+    if (!chamada.stream) {
+      muda({ fontes: { ...atual.fontes, outros: 'parou' } })
+      return false
+    }
+    await liga('outros', chamada.stream)
+    if (daPessoa) tentativasDeReligar = 0
+    muda({ fontes: { ...atual.fontes, outros: 'ouvindo' } })
+    return true
+  } finally {
+    religando = false
+  }
 }
 
 /** O som da chamada: no app, o do sistema; no navegador, a aba ou tela que a pessoa escolher. */
 async function abreSomDaChamada(): Promise<{ stream: MediaStream | null; situacao: SituacaoFonte }> {
   if (!navigator.mediaDevices?.getDisplayMedia) return { stream: null, situacao: 'desligado' }
   try {
-    // o vídeo só vem porque o Chromium exige; pequeno e a 1 quadro por segundo
+    // o vídeo só vem porque o Chromium exige; pequeno, e a página o descarta
     const s = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 1, width: 320, height: 180 },
       audio: true,
@@ -157,9 +234,8 @@ async function abreSomDaChamada(): Promise<{ stream: MediaStream | null; situaca
 
 /**
  * O que veio do pedido do som da chamada. No Mac sem a permissão de áudio do sistema, a faixa
- * chega já encerrada e sem erro nenhum: isso é falta de permissão, não "ouvindo". O vídeo fica
- * vivo e desligado até o fim: em alguns Macs o áudio e o vídeo saem da mesma captura, e parar
- * o vídeo cala o áudio.
+ * chega já encerrada e sem erro nenhum: isso é falta de permissão, não "ouvindo". O vídeo que o
+ * Chromium exige sai na hora: guardado, ele já foi visto calar o áudio da captura no meio.
  */
 export function situacaoDoSom(
   s: MediaStream,
@@ -171,8 +247,8 @@ export function situacaoDoSom(
     for (const t of s.getTracks()) t.stop()
     return { stream: null, situacao: noApp ? 'recusado' : 'sem-som' }
   }
-  for (const v of video) v.enabled = false
-  return { stream: new MediaStream([...audio, ...video]), situacao: 'ouvindo' }
+  for (const v of video) v.stop()
+  return { stream: new MediaStream(audio), situacao: 'ouvindo' }
 }
 
 /** Começa uma reunião: cria no servidor, abre o microfone e o som da chamada. */
@@ -217,11 +293,9 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
   }
   if (mic) await liga('eu', mic)
   if (chamada.stream) {
+    tentativasDeReligar = 0
+    // se cair no meio (troca de fone, a pessoa parou de compartilhar), religa sem parar a reunião
     await liga('outros', chamada.stream)
-    // a pessoa parou de compartilhar pelo navegador: segue só com o microfone
-    chamada.stream.getAudioTracks()[0]?.addEventListener('ended', () => {
-      if (atual && !atual.terminando) muda({ fontes: { ...atual.fontes, outros: 'parou' } })
-    })
   }
   muda({})
   relogio = setInterval(() => {
