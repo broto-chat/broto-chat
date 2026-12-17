@@ -3205,6 +3205,17 @@ function semeia() {
       ],
     })
   }
+  m(dLia.id, eu, 'Me faz o resumo do dia?', 3 * MIN)
+  m(dLia.id, seiva, '', 2 * MIN, {
+    partes: [
+      {
+        tipo: 'erro',
+        texto: 'O login da conta de IA (Claude Code) venceu.',
+        codigo: 'login_expirado',
+        conta: 'Claude Code',
+      },
+    ],
+  })
   m(dLia.id, eu, 'Me lembre amanhã de revisar o contrato com o Caio', 26 * HORA)
   m(dLia.id, seiva, 'Combinado. Volto amanhã às 09:00.', 26 * HORA - MIN, {
     partes: [passos(26 * HORA, 'Marquei um retorno')],
@@ -3456,6 +3467,18 @@ function semeia() {
     conversaId: dLia.id,
     proximaEm: t0 + 3 * MIN,
   })
+
+  // a conta de IA venceu para dois agentes: Problemas mostra um item só, com os dois
+  for (const [ag, conversaId, titulo, atras] of [
+    [seiva, dLia.id, 'Resumo do dia', 2 * MIN],
+    [rui, dRui.id, 'Custos da semana', 31 * MIN],
+  ] as const) {
+    const e = criaExecucao({ agenteId: ag.id, pedido: titulo, titulo, conversaId, criadoEm: t0 - atras })
+    e.estado = 'falhou'
+    e.erro = 'Claude Code saiu com 1: login expirado (401). Rode claude login de novo.'
+    e.erroConta = { codigo: 'login_expirado', conta: 'Claude Code' }
+    e.atualizadoEm = t0 - atras
+  }
 
   // trabalho em curso: Teo implementando, Ana esperando aprovação
   const eTeo = criaExecucao({
