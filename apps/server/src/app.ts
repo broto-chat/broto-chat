@@ -89,9 +89,6 @@ import {
   HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
-  INICIADORES,
-  INICIADORES_SEM_OLHAR,
-  type IniciadorEvento,
   type Integracao,
   inicioDoMes,
   instrucaoDosPassos,
@@ -153,7 +150,6 @@ import { z } from 'zod'
 import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
 import { apagaAudios, guardaAudio, leAudio } from './audiosDeReuniao'
-import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
   abreSessao,
   abreSessaoDoApp,
@@ -2071,7 +2067,6 @@ export function criaApp(d: Dependencias) {
     visao,
     doEscopo,
     notasDoEscopo,
-    eventoNoEscopo,
     registraMudancaDaTela,
     exige,
     exigeGerencia,
@@ -7876,82 +7871,6 @@ export function criaApp(d: Dependencias) {
         desde: e.criadoEm,
       }))
     return c.json({ desde, todos, pessoas, agora })
-  })
-
-  w.get('/auditoria', (c) => {
-    exige(c, 'auditoria.ver')
-    const q = (k: string) => c.req.query(k)
-    const num = (k: string) => (q(k) ? Number(q(k)) || undefined : undefined)
-    const limite = Math.min(2000, num('limite') ?? 300)
-    const noEscopo = eventoNoEscopo(c)
-    const ini = q('iniciador')
-    let iniciadores: IniciadorEvento[] | undefined
-    if (ini === 'sem_ninguem_olhando') iniciadores = [...INICIADORES_SEM_OLHAR]
-    else if (ini) {
-      const lista = ini.split(',')
-      if (!lista.every((i) => INICIADORES.includes(i as IniciadorEvento)))
-        throw new ErroPedido(400, 'Iniciador inválido.')
-      iniciadores = lista as IniciadorEvento[]
-    }
-    // lê mais do que mostra: no escopo restrito, parte dos eventos fica de fora
-    const lidos = db.eventos(c.get('workspace').id, visao(c).escopo === 'tudo' ? limite : limite * 4, {
-      ...(num('desde') ? { desde: num('desde') } : {}),
-      ...(num('ate') ? { ate: num('ate') } : {}),
-      ...(q('ator') ? { atorId: q('ator') } : {}),
-      ...(iniciadores ? { iniciadores } : {}),
-    })
-    return c.json(lidos.filter(noEscopo).slice(0, limite))
-  })
-
-  const LIMITE_EXPORTACAO = 100_000
-
-  /** Eventos do período pedido, no escopo de quem pede, sem segredos. */
-  const eventosParaExportar = (c: Context<{ Variables: Vars }>) => {
-    const f = periodoDaAuditoria(c.req.query('desde'), c.req.query('ate'))
-    if (typeof f === 'string') throw new ErroPedido(400, f)
-    const noEscopo = eventoNoEscopo(c)
-    const lidos = db.eventos(c.get('workspace').id, LIMITE_EXPORTACAO, f)
-    return {
-      lista: lidos.filter(noEscopo).reverse().map(eventoExportado),
-      cortado: lidos.length >= LIMITE_EXPORTACAO,
-    }
-  }
-
-  const registraExportacao = (
-    c: Context<{ Variables: Vars }>,
-    destino: 'download' | 'webhook',
-    total: number,
-  ) =>
-    db.registra({
-      workspaceId: c.get('workspace').id,
-      tipo: 'auditoria.exportada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Exportou ${total} eventos da auditoria (${destino})`,
-      dados: { destino, total, desde: c.req.query('desde') ?? null, ate: c.req.query('ate') ?? null },
-    })
-
-  w.get('/auditoria/exportar', (c) => {
-    exige(c, 'auditoria.ver')
-    const { lista, cortado } = eventosParaExportar(c)
-    registraExportacao(c, 'download', lista.length)
-    return c.body(emJsonLines(lista), 200, {
-      'content-type': 'application/x-ndjson; charset=utf-8',
-      'content-disposition': 'attachment; filename="auditoria.jsonl"',
-      'x-content-type-options': 'nosniff',
-      'cache-control': 'no-store',
-      ...(cortado ? { 'x-auditoria-cortada': 'true' } : {}),
-    })
-  })
-
-  w.post('/auditoria/exportar/webhook', async (c) => {
-    exige(c, 'auditoria.ver')
-    if (!cfg.AUDITORIA_WEBHOOK_URL) throw new ErroPedido(400, 'Nenhum webhook de auditoria configurado.')
-    const { lista, cortado } = eventosParaExportar(c)
-    const r = await enviaAuditoria(cfg.AUDITORIA_WEBHOOK_URL, lista, d.fetch ?? fetch)
-    if (!r.ok) return c.json({ erro: r.erro, enviados: 0 }, 502)
-    registraExportacao(c, 'webhook', lista.length)
-    return c.json({ enviados: lista.length, cortado })
   })
 
   // ---- tempo real

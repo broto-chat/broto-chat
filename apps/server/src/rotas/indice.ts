@@ -1,4 +1,5 @@
 import type { Area } from '../http/contexto'
+import { rotas as auditoria } from './auditoria'
 import { rotas as cofre } from './cofre'
 import { rotas as entregas } from './entregas'
 import { rotas as erros } from './erros'
@@ -8,4 +9,4 @@ import { rotas as tarefas } from './tarefas'
 import { rotas as uso } from './uso'
 import { rotas as wiki } from './wiki'
 
-export const AREAS: Area[] = [cofre, entregas, erros, preferencias, push, tarefas, uso, wiki]
+export const AREAS: Area[] = [auditoria, cofre, entregas, erros, preferencias, push, tarefas, uso, wiki]

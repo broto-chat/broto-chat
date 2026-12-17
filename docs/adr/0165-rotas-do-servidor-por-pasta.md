@@ -164,6 +164,9 @@ para `rotas/` com o tempo.
 - `rotas/uso.ts`: o agregado soma por modelo, agente e conta de IA, com o custo estimado pela
   tabela de preço e a versão dela. A conta aparece só pelo apelido, nunca e-mail, chave ou final da
   chave. Sem cérebro guardado ou sem preço conhecido, só os tokens.
+- `rotas/auditoria.ts`: a lista lê mais do que mostra, porque no escopo restrito parte dos eventos
+  fica de fora. A exportação leva os eventos do período pedido, no escopo de quem pede, sem
+  segredos.
 
 ## Consequências
 
