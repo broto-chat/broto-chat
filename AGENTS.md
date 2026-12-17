@@ -53,6 +53,8 @@ Cada app ou pacote só importa o que está na linha dele. O CI confere com `bun 
 
 Pacote nunca importa app. Ler o `package.json` (versão) vale em qualquer lugar. Exceção só com motivo e issue, na lista `EXCECOES` do script.
 
+Dentro de um app, a pasta diz o que o arquivo pode importar (`REGRAS_DE_PASTA` no mesmo script, com catraca em `broto.fronteiras.json`; ADR 0157): função não importa outra função, primitiva não importa cliente nem função, o processo principal do app de computador não importa o preload, e arquivo de domínio dos tipos não importa o `index.ts`. Limpou um caso antigo? `bun scripts/fronteiras.ts --descer`.
+
 Dependência nova precisa de licença compatível com a AGPL-3.0 (`bun scripts/licencas.ts`) e de justificativa na issue.
 
 PRs do Dependabot (`.github/dependabot.yml`): toda segunda, um PR agrupado com as minor e patch do `bun.lock` (major fica de fora e sobe à mão, com issue), um com as ações do GitHub e, por mês, o da imagem Docker. Versão nova só entra depois de alguns dias publicada (7 no Bun, 3 nas ações e no Docker); correção de vulnerabilidade não espera. Eles seguem o fluxo de qualquer PR: CI inteira verde (test, typecheck, lint, auditoria e licenças), o QA confere as notas de versão do que subiu e faz o squash. Se quebrar algo, o PR fica fechado e vira issue para o dono da área.

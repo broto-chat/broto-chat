@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from '../packages/tipos/src/index'
+import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from '../packages/tipos/src/aparencia'
 import { CORES_AGENTE_NOTCH } from '../packages/tipos/src/notch'
 import { difMotor } from './traz-mascote'
 

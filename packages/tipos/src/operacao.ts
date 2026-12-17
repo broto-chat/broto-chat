@@ -3,7 +3,9 @@
  * juntos. Quanto da capacidade está em uso, quem faz o quê, o que espera na fila e em que ordem, o
  * que terminou no dia e como os contratos dos projetos andam.
  */
-import type { Agente, EstadoAgente, Execucao, Id } from './index'
+
+import type { Id } from './id'
+import type { Agente, EstadoAgente, Execucao } from './index'
 
 export type PrioridadeFila = 'conversa' | 'tarefa' | 'outro'
 

@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path'
 import { packager } from '@electron/packager'
 import { $ } from 'bun'
 import { AJUDANTE_NOTCH, AJUDANTE_SOM, assinaApp, entitlementsPara } from './assinaturaMac'
+import { ENTRADAS_DO_APP } from './entradas'
 import { montaNotchWeb, PASTA_NOTCH_WEB } from './notchWeb'
 
 const aqui = resolve(import.meta.dir, '..')
@@ -54,8 +55,8 @@ const exe = plataforma === 'windows' ? '.exe' : ''
 /** O main e os preloads do Electron, e o Broto das boas-vindas. */
 async function js(destino: string) {
   mkdirSync(destino, { recursive: true })
-  for (const f of ['main', 'preload', 'preloadInicio', 'preloadNotch'])
-    await $`bun build src/${f}.ts --target node --format cjs --external electron --outfile ${join(destino, `${f}.cjs`)}`.cwd(
+  for (const [entrada, saida] of ENTRADAS_DO_APP)
+    await $`bun build src/${entrada}.ts --target node --format cjs --external electron --outfile ${join(destino, `${saida}.cjs`)}`.cwd(
       aqui,
     )
   // o Broto e, ao lado dele, o módulo 3D e as malhas dos chapéus

@@ -10,6 +10,7 @@ import { EXPRESSION_BY_ID } from './motor/expressoes'
 import { Motor, type Olhar, type Quadro } from './motor/motor'
 import { REACAO_BY_ID } from './motor/reacoes'
 import { alvoDoPonteiro, olharParado } from './olhar'
+import { amostraDoMotor } from './quadro.quente'
 
 /** Duração de cada ação tocada como reação, em segundos (a mesma do Web Component). */
 const DURACAO: Partial<Record<StateId, number>> = {
@@ -157,8 +158,6 @@ export class Pet {
   /** O quadro no instante `t` (segundos de um relógio que só anda). */
   amostra(t: number): Quadro {
     if (this.troca && this.troca.ate <= t) this.aplica(t)
-    const olha = STATE_BY_ID.get(this.motor.state)?.baseFace || this.motor.reacaoEm(t)?.segue
-    this.motor.mira(olha ? (this.dedo ?? this.olhar) : null, t)
-    return this.motor.amostra(t)
+    return amostraDoMotor(this.motor, this.dedo ?? this.olhar, t)
   }
 }

@@ -3,7 +3,7 @@
  * de agentes vai, quando um agente não deve repetir o que já disse e quando ele prometeu voltar.
  * Só lógica pura: o servidor e o motor decidem com estas funções.
  */
-import type { Id } from './index'
+import type { Id } from './id'
 
 /** Até quantos agentes seguidos uma cadeia de chamadas por @ passa sem uma pessoa no meio. */
 export const MAX_CADEIA = 6

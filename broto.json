@@ -233,6 +233,36 @@
       }
     },
     {
+      "id": "alocacao-no-quadro",
+      "padrao": "^[[:space:]]+.*(new [A-Z]|\\.\\.\\.|\\.(map|filter|reduce|flatMap|concat|slice|splice|split|join|keys|values|entries|from|fromEntries|assign)\\(|[^=!<>]=[[:space:]]*[[{]|return[[:space:]]+[[{]|=>[[:space:]]*\\(?[[]|=>[[:space:]]*\\(\\{|\\([[:space:]]*[[{])",
+      "arquivos": ["*.quente.ts", "*.quente.tsx", ":!*.test.ts", ":!*.test.tsx"],
+      "mensagem": "Arquivo .quente.ts roda a cada quadro: nada de alocar dentro das funções (new, spread, map, filter, slice, objeto ou lista literal). O que precisa existir nasce uma vez no topo do módulo ou chega de quem chama, e o quadro só escreve nele. O que não roda a cada quadro sai para um arquivo sem o sufixo.",
+      "exemplos": {
+        "casa": [
+          "  const v = new Vetor(1, 2)",
+          "  const xs = [...ys, y]",
+          "  const pares = lista.map((x) => x * 2)",
+          "  const o = { x, y }",
+          "  return { x, y }",
+          "  desenha({ x, y })",
+          "  const chaves = Object.keys(mapa)",
+          "  const par = () => [a, b]",
+          "  const ponto = () => ({ x, y })"
+        ],
+        "naoCasa": [
+          "  q.x = alvo.x * fator",
+          "  return motor.amostra(t)",
+          "export const TABELA = { a: 1 }",
+          "const cache = new Map<string, number>()",
+          "  if (a === b) return",
+          "  const segue = estados.get(id)?.baseFace || motor.reacaoEm(t)?.segue",
+          "  motor.mira(segue ? olhar : null, t)",
+          "  for (let i = 0; i < n; i++) soma += xs[i]",
+          "  const passo = (x: number) => x * 2"
+        ]
+      }
+    },
+    {
       "id": "arquivo-grande",
       "tipo": "linhas",
       "limite": 800,

@@ -3,7 +3,8 @@
  * limites de gasto por pessoa. Só tipos e regras puras: o servidor e a demo usam as mesmas.
  */
 import type { PoliticaAutonomia } from './autonomia'
-import type { Agente, Cargo, Execucao, Id } from './index'
+import type { Id } from './id'
+import type { Agente, Cargo, Execucao } from './index'
 import type { Escopo } from './visibilidade'
 
 // ---- permissões

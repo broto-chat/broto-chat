@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { podeSeTrocar } from '../src/trocaPasta'
+import { podeSeTrocar } from '../src/principal/atualizacao/trocaPasta'
 import { controlDeb, nomesDosInstaladores, scriptNsis } from './instaladores'
 import { notasDeInstalacao } from './notasDeInstalacao'
 

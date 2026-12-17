@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { EXCECOES, type Excecao, excecoesVencidas, verificar } from './fronteiras'
+import {
+  contaPastas,
+  desceCatracaDePastas,
+  EXCECOES,
+  type Excecao,
+  excecoesVencidas,
+  REGRAS_DE_PASTA,
+  verificar,
+  verificarPastas,
+} from './fronteiras'
 
 const excecao = (ate: string): Excecao => ({
   de: 'apps/server/src/a.test.ts',
@@ -32,7 +41,7 @@ describe('exceções com validade', () => {
 })
 
 describe('preload do app de computador', () => {
-  const preload = 'apps/desktop/src/preloadNotch.ts'
+  const preload = 'apps/desktop/src/preload/notch.ts'
 
   test('importa electron e @broto/tipos', () => {
     const texto = [
@@ -62,7 +71,77 @@ describe('preload do app de computador', () => {
   })
 
   test('o resto do app de computador segue a tabela de sempre', () => {
-    expect(verificar('apps/desktop/src/main.ts', "import { config } from '@broto/config'")).toEqual([])
-    expect(verificar('apps/desktop/src/preloadNotch.test.ts', "import { x } from './canais'")).toEqual([])
+    expect(
+      verificar('apps/desktop/src/principal/inicio/main.ts', "import { config } from '@broto/config'"),
+    ).toEqual([])
+    expect(verificar('apps/desktop/src/preload/notch.test.ts', "import { x } from './canais'")).toEqual([])
+  })
+})
+
+describe('fronteiras entre pastas de um app', () => {
+  const pegos = (arquivo: string, linha: string) => verificarPastas(arquivo, linha).map((v) => v.regra)
+
+  test('uma função não importa outra, mas importa o que está na própria pasta', () => {
+    const conversa = 'apps/web/src/funcoes/conversa/Conversa.tsx'
+    expect(pegos(conversa, "import { Caixa } from '../caixa/Caixa'")).toEqual(['funcao-nao-importa-funcao'])
+    expect(pegos(conversa, "import { Caixa } from '../caixa'")).toEqual(['funcao-nao-importa-funcao'])
+    expect(pegos(conversa, "import { linha } from './linha'")).toEqual([])
+    expect(pegos(conversa, "import { api } from '../../cliente/api'")).toEqual([])
+    expect(pegos('apps/web/src/funcoes/conversa/partes/Topo.tsx', "import { x } from '../linha'")).toEqual([])
+  })
+
+  test('primitiva não importa cliente nem função; gancho e cliente não importam tela', () => {
+    const botao = 'apps/web/src/primitivas/Botao.tsx'
+    expect(pegos(botao, "import { api } from '../cliente/api'")).toEqual([
+      'primitiva-nao-importa-cliente-nem-funcao',
+    ])
+    expect(pegos(botao, "import { Caixa } from '../funcoes/caixa/Caixa'")).toEqual([
+      'primitiva-nao-importa-cliente-nem-funcao',
+    ])
+    expect(pegos(botao, "import { Icone } from './Icone'")).toEqual([])
+    expect(pegos('apps/web/src/cliente/store.ts', "import { Botao } from '../primitivas/Botao'")).toEqual([
+      'cliente-nao-importa-tela',
+    ])
+    expect(pegos('apps/web/src/ganchos/useCarrega.ts', "import { api } from '../cliente/api'")).toEqual([])
+    expect(
+      pegos('apps/web/src/ganchos/useCarrega.ts', "import { Lista } from '../funcoes/caixa/Lista'"),
+    ).toEqual(['gancho-nao-importa-tela'])
+  })
+
+  test('o processo principal do app de computador não importa o preload', () => {
+    const janelas = 'apps/desktop/src/principal/janelas/janelas.ts'
+    expect(pegos(janelas, "import { x } from '../../preload/app'")).toEqual(['principal-nao-importa-preload'])
+    expect(pegos(janelas, "import { config } from '../config/config'")).toEqual([])
+  })
+
+  test('arquivo de domínio dos tipos não importa o index, de nenhum jeito', () => {
+    const voz = 'packages/tipos/src/voz.ts'
+    expect(pegos(voz, "import type { Id } from './index'")).toEqual(['dominio-nao-importa-index'])
+    expect(pegos(voz, "import type { Id } from '.'")).toEqual(['dominio-nao-importa-index'])
+    expect(pegos(voz, "import type { Id } from './id'")).toEqual([])
+    expect(pegos('packages/tipos/src/index.ts', "export * from './voz'")).toEqual([])
+  })
+
+  test('teste fica de fora, e import de pacote não é regra de pasta', () => {
+    expect(pegos('packages/tipos/src/voz.test.ts', "import { x } from './index'")).toEqual([])
+    expect(pegos('apps/web/src/primitivas/Botao.tsx', "import type { Agente } from '@broto/tipos'")).toEqual(
+      [],
+    )
+  })
+
+  test('a catraca conta por arquivo e só desce', () => {
+    const violacoes = [
+      ...verificarPastas('apps/web/src/ui/A.tsx', "import { a } from '../api'\nimport { s } from '../store'"),
+      ...verificarPastas('apps/web/src/ui/B.tsx', "import { a } from '../api'"),
+    ]
+    const atual = contaPastas(REGRAS_DE_PASTA, violacoes)
+    expect(atual['ui-nao-importa-cliente']).toEqual({
+      'apps/web/src/ui/A.tsx': 2,
+      'apps/web/src/ui/B.tsx': 1,
+    })
+    const guardada = { 'ui-nao-importa-cliente': { 'apps/web/src/ui/A.tsx': 3, 'apps/web/src/ui/C.tsx': 1 } }
+    expect(desceCatracaDePastas(guardada, atual, REGRAS_DE_PASTA)['ui-nao-importa-cliente']).toEqual({
+      'apps/web/src/ui/A.tsx': 2,
+    })
   })
 })

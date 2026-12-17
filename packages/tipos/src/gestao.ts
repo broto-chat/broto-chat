@@ -12,9 +12,12 @@
  * tela exigiria dela. Aqui ficam só as partes puras: tipos, limpeza dos dados e descrições.
  */
 
+import { CORES_BROTO } from './aparencia'
 import type { ModoAutonomia, PoliticaAutonomia } from './autonomia'
 import { type Permissao, TODAS_PERMISSOES } from './equipe'
-import { type Agente, CORES_BROTO, type Id, type Provedor } from './index'
+import type { Id } from './id'
+import type { Agente } from './index'
+import type { Provedor } from './provedores'
 import type { Escopo } from './visibilidade'
 
 export type AlvoMudanca =

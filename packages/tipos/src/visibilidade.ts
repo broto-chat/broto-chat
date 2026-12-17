@@ -10,7 +10,8 @@
  */
 
 import type { Permissao, Setor } from './equipe'
-import type { Agente, Id } from './index'
+import type { Id } from './id'
+import type { Agente } from './index'
 
 export type Escopo = 'tudo' | 'setores' | 'proprio'
 

@@ -1,4 +1,5 @@
-import type { Id, Maquina } from './index'
+import type { Id } from './id'
+import type { Maquina } from './index'
 
 /**
  * O protocolo entre o servidor e uma máquina (`apps/maquina`). A máquina liga para o servidor

@@ -6,7 +6,9 @@
  * Economia de tokens: o agente recebe um índice curto (tipos e endereços), busca com orçamento
  * e lê uma seção por vez. Nunca o cérebro inteiro.
  */
-import type { Id, PaginaWiki } from './index'
+
+import type { Id } from './id'
+import type { PaginaWiki } from './index'
 
 export interface SecaoModelo {
   titulo: string

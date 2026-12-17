@@ -1,15 +1,6 @@
 import type { Proposta } from './gestao'
-import type {
-  Agente,
-  Aprovacao,
-  Conversa,
-  Entrega,
-  Execucao,
-  Id,
-  Mensagem,
-  PaginaWiki,
-  Tarefa,
-} from './index'
+import type { Id } from './id'
+import type { Agente, Aprovacao, Conversa, Entrega, Execucao, Mensagem, PaginaWiki, Tarefa } from './index'
 
 /**
  * Um item da caixa de entrada: algo que aconteceu e pode precisar de você. A chave é estável

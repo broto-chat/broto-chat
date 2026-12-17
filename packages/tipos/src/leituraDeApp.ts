@@ -1,4 +1,4 @@
-import { CATALOGO_APPS, type Conexao, type FerramentaApp } from './index'
+import { CATALOGO_APPS, type Conexao, type FerramentaApp } from './apps'
 
 /**
  * App oficial: do catálogo e ligado no endereço do próprio fornecedor (GitHub, Atlassian…),

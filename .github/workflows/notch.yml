@@ -6,8 +6,7 @@ on:
     branches: [main]
     paths:
       - apps/desktop/notch/**
-      - apps/desktop/src/notch*.ts
-      - apps/desktop/src/somDoSistema*.ts
+      - apps/desktop/src/principal/notch/**
       - packages/tipos/src/notch.ts
       - apps/desktop/scripts/assinaturaMac*.ts
       - apps/desktop/recursos/entitlements.mac*.plist
@@ -15,7 +14,7 @@ on:
   pull_request:
     paths:
       - apps/desktop/notch/**
-      - apps/desktop/src/notch*.ts
+      - apps/desktop/src/principal/notch/**
       - packages/tipos/src/notch.ts
       - apps/desktop/scripts/assinaturaMac*.ts
       - apps/desktop/recursos/entitlements.mac*.plist
@@ -57,7 +56,7 @@ jobs:
       - run: bun install --frozen-lockfile
       # com o binário compilado acima, os testes da ponte falam com o ajudante de verdade
       - name: ponte com o ajudante compilado
-        run: bun test apps/desktop/src/notch.test.ts
+        run: bun test apps/desktop/src/principal/notch/notch.test.ts
       # a ordem de dentro para fora, e um codesign de verdade no ajudante com o hardened runtime
       - name: assinatura de dentro para fora
         run: |

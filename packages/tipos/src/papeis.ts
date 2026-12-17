@@ -1,4 +1,4 @@
-import type { Acesso } from './index'
+import type { Acesso } from './ferramentas'
 
 /**
  * Quem programa ou testa precisa do terminal: clonar, instalar, rodar os testes, abrir o PR. Um

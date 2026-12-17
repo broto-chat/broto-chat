@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { custo, custoParaLimite, PRECOS, temPreco } from './index'
+import { custo, custoParaLimite, PRECOS, temPreco } from './provedores'
 
 test('modelos conhecidos de todos os provedores têm preço padrão', () => {
   for (const m of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gpt-5', 'gpt-5-mini']) {
