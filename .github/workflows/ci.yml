@@ -95,6 +95,23 @@ jobs:
           bun-version: 1.4.5
       - run: bun scripts/verificar.ts
 
+  # Regras do PR: título e commits no formato tipo(escopo), o Claude como único coautor. Antes eram
+  # conferidas à mão por agentes, com falhas.
+  regras-do-pr:
+    name: regras do PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun scripts/regras-do-pr.ts
+
   # Licença de cada dependência instalada precisa ser compatível com a AGPL-3.0.
   licencas:
     name: licenças das dependências

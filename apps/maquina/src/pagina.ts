@@ -40,6 +40,8 @@ export interface Navegador {
   abre(url: string): Promise<void>
   /** roda uma expressão na aba mais recente e devolve o valor */
   avalia<T>(expressao: string, ms?: number): Promise<T>
+  /** manda um comando do protocolo para a aba mais recente (foto, mouse e teclado sem tela) */
+  naAba<T>(metodo: string, params?: object, ms?: number): Promise<T>
   kill(): void
 }
 
@@ -105,6 +107,23 @@ export function lancaNavegador(
       })
       entra.write(`${JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })}\0`)
     })
+  const naAba = async <T>(metodo: string, params: object = {}, ms = 10_000): Promise<T> => {
+    const { targetInfos } = await manda<{ targetInfos: { targetId: string; type: string }[] }>(
+      'Target.getTargets',
+    )
+    const paginas = targetInfos.filter((t) => t.type === 'page')
+    const aba = paginas.find((t) => t.targetId === ultima) ?? paginas.at(-1)
+    if (!aba) throw new Error('o navegador não tem nenhuma aba aberta')
+    const { sessionId } = await manda<{ sessionId: string }>('Target.attachToTarget', {
+      targetId: aba.targetId,
+      flatten: true,
+    })
+    try {
+      return await manda<T>(metodo, params, sessionId, ms)
+    } finally {
+      manda('Target.detachFromTarget', { sessionId }).catch(() => {})
+    }
+  }
   return {
     get aberto() {
       return aberto
@@ -113,35 +132,21 @@ export function lancaNavegador(
       const r = await manda<{ targetId: string }>('Target.createTarget', { url })
       ultima = r.targetId
     },
+    naAba,
     async avalia<T>(expressao: string, ms = 10_000) {
-      const { targetInfos } = await manda<{ targetInfos: { targetId: string; type: string }[] }>(
-        'Target.getTargets',
+      const r = await naAba<{
+        result?: { value?: unknown }
+        exceptionDetails?: { text?: string; exception?: { description?: string } }
+      }>(
+        'Runtime.evaluate',
+        { expression: expressao, returnByValue: true, awaitPromise: true, userGesture: true },
+        ms,
       )
-      const paginas = targetInfos.filter((t) => t.type === 'page')
-      const aba = paginas.find((t) => t.targetId === ultima) ?? paginas.at(-1)
-      if (!aba) throw new Error('o navegador não tem nenhuma aba aberta')
-      const { sessionId } = await manda<{ sessionId: string }>('Target.attachToTarget', {
-        targetId: aba.targetId,
-        flatten: true,
-      })
-      try {
-        const r = await manda<{
-          result?: { value?: unknown }
-          exceptionDetails?: { text?: string; exception?: { description?: string } }
-        }>(
-          'Runtime.evaluate',
-          { expression: expressao, returnByValue: true, awaitPromise: true, userGesture: true },
-          sessionId,
-          ms,
+      if (r.exceptionDetails)
+        throw new Error(
+          r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? 'erro na página',
         )
-        if (r.exceptionDetails)
-          throw new Error(
-            r.exceptionDetails.exception?.description ?? r.exceptionDetails.text ?? 'erro na página',
-          )
-        return r.result?.value as T
-      } finally {
-        manda('Target.detachFromTarget', { sessionId }).catch(() => {})
-      }
+      return r.result?.value as T
     },
     kill() {
       proc.kill()
@@ -240,4 +245,139 @@ export async function naPagina(nav: Navegador, a: AcaoPagina): Promise<{ feito: 
     pagina = await nav.avalia<Pagina>(JS_LER)
   }
   return { feito, pagina }
+}
+
+// ---- navegador sem tela: a máquina não tem área de trabalho (o Mac ou o Windows rodando "Este
+// servidor", um Linux sem Xtigervnc). O Chrome roda sem janela e a foto, o mouse e o teclado
+// agem dentro da página, sem tocar na tela de ninguém.
+
+/** Os argumentos do Chrome sem janela, com o perfil do agente. */
+export function argsSemTela(perfil: string, url: string, largura: number, altura: number, root = false) {
+  return [
+    '--headless=new',
+    `--user-data-dir=${perfil}`,
+    `--window-size=${largura},${altura}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--password-store=basic',
+    '--use-mock-keychain',
+    '--disable-background-networking',
+    '--disable-component-update',
+    ...(root ? ['--no-sandbox'] : []),
+    url,
+  ]
+}
+
+export interface MouseNaPagina {
+  acao: string
+  x?: number | undefined
+  y?: number | undefined
+  ate?: { x: number; y: number } | undefined
+  direcao?: string | undefined
+  quantidade?: number | undefined
+}
+
+type Comando = { metodo: string; params: Record<string, unknown> }
+
+/** O gesto de mouse como eventos do protocolo, em ordem. */
+export function eventosDoMouse(o: MouseNaPagina): Comando[] {
+  const x = Math.round(o.x ?? 0)
+  const y = Math.round(o.y ?? 0)
+  const ev = (type: string, extra: Record<string, unknown> = {}, em = { x, y }): Comando => ({
+    metodo: 'Input.dispatchMouseEvent',
+    params: { type, x: em.x, y: em.y, ...extra },
+  })
+  const clique = (button: string, clickCount: number) => [
+    ev('mousePressed', { button, clickCount, buttons: button === 'left' ? 1 : 2 }),
+    ev('mouseReleased', { button, clickCount }),
+  ]
+  if (o.acao === 'mover') return [ev('mouseMoved')]
+  if (o.acao === 'clicar') return [ev('mouseMoved'), ...clique('left', 1)]
+  if (o.acao === 'duplo') return [ev('mouseMoved'), ...clique('left', 1), ...clique('left', 2)]
+  if (o.acao === 'direito') return [ev('mouseMoved'), ...clique('right', 1)]
+  if (o.acao === 'arrastar' && o.ate) {
+    const fim = { x: Math.round(o.ate.x), y: Math.round(o.ate.y) }
+    return [
+      ev('mouseMoved'),
+      ev('mousePressed', { button: 'left', clickCount: 1, buttons: 1 }),
+      ev('mouseMoved', { button: 'left', buttons: 1 }, fim),
+      ev('mouseReleased', { button: 'left', clickCount: 1 }, fim),
+    ]
+  }
+  if (o.acao === 'rolar') {
+    const passo = 100 * Math.min(30, Math.max(1, o.quantidade ?? 5))
+    const d = o.direcao ?? 'baixo'
+    return [
+      ev('mouseWheel', {
+        deltaX: d === 'direita' ? passo : d === 'esquerda' ? -passo : 0,
+        deltaY: d === 'baixo' ? passo : d === 'cima' ? -passo : 0,
+      }),
+    ]
+  }
+  throw new Error(`ação de mouse desconhecida: ${o.acao}`)
+}
+
+/** As teclas com nome (como o xdotool chama) e o que o Chrome espera. */
+const TECLAS: Record<string, { key: string; code: string; keyCode: number; texto?: string }> = {
+  return: { key: 'Enter', code: 'Enter', keyCode: 13, texto: '\r' },
+  enter: { key: 'Enter', code: 'Enter', keyCode: 13, texto: '\r' },
+  tab: { key: 'Tab', code: 'Tab', keyCode: 9 },
+  escape: { key: 'Escape', code: 'Escape', keyCode: 27 },
+  esc: { key: 'Escape', code: 'Escape', keyCode: 27 },
+  backspace: { key: 'Backspace', code: 'Backspace', keyCode: 8 },
+  delete: { key: 'Delete', code: 'Delete', keyCode: 46 },
+  up: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
+  down: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
+  left: { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
+  right: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+  home: { key: 'Home', code: 'Home', keyCode: 36 },
+  end: { key: 'End', code: 'End', keyCode: 35 },
+  page_up: { key: 'PageUp', code: 'PageUp', keyCode: 33 },
+  page_down: { key: 'PageDown', code: 'PageDown', keyCode: 34 },
+  space: { key: ' ', code: 'Space', keyCode: 32, texto: ' ' },
+}
+const MODIFICADORES: Record<string, number> = {
+  alt: 1,
+  ctrl: 2,
+  control: 2,
+  super: 4,
+  meta: 4,
+  cmd: 4,
+  shift: 8,
+}
+
+/**
+ * Teclas como o xdotool aceita ("Return", "ctrl+a", "shift+Tab") em eventos do protocolo. Tecla
+ * que não conhece vira erro, em vez de digitar outra coisa.
+ */
+export function eventosDoTeclado(teclas: string): Comando[] {
+  const saida: Comando[] = []
+  for (const combo of teclas.split(/\s+/).filter(Boolean)) {
+    const partes = combo.split('+')
+    const nome = (partes.pop() ?? '').toLowerCase()
+    let modifiers = 0
+    for (const m of partes) {
+      const v = MODIFICADORES[m.toLowerCase()]
+      if (v === undefined) throw new Error(`tecla desconhecida: ${combo}`)
+      modifiers |= v
+    }
+    const t =
+      TECLAS[nome] ??
+      (/^[a-z0-9]$/.test(nome)
+        ? {
+            key: nome,
+            code: /\d/.test(nome) ? `Digit${nome}` : `Key${nome.toUpperCase()}`,
+            keyCode: nome.toUpperCase().charCodeAt(0),
+            texto: nome,
+          }
+        : undefined)
+    if (!t) throw new Error(`tecla desconhecida: ${combo}`)
+    const comum = { key: t.key, code: t.code, windowsVirtualKeyCode: t.keyCode, modifiers }
+    const texto = t.texto && !(modifiers & ~8) ? { text: t.texto } : {}
+    saida.push(
+      { metodo: 'Input.dispatchKeyEvent', params: { type: 'keyDown', ...comum, ...texto } },
+      { metodo: 'Input.dispatchKeyEvent', params: { type: 'keyUp', ...comum } },
+    )
+  }
+  return saida
 }
