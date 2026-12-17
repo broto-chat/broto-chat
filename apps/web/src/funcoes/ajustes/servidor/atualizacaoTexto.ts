@@ -43,4 +43,4 @@ export function notasCurtas(notas: string, max = 8): string[] {
 }
 
 export const porcentoDe = (b: { feitos: number; total: number } | null) =>
-  b?.total ? Math.min(100, Math.floor((b.feitos / b.total) * 100)) : null
+  b?.total ? Math.min(100, Math.floor((b.feitos * 100) / b.total)) : null
