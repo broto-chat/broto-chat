@@ -612,5 +612,6 @@
     "packages/motor/src/gestao.ts": 974,
     "packages/motor/src/motor.ts": 3615,
     "packages/tipos/src/index.ts": 1237
-  }
+  },
+  "gancho-generico-so-em-ganchos": {}
 }

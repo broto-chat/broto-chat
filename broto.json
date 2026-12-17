@@ -188,11 +188,25 @@
         ":!*.test.ts",
         ":!*.test.tsx"
       ],
-      "mensagem": "Efeito só nos ganchos de apps/web/src/ganchos. Evento do DOM: useEvento. Avisos do workspace: useAvisos. Dado da API: useCarrega (com aviso, aCada e espera). Tempo: useIntervalo ou useDepois. Montar e desmontar: useAoMontar e useAoDesmontar. Foco, rolagem, altura e tamanho: useFoco, useRolaAte, useAlturaDoTexto, useAoRedimensionar, useVisivel, useMidia. Estado que copia prop: useQuandoMuda, ou calcule no render, ou use key. Sistema de fora do React: useSincroniza. Falta gancho? Ele entra em ganchos/ com teste, nunca solto na tela.",
       "exemplos": {
-        "casa": ["useEffect(() => {", "useLayoutEffect(() => mede(), [])", "React.useEffect(carrega, [id])"],
-        "naoCasa": ["useEvento('keydown', fecha)", "useCarrega(() => api.agentes(), [])", "const semEffect = useEffectivo"]
-      }
+        "casa": ["useEffect(() => {", "React.useLayoutEffect(() => {"],
+        "naoCasa": ["useCarrega(() => api.tarefas(ws), [ws])", "import { useEffect } from 'react'"]
+      },
+      "mensagem": "Efeito só nos ganchos nomeados de apps/web/src/ganchos. Dado da API: useCarrega (com aviso, aCada e espera). Evento do DOM: useEvento. Avisos do workspace: useAvisos. Tempo: useDepois, useAte, useIntervalo, useRelogio. Foco, rolagem e medida: useFoco, useRolaAte, useAtributo, useAlturaDoTexto, useSegueOFim, useAoRedimensionar, useVisivel, useMidia. Estado que copia prop: useQuandoMuda, cálculo no render ou key. Endereço, ponte do app, mascote, tela remota, balão, rascunho: veja os arquivos de ganchos/. Falta gancho? Ele entra em ganchos/ com nome do que faz e teste, nunca como efeito genérico nem solto na tela. No app de celular (apps/mobile) ainda não há pasta de ganchos: uso novo lá também é barrado; crie a pasta de ganchos do celular antes."
+    },
+    {
+      "id": "gancho-generico-so-em-ganchos",
+      "padrao": "ganchos/interno",
+      "arquivos": [
+        "apps/web/src/*.ts",
+        "apps/web/src/*.tsx",
+        ":!apps/web/src/ganchos/*"
+      ],
+      "exemplos": {
+        "casa": ["import { useSincroniza } from '../ganchos/interno'"],
+        "naoCasa": ["import { useSincroniza } from './interno'", "import { useCarrega } from '../ganchos/carga'"]
+      },
+      "mensagem": "useSincroniza, useAoMontar, useAoDesmontar e companhia são useEffect com outro nome e vivem só dentro de apps/web/src/ganchos. Use um gancho nomeado pelo que faz, ou crie um em ganchos/ (com teste) que use o interno por dentro."
     },
     {
       "id": "todo-sem-dono",
