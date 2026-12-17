@@ -3,7 +3,9 @@
  * pode, com o motivo. A conversa só reduz o que o agente já tem; ampliar passa pelo cartão de
  * aprovação (#166) e nunca vai além do acesso do agente.
  */
-import type { Acesso, Agente, Id } from './index'
+
+import type { Id } from './id'
+import type { Acesso, Agente } from './index'
 import { acessoEfetivo, GRUPOS_FERRAMENTAS } from './index'
 
 const ORDEM: Record<Acesso, number> = { nenhum: 0, ler: 1, escrever: 2 }

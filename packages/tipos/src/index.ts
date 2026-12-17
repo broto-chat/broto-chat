@@ -17,11 +17,10 @@ import {
   type Setor,
 } from './equipe'
 import { type Mudanca, type Proposta, sugereNomes } from './gestao'
+import type { Id } from './id'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
 import type { MotorVoz } from './voz'
-
-export type Id = string
 
 export interface Pessoa {
   id: Id
@@ -2200,6 +2199,7 @@ export * from './gestao'
 export * from './gravacao'
 export * from './horario'
 export * from './icone'
+export * from './id'
 export * from './instalarServidor'
 export * from './lacoProjeto'
 export * from './leituraDeApp'

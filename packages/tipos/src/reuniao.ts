@@ -1,4 +1,4 @@
-import type { Id } from './index'
+import type { Id } from './id'
 
 /**
  * Uma reunião transcrita: o app de computador ouve o microfone (a pessoa) e o som do sistema (os

@@ -14,7 +14,8 @@
 
 import type { ModoAutonomia, PoliticaAutonomia } from './autonomia'
 import { type Permissao, TODAS_PERMISSOES } from './equipe'
-import { type Agente, CORES_BROTO, type Id, type Provedor } from './index'
+import type { Id } from './id'
+import { type Agente, CORES_BROTO, type Provedor } from './index'
 import type { Escopo } from './visibilidade'
 
 export type AlvoMudanca =
