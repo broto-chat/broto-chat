@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ItemResumo, ResumoDeVolta } from '../api'
+import type { ItemResumo, ResumoDeVolta } from '../cliente/api'
 import {
   anuncio,
   destinoDe,

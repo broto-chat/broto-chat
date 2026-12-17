@@ -1,7 +1,7 @@
 import { useRef } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
+import { useEstado } from '../cliente/store'
 import { useTelaVnc } from '../ganchos/telaRemota'
-import { useEstado } from '../store'
 
 const DEMO = import.meta.env.VITE_ROTA === 'memoria'
 

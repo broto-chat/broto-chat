@@ -6,9 +6,11 @@ import './entrada.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { ligaMascoteAoStore } from './mascoteNoStore'
 import { aplicaTema, temaSalvo } from './ui/tema'
 
 aplicaTema(temaSalvo())
+ligaMascoteAoStore()
 
 const raiz = document.getElementById('raiz')
 if (!raiz) throw new Error('elemento #raiz não encontrado')

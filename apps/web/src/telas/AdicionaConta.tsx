@@ -1,6 +1,6 @@
 import type { ContaIa } from '@broto/tipos'
 import { type FormEvent, useRef, useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
 import { useCancelaEntradaAoSair } from '../ganchos/contas'
 import { Botao, Campo, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'

@@ -186,9 +186,9 @@ export const REGRAS_DE_PASTA: RegraDePasta[] = [
   {
     id: 'ui-nao-importa-cliente',
     de: 'apps/web/src/ui/',
-    naoImporta: ['apps/web/src/api', 'apps/web/src/store', 'apps/web/src/rota'],
+    naoImporta: ['apps/web/src/cliente/'],
     mensagem:
-      'Peça de ui/ não busca dado: ela vira primitivas/ na migração. Quem lê api, store ou rota passa o valor por props.',
+      'Peça de ui/ não busca dado: ela vira primitivas/ na migração. Quem lê o cliente (api, store, rota) passa o valor por props.',
   },
   {
     id: 'principal-nao-importa-preload',

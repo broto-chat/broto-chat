@@ -7,8 +7,8 @@ import {
   type ValorExcecao,
 } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../../api'
-import { useEstado } from '../../store'
+import { api } from '../../cliente/api'
+import { useEstado } from '../../cliente/store'
 import { avisa, avisaErro } from '../../ui/Avisos'
 import { Escolha } from '../../ui/Escolha'
 import { AvatarPessoa, MarcaSetor, NOME_CARGO } from '../../ui/Gente'

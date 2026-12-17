@@ -1,6 +1,6 @@
 import type { Aviso } from '@broto/tipos'
 import { useEffect, useEffectEvent } from 'react'
-import { ouveAvisos } from '../store'
+import { ouveAvisos } from '../cliente/store'
 
 export function useAvisos(f: (a: Aviso) => void, ligado = true) {
   const trata = useEffectEvent(f)

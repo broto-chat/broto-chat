@@ -1,5 +1,5 @@
 import { type Agente as Ag, nomeModo } from '@broto/tipos'
-import { useEstado } from '../../store'
+import { useEstado } from '../../cliente/store'
 import { camadasDoAgente, Efeito, EscolheModo, heranca, Regras, Temporario } from '../../ui/Autonomia'
 import { Salvar, useSalva } from './comum'
 

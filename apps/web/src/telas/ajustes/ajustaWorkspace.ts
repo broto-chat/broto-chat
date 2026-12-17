@@ -1,6 +1,6 @@
 import type { AjustesWorkspace } from '@broto/tipos'
-import { api } from '../../api'
-import { recarrega, useEstado } from '../../store'
+import { api } from '../../cliente/api'
+import { recarrega, useEstado } from '../../cliente/store'
 import { avisa } from '../../ui/Avisos'
 
 type Mudanca = { nome?: string; ajustes?: Partial<AjustesWorkspace> }

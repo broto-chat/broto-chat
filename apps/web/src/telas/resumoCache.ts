@@ -1,4 +1,4 @@
-import type { ResumoDeVolta as Resumo } from '../api'
+import type { ResumoDeVolta as Resumo } from '../cliente/api'
 
 /**
  * Um pedido de resumo por workspace e por página aberta. Guarda a promessa, não só a marca: uma

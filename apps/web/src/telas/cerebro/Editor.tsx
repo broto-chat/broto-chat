@@ -10,8 +10,8 @@ import {
   tokensDe,
 } from '@broto/tipos'
 import { useRef, useState } from 'react'
-import { api } from '../../api'
-import { useEstado } from '../../store'
+import { api } from '../../cliente/api'
+import { useEstado } from '../../cliente/store'
 import { Botao, Campo, quando } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
 import { Icone } from '../../ui/Icone'

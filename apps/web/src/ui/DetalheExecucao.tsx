@@ -1,20 +1,12 @@
-import type { Delegacao, Efeito, EventoEntrada, Execucao, Passo } from '@broto/tipos'
+import type { Delegacao, Efeito, EventoEntrada, Passo } from '@broto/tipos'
 import { useId, useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
+import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { useEstado } from '../store'
 import { Etiqueta, hora, quando } from './base'
 import { Icone } from './Icone'
 import { Modal } from './Modal'
 import { DICA_RODAPE, etiquetasEmOrdem, ferramentasDoRodape, MAX_ETIQUETAS, textoDaBusca } from './tracoBusca'
-
-export interface DetalheDaExecucao {
-  execucao: Execucao
-  eventos: EventoEntrada[]
-  efeitos: Efeito[]
-  delegacoes: Delegacao[]
-  origem: Delegacao | null
-}
 
 const ORIGEM: Record<EventoEntrada['tipo'], string> = {
   mensagem: 'Mensagem',
@@ -39,7 +31,7 @@ const EFEITO: Record<Efeito['estado'], { texto: string; papel: 'pronto' | 'erro'
 export function DetalheExecucao({ id, fecha }: { id: string; fecha: () => void }) {
   const ws = useEstado((e) => e.ws) as string
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
-  const [d, setD] = useState<DetalheDaExecucao | null>(null)
+  const [d, setD] = useState<Awaited<ReturnType<typeof api.detalheExecucao>> | null>(null)
   const [erro, setErro] = useState('')
   useCarrega(() => {
     api

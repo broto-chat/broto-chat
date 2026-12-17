@@ -1,14 +1,8 @@
-import { criarEventos } from '@broto/mascote/comportamento'
 import type { Aprovacao, Aviso, EstadoTela, Execucao, Permissao, Preferencias } from '@broto/tipos'
 import { useSyncExternalStore } from 'react'
 import { api, type Caixa, type Conta, type Painel } from './api'
-import { rascunhos } from './telas/rascunhoNoAparelho'
-import { espiadinha, reage } from './ui/Broto'
+import { rascunhos } from './rascunhoNoAparelho'
 
-/**
- * Estado global mínimo: a conta, o painel do workspace aberto e as execuções em curso. O SSE
- * mantém tudo em dia; telas que precisam de mais (mensagens, tarefas) ouvem os avisos.
- */
 export interface Estado {
   conta: Conta | null
   ws: string | null
@@ -16,11 +10,8 @@ export interface Estado {
   execucoes: Record<string, Execucao>
   aberta: string | null
   conexao: 'ligada' | 'caiu' | 'nenhuma'
-  /** caixa de entrada da pessoa: o que aconteceu e pode precisar dela */
   caixa: Caixa | null
-  /** quem assiste ou assumiu a tela de cada agente (maquina:agente) */
   telas: Record<string, EstadoTela>
-  /** avisos e arrumação das conversas desta pessoa neste workspace */
   prefs: Preferencias | null
 }
 
@@ -55,7 +46,6 @@ export function useEstado<T>(sel: (e: Estado) => T): T {
   )
 }
 
-/** Recebe todos os avisos do workspace (telas que mostram mensagens, tarefas…). */
 export function ouveAvisos(f: (a: Aviso) => void) {
   ouvintesAviso.add(f)
   return () => {
@@ -66,16 +56,11 @@ export function ouveAvisos(f: (a: Aviso) => void) {
 const mudaPainel = (f: (p: Painel) => Partial<Painel>) =>
   muda((e) => (e.painel ? { painel: { ...e.painel, ...f(e.painel) } } : {}))
 
-/** Os Brotos reagem ao que acontece com o agente deles (mapa em `eventosBroto.ts`). */
-const eventos = criarEventos({
-  reage: (agenteId, reacao) => reage(agenteId, reacao),
-  espia: espiadinha,
-  aberta: () => estado.aberta,
-  conversa: (id) => estado.painel?.conversas.find((c) => c.id === id),
-})
-const reacoes = (a: Aviso) => eventos.processa(a)
+let reacoes: (a: Aviso) => void = () => {}
+export function ligaReacoes(f: (a: Aviso) => void) {
+  reacoes = f
+}
 
-/** A caixa é montada no servidor; recarrega um pouco depois de qualquer novidade que entre nela. */
 let relogioCaixa: ReturnType<typeof setTimeout> | undefined
 export function recarregaCaixa(ja = false) {
   clearTimeout(relogioCaixa)
@@ -93,7 +78,6 @@ export function recarregaCaixa(ja = false) {
 }
 const MEXE_NA_CAIXA = new Set(['aprovacao', 'mensagem', 'execucao', 'entrega', 'tarefa', 'pagina'])
 
-/** Muda as preferências na hora e salva no servidor (volta se der errado). */
 export async function mudaPrefs(f: (p: Preferencias) => Preferencias) {
   const ws = estado.ws
   const antes = estado.prefs
@@ -103,7 +87,6 @@ export async function mudaPrefs(f: (p: Preferencias) => Preferencias) {
   await api.salvaPreferencias(ws, novas).catch(() => muda(() => ({ prefs: antes })))
 }
 
-/** Liga ou desliga um id numa das listas das conversas (fixadas, silenciadas, arquivadas). */
 export const alternaConversa = (lista: keyof Preferencias['conversas'], id: string) =>
   mudaPrefs((p) => {
     const atual = p.conversas[lista]
@@ -116,7 +99,6 @@ export const alternaConversa = (lista: keyof Preferencias['conversas'], id: stri
     }
   })
 
-/** Em silêncio agora, pelo relógio deste aparelho no fuso do workspace? */
 function emSilencio(p: Preferencias) {
   const s = p.notificacoes.silencio
   if (!s) return false
@@ -125,11 +107,9 @@ function emSilencio(p: Preferencias) {
   return s.de <= s.ate ? agora >= s.de && agora < s.ate : agora >= s.de || agora < s.ate
 }
 
-/** Aviso do navegador para o que a pessoa escolheu, com a aba em segundo plano. */
 function avisoDoNavegador(a: Aviso) {
   const p = estado.prefs
   if (!p?.notificacoes.navegador || typeof Notification === 'undefined') return
-  // a reunião avisa também com a janela aberta atrás de outras (o app de computador fica assim)
   const fora = document.hidden || (a.tipo === 'reuniao-comecando' && !document.hasFocus())
   if (Notification.permission !== 'granted' || !fora || emSilencio(p)) return
   const nome = (id: string | null | undefined) =>
@@ -179,7 +159,6 @@ function aplica(a: Aviso) {
       }))
       break
     case 'conversa':
-      // apagada ou sem acesso: o rascunho dela some deste aparelho
       if (a.removida && estado.ws) rascunhos.apagaDaConversa(estado.ws, a.conversa.id)
       mudaPainel((p) => ({
         conversas: p.conversas.some((x) => x.id === a.conversa.id)
@@ -273,7 +252,6 @@ function aplica(a: Aviso) {
       break
     case 'membros':
     case 'workspace':
-      // cargos, permissões, limites ou ajustes mudaram: o painel diz de novo o que esta pessoa pode
       recarregaPainelLogo()
       break
     case 'proposta':
@@ -298,7 +276,6 @@ function aplica(a: Aviso) {
 
 let fonte: EventSource | null = null
 
-/** Abre um workspace: carrega o painel e liga o tempo real. */
 export async function abreWorkspace(ws: string) {
   if (estado.ws === ws && estado.painel) return
   fonte?.close()
@@ -334,7 +311,6 @@ export async function recarrega() {
   podaRascunhos(ws, painel)
 }
 
-/** Conversa que saiu do painel (apagada ou sem acesso) perde o rascunho neste aparelho. */
 function podaRascunhos(ws: string, painel: Painel) {
   const eu = estado.conta?.pessoa?.id
   if (eu) rascunhos.podaSemAcesso(eu, ws, new Set(painel.conversas.map((c) => c.id)))
@@ -349,6 +325,5 @@ export function fechaWorkspace() {
 export const pendentesDe = (aprovacoes: Aprovacao[], conversaId: string) =>
   aprovacoes.filter((a) => a.conversaId === conversaId)
 
-/** Esta pessoa pode isso neste workspace? */
 export const usePode = (p: Permissao) => useEstado((e) => e.painel?.permissoes.includes(p) ?? false)
 export const pode = (p: Permissao) => estado.painel?.permissoes.includes(p) ?? false

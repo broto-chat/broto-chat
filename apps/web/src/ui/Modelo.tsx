@@ -1,8 +1,8 @@
 import type { Agente, Esforco, Provedor } from '@broto/tipos'
 import { useRef, useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
+import { useEstado } from '../cliente/store'
 import { useEvento } from '../ganchos/evento'
-import { useEstado } from '../store'
 import { Icone } from './Icone'
 
 const ESFORCO: [Esforco, string][] = [

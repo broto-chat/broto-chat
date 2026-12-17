@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, type UsoTela } from '../api'
+import { api, type UsoTela } from '../cliente/api'
+import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { useEstado } from '../store'
 import { Icone } from './Icone'
 
 /**
