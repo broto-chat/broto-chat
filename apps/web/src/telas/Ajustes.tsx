@@ -42,6 +42,7 @@ import { HistoricoSecao } from './HistoricoSecao'
 import { IaSecao } from './ia/IaEUso'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
+import { PERMISSAO_DA_SECAO } from './permissoesDasSecoes'
 import { SsoSecao } from './SsoSecao'
 import { ServidorSecao, useAtualizacaoServidor } from './servidor/Atualizacao'
 import { TimeSecao } from './TimeSecao'
@@ -94,12 +95,16 @@ export const temaSalvo = (): Tema => {
   }
 }
 
-/** Seções que pedem uma permissão para aparecer. */
-const PRECISA: Record<string, Permissao> = {
-  uso: 'custos.ver',
-  auditoria: 'auditoria.ver',
-  contas: 'chaves.ia',
-  time: 'agentes.criar',
+const PRECISA = PERMISSAO_DA_SECAO
+
+/** O que aparece numa seção que o cargo da pessoa não abre (pelo endereço ou por um link). */
+function SemAcesso() {
+  return (
+    <div className="vazio-ajustes">
+      <h2>Sem acesso a esta seção</h2>
+      <p className="discreto">O seu cargo não abre esta parte. Peça a quem cuida do time, em Pessoas.</p>
+    </div>
+  )
 }
 
 export function Ajustes({
@@ -147,26 +152,31 @@ export function Ajustes({
       }))}
     >
       <div className="ajustes-conteudo">
-        {secao === 'conta' && <ContaSecao />}
-        {secao === 'notificacoes' && <NotificacoesSecao />}
-        {secao === 'claude' && <ClaudeSecao />}
-        {secao === 'geral' && <Geral />}
-        {secao === 'autonomia' && <AutonomiaSecao />}
-        {(secao === 'ia' || secao === 'provedores' || secao === 'contas') && <IaSecao sub={sub} />}
-        {secao === 'apps' && <AppsSecao sub={sub} id={id} />}
-        {secao === 'github' && <AppsSecao sub="github" />}
-        {secao === 'maquinas' && <MaquinasSecao />}
-        {secao === 'cofre' && <CofreSecao />}
-        {secao === 'time' && <TimeSecao />}
-        {secao === 'uso' && <IaSecao sub="uso" />}
-        {secao === 'pessoas' && <PessoasSecao />}
-        {secao === 'cargos' && <CargosSecao />}
-        {secao === 'sso' && <SsoSecao />}
-        {secao === 'historico' && <HistoricoSecao />}
-        {secao === 'auditoria' && pode('auditoria') && <Auditoria />}
-        {secao === 'workspace' && <WorkspaceSecao />}
-        {secao === 'computador' && <ComputadorSecao />}
-        {secao === 'servidor' && <ServidorSecao />}
+        {(!pode(secao) || (secao === 'ia' && sub === 'uso' && !pode('ia/uso'))) && <SemAcesso />}
+        {!pode(secao) || (secao === 'ia' && sub === 'uso' && !pode('ia/uso')) ? null : (
+          <>
+            {secao === 'conta' && <ContaSecao />}
+            {secao === 'notificacoes' && <NotificacoesSecao />}
+            {secao === 'claude' && <ClaudeSecao />}
+            {secao === 'geral' && <Geral />}
+            {secao === 'autonomia' && <AutonomiaSecao />}
+            {(secao === 'ia' || secao === 'provedores' || secao === 'contas') && <IaSecao sub={sub} />}
+            {secao === 'apps' && <AppsSecao sub={sub} id={id} />}
+            {secao === 'github' && <AppsSecao sub="github" />}
+            {secao === 'maquinas' && <MaquinasSecao />}
+            {secao === 'cofre' && <CofreSecao />}
+            {secao === 'time' && <TimeSecao />}
+            {secao === 'uso' && <IaSecao sub="uso" />}
+            {secao === 'pessoas' && <PessoasSecao />}
+            {secao === 'cargos' && <CargosSecao />}
+            {secao === 'sso' && <SsoSecao />}
+            {secao === 'historico' && <HistoricoSecao />}
+            {secao === 'auditoria' && <Auditoria />}
+            {secao === 'workspace' && <WorkspaceSecao />}
+            {secao === 'computador' && <ComputadorSecao />}
+            {secao === 'servidor' && <ServidorSecao />}
+          </>
+        )}
       </div>
     </PaginaComNav>
   )
@@ -244,7 +254,7 @@ function Geral() {
   const [escolhendoSimbolo, setEscolhendoSimbolo] = useState(false)
   if (!painel) return null
   const ws = painel.workspace
-  const pode = painel.cargo !== 'membro'
+  const pode = painel.permissoes.includes('workspace.ajustes')
   const ajusta = async (d: { nome?: string; ajustes?: Partial<AjustesWorkspace> }) => {
     setErro('')
     try {
@@ -259,6 +269,7 @@ function Geral() {
       <header className="ajustes-topo">
         <h2>Geral</h2>
       </header>
+      {!pode && <p className="aviso-linha atencao">Só quem cuida dos ajustes do time muda estas opções.</p>}
       {erro && <p className="erro-texto">{erro}</p>}
       <section className="grupo-ajustes">
         <h3>Identidade</h3>
@@ -406,14 +417,16 @@ function Geral() {
                 { valor: 'simples', texto: 'Simples' },
                 { valor: 'tecnica', texto: 'Técnico' },
               ]}
-              muda={(v) => pode && ajusta({ ajustes: { linguagem: v } })}
+              desligado={!pode}
+              muda={(v) => ajusta({ ajustes: { linguagem: v } })}
             />
           </Linha>
           <Linha titulo="Mostrar “Como fiz” aberto" texto="Por padrão, os passos do agente ficam recolhidos.">
             <Interruptor
               rotulo="Como fiz aberto"
               ligado={ws.ajustes.comoFizAberto}
-              muda={(v) => pode && ajusta({ ajustes: { comoFizAberto: v } })}
+              desligado={!pode}
+              muda={(v) => ajusta({ ajustes: { comoFizAberto: v } })}
             />
           </Linha>
         </div>

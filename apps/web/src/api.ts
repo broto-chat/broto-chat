@@ -1,6 +1,7 @@
 import type {
   Agente,
   AjustesWorkspace,
+  AppCatalogo,
   Aprovacao,
   CabecalhoConexao,
   Cargo,
@@ -269,6 +270,13 @@ export interface NovaConexao {
   clienteSegredo?: string
   agentes?: string[]
 }
+/** O que ocupa a pasta de dados do servidor, e o disco dele. */
+export interface OcupacaoServidor {
+  partes: { id: string; nome: string; bytes: number }[]
+  copiasAntigas: number
+  completo: boolean
+  disco: { livre: number; total: number } | null
+}
 export interface Ligacao {
   conexao: Conexao
   /** OAuth: endereço para a pessoa entrar na conta */
@@ -334,6 +342,11 @@ export const api = {
   aplicaAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/aplicar'),
   /** #483: saúde do servidor (cópia, HTTPS, disco, máquinas); 403 para quem não administra */
   saudeServidor: (ws: string) => pede<SaudeServidor>('GET', w(ws, '/servidor/saude')),
+  /** cópia do banco agora, na pasta de cópias do servidor (só o dono do servidor) */
+  copiaServidor: () => pede<{ destino: string }>('POST', '/servidor/copia'),
+  discoServidor: () => pede<OcupacaoServidor>('GET', '/servidor/disco'),
+  apagaCopiasAntigas: () =>
+    pede<{ apagadas: number; bytes: number }>('POST', '/servidor/disco/copias-antigas'),
   /** #480: o que há de novo na versão em uso e se esta pessoa já viu */
   notasVersao: () => pede<{ versao: string; notas: string[]; visto: boolean }>('GET', '/conta/notas-versao'),
   vistoNotasVersao: () => pede<{ ok: boolean }>('POST', '/conta/notas-versao/visto'),
@@ -956,6 +969,8 @@ export const api = {
   fixaEntrega: (ws: string, id: string, fixada: boolean) =>
     pede<Entrega>('POST', w(ws, `/entregas/${id}/fixar`), { fixada }),
   conexoes: (ws: string) => pede<Conexao[]>('GET', w(ws, '/conexoes')),
+  /** o catálogo que este servidor roda (sem os de comando local quando ele não permite) */
+  catalogoApps: (ws: string) => pede<{ stdio: boolean; apps: AppCatalogo[] }>('GET', w(ws, '/catalogo-apps')),
   criaConexao: (ws: string, d: NovaConexao) => pede<Ligacao>('POST', w(ws, '/conexoes'), d),
   mudaConexao: (
     ws: string,
@@ -965,6 +980,12 @@ export const api = {
     },
   ) => pede<Conexao>('PATCH', w(ws, `/conexoes/${id}`), d),
   testaConexao: (ws: string, id: string) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/testar`)),
+  /** marca se uma ferramenta conta como leitura (vale para quem tem acesso Ler) */
+  marcaLeitura: (ws: string, id: string, nome: string, soLeitura: boolean, impressao: string) =>
+    pede<Conexao>('PUT', w(ws, `/conexoes/${id}/ferramentas/${encodeURIComponent(nome)}/leitura`), {
+      soLeitura,
+      impressao,
+    }),
   /** entra de novo na conexão (OAuth do zero, token novo, outro app OAuth ou cabeçalhos novos) */
   reconectaConexao: (
     ws: string,

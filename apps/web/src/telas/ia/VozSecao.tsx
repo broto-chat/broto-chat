@@ -152,7 +152,8 @@ export function VozSecao() {
             { valor: 'chave', texto: 'Chave' },
             { valor: 'auto', texto: 'Automático' },
           ]}
-          muda={(v) => pode && setModo(v)}
+          desligado={!pode}
+          muda={(v) => setModo(v)}
         />
 
         {modo === 'local' &&

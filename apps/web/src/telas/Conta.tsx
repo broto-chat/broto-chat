@@ -890,8 +890,8 @@ export function PessoasSecao() {
         <Segmentado
           rotulo="O que um membro vê por padrão"
           valor={painel.workspace.ajustes.visibilidade}
+          desligado={!painel.permissoes.includes('workspace.ajustes')}
           muda={async (v) => {
-            if (!painel.permissoes.includes('workspace.ajustes')) return
             setErro('')
             try {
               await api.ajusta(ws, { ajustes: { visibilidade: v } })

@@ -1377,6 +1377,31 @@ export class Banco {
     }
   }
 
+  /**
+   * Guarda um estado do servidor direto no arquivo, sem abrir o Banco (sem migração): o comando de
+   * cópia da VPS registra a cópia da noite assim, com o servidor ligado ou não. Banco de uma versão
+   * sem a tabela fica como está.
+   */
+  static defineEstadoNoArquivo(arquivo: string, chave: string, valor: unknown, em = Date.now()) {
+    const sql = new Database(arquivo)
+    try {
+      sql.exec('PRAGMA busy_timeout = 5000')
+      const tem = sql
+        .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'servidor_estado'")
+        .get()
+      if (!tem) return false
+      sql
+        .query(
+          `INSERT INTO servidor_estado (chave, valor, atualizado_em) VALUES (?, ?, ?)
+           ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`,
+        )
+        .run(chave, JSON.stringify(valor), em)
+      return true
+    } finally {
+      sql.close()
+    }
+  }
+
   /** Uma cópia consistente do banco inteiro num arquivo novo (o banco segue em uso). */
   copia(destino: string) {
     this.sql.run(`VACUUM INTO '${destino.replaceAll("'", "''")}'`)

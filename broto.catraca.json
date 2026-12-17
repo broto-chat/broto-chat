@@ -18,6 +18,7 @@
     "packages/motor/src/provedores/claudeCode.ts": 2
   },
   "hora-no-fuso": {},
+  "caminho-de-url-decodificado": {},
   "cor-so-por-token": {
     "apps/web/src/demo/instala.ts": 13,
     "apps/web/src/entrada.css": 3,
@@ -145,7 +146,7 @@
     "packages/db/src/cartao.ts": 1,
     "packages/db/src/index.ts": 12,
     "packages/db/src/migracoes.ts": 11,
-    "packages/motor/src/apps.ts": 4,
+    "packages/motor/src/apps.ts": 3,
     "packages/motor/src/buscaFerramentas.ts": 1,
     "packages/motor/src/buscaWeb.ts": 1,
     "packages/motor/src/contas.ts": 1,
