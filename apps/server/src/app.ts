@@ -46,14 +46,12 @@ import {
   valida,
 } from '@broto/motor'
 import {
-  type AcaoCanal,
   type Agente,
   type AjustesSso,
   type Aprovacao,
   type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
   type Aviso,
-  agentesVisiveis,
   aparenciaAutomatica,
   aprovaSoNoApp,
   argsSemSegredo,
@@ -65,7 +63,6 @@ import {
   CORES_BROTO,
   type Conexao,
   type ContaIa,
-  type ContextoPermissao,
   type Conversa,
   cabecalhoInvalido,
   caminhoDoClaudeCode,
@@ -85,13 +82,10 @@ import {
   descreveQuandoGithub,
   destinoDoPedido,
   EMOJIS_DE_REACAO,
-  type Entrega,
-  type Evento,
   type EventoAgenda,
   type EventoGithub,
   EXPRESSOES_BROTO,
   type Execucao,
-  escopoDe,
   expressaoAutomatica,
   filtraPassos,
   GRUPOS_FERRAMENTAS,
@@ -115,7 +109,6 @@ import {
   MODELOS_REUNIAO,
   MODELOS_VOZ_LOCAIS,
   type ModeloReuniao,
-  type Mudanca,
   marcadosNoTexto,
   montaCaixa,
   montaLaco,
@@ -133,8 +126,6 @@ import {
   pareceTexto,
   permissoesDe,
   podeAprovar,
-  podeFalar,
-  podeNoCanal,
   podeReduzir,
   quandoGithub,
   quemRespondeSemMarca,
@@ -149,7 +140,6 @@ import {
   type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
-  setoresVisiveis,
   simboloDeWorkspaceValido,
   somaUsoPorPessoa,
   TENTATIVAS_DO_TRECHO,
@@ -187,14 +177,7 @@ import {
   passoTotp,
   pessoaDoPedido,
 } from './auth'
-import {
-  aprovacaoPara,
-  avisoVisivel,
-  entregaVisivel,
-  execucaoPara,
-  MUDA_VISAO,
-  type VisaoDoAviso,
-} from './avisoVisivel'
+import { avisoVisivel, entregaVisivel, MUDA_VISAO, type VisaoDoAviso } from './avisoVisivel'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
@@ -214,6 +197,8 @@ import {
 import { Central } from './eventos'
 import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
+import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
+import { criaPermissoes } from './http/permissoes'
 import { aplica, cerebroDosImportados, contagem, planeja } from './importaTime'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
@@ -280,10 +265,6 @@ import { VigiaGithub } from './vigiaGithub'
 import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
 import { lePcm, VozLocal } from './vozLocal'
 import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
-
-type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
-/** o que as conferências de permissão leem do pedido: dá para montar fora de um pedido (agendadas) */
-type ComQuem = Pick<Context<{ Variables: Vars }>, 'get'>
 
 export interface Dependencias {
   config: Config
@@ -352,26 +333,6 @@ const SEGREDOS = [
   'SEARXNG_URL',
 ] as const
 
-/** Lê o corpo e valida; em erro devolve 400 com a mensagem do zod. */
-async function corpo<T extends z.ZodType>(
-  c: { req: { json: () => Promise<unknown> } },
-  esquema: T,
-): Promise<z.infer<T>> {
-  const bruto = await c.req.json().catch(() => ({}))
-  const r = esquema.safeParse(bruto)
-  if (!r.success) throw new ErroPedido(400, z.prettifyError(r.error))
-  return r.data
-}
-
-/**
- * Login só com corpo JSON: um formulário de outro site só consegue mandar text/plain,
- * form-urlencoded ou multipart sem pré-voo, e assim logaria a vítima numa conta alheia (login CSRF).
- */
-function exigeJson(c: { req: { header: (n: string) => string | undefined } }) {
-  const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase()
-  if (tipo !== 'application/json') throw new ErroPedido(415, 'Envie o corpo como application/json.')
-}
-
 /** Nome de arquivo seguro para guardar e mostrar: sem pasta, sem controle, até 120 caracteres. */
 export function nomeDeAnexo(bruto: string) {
   const base = bruto.split(/[\\/]/).pop() ?? ''
@@ -407,15 +368,6 @@ export function tipoDeAnexo(dito: string, nome: string) {
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   }
   return porExt[ext] ?? 'application/octet-stream'
-}
-
-class ErroPedido extends Error {
-  constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 415 | 502,
-    msg: string,
-  ) {
-    super(msg)
-  }
 }
 
 const nome = z.string().trim().min(1).max(80)
@@ -2034,7 +1986,7 @@ export function criaApp(d: Dependencias) {
 
   app.post('/api/gatilho/:token', async (c) => {
     const r = db.rotinaPorToken(c.req.param('token'))
-    if (!r || !r.ativa) throw new ErroPedido(404, 'Gatilho não encontrado.')
+    if (!r?.ativa) throw new ErroPedido(404, 'Gatilho não encontrado.')
     const texto = (await c.req.text().catch(() => '')).slice(0, 8000)
     // quem reenvia a mesma entrega (GitHub, Stripe, filas) manda o mesmo id: roda uma vez só
     const entrega =
@@ -2193,63 +2145,25 @@ export function criaApp(d: Dependencias) {
     await next()
   })
 
-  /** O que a pessoa pode neste workspace: cargo base, cargos do time e o "Todos". */
-  const contextoDe = (ws: Workspace, pessoaId: Id): ContextoPermissao => {
-    const m = db.membro(ws.id, pessoaId)
-    return {
-      cargo: m?.cargo ?? 'membro',
-      cargos: m?.cargos ?? [],
-      todos: ws.ajustes.permissoesTodos,
-      cargosTime: db.cargosTime(ws.id),
-    }
-  }
-  const contexto = (c: ComQuem) => contextoDe(c.get('workspace'), c.get('pessoa').id)
-
-  /**
-   * Para cortar execuções e pedidos de conversas alheias (#662): participa da conversa? decide os
-   * pedidos do agente? A mesma regra no /eventos e nas rotas.
-   */
-  const leitorDe = (ws: Workspace, pessoaId: Id, perms: Set<Permissao>) => {
-    const conversas = new Map<Id, boolean | null>()
-    const participa = (id: Id) => {
-      if (!conversas.has(id)) {
-        const conv = db.conversa(id)
-        conversas.set(
-          id,
-          !conv || conv.workspaceId !== ws.id
-            ? null
-            : db.participantes(id).some((x) => x.tipo === 'pessoa' && x.id === pessoaId),
-        )
-      }
-      return conversas.get(id) ?? null
-    }
-    const setores = db.setores(ws.id)
-    const decide = (agenteId: Id) => {
-      const a = db.agente(agenteId)
-      return a ? podeAprovar(pessoaId, a, setores, perms) : perms.has('agentes.aprovar')
-    }
-    return {
-      participa,
-      decide,
-      execucao: (e: Execucao) => execucaoPara(e, participa),
-      /** Pode parar ou ver o trabalho inteiro? De conversa alheia, só quem decide os pedidos (#662, #675). */
-      trabalho: (e: Execucao) => !e.conversaId || participa(e.conversaId) === true || decide(e.agenteId),
-      aprovacao: (ap: Aprovacao) => aprovacaoPara(ap, participa, decide),
-    }
-  }
-  const leitor = (c: Context<{ Variables: Vars }>) =>
-    leitorDe(c.get('workspace'), c.get('pessoa').id, permissoes(c))
-  /** undefined quando a execução foi apagada: a entrega fica só para quem decide (#675). */
-  const conversaDaExecucao = (id: Id) => {
-    const ex = db.execucao(id)
-    return ex ? (ex.conversaId ?? null) : undefined
-  }
-  /** Entregas que esta pessoa vê: agente no escopo e, se vieram de uma conversa, a conversa dela (#675). */
-  const entregasPara = (c: Context<{ Variables: Vars }>) => {
-    const v = visao(c)
-    const l = leitor(c)
-    return (e: Entrega) => entregaVisivel(e, { ve: v.ve, decide: l.decide }, l.participa, conversaDaExecucao)
-  }
+  const permissoesDoPedido = criaPermissoes({ db, avisa })
+  const {
+    contextoDe,
+    leitorDe,
+    leitor,
+    conversaDaExecucao,
+    entregasPara,
+    permissoes,
+    visaoDe,
+    visao,
+    doEscopo,
+    notasDoEscopo,
+    eventoNoEscopo,
+    registraMudancaDaTela,
+    exige,
+    exigeGerencia,
+    exigeNoCanal,
+    exigeFalar,
+  } = permissoesDoPedido
 
   /** Os pedidos de ok que esta pessoa decide (responsável, setor ou permissão). */
   const pedidosDe = (ws: Workspace, pessoaId: Id) => {
@@ -2303,117 +2217,6 @@ export function criaApp(d: Dependencias) {
         throw new ErroPedido(409, 'Assim um agente acabaria respondendo a si mesmo.')
     }
   }
-  const permissoes = (c: Context<{ Variables: Vars }>) => permissoesDe(contexto(c))
-
-  /** O que esta pessoa vê: escopo, setores e agentes (os da conversa dela sempre entram). */
-  const visaoDe = (ws: Workspace, pessoaId: Id) => {
-    const m = db.membro(ws.id, pessoaId)
-    const q = {
-      pessoaId,
-      escopo: m?.escopo ?? null,
-      setores: m?.setores ?? [],
-      permissoes: permissoesDe(contextoDe(ws, pessoaId)),
-    }
-    const escopo = escopoDe(q, ws.ajustes.visibilidade)
-    const setores = db.setores(ws.id)
-    if (escopo === 'tudo') return { escopo, setores, agentes: db.agentes(ws.id), ve: (_id: Id) => true }
-    const nasConversas = db.agentesDasConversasDe(ws.id, pessoaId)
-    const agentes = agentesVisiveis(q, ws.ajustes.visibilidade, db.agentes(ws.id), setores, {
-      principalId: ws.ajustes.principalId,
-      nasConversas,
-    })
-    const ids = new Set(agentes.map((a) => a.id))
-    return {
-      escopo,
-      setores: setoresVisiveis(q, ws.ajustes.visibilidade, setores),
-      agentes,
-      ve: (id: Id) => ids.has(id),
-    }
-  }
-  const visao = (c: Context<{ Variables: Vars }>) => visaoDe(c.get('workspace'), c.get('pessoa').id)
-  /**
-   * Corta uma lista pelo escopo da pessoa: fica o que é de um agente que ela vê, ou de nenhum
-   * agente (uma tarefa só de pessoas, uma habilidade do time todo).
-   */
-  const doEscopo = <T>(c: Context<{ Variables: Vars }>, lista: T[], agenteDe: (x: T) => Id | null) => {
-    const v = visao(c)
-    if (v.escopo === 'tudo') return lista
-    return lista.filter((x) => {
-      const id = agenteDe(x)
-      return id === null || v.ve(id)
-    })
-  }
-  /** Notas do cérebro: as de setor só para quem vê o setor. */
-  const notasDoEscopo = <T extends { setorId: Id | null }>(c: Context<{ Variables: Vars }>, lista: T[]) => {
-    const v = visao(c)
-    if (v.escopo === 'tudo') return lista
-    const meus = new Set(v.setores.map((s) => s.id))
-    return lista.filter((n) => !n.setorId || meus.has(n.setorId))
-  }
-  /**
-   * Auditoria no escopo: o que a própria pessoa fez e o que envolve um agente que ela vê (quem
-   * agiu, o agente citado nos dados, o dono da execução ou da rotina).
-   */
-  const eventoNoEscopo = (c: Context<{ Variables: Vars }>) => {
-    const v = visao(c)
-    const eu = c.get('pessoa').id
-    if (v.escopo === 'tudo') return (_e: Evento) => true
-    return (e: Evento) => {
-      if (e.atorTipo === 'pessoa' && e.atorId === eu) return true
-      if (e.atorTipo === 'agente' && e.atorId) return v.ve(e.atorId)
-      const d = e.dados as Record<string, unknown>
-      const ids = [d.agenteId, d.para, d.de].filter((x): x is string => typeof x === 'string')
-      if (typeof d.execucaoId === 'string') {
-        const x = db.execucao(d.execucaoId)
-        if (x) ids.push(x.agenteId)
-      }
-      if (typeof d.rotinaId === 'string') {
-        const r = db.rotina(d.rotinaId)
-        if (r) ids.push(r.agenteId)
-      }
-      return ids.some((id) => v.ve(id))
-    }
-  }
-  /** Uma mudança feita por uma pessoa na tela entra no mesmo histórico que as do braço direito. */
-  const registraMudancaDaTela = (
-    c: Context<{ Variables: Vars }>,
-    d: Pick<Mudanca, 'alvoTipo' | 'alvoId' | 'alvoNome' | 'acao' | 'antes' | 'depois'>,
-  ) => {
-    const m = db.registraMudanca({
-      ...d,
-      workspaceId: c.get('workspace').id,
-      autorTipo: 'pessoa',
-      autorId: c.get('pessoa').id,
-      emNomeDe: c.get('pessoa').id,
-      execucaoId: null,
-      propostaId: null,
-      motivo: '',
-    })
-    avisa(m.workspaceId, { tipo: 'mudanca', mudanca: m })
-  }
-  const exige = (c: Context<{ Variables: Vars }>, p: Permissao) => {
-    if (!permissoes(c).has(p)) {
-      const nome = PERMISSOES.find((x) => x.id === p)?.titulo.toLowerCase() ?? p
-      throw new ErroPedido(403, `Seu cargo não deixa ${nome}. Peça a quem cuida do time.`)
-    }
-  }
-  /** Mudar um agente: quem cuida dele ou quem pode editar qualquer um. */
-  const exigeGerencia = (c: Context<{ Variables: Vars }>, a: Agente | null) => {
-    if (!a) return
-    if (!gerenciaAgente(c.get('pessoa').id, a, permissoes(c)))
-      throw new ErroPedido(403, `Só quem cuida de ${a.nome} (ou pode editar qualquer agente) muda isso.`)
-  }
-  const exigeNoCanal = (c: ComQuem, conv: Conversa, acao: AcaoCanal) => {
-    if (conv.tipo !== 'canal') return
-    if (!podeNoCanal(acao, c.get('pessoa').id, contexto(c), conv.permissoes ?? []).pode) {
-      const t = { enviar: 'mandar mensagens', chamar: 'chamar agentes', gerenciar: 'mudar este canal' }[acao]
-      throw new ErroPedido(403, `Você não pode ${t} em #${conv.nome}.`)
-    }
-  }
-  const exigeFalar = (c: ComQuem, a: Agente) => {
-    if (!podeFalar(c.get('pessoa').id, a, contexto(c)))
-      throw new ErroPedido(403, `Você não está entre quem pode falar com ${a.nome}. Peça a quem cuida dele.`)
-  }
   // prévia de um link nas mensagens: o servidor lê o <head> da página, sem rede interna (ADR 0063)
   const previas =
     d.previas ??
@@ -2427,11 +2230,6 @@ export function criaApp(d: Dependencias) {
     c.header('cache-control', 'private, max-age=3600')
     return c.json({ previa })
   })
-
-  const doWs = <T extends { workspaceId: Id }>(x: T | null, ws: Workspace): T => {
-    if (!x || x.workspaceId !== ws.id) throw new ErroPedido(404, 'Não encontrado.')
-    return x
-  }
 
   w.get('/', (c) => {
     const ws = c.get('workspace')
@@ -3942,7 +3740,7 @@ export function criaApp(d: Dependencias) {
   const fechaEnquete = (m: Mensagem) => {
     const i = m.partes.findIndex((x) => x.tipo === 'enquete')
     const e = m.partes[i]
-    if (!e || e.tipo !== 'enquete' || e.fechada) return
+    if (e?.tipo !== 'enquete' || e.fechada) return
     const partes = m.partes.map((x, j) => (j === i ? { ...e, fechada: true } : x))
     const nova = db.atualizaMensagem(m.id, { partes }) as Mensagem
     const conv = db.conversa(m.conversaId)
@@ -4001,7 +3799,7 @@ export function criaApp(d: Dependencias) {
     const conv = conversaVisivel(c, m.conversaId)
     const i = m.partes.findIndex((x) => x.tipo === 'enquete')
     const e = m.partes[i]
-    if (!e || e.tipo !== 'enquete') throw new ErroPedido(404, 'Esta mensagem não tem enquete.')
+    if (e?.tipo !== 'enquete') throw new ErroPedido(404, 'Esta mensagem não tem enquete.')
     if (e.fechada || e.fechaEm <= Date.now()) throw new ErroPedido(409, 'A enquete já fechou.')
     if (!db.participantes(conv.id).some((x) => x.tipo === 'pessoa' && x.id === p.id))
       throw new ErroPedido(403, 'Só quem está na conversa vota.')
@@ -5146,8 +4944,7 @@ export function criaApp(d: Dependencias) {
     let voz: { anexo: Id; duracaoMs: number; transcrita: boolean } | null = null
     if (b.voz) {
       const audio = anexos.find((a) => a.id === b.voz?.anexo)
-      if (!audio || !audio.mime.startsWith('audio/'))
-        throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
+      if (!audio?.mime.startsWith('audio/')) throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
       // a tela já transcreveu pelo ditado (o modelo local só lê WAV); senão, o servidor tenta
       let dito: string | null = b.voz.transcricao?.trim() || null
       if (!dito) {
@@ -6867,7 +6664,7 @@ export function criaApp(d: Dependencias) {
         for (let j = 0; j < 30; j++) {
           await Bun.sleep(20_000)
           const agora = db.maquina(maquinaId)
-          if (!agora || agora.estado !== 'nova') return
+          if (agora?.estado !== 'nova') return
         }
         return falhouNaNuvem(
           ws,
@@ -6885,7 +6682,7 @@ export function criaApp(d: Dependencias) {
   /** A VPS não chegou ao fim: a máquina sai de "criando" e mostra o porquê. */
   const falhouNaNuvem = (ws: Id, maquinaId: Id, erro: string) => {
     const m = db.maquina(maquinaId)
-    if (!m || m.estado !== 'nova') return
+    if (m?.estado !== 'nova') return
     const nova = db.atualizaMaquina(m.id, { estado: 'erro', erro })
     if (nova) avisa(ws, { tipo: 'maquina', maquina: nova })
   }
