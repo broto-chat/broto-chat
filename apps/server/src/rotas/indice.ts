@@ -17,6 +17,7 @@ import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
+import { rotas as time } from './time'
 import { rotas as uso } from './uso'
 import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
@@ -41,6 +42,7 @@ export const AREAS: Area[] = [
   push,
   tarefas,
   telegram,
+  time,
   uso,
   voz,
   wiki,
