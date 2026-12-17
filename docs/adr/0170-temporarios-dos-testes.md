@@ -26,6 +26,10 @@ temporário chegou a 4,9 GB e os portões caíram com o disco cheio.
    com exemplos. Entrou sem casos na catraca.
 4. **O Chrome do explorador e da pilotagem** é encerrado e esperado antes de o perfil ser apagado, e
    o perfil some também quando o Chrome não chega a abrir. `fecha()` passou a ser assíncrono.
+5. **Teste não lê o disco da máquina.** A trava de disco do servidor (ADR 0148) só mede o espaço pela
+   dependência `disco` de `criaApp`, e só o `main.ts` passa a leitura de verdade. Sem ela, nada trava
+   por disco. Antes, com menos de 2 GB livres no Mac, uns 200 testes do servidor recebiam 507. O teste
+   da trava injeta disco cheio e disco livre, e confere que sem a leitura o servidor não trava.
 
 ## Consequências
 
