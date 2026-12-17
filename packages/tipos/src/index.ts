@@ -17,6 +17,7 @@ import {
   type QuemFala,
   type Setor,
 } from './equipe'
+import type { Acesso } from './ferramentas'
 import type { Mudanca, Proposta } from './gestao'
 import type { Id } from './id'
 import type { Esforco, PrecosDoWorkspace, Provedor } from './provedores'
@@ -220,9 +221,6 @@ export const ESTADO_BROTO: Record<EstadoAgente, string> = {
   falhou: 'falhou',
   dormindo: 'dormindo',
 }
-
-/** Nível de acesso a uma ferramenta, igual para todas: sem acesso, ler, ler e escrever. */
-export type Acesso = 'nenhum' | 'ler' | 'escrever'
 
 export interface Agente {
   id: Id
@@ -1111,84 +1109,6 @@ export type Aviso =
   /** o escopo de um agente nesta conversa mudou (a tela relê; o aviso não leva o escopo) */
   | { tipo: 'escopo'; conversaId: Id; agenteId: Id }
 
-/** Grupos de ferramentas e o acesso padrão de um agente novo. */
-export const GRUPOS_FERRAMENTAS: { id: string; nome: string; descricao: string; padrao: Acesso }[] = [
-  {
-    id: 'arquivos',
-    nome: 'Arquivos do computador',
-    descricao: 'Pasta própria do agente na sua máquina',
-    padrao: 'escrever',
-  },
-  { id: 'comandos', nome: 'Terminal', descricao: 'Rodar comandos na pasta do agente', padrao: 'nenhum' },
-  { id: 'web', nome: 'Internet', descricao: 'Abrir páginas e chamar APIs públicas', padrao: 'ler' },
-  {
-    id: 'tarefas',
-    nome: 'Tarefas e rotinas',
-    descricao: 'Criar tarefas e marcar retornos',
-    padrao: 'escrever',
-  },
-  {
-    id: 'memoria',
-    nome: 'Memória',
-    descricao: 'Lembrar preferências e fatos entre conversas',
-    padrao: 'escrever',
-  },
-  {
-    id: 'computador',
-    nome: 'Computador e navegador',
-    descricao: 'Ver a tela da máquina do agente, usar mouse, teclado e o navegador dela',
-    padrao: 'escrever',
-  },
-  {
-    id: 'cofre',
-    nome: 'Cofre',
-    descricao:
-      'Ler: ver os nomes, pedir um login ou chave a você e digitar os que recebeu, sem ver os valores. Escrever: também usar as chaves nos comandos',
-    padrao: 'ler',
-  },
-  {
-    id: 'wiki',
-    nome: 'Wiki do time',
-    descricao: 'Ler e escrever as páginas que todo o time consulta',
-    padrao: 'escrever',
-  },
-  {
-    id: 'conversas',
-    nome: 'Conversas',
-    descricao: 'Escrever em canais e chamar outros agentes',
-    padrao: 'escrever',
-  },
-  {
-    id: 'gestao',
-    nome: 'Gestão do time',
-    descricao:
-      'Ler: ver todos os agentes, ajustes e o histórico. Escrever: criar e mudar agentes, ajustes e rotinas, sempre com o limite de quem pediu',
-    padrao: 'nenhum',
-  },
-]
-
-/** Grupos que só existem por escolha: ficam fora do padrão de um agente novo. */
-const SO_POR_ESCOLHA = new Set(['gestao'])
-
-export const ACESSOS_PADRAO: Record<string, Acesso> = Object.fromEntries(
-  GRUPOS_FERRAMENTAS.filter((g) => !SO_POR_ESCOLHA.has(g.id)).map((g) => [g.id, g.padrao]),
-)
-
-/**
- * O acesso que vale num grupo. A gestão do time é do agente principal (o braço direito) sem
- * precisar marcar nada; nos outros, só se alguém der.
- */
-export function acessoEfetivo(
-  agente: Pick<Agente, 'id' | 'acessos'>,
-  grupo: string,
-  principalId: Id | null,
-): Acesso {
-  const definido = agente.acessos[grupo]
-  if (definido) return definido
-  if (grupo === 'gestao') return agente.id === principalId ? 'escrever' : 'nenhum'
-  return GRUPOS_FERRAMENTAS.find((g) => g.id === grupo)?.padrao ?? 'nenhum'
-}
-
 /** Habilidades prontas: as três primeiras entram em todo workspace novo; as outras ficam na Loja. */
 export const HABILIDADES_PRONTAS: Pick<Habilidade, 'nome' | 'titulo' | 'descricao' | 'instrucao'>[] = [
   {
@@ -1248,6 +1168,7 @@ export * from './computador'
 export * from './conversaMarkdown'
 export * from './equipe'
 export * from './escopoConversa'
+export * from './ferramentas'
 export * from './fluxos'
 export * from './gestao'
 export * from './gravacao'

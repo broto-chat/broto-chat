@@ -4,9 +4,10 @@
  * aprovação (#166) e nunca vai além do acesso do agente.
  */
 
+import type { Acesso } from './ferramentas'
+import { acessoEfetivo, GRUPOS_FERRAMENTAS } from './ferramentas'
 import type { Id } from './id'
-import type { Acesso, Agente } from './index'
-import { acessoEfetivo, GRUPOS_FERRAMENTAS } from './index'
+import type { Agente } from './index'
 
 const ORDEM: Record<Acesso, number> = { nenhum: 0, ler: 1, escrever: 2 }
 
