@@ -2,11 +2,13 @@ import type { Funcao, RotaDaFuncao } from '../funcao'
 import { Trabalho } from './Trabalho'
 
 const tela: RotaDaFuncao['tela'] = (p) => (
-  <Trabalho aba={p.aba === 'rotinas' || p.aba === 'operacao' ? p.aba : 'tarefas'} />
+  <Trabalho
+    aba={['rotinas', 'operacao', 'organizacao'].includes(p.aba ?? '') ? (p.aba as string) : 'tarefas'}
+  />
 )
 
 export const funcao: Funcao = {
-  ids: ['trabalho-tarefas', 'trabalho-rotinas', 'trabalho-operacao'],
+  ids: ['trabalho-tarefas', 'trabalho-rotinas', 'trabalho-operacao', 'trabalho-organizacao'],
   paginas: [{ nome: 'trabalho', prefixos: ['/trabalho'] }],
   rotas: [
     { padrao: '/trabalho', tela },

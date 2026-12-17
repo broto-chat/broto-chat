@@ -15,13 +15,16 @@ import { Modal } from '../../primitivas/Modal'
 import { opcoesAgentes } from '../../primitivas/opcoes'
 import { PaginaComAbas } from '../../primitivas/Pagina'
 import { Operacao } from './Operacao'
+import { Organizacao } from './Organizacao'
 import { Provas } from './Provas'
+import { diaDoInput, textoPrazo } from './prazoDaTarefa'
 import { fraseDoAviso } from './rotinaAviso'
 
 const ABAS: [string, string][] = [
   ['tarefas', 'Tarefas'],
   ['rotinas', 'Rotinas'],
   ['operacao', 'Operação'],
+  ['organizacao', 'Organização'],
 ]
 
 export function Trabalho({ aba }: { aba: string }) {
@@ -35,12 +38,14 @@ export function Trabalho({ aba }: { aba: string }) {
       abas={ABAS.map(([k, r]) => ({
         chave: k,
         rotulo: r,
-        icone: k === 'tarefas' ? 'trabalho' : k === 'rotinas' ? 'relogio' : 'grade',
+        icone:
+          k === 'tarefas' ? 'trabalho' : k === 'rotinas' ? 'relogio' : k === 'organizacao' ? 'ok' : 'grade',
       }))}
     >
       {aba === 'tarefas' && <Tarefas />}
       {aba === 'rotinas' && <Rotinas />}
       {aba === 'operacao' && <Operacao />}
+      {aba === 'organizacao' && <Organizacao />}
     </PaginaComAbas>
   )
 }
@@ -52,24 +57,6 @@ const COLUNAS: [EstadoTarefa, string][] = [
   ['feita', 'Feito'],
 ]
 
-function textoPrazo(prazo: number) {
-  const hoje = new Date().setHours(0, 0, 0, 0)
-  const dias = Math.round((new Date(prazo).setHours(0, 0, 0, 0) - hoje) / 86_400_000)
-  if (dias < 0) return { texto: `atrasada ${-dias} ${dias === -1 ? 'dia' : 'dias'}`, papel: 'erro' }
-  if (dias === 0) return { texto: 'hoje', papel: 'atencao' }
-  if (dias === 1) return { texto: 'amanhã', papel: 'atencao' }
-  return {
-    texto: new Date(prazo)
-      .toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })
-      .replace(/\./g, ''),
-    papel: 'neutro',
-  }
-}
-const diaDoInput = (t: number | null) => {
-  if (!t) return ''
-  const d = new Date(t)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 const PESO: Record<Tarefa['prioridade'], number> = { alta: 0, normal: 1, baixa: 2 }
 
 function Tarefas() {

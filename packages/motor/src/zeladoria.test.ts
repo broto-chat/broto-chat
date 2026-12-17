@@ -7,16 +7,21 @@ import { type Agente, decisaoDaResposta, OPCOES_ZELADORIA, type Tarefa } from '@
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { type Contexto, disponiveis, FERRAMENTAS, pastaDoAgente } from './ferramentas'
 import {
+  COMANDO_APAGAR_PASTA,
   type CopiaNaPasta,
   comandoGuardarERemover,
   comandoRemover,
   destinoDaCopia,
+  leArrumacao,
   leCopias,
+  leEspaco,
   PARADA_APOS_MS,
   PRAZO_DO_AGENTE_MS,
   prefixoDaCopia,
   problemaDaTarefa,
+  ROTEIRO_ARRUMA,
   ROTEIRO_COPIAS,
+  ROTEIRO_ESPACO,
   ZELAR_A_CADA_MS,
 } from './zeladoria'
 import { aplicaDecisao, Zeladoria } from './zeladoriaMotor'
@@ -106,6 +111,15 @@ describe('destinoDaCopia', () => {
     expect(destinoDaCopia(copia(), acabou, { estado: 'feita', arquivada: false }, agora)).toBe('remover')
   })
 
+  test('tarefa completa com trabalho solto: guarda num commit e sai, sem perguntar', () => {
+    expect(destinoDaCopia(copia({ sujos: 2 }), acabou, { estado: 'feita', arquivada: false }, agora)).toBe(
+      'guardar',
+    )
+    expect(destinoDaCopia(copia({ semPush: 1 }), acabou, { estado: 'a_fazer', arquivada: true }, agora)).toBe(
+      'guardar',
+    )
+  })
+
   test('acabou com mudança sem commit ou commit sem push: pendente, nunca sai sozinha', () => {
     expect(destinoDaCopia(copia({ sujos: 3 }), acabou, null, agora)).toBe('pendente')
     expect(destinoDaCopia(copia({ semPush: 1 }), acabou, null, agora)).toBe('pendente')
@@ -192,14 +206,18 @@ function cena() {
   const comandos: string[] = []
   let relogio = Date.now()
   let saidaRoteiro = ''
+  const espacos = new Map<string, string>()
+  const postadas: { conversaId: string; agenteId: string; texto: string }[] = []
   const z = new Zeladoria({
     db,
     recebe: (d) => eventos.push(d),
     direta: (_w, pessoaId, agente) => ({ id: `dm:${pessoaId}:${agente.id}` }),
-    roda: async (_a, comando) => {
+    roda: async (a, comando) => {
       comandos.push(comando)
+      if (comando === ROTEIRO_ESPACO) return { codigo: 0, saida: espacos.get(a.id) ?? '' }
       return { codigo: 0, saida: comando === ROTEIRO_COPIAS ? saidaRoteiro : '' }
     },
+    posta: (conversaId, agente, texto) => postadas.push({ conversaId, agenteId: agente.id, texto }),
     agora: () => relogio,
   })
   return {
@@ -212,6 +230,10 @@ function cena() {
     z,
     eventos,
     comandos,
+    postadas,
+    espaco: (agenteId: string, kb: { trabalhos?: number; pasta: number; livre: number; total: number }) => {
+      espacos.set(agenteId, `ESPACO\t${kb.trabalhos ?? 0}\t${kb.pasta}\t0\t${kb.livre}\t${kb.total}`)
+    },
     avanca: (ms: number) => {
       relogio += ms
     },
@@ -320,7 +342,7 @@ describe('Zeladoria', () => {
     const x = cena()
     x.db.atualizaAgente(x.teo.id, { acessos: { comandos: 'nenhum' } })
     await x.z.zela(x.w.id)
-    expect(x.comandos).toEqual([])
+    expect(x.comandos.filter((c) => c === ROTEIRO_COPIAS)).toEqual([])
   })
 
   test('descontinuar uma cópia guarda num commit e tira a pasta na passada seguinte', async () => {
@@ -341,7 +363,9 @@ describe('Zeladoria', () => {
     })
     const r = await x.z.zela(x.w.id)
     expect(r?.guardadas).toEqual([pasta])
-    expect(x.comandos.at(-1)).toContain("commit -q --no-verify -m 'wip: guardado pela zeladoria'")
+    expect(
+      x.comandos.some((c) => c.includes("commit -q --no-verify -m 'wip: guardado pela zeladoria'")),
+    ).toBe(true)
     expect(x.tab.achado(a.id)?.estado).toBe('resolvido')
   })
 })
@@ -578,10 +602,33 @@ describe('roteiro na pasta de verdade', () => {
       expect(existsSync(join(pasta, 'trabalhos', 'bbbb2222-feat-suja'))).toBe(false)
       expect(git(espelho, 'show', 'feat/suja:b.txt')).toBe('b')
       expect(git(espelho, 'log', '-1', '--format=%s', 'feat/suja')).toBe('wip: guardado pela zeladoria')
+
+      const morto = join(pasta, 'compartilhada', 'repos', 'morto')
+      mkdirSync(morto, { recursive: true })
+      git(morto, 'init', '-q', '-b', 'main')
+      writeFileSync(join(morto, 'm.txt'), 'm')
+      git(morto, 'add', '.')
+      git(morto, 'commit', '-q', '-m', 'm')
+      git(morto, 'remote', 'add', 'origin', remoto)
+      git(morto, 'push', '-q', 'origin', 'main:morto')
+      git(morto, 'branch', '-q', '-u', 'origin/morto')
+      git(morto, 'update-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/morto')
+      for (const f of ['HEAD', 'index', 'FETCH_HEAD']) {
+        const alvo = join(morto, '.git', f)
+        if (!existsSync(alvo)) writeFileSync(alvo, '')
+        Bun.spawnSync(['touch', '-t', '202001010000', alvo])
+      }
+
+      const arrumou = leArrumacao((await roda(teo, ROTEIRO_ARRUMA))?.saida ?? '')
+      expect(arrumou.ramos).toEqual(['app:feat/limpa'])
+      expect(arrumou.clones.map((c) => c.pasta)).toEqual(['compartilhada/repos/morto'])
+      expect(existsSync(morto)).toBe(false)
+      expect(existsSync(espelho)).toBe(true)
+      expect(git(espelho, 'branch', '--list', 'feat/suja')).toContain('feat/suja')
     } finally {
       rmSync(dataDir, { recursive: true, force: true })
     }
-  })
+  }, 30_000)
 })
 
 test('quem criou a tarefa e saiu do time não recebe a pergunta: vai para quem cuida do zelador', async () => {
@@ -593,4 +640,122 @@ test('quem criou a tarefa e saiu do time não recebe a pergunta: vai para quem c
   x.avanca(4 * DIA)
   await x.z.zela(x.w.id)
   expect(x.eventos.at(-1)?.pessoaId).toBe(x.rita.id)
+})
+
+describe('armazenamento, cérebro e pastas de arquivados', () => {
+  const GB = 1024 * 1024
+
+  test('lê a medição do roteiro de espaço', () => {
+    expect(leEspaco('ESPACO\t10\t200\t30\t4000\t9000')).toEqual({
+      trabalhosKb: 10,
+      pastaKb: 200,
+      compartilhadaKb: 30,
+      livreKb: 4000,
+      totalKb: 9000,
+    })
+    expect(leEspaco('nada')).toBeNull()
+  })
+
+  test('o roteiro de espaço só mede', () => {
+    expect(ROTEIRO_ESPACO).not.toMatch(/\brm\b|worktree|-delete/)
+  })
+
+  test('mede cada pasta no máximo a cada 6 horas', async () => {
+    const x = cena()
+    x.espaco(x.teo.id, { pasta: 100, livre: 100 * GB, total: 200 * GB })
+    await x.z.zela(x.w.id)
+    expect(x.tab.medicao(x.teo.id)?.pastaKb).toBe(100)
+    const antes = x.comandos.filter((c) => c === ROTEIRO_ESPACO).length
+    x.avanca(HORA)
+    await x.z.zela(x.w.id)
+    const depois = x.comandos.filter((c) => c === ROTEIRO_ESPACO).length
+    expect(depois - antes).toBe(2)
+  })
+
+  test('disco apertado vira um aviso por dia para quem cuida, com o que mais ocupa', async () => {
+    const x = cena()
+    x.espaco(x.teo.id, { trabalhos: 3 * GB, pasta: 8 * GB, livre: 2 * GB, total: 100 * GB })
+    const r = await x.z.zela(x.w.id)
+    expect(r?.avisos).toBe(1)
+    expect(x.postadas[0]?.texto).toContain('este servidor está com 2,0 GB livres (2%)')
+    expect(x.postadas[0]?.texto).toContain('Teo, 8,0 GB (3,0 GB em cópias de trabalho)')
+    expect(x.postadas[0]?.conversaId).toContain(`dm:${x.rita.id}:`)
+    x.avanca(HORA)
+    await x.z.zela(x.w.id)
+    expect(x.postadas).toHaveLength(1)
+    x.espaco(x.teo.id, { pasta: GB, livre: 60 * GB, total: 100 * GB })
+    x.avanca(7 * HORA)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, 'disco:servidor')?.estado).toBe('resolvido')
+  })
+
+  test('cérebro com nota vazia recebe um aviso por semana', async () => {
+    const x = cena()
+    x.db.criaPagina({
+      workspaceId: x.w.id,
+      slug: 'vazia',
+      titulo: 'Vazia',
+      corpo: '',
+      autorTipo: 'pessoa',
+      autorId: x.rita.id,
+    })
+    await x.z.zela(x.w.id)
+    expect(x.postadas.at(-1)?.texto).toContain('1 nota(s) vazia(s)')
+    x.avanca(2 * DIA)
+    await x.z.zela(x.w.id)
+    expect(x.postadas.filter((p) => p.texto.includes('cérebro'))).toHaveLength(1)
+  })
+
+  test('pasta de agente arquivado há um mês: o zelador pergunta, e descontinuar apaga', async () => {
+    const x = cena()
+    const velho = x.db.criaAgente(x.w.id, {
+      nome: 'Rui',
+      funcao: '',
+      cor: 'ouro',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: x.rita.id,
+    })
+    x.db.atualizaAgente(velho.id, { arquivado: true, estado: 'dormindo' })
+    x.espaco(velho.id, { pasta: 2 * GB, livre: 100 * GB, total: 200 * GB })
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `pasta:${velho.id}`)).toBeNull()
+
+    x.avanca(31 * DIA)
+    await x.z.zela(x.w.id)
+    const a = x.tab.porChave(x.w.id, `pasta:${velho.id}`)
+    expect(a?.estado).toBe('perguntado')
+    expect(a?.pergunta).toContain('Rui foi arquivado há 31 dias e a pasta ainda ocupa 2,0 GB')
+    expect(x.comandos.includes(COMANDO_APAGAR_PASTA)).toBe(false)
+
+    const zeca = x.db.workspace(x.w.id)?.ajustes.zeladoria?.agenteId as string
+    aplicaDecisao({ db: x.db, recebe: () => {} }, a as never, 'descontinuar', {
+      pessoaId: x.rita.id,
+      agenteId: zeca,
+    })
+    const r = await x.z.zela(x.w.id)
+    expect(r?.apagadas).toEqual(['Rui'])
+    expect(x.comandos.includes(COMANDO_APAGAR_PASTA)).toBe(true)
+    expect(x.tab.medicao(velho.id)).toBeNull()
+  })
+
+  test('continuar numa pasta de arquivado mantém por 90 dias', () => {
+    const x = cena()
+    const a = x.tab.abre({
+      workspaceId: x.w.id,
+      tipo: 'pasta_arquivada',
+      chave: 'pasta:x',
+      tarefaId: null,
+      agenteId: x.teo.id,
+      pasta: null,
+      motivo: 'm',
+    })
+    aplicaDecisao({ db: x.db, recebe: () => {}, agora: x.agora }, a, 'continuar', {
+      pessoaId: x.rita.id,
+      agenteId: x.seiva.id,
+    })
+    expect(x.tab.achado(a.id)).toMatchObject({ estado: 'adiado', decisao: 'continuar' })
+    expect((x.tab.achado(a.id)?.ate ?? 0) - x.agora).toBe(90 * DIA)
+  })
 })

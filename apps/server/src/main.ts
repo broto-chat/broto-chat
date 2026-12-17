@@ -106,6 +106,7 @@ const {
   religaMaquinas,
   confereContasIaAntigas,
   telegram,
+  avisa,
 } = criaApp({
   config: c,
   db,
@@ -130,6 +131,10 @@ const zeladoria = new Zeladoria({
   recebe: (d) => motor.recebe(d),
   direta: (workspaceId, pessoaId, agente) => motor.direta(workspaceId, pessoaId, agente),
   roda: rodaNaPastaDoAgente({ db, dataDir: c.DATA_DIR, maquinas }),
+  posta: (conversaId, agente, texto) => {
+    const mensagem = db.criaMensagem({ conversaId, autorTipo: 'agente', autorId: agente.id, texto })
+    avisa(agente.workspaceId, { tipo: 'mensagem', conversaId, mensagem })
+  },
 })
 const relogioDaZeladoria = setInterval(
   () => zeladoria.volta().catch((e) => console.error('zeladoria:', descreveErro(e))),
