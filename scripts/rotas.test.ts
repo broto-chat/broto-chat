@@ -12,3 +12,11 @@ test('a lista pega só as áreas, em ordem alfabética', () => {
   ])
   expect(indiceDasRotas(['cofre', 'wiki'])).toContain('export const AREAS: Area[] = [cofre, wiki]')
 })
+
+test('lista longa sai uma área por linha, como o formatador deixa', () => {
+  const areas = Array.from({ length: 12 }, (_, i) => `areaNumero${i}`)
+  const indice = indiceDasRotas(areas)
+  expect(indice).toContain('export const AREAS: Area[] = [\n  areaNumero0,\n')
+  expect(indice).toContain('  areaNumero11,\n]\n')
+  expect(indice.split('\n').every((l) => l.length <= 110)).toBe(true)
+})

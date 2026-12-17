@@ -10,4 +10,15 @@ import { rotas as uso } from './uso'
 import { rotas as wiki } from './wiki'
 import { rotas as zeladoria } from './zeladoria'
 
-export const AREAS: Area[] = [auditoria, cofre, entregas, erros, preferencias, push, tarefas, uso, wiki, zeladoria]
+export const AREAS: Area[] = [
+  auditoria,
+  cofre,
+  entregas,
+  erros,
+  preferencias,
+  push,
+  tarefas,
+  uso,
+  wiki,
+  zeladoria,
+]
