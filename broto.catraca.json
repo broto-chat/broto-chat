@@ -33,7 +33,7 @@
     "apps/web/src/entrada.css": 2,
     "apps/web/src/equipe.css": 6,
     "apps/web/src/estilo.css": 24,
-    "apps/web/src/molde.css": 58
+    "apps/web/src/molde.css": 57
   },
   "controle-nativo": {
     "apps/web/src/comum/ComQuem.tsx": 3,
@@ -71,7 +71,7 @@
     "apps/web/src/funcoes/biblioteca/cerebro/Leitura.tsx": 1,
     "apps/web/src/funcoes/conversa/Chat.tsx": 2,
     "apps/web/src/funcoes/conversa/ComputadorDoAgente.tsx": 1,
-    "apps/web/src/funcoes/conversa/Conversa.tsx": 2,
+    "apps/web/src/funcoes/conversa/Conversa.tsx": 1,
     "apps/web/src/funcoes/conversa/SeletorFundo.tsx": 1,
     "apps/web/src/funcoes/equipe/Lista.tsx": 1,
     "apps/web/src/funcoes/equipe/Mapa.tsx": 1,
@@ -286,7 +286,7 @@
     "apps/web/src/funcoes/biblioteca/cerebro/Leitura.tsx": 1,
     "apps/web/src/funcoes/conversa/Chat.tsx": 2,
     "apps/web/src/funcoes/conversa/ComputadorDoAgente.tsx": 1,
-    "apps/web/src/funcoes/conversa/Conversa.tsx": 2,
+    "apps/web/src/funcoes/conversa/Conversa.tsx": 1,
     "apps/web/src/funcoes/conversa/SeletorFundo.tsx": 1,
     "apps/web/src/funcoes/equipe/Lista.tsx": 1,
     "apps/web/src/funcoes/equipe/Mapa.tsx": 1,
@@ -435,7 +435,7 @@
     "apps/web/src/funcoes/ajustes/apps/Hub.tsx": 803,
     "apps/web/src/funcoes/caixa/Caixa.tsx": 852,
     "apps/web/src/funcoes/conversa/Chat.tsx": 1253,
-    "apps/web/src/funcoes/conversa/Conversa.tsx": 851,
+    "apps/web/src/funcoes/conversa/Conversa.tsx": 843,
     "apps/web/src/funcoes/equipe/Lista.tsx": 872,
     "apps/web/src/funcoes/reunioes/Reunioes.tsx": 1265,
     "apps/web/src/funcoes/trabalho/Trabalho.tsx": 818,

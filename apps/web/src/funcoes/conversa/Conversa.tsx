@@ -28,6 +28,7 @@ import { Icone } from '../../primitivas/Icone'
 import { CampoRascunho } from './CampoRascunho'
 import { AguardandoRespostas, Bolha, PrecisaDeVoce, precisaSeparador, Separador } from './Chat'
 import { fundoDe } from './fundoConversa'
+import { LinhaNovas } from './LinhaNovas'
 import { linkDaMensagem, mensagemDoLink, semMensagem } from './linkMensagem'
 import { anuncio, decideRolagem, marcou, minha, primeiraNova, resumoChegadas, rotuloBotao } from './lugar'
 import { PainelAgente, PainelCanal } from './PainelAgente'
@@ -75,6 +76,7 @@ export function Conversa({
   const [achado, setAchado] = useState(0)
   const rolagem = useRef<HTMLElement>(null)
   const [ligada, setLigada] = useState<string | null>(null)
+  const [abertaEm] = useState(() => Date.now())
   useDepois(() => setLigada(null), ligada ? 2600 : null, [ligada])
   const colado = useRef(true)
   const [novasDesde, setNovasDesde] = useState<string | null>(null)
@@ -503,20 +505,10 @@ export function Conversa({
                 <div
                   key={m.id}
                   id={`msg-${m.id}`}
-                  className={`linha-msg ${achados.includes(m.id) ? 'achada' : ''} ${m.id === atual ? 'achada-atual' : ''} ${m.id === ligada ? 'msg-ligada' : ''}`}
+                  className={`linha-msg ${m.criadoEm > abertaEm ? `chega chega-${m.autorTipo}` : ''} ${achados.includes(m.id) ? 'achada' : ''} ${m.id === atual ? 'achada-atual' : ''} ${m.id === ligada ? 'msg-ligada' : ''}`}
                 >
                   {sep && <Separador em={m.criadoEm} />}
-                  {m.id === novasDesde && (
-                    // biome-ignore lint/a11y/useSemanticElements: o separador leva o rótulo "Novas" dentro
-                    <div
-                      id="linha-novas"
-                      className="linha-novas"
-                      role="separator"
-                      aria-label="Mensagens novas"
-                    >
-                      <span>Novas</span>
-                    </div>
-                  )}
+                  {m.id === novasDesde && <LinhaNovas />}
                   <Bolha
                     m={m}
                     aprovacoes={aprovacoes}

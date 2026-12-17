@@ -4554,6 +4554,20 @@ button.painel-linha {
   border-color: color-mix(in srgb, var(--texto) 55%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--texto) 8%, transparent);
 }
+.linha-msg.chega {
+  animation: msg-chega var(--duracao-entra) var(--curva-sai) both;
+  transform-origin: bottom left;
+}
+.linha-msg.chega-pessoa {
+  animation-duration: var(--duracao-lento);
+  transform-origin: bottom right;
+}
+@keyframes msg-chega {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--desloca-entra) * 1.5)) scale(calc((1 + var(--escala-entra)) / 2));
+  }
+}
 .linha-msg.achada .bolha {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--atencao) 45%, transparent);
 }
@@ -5914,10 +5928,23 @@ details > summary::before {
   border-right: 1.6px solid currentColor;
   border-bottom: 1.6px solid currentColor;
   transform: rotate(-45deg);
-  transition: transform 0.15s;
+  transition: transform var(--duracao-normal) var(--curva-sai);
 }
 details[open] > summary::before {
   transform: rotate(45deg);
+}
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  transition:
+    block-size var(--duracao-normal) var(--curva-sai),
+    content-visibility var(--duracao-normal) allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
 }
 
 /* importar SKILL.md: botão de verdade, sem o empurrão para a direita do importar agente */
