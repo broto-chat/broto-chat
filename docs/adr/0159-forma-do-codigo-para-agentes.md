@@ -16,7 +16,7 @@ abriu, copia o exemplo mais perto e pega o caminho mais curto que compila. Entã
 - **`requestAnimationFrame` e `requestIdleCallback`** fora de animação são o mesmo remendo de ordem
   que o `timer-zero` já barra: adiam o código para o próximo quadro em vez de resolver a causa.
 - **Arquivo enorme** é colisão entre agentes em paralelo e contexto desperdiçado. `apps/server/src/app.ts`
-  tem 8.773 linhas.
+  tem 9.178 linhas.
 - **Regra que nunca dispara** passa despercebida. O ADR 0087 já avisava que `git grep -E` usa a regex
   do sistema, com classes POSIX como `[[:space:]]`: um padrão escrito pensando em JavaScript pode não
   pegar nada, e a catraca fica zerada para sempre sem ninguém notar.
@@ -30,7 +30,7 @@ abriu, copia o exemplo mais perto e pega o caminho mais curto que compila. Entã
 1. **Regra `sem-comentario`** no `broto.json`: comentário de linha, de bloco, JSDoc, de fim de linha e
    de JSX em `apps/`, `packages/` (ts, tsx e css) e `scripts/`, fora de testes. O que o nome não diz vai
    para um nome melhor; a regra de negócio, para `docs/`; a decisão, para um ADR; o que não pode
-   quebrar, para um teste ou uma regra. Adotada com 5.104 casos em 429 arquivos na catraca. Na limpeza
+   quebrar, para um teste ou uma regra. Adotada com 5.305 casos em 437 arquivos na catraca. Na limpeza
    do legado, comentário que guarda uma razão de segurança vira teste antes de sair. O AGENTS.md aponta
    para a regra em vez de repetir o texto.
 2. **Regra `remendo-de-ordem`**: `requestAnimationFrame(` e `requestIdleCallback(` no código de produto
@@ -74,7 +74,7 @@ abriu, copia o exemplo mais perto e pega o caminho mais curto que compila. Entã
    do limite conta o seu número de linhas como ocorrências. Com a catraca, o arquivo grande antigo não
    cresce (uma linha a mais já piora), quem o diminui desce a catraca no mesmo PR, e arquivo novo acima
    do limite falha porque começa do zero. Limite de 800 linhas no código de produto ts e tsx de `apps/`
-   e `packages/`, fora de testes. Adotada com 23 arquivos, 47.252 linhas na catraca. A regra está no
+   e `packages/`, fora de testes. Adotada com 23 arquivos, 48.403 linhas na catraca. A regra está no
    contrato puro, no `scripts/verificar.ts` e no motor, que usam o mesmo comando.
 
 ## Consequências
