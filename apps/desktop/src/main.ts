@@ -8,6 +8,7 @@
  * Em qualquer modo, este computador também pode servir aos agentes: eles veem a tela e mexem no
  * mouse e no teclado (com as permissões do sistema), pela seção "Este computador".
  */
+import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
@@ -89,6 +90,7 @@ import {
   saudeDoBroto,
   sistema,
 } from './servidorLocal'
+import { SomDoSistema } from './somDoSistema'
 
 const NOME = 'broto.chat'
 /** a nuvem do broto.chat (enquanto não abre, a opção avisa e oferece as outras) */
@@ -1037,12 +1039,28 @@ app.on('before-quit', (e) => {
   saindo = true
   e.preventDefault()
   encerraConectores()
+  somDoSistema.para()
   assinanteNotch?.desliga()
   ponteNotch?.desliga()
   paraServidor().then(() => app.quit())
 })
 
 // a página conta a reunião que grava (e se usa o microfone): só a página do broto, na janela principal
+// ---- o som do sistema das reuniões no Mac: o ajudante broto-som, ligado só durante a reunião
+
+const ajudanteSom = join(recursos, 'broto-som')
+const somDoSistema = new SomDoSistema({
+  liga: () => (mac && existsSync(ajudanteSom) ? spawn(ajudanteSom, [], { stdio: 'pipe' }) : null),
+  aoEstado: (e) => janela?.webContents.send('broto:som:estado', e),
+  aoAudio: (ms, pcm) => janela?.webContents.send('broto:som:audio', ms, pcm),
+})
+const daJanelaDoBroto = (e: Electron.IpcMainInvokeEvent) =>
+  !!janela && e.sender === janela.webContents && daOrigem(e.senderFrame?.url ?? '')
+ipcMain.handle('broto:som:comeca', (e) => daJanelaDoBroto(e) && somDoSistema.comeca())
+ipcMain.handle('broto:som:para', (e) => {
+  if (daJanelaDoBroto(e)) somDoSistema.para()
+})
+
 ipcMain.on('broto:reuniao:estado', (e, estado: unknown) => {
   if (!janela || e.sender !== janela.webContents || !daOrigem(e.senderFrame?.url ?? '')) return
   if (typeof estado !== 'object' || estado === null) return

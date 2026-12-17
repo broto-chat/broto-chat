@@ -249,6 +249,11 @@ jobs:
             notch="$app/Contents/Resources/broto-notch"
             lipo -archs "$notch" | grep -q 'x86_64 arm64'
             codesign -dv "$notch" 2>&1 | grep -q 'runtime'
+            # o som do sistema das reuniões: universal, assinado e com a frase da permissão dentro
+            som="$app/Contents/Resources/broto-som"
+            lipo -archs "$som" | grep -q 'x86_64 arm64'
+            codesign -dv "$som" 2>&1 | grep -q 'runtime'
+            otool -s __TEXT __info_plist "$som" | grep -q 'Contents of'
             codesign --verify --deep --strict "$app"
             if [ "$ATIVA" = "true" ]; then
               # o app e o ajudante do mesmo time, notarizados e com o ticket grampeado

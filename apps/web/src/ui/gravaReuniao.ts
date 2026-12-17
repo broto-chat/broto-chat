@@ -9,7 +9,7 @@ import { ouveFluxo, preparaDitado } from './ditadoAoVivo'
  * Como anda cada lado da reunião: o microfone é a pessoa; o som da chamada, os outros.
  * `sem-som` é a chamada compartilhada sem áudio; `recusado`, a permissão negada.
  */
-export type SituacaoFonte = 'ouvindo' | 'sem-som' | 'recusado' | 'parou' | 'desligado'
+export type SituacaoFonte = 'ouvindo' | 'religando' | 'sem-som' | 'recusado' | 'parou' | 'desligado'
 
 export interface GravacaoReuniao {
   ws: string
@@ -149,6 +149,124 @@ async function liga(quem: LadoDaFala, stream: MediaStream) {
 
 // ---- o som da chamada que cai no meio
 
+// ---- o som do sistema pelo ajudante do Mac
+
+/** A ponte do app de Mac com o ajudante de som (ver apps/desktop/src/somDoSistema.ts). */
+interface PonteSom {
+  comeca: () => Promise<boolean>
+  para: () => Promise<void>
+  aoEstado: (f: (e: unknown) => void) => () => void
+  aoAudio: (f: (ms: number, pcm: Uint8Array) => void) => () => void
+}
+const ponteSom = (): PonteSom | undefined =>
+  (window as { brotoApp?: { plataforma?: string; som?: PonteSom } }).brotoApp?.som
+
+type EstadoNativo = { estado: 'ouvindo' | 'religando' | 'sem-permissao' | 'indisponivel'; fone: boolean }
+const leEstadoNativo = (e: unknown): EstadoNativo | null => {
+  if (typeof e !== 'object' || e === null) return null
+  const x = e as Record<string, unknown>
+  return ['ouvindo', 'religando', 'sem-permissao', 'indisponivel'].includes(x.estado as string)
+    ? { estado: x.estado as EstadoNativo['estado'], fone: x.fone === true }
+    : null
+}
+const SITUACAO_NATIVA: Record<EstadoNativo['estado'], SituacaoFonte> = {
+  ouvindo: 'ouvindo',
+  religando: 'religando',
+  'sem-permissao': 'recusado',
+  indisponivel: 'desligado',
+}
+
+/**
+ * Onde pôr um bloco do ajudante: ele diz em que ms da captura o bloco começa. Um buraco (a
+ * captura refeita no meio) vira silêncio, para os tempos da transcrição seguirem certos; no
+ * máximo 10 min de silêncio de uma vez. Bloco atrasado entra em seguida, sem voltar no tempo.
+ */
+export function silencioAntes(recebidas: number, ms: number, taxa = TAXA_DITADO): number {
+  const alvo = Math.round((ms / 1000) * taxa)
+  const falta = alvo - recebidas
+  // menos de 100 ms é só a folga do relógio
+  if (falta < taxa / 10) return 0
+  return Math.min(falta, taxa * 600)
+}
+
+let somNativo: { solta: () => void; fone: boolean } | null = null
+
+/**
+ * Liga o ajudante de som do Mac. Espera o primeiro estado (até 3 s): ouvindo, religando ou sem
+ * permissão seguem com ele (ele tenta de novo sozinho); indisponível ou sem resposta, null, e a
+ * página capta pelo navegador.
+ */
+async function abreSomNativo(): Promise<{ situacao: SituacaoFonte; fone: boolean } | null> {
+  const ponte = ponteSom()
+  if (!ponte) return null
+  let primeiro: (e: EstadoNativo | null) => void = () => {}
+  const chegou = new Promise<EstadoNativo | null>((ok) => {
+    primeiro = ok
+  })
+  const tira = ponte.aoEstado((e) => primeiro(leEstadoNativo(e)))
+  const ligou = await ponte.comeca().catch(() => false)
+  const estado = ligou
+    ? await Promise.race([chegou, new Promise<null>((ok) => setTimeout(() => ok(null), 3000))])
+    : null
+  tira()
+  if (!estado || estado.estado === 'indisponivel') {
+    void ponte.para().catch(() => {})
+    return null
+  }
+  return { situacao: SITUACAO_NATIVA[estado.estado], fone: estado.fone }
+}
+
+/** O lado dos outros pelo ajudante: o áudio vai para o mesmo fatiador; o estado, para a tela. */
+function ligaNativo(fone: boolean) {
+  const ponte = ponteSom()
+  if (!ponte) return
+  const l: Lado = {
+    fecha: () => {},
+    reamostrador: null,
+    fatiador: new Fatiador({ pausaMs: 600, maximoMs: TRECHO_REUNIAO_MAXIMO_MS }),
+    fila: lados.outros?.fila ?? [],
+    enviando: lados.outros?.enviando ?? false,
+    deslocamento: 0,
+  }
+  lados.outros = l
+  let recebidas = 0
+  const tiraAudio = ponte.aoAudio((ms, pcm) => {
+    if (lados.outros !== l) return
+    const n = Math.floor(pcm.byteLength / 2)
+    const dados = new DataView(pcm.buffer, pcm.byteOffset, n * 2)
+    const silencio = silencioAntes(recebidas, ms)
+    const x = new Float32Array(silencio + n)
+    for (let i = 0; i < n; i++) x[silencio + i] = dados.getInt16(i * 2, true) / 32768
+    recebidas += x.length
+    ouve('outros', x, TAXA_DITADO)
+  })
+  const tiraEstado = ponte.aoEstado((e) => {
+    const s = leEstadoNativo(e)
+    if (!s || !atual || atual.terminando || lados.outros !== l) return
+    if (s.estado === 'indisponivel') {
+      // o ajudante saiu: tenta pelo navegador, sem parar a reunião
+      somNativo?.solta()
+      somNativo = null
+      void religaSomDaChamada(false)
+      return
+    }
+    if (atual.fontes.outros !== SITUACAO_NATIVA[s.estado])
+      muda({ fontes: { ...atual.fontes, outros: SITUACAO_NATIVA[s.estado] } })
+  })
+  somNativo = {
+    fone,
+    solta: () => {
+      tiraAudio()
+      tiraEstado()
+      void ponte.para().catch(() => {})
+    },
+  }
+  l.fecha = () => {
+    somNativo?.solta()
+    somNativo = null
+  }
+}
+
 /** Muda por tanto tempo seguido conta como caído (uma troca de fone emudece por um instante). */
 const MUDO_MAXIMO_MS = 4000
 const RELIGAR_TENTATIVAS = 3
@@ -192,6 +310,17 @@ export async function religaSomDaChamada(daPessoa = true): Promise<boolean> {
   }
   religando = true
   try {
+    // com o ajudante do Mac, religar é ligar o ajudante de novo
+    if (somNativo) {
+      const l = lados.outros
+      l?.fecha()
+      const nativo = await abreSomNativo()
+      if (nativo && atual && !atual.terminando && atual.reuniaoId === g.reuniaoId) {
+        ligaNativo(nativo.fone)
+        muda({ fontes: { ...atual.fontes, outros: nativo.situacao } })
+        return true
+      }
+    }
     const l = lados.outros
     if (l) {
       l.fecha()
@@ -256,26 +385,33 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
   if (atual) throw new Error('Já tem uma reunião gravando. Termine aquela antes.')
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined')
     throw new Error('Este navegador não grava áudio.')
-  // o som da chamada primeiro: o navegador só o libera logo depois do toque da pessoa
-  const chamada = await abreSomDaChamada()
+  // No Mac, o ajudante do app capta o som do sistema e se refaz sozinho; fora dele (ou sem ele),
+  // o navegador. O som da chamada vem primeiro: o navegador só o libera logo depois do toque.
+  const nativo = await abreSomNativo()
+  const chamada = nativo ? { stream: null, situacao: nativo.situacao } : await abreSomDaChamada()
   const solta = () => {
     for (const t of chamada.stream?.getTracks() ?? []) t.stop()
   }
   const { motivo } = await preparaDitado(ws)
   if (motivo) {
     solta()
+    if (nativo) void ponteSom()?.para()
     throw new Error(motivo)
   }
+  // com fone, o microfone não ouve a chamada: tirar eco só abafaria a voz da pessoa
   const mic = await navigator.mediaDevices
-    .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    .getUserMedia({
+      audio: { echoCancellation: !nativo?.fone, noiseSuppression: true, autoGainControl: true },
+    })
     .catch(() => null)
-  if (!mic && !chamada.stream)
+  if (!mic && !chamada.stream && !nativo)
     throw new Error('Sem acesso ao microfone nem ao som da chamada. Libere nas permissões.')
   let r: Reuniao
   try {
     r = await api.criaReuniao(ws, titulo, eventoId)
   } catch (e) {
     for (const t of [...(mic?.getTracks() ?? []), ...(chamada.stream?.getTracks() ?? [])]) t.stop()
+    if (nativo) void ponteSom()?.para()
     throw e
   }
   atual = {
@@ -292,7 +428,10 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
     aviso: null,
   }
   if (mic) await liga('eu', mic)
-  if (chamada.stream) {
+  if (nativo) {
+    tentativasDeReligar = 0
+    ligaNativo(nativo.fone)
+  } else if (chamada.stream) {
     tentativasDeReligar = 0
     // se cair no meio (troca de fone, a pessoa parou de compartilhar), religa sem parar a reunião
     await liga('outros', chamada.stream)
@@ -338,7 +477,7 @@ export async function terminaReuniao(): Promise<void> {
     if (!l) continue
     l.fecha()
     const ultimo = l.fatiador.fechaComPosicao()
-    if (ultimo) l.fila.push(ultimo)
+    if (ultimo) l.fila.push({ ...ultimo, inicio: ultimo.inicio + l.deslocamento })
   }
   muda({ pendentes: conta() })
   await Promise.all((['eu', 'outros'] as const).map((q) => envia(q)))

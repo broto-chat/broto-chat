@@ -4,8 +4,8 @@
  * liga para cada workspace (os agentes usam a tela, o mouse e o teclado daqui), quem está usando
  * agora, a atividade do app e o "não dormir enquanto os agentes trabalham".
  */
-import { type ChildProcess, execFile, spawn } from 'node:child_process'
-import { mkdirSync, readdirSync } from 'node:fs'
+import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -50,6 +50,7 @@ export const atividadeRecente = () => atividade.slice(0, 200)
 
 const MAC_AJUSTES: Record<string, string> = {
   tela: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  audio: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture',
   acessibilidade: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   disco: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles',
   microfone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
@@ -68,6 +69,47 @@ function temDisco(): EstadoPermissao {
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'talvez' : 'nao'
   }
+}
+
+/** O ajudante do som do sistema das reuniões, ao lado do app (Contents/Resources). */
+const ajudanteSom = () => join(process.resourcesPath ?? '', 'broto-som')
+
+/**
+ * "Gravação de áudio do sistema": o Mac não tem pergunta pública para ela; o ajudante lê o que o
+ * Mac já decidiu. Sem o ajudante (macOS antigo, app de desenvolvimento), não diz.
+ */
+let audioLido: { em: number; estado: EstadoPermissao | null } | null = null
+function temAudioDoSistema(fresco = false): EstadoPermissao | null {
+  // a tela de permissões pergunta várias vezes: lê do Mac no máximo a cada 10 s
+  if (!fresco && audioLido && Date.now() - audioLido.em < 10_000) return audioLido.estado
+  const bin = ajudanteSom()
+  let estado: EstadoPermissao | null = null
+  if (existsSync(bin))
+    try {
+      const r = execFileSync(bin, ['--permissao'], { timeout: 2000, encoding: 'utf8' }).trim()
+      estado = r === 'permitido' ? 'sim' : r === 'negado' ? 'nao' : 'talvez'
+    } catch {
+      estado = null
+    }
+  audioLido = { em: Date.now(), estado }
+  return estado
+}
+
+/** Liga a captura por um instante: é o que faz o Mac perguntar e pôr o app na lista. */
+function provaAudioDoSistema(): Promise<void> {
+  return new Promise((ok) => {
+    const bin = ajudanteSom()
+    if (!existsSync(bin)) return ok()
+    const p = spawn(bin, [], { stdio: 'pipe' })
+    p.on('error', () => ok())
+    p.on('exit', () => ok())
+    p.stdin.write('{"tipo":"comeca"}\n')
+    setTimeout(() => {
+      p.stdin.write('{"tipo":"encerra"}\n')
+      p.stdin.end()
+      setTimeout(() => p.kill(), 1500)
+    }, 2500)
+  })
 }
 
 let ferramentas: { nome: string; caminho: string | null }[] = []
@@ -103,6 +145,7 @@ export async function atualizaFerramentas() {
 export const ferramentasConhecidas = () => ferramentas
 
 export function permissoes(): Permissao[] {
+  const audio = process.platform === 'darwin' ? temAudioDoSistema() : null
   if (process.platform === 'darwin')
     return [
       {
@@ -132,9 +175,19 @@ export function permissoes(): Permissao[] {
       {
         id: 'microfone',
         nome: 'Microfone',
-        para: 'Ditar mensagens aos agentes',
+        para: 'Ditar mensagens aos agentes e gravar a sua voz nas reuniões',
         estado: status(systemPreferences.getMediaAccessStatus('microphone')),
       },
+      ...(audio
+        ? [
+            {
+              id: 'audio',
+              nome: 'Áudio do sistema',
+              para: 'Ouvir os outros nas reuniões que você grava',
+              estado: audio,
+            },
+          ]
+        : []),
     ]
   if (process.platform === 'linux') {
     const x11 = Boolean(process.env.DISPLAY) && process.env.XDG_SESSION_TYPE !== 'wayland'
@@ -175,6 +228,9 @@ export async function pedePermissao(id: string) {
   } else if (id === 'microfone') {
     const ok = await systemPreferences.askForMediaAccess('microphone')
     if (!ok) await shell.openExternal(MAC_AJUSTES.microfone as string)
+  } else if (id === 'audio') {
+    await provaAudioDoSistema()
+    if (temAudioDoSistema(true) !== 'sim') await shell.openExternal(MAC_AJUSTES.audio as string)
   } else if (id === 'notificacoes') {
     new Notification({ title: 'broto.chat', body: 'Assim chegam os avisos de quem pede você.' }).show()
   } else if (MAC_AJUSTES[id]) await shell.openExternal(MAC_AJUSTES[id] as string)
