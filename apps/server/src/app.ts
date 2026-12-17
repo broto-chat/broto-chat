@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { totalmem } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import {
   type Config,
   cadastroAberto,
@@ -114,7 +114,7 @@ import { ehDoApp, enviaPushApp } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
 import { rotasSso, workspacesDoDominio } from './rotasSso'
-import { type lerDisco, registraCopia, registraVersao } from './saude'
+import { type lerDisco, registraVersao } from './saude'
 import { rotasScim } from './scim'
 import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
@@ -816,19 +816,6 @@ export function criaApp(d: Dependencias) {
     const certo = cfg.APP_TOKEN ?? ''
     if (!certo || !timingSafeEqual(hashDe(t), hashDe(certo))) throw new ErroPedido(404, 'Não encontrado.')
   }
-  app.get('/api/sistema/estado', (c) => {
-    doApp(c)
-    return c.json({ trabalhando: db.trabalhando() })
-  })
-  /** Cópia do banco para uma pasta que o app escolheu (backup da noite ou o "copiar agora"). */
-  app.post('/api/sistema/copia', async (c) => {
-    doApp(c)
-    const b = await corpo(c, z.object({ destino: z.string().min(1).max(1000) }))
-    if (!isAbsolute(b.destino) || !b.destino.endsWith('.db')) throw new ErroPedido(400, 'Destino inválido.')
-    db.copia(b.destino)
-    registraCopia(db, b.destino)
-    return c.json({ ok: true })
-  })
 
   const DIR_MAQUINA = join(import.meta.dir, '..', '..', 'maquina')
 

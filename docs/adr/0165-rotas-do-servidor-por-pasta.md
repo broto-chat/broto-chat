@@ -415,6 +415,10 @@ para `rotas/` com o tempo.
   máquina comparar com o dela e se atualizar sozinha (#466). A pasta do programa
   (`DIR_MAQUINA`) fica em `app.ts`, porque o caminho sai de `import.meta.dir`, e chega pelo
   `Contexto`.
+- `rotas/sistema.ts` (`/api/sistema/estado` e `/api/sistema/copia`): rotas que só o app de
+  computador que ligou este servidor abre, pelo `APP_TOKEN` (`doApp`, que fica em `app.ts` e chega
+  pelo `Contexto`). A cópia do banco vai para uma pasta que o app escolheu (o backup da noite ou o
+  "copiar agora").
 
 ## Consequências
 

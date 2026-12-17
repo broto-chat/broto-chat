@@ -35,6 +35,7 @@ import { rotas as reunioes } from './reunioes'
 import { rotas as rotinas } from './rotinas'
 import { rotas as scim } from './scim'
 import { rotas as servidor } from './servidor'
+import { rotas as sistema } from './sistema'
 import { rotas as sso } from './sso'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
@@ -83,6 +84,7 @@ export const AREAS = [
   rotinas,
   scim,
   servidor,
+  sistema,
   sso,
   tarefas,
   telegram,
