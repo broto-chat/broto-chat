@@ -406,6 +406,24 @@ para `rotas/` com o tempo.
   60 mensagens por minuto por integração, para um robô não inundar o canal. Falha conta para o
   limite por IP (o mesmo de `/api/gatilho`), para tentar tokens não compensar. Quem foi marcado com
   @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa.
+- `rotas/servidor.ts` (`/api/servidor/*`, ADR 0058): só quem é dono do primeiro workspace (o dono
+  do servidor) vê e atualiza a versão; num servidor com cadastro aberto, quem chega depois não
+  mexe nele. A cópia e o disco do servidor (a saúde aponta para cá) também são só dele. O
+  atualizador e o relógio dele continuam em `app.ts`.
+- `rotas/maquinaPrograma.ts` (`/api/maquina/*`): instalar uma máquina usa o script e o programa
+  servidos daqui mesmo, num arquivo só. O `programa.json` diz qual é o programa de agora, para a
+  máquina comparar com o dela e se atualizar sozinha (#466). A pasta do programa
+  (`DIR_MAQUINA`) fica em `app.ts`, porque o caminho sai de `import.meta.dir`, e chega pelo
+  `Contexto`.
+- `rotas/sistema.ts` (`/api/sistema/estado` e `/api/sistema/copia`): rotas que só o app de
+  computador que ligou este servidor abre, pelo `APP_TOKEN` (`doApp`, que fica em `app.ts` e chega
+  pelo `Contexto`). A cópia do banco vai para uma pasta que o app escolheu (o backup da noite ou o
+  "copiar agora").
+- `rotas/mcp.ts` (`/api/mcp/*`): a ponte das ferramentas para o Claude Code dos agentes e o
+  conector de cada pessoa. O conector aceita um token pessoal (`brt_…`) no cabeçalho ou no fim do
+  endereço, porque o claude.ai não deixa pôr cabeçalho num conector; cada ferramenta chama a
+  própria API com o token, então vale exatamente o que a pessoa pode. O limite por IP de
+  `/api/mcp/*` continua global, em `app.ts`.
 
 ## Consequências
 

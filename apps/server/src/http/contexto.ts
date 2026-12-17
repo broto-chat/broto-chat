@@ -15,6 +15,7 @@ import type {
 } from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { AgendaGoogle } from '../agendaGoogle'
+import type { Atualizador } from '../atualizacao'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
@@ -95,6 +96,9 @@ export interface Contexto extends Permissoes {
     noLimite: LimitesPessoa['noLimite']
   }
   porTokenIp: Limitador
+  doApp: (c: Context) => void
+  dirMaquina: string
+  atualizador: Atualizador
 }
 
 export type Area = (ctx: Contexto) => unknown

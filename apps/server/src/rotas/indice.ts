@@ -20,7 +20,9 @@ import { rotas as gatilho } from './gatilho'
 import { rotas as gravacoes } from './gravacoes'
 import { rotas as habilidades } from './habilidades'
 import { rotas as integracoes } from './integracoes'
+import { rotas as maquinaPrograma } from './maquinaPrograma'
 import { rotas as maquinas } from './maquinas'
+import { rotas as mcp } from './mcp'
 import { rotas as memorias } from './memorias'
 import { rotas as mensagens } from './mensagens'
 import { rotas as mudancas } from './mudancas'
@@ -33,6 +35,8 @@ import { rotas as push } from './push'
 import { rotas as reunioes } from './reunioes'
 import { rotas as rotinas } from './rotinas'
 import { rotas as scim } from './scim'
+import { rotas as servidor } from './servidor'
+import { rotas as sistema } from './sistema'
 import { rotas as sso } from './sso'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
@@ -66,7 +70,9 @@ export const AREAS = [
   gravacoes,
   habilidades,
   integracoes,
+  maquinaPrograma,
   maquinas,
+  mcp,
   memorias,
   mensagens,
   mudancas,
@@ -79,6 +85,8 @@ export const AREAS = [
   reunioes,
   rotinas,
   scim,
+  servidor,
+  sistema,
   sso,
   tarefas,
   telegram,

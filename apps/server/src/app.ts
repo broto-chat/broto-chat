@@ -1,8 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { totalmem } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import {
   type Config,
   cadastroAberto,
@@ -48,7 +46,6 @@ import {
   podeAprovar,
   type Rotina,
   type SituacaoVoz,
-  VERSAO_PROTOCOLO,
   type Workspace,
 } from '@broto/tipos'
 import { type Context, Hono } from 'hono'
@@ -76,7 +73,6 @@ import {
 import { entregaVisivel } from './avisoVisivel'
 import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
-import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
 import { ipPrivadoLiberado, laco, recusaEnderecoLocal } from './enderecoLocal'
 import {
@@ -96,7 +92,6 @@ import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } fro
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
-import { catalogoDaPessoa, respondeMcp } from './mcp'
 import { criaNuvens, type ProvedorNuvem } from './nuvem'
 import {
   caminhoSeguro,
@@ -118,7 +113,7 @@ import { ehDoApp, enviaPushApp } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
 import { rotasSso, workspacesDoDominio } from './rotasSso'
-import { type lerDisco, registraCopia, registraVersao } from './saude'
+import { type lerDisco, registraVersao } from './saude'
 import { rotasScim } from './scim'
 import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
@@ -772,106 +767,14 @@ export function criaApp(d: Dependencias) {
     }),
   )
 
-  // ---- MCP: a ponte das ferramentas para o Claude Code dos agentes, e o conector de cada pessoa
-
-  app.all('/api/mcp/ponte', (c) => {
-    const token = c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''
-    const p = token ? motor.ponte(token) : null
-    return respondeMcp(
-      c,
-      p
-        ? {
-            nome: 'broto',
-            instrucoes:
-              'Ferramentas do broto.chat para esta execução: criar e mudar agentes, tarefas, memória, cofre, mandar trabalho a colegas. Ações sensíveis podem esperar o ok de uma pessoa: a chamada só volta quando ela decidir.',
-            ferramentas: p.ferramentas,
-            chama: p.chama,
-          }
-        : null,
-    )
-  })
-
-  /**
-   * O conector de uma pessoa: um token pessoal (brt_…) no cabeçalho ou no fim do endereço (o
-   * claude.ai não deixa pôr cabeçalho num conector). Cada ferramenta chama a própria API com o
-   * token, então vale exatamente o que a pessoa pode.
-   */
-  const conectorDaPessoa = (c: Context, token: string) => {
-    const pessoa = /^brt_[\w-]+$/.test(token) ? db.pessoaDaSessao(hashDoToken(token), 'token') : null
-    const api = async (metodo: string, caminho: string, dados?: unknown) => {
-      const r = await app.request(caminho, {
-        method: metodo,
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        ...(dados ? { body: JSON.stringify(dados) } : {}),
-      })
-      const tipo = r.headers.get('content-type') ?? ''
-      return { status: r.status, dados: tipo.includes('json') ? await r.json() : await r.text() }
-    }
-    return respondeMcp(c, pessoa ? catalogoDaPessoa(api, pessoa.nome) : null)
-  }
-  app.all('/api/mcp/pessoa', (c) =>
-    conectorDaPessoa(c, c.req.header('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''),
-  )
-  app.all('/api/mcp/pessoa/:token', (c) => conectorDaPessoa(c, c.req.param('token')))
-
   // ---- o app de computador que ligou este servidor (rotas que só ele abre, pelo APP_TOKEN)
   const doApp = (c: Context) => {
     const t = c.req.header('x-broto-app') ?? ''
     const certo = cfg.APP_TOKEN ?? ''
     if (!certo || !timingSafeEqual(hashDe(t), hashDe(certo))) throw new ErroPedido(404, 'Não encontrado.')
   }
-  app.get('/api/sistema/estado', (c) => {
-    doApp(c)
-    return c.json({ trabalhando: db.trabalhando() })
-  })
-  /** Cópia do banco para uma pasta que o app escolheu (backup da noite ou o "copiar agora"). */
-  app.post('/api/sistema/copia', async (c) => {
-    doApp(c)
-    const b = await corpo(c, z.object({ destino: z.string().min(1).max(1000) }))
-    if (!isAbsolute(b.destino) || !b.destino.endsWith('.db')) throw new ErroPedido(400, 'Destino inválido.')
-    db.copia(b.destino)
-    registraCopia(db, b.destino)
-    return c.json({ ok: true })
-  })
-
-  // ---- instalar uma máquina: o script e o programa, num arquivo só, servidos daqui mesmo
 
   const DIR_MAQUINA = join(import.meta.dir, '..', '..', 'maquina')
-  let programa: Promise<string> | null = null
-  app.get('/api/maquina/instalar.sh', async (c) => {
-    const sh = await readFile(join(DIR_MAQUINA, 'instalar.sh'), 'utf8')
-    c.header('content-type', 'text/x-shellscript; charset=utf-8')
-    return c.body(sh.replaceAll('__SERVIDOR__', cfg.PUBLIC_URL.replace(/\/$/, '')))
-  })
-  const programaPronto = async () => {
-    programa ??= Bun.build({
-      entrypoints: [join(DIR_MAQUINA, 'src', 'main.ts')],
-      target: 'bun',
-      minify: true,
-    }).then(async (r) => {
-      const saida = r.outputs[0]
-      if (!r.success || !saida)
-        throw new Error(r.logs.map(String).join('\n') || 'não deu para montar o programa')
-      return saida.text()
-    })
-    return programa.catch((e) => {
-      programa = null
-      throw e
-    })
-  }
-  app.get('/api/maquina/programa.js', async (c) => {
-    const js = await programaPronto()
-    c.header('content-type', 'text/javascript; charset=utf-8')
-    return c.body(js)
-  })
-  /** Qual é o programa de agora: a máquina compara com o dela e se atualiza sozinha (#466). */
-  app.get('/api/maquina/programa.json', async (c) => {
-    const js = await programaPronto()
-    return c.json({
-      protocolo: VERSAO_PROTOCOLO,
-      sha256: new Bun.CryptoHasher('sha256').update(js).digest('hex'),
-    })
-  })
 
   // ---- conta
 
@@ -1384,55 +1287,6 @@ export function criaApp(d: Dependencias) {
     relogios.depois(tique, 2 * 60_000)
     relogios.aCada(tique, 15 * 60_000)
   }
-  const exigeDonoDoServidor = (c: Context) => {
-    const p = pessoaDoPedido(c, db)
-    if (!p) throw new ErroPedido(401, 'Entre na sua conta.')
-    const primeiro = db.todosWorkspaces().sort((a, b) => a.criadoEm - b.criadoEm)[0]
-    if (!primeiro || db.cargo(primeiro.id, p.id) !== 'dono')
-      throw new ErroPedido(403, 'Só quem é dono deste servidor atualiza.')
-    return p
-  }
-  app.get('/api/servidor/atualizacao', (c) => {
-    exigeDonoDoServidor(c)
-    return c.json(atualizador.estado())
-  })
-  app.post('/api/servidor/atualizacao/procurar', async (c) => {
-    exigeDonoDoServidor(c)
-    return c.json(await atualizador.procura())
-  })
-  app.patch('/api/servidor/atualizacao', async (c) => {
-    exigeDonoDoServidor(c)
-    const b = await corpo(c, z.object({ automatica: z.boolean() }))
-    return c.json(atualizador.mudaAutomatica(b.automatica))
-  })
-  // a cópia e o disco do servidor (a saúde aponta para cá): só quem é dono dele
-  app.post('/api/servidor/copia', (c) => {
-    exigeDonoDoServidor(c)
-    const pasta = pastaDasCopias(cfg.DATA_DIR)
-    mkdirSync(pasta, { recursive: true, mode: 0o700 })
-    const destino = join(pasta, nomeDaCopia())
-    db.copia(destino)
-    registraCopia(db, destino)
-    return c.json({ destino })
-  })
-  app.get('/api/servidor/disco', (c) => {
-    exigeDonoDoServidor(c)
-    return c.json({ ...ocupacao(cfg.DATA_DIR), disco: d.disco?.(cfg.DATA_DIR) ?? null })
-  })
-  app.post('/api/servidor/disco/copias-antigas', (c) => {
-    exigeDonoDoServidor(c)
-    return c.json(apagaCopiasAntigas(pastaDasCopias(cfg.DATA_DIR), 2))
-  })
-  app.post('/api/servidor/atualizacao/aplicar', (c) => {
-    const p = exigeDonoDoServidor(c)
-    try {
-      const e = atualizador.pede()
-      log.info('atualização do servidor pedida', { pessoaId: p.id, versao: e.nova?.versao })
-      return c.json(e)
-    } catch (e) {
-      throw new ErroPedido(409, (e as Error).message)
-    }
-  })
 
   app.get('/api/conta', (c) => {
     const p = pessoaDoPedido(c, db)
@@ -1725,6 +1579,9 @@ export function criaApp(d: Dependencias) {
     previas,
     usoDaPessoa,
     porTokenIp,
+    doApp,
+    dirMaquina: DIR_MAQUINA,
+    atualizador,
     ...permissoesDoPedido,
   })
 
