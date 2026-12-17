@@ -10,12 +10,12 @@ import {
   tokensDe,
 } from '@broto/tipos'
 import { useRef, useState } from 'react'
-import { api } from '../../cliente/api'
-import { useEstado } from '../../cliente/store'
-import { Botao, Campo, quando } from '../../primitivas/base'
-import { Escolha } from '../../primitivas/Escolha'
-import { Icone } from '../../primitivas/Icone'
-import { Texto } from '../../primitivas/Texto'
+import { api } from '../../../cliente/api'
+import { useEstado } from '../../../cliente/store'
+import { Botao, Campo, quando } from '../../../primitivas/base'
+import { Escolha } from '../../../primitivas/Escolha'
+import { Icone } from '../../../primitivas/Icone'
+import { Texto } from '../../../primitivas/Texto'
 import { type Autor, Aviso, ESCRITA, Ponto, tokens } from './comum'
 
 export function Proposta({
@@ -53,7 +53,6 @@ export function Proposta({
   )
 }
 
-/** Diferença por linha (maior subsequência comum): notas são curtas, o custo é pequeno. */
 export function Diferenca({ antes, depois }: { antes: string; depois: string }) {
   const a = antes.split('\n')
   const b = depois.split('\n')
@@ -97,8 +96,6 @@ export function Diferenca({ antes, depois }: { antes: string; depois: string }) 
   )
 }
 
-// ---- editor
-
 export function Editor({
   nota,
   regras,
@@ -126,7 +123,6 @@ export function Editor({
   const sensivel = confereSensivel(`${titulo}\n${resumo}\n${corpo}`, regras.nuncaGuardar)
 
   const trocaTipo = (id: string) => {
-    // nota nova ainda só com as seções do tipo anterior: troca o molde inteiro
     if (!nota && corpo.trim() === corpoModelo(tipo).trim()) setCorpo(corpoModelo(tipoDe(regras, id)))
     setTipoId(id)
   }
@@ -329,5 +325,3 @@ export function Editor({
     </form>
   )
 }
-
-// ---- para revisar

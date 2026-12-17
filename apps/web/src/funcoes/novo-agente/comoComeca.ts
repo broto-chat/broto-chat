@@ -1,6 +1,5 @@
 import type { Acesso } from '@broto/tipos'
 
-/** O que cada grupo de acesso quer dizer, em frase curta, para o bloco "Como começa". */
 const FRASES: Record<string, { ler?: string; escrever: string }> = {
   arquivos: { ler: 'Lê arquivos da pasta dele', escrever: 'Lê e escreve na pasta dele' },
   comandos: { ler: 'Lê no terminal', escrever: 'Usa o terminal na pasta dele' },
@@ -28,10 +27,6 @@ export interface ComoComeca {
   aindaNao: string[]
 }
 
-/**
- * Os acessos com que um agente novo começa: o padrão de cada grupo, o que o ponto de partida
- * escolhido muda e, num agente importado, o que vem do arquivo. As listas saem daí, sem lista fixa.
- */
 export function comoComeca(grupos: GrupoAcesso[], ajustes?: Record<string, Acesso> | undefined): ComoComeca {
   const jaPode: string[] = []
   const aindaNao: string[] = ['Seus apps e contas']

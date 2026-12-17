@@ -1,6 +1,5 @@
 import type { Acesso, CorBroto } from '@broto/tipos'
 
-/** Pontos de partida para um agente novo. */
 export const MODELOS: {
   id: string
   nome: string

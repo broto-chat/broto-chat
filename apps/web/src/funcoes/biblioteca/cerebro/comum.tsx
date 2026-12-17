@@ -1,13 +1,12 @@
 import type { PaginaWiki, TipoNota } from '@broto/tipos'
 import { corAgente } from '@broto/tokens'
 import type { ReactNode } from 'react'
-import { Icone } from '../../primitivas/Icone'
+import { Icone } from '../../../primitivas/Icone'
 
 export const ordena = (x: PaginaWiki, y: PaginaWiki) =>
   Number(y.fixada) - Number(x.fixada) || y.atualizadoEm - x.atualizadoEm
 
 export const fmt = new Intl.NumberFormat('pt-BR')
-/** Trecho de busca sem a marcação do markdown. */
 export const limpa = (s: string) =>
   s
     .replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '$1')
@@ -70,8 +69,6 @@ export const ESCRITA: Record<TipoNota['escrita'], string> = {
   revisao: 'os agentes propõem, uma pessoa aprova',
   pessoas: 'só pessoas escrevem',
 }
-
-// ---- leitura
 
 export type Autor = (tipo: string, quem: string | null) => { nome: string } | undefined
 

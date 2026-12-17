@@ -1,8 +1,3 @@
-/**
- * O que as notas de uma reunião fazem além de mostrar o texto: os próximos passos como dado (feito,
- * virar tarefa), pedir uma mudança e ver a diferença antes de aplicar, corrigir um nome, as versões
- * em outros formatos e o resumo de antes da reunião.
- */
 import {
   type AcaoDeReuniao,
   MODELOS_REUNIAO,
@@ -19,12 +14,8 @@ import { avisa } from '../../primitivas/Avisos'
 import { Botao, Caixinha } from '../../primitivas/base'
 import { Icone } from '../../primitivas/Icone'
 import { Modal } from '../../primitivas/Modal'
-import { diffLinhas } from '../../ui/diffLinhas'
+import { diffLinhas } from './diffLinhas'
 
-/**
- * Um próximo passo dentro das notas: a caixinha marca feito (no texto também) e "Virar tarefa"
- * põe no quadro, onde os agentes veem.
- */
 export function AcaoNaLinha({
   ws,
   a,
@@ -34,7 +25,6 @@ export function AcaoNaLinha({
   ws: string
   a: AcaoDeReuniao
   aoMudar: (a: AcaoDeReuniao) => void
-  /** a caixinha vai antes do texto; virar tarefa, depois */
   parte: 'caixa' | 'depois'
 }) {
   if (parte === 'depois') return <VirarTarefa ws={ws} a={a} aoMudar={aoMudar} />
@@ -126,7 +116,6 @@ function LinhaDaAcao({
   )
 }
 
-/** Os próximos passos em aberto de todas as reuniões da pessoa, no alto da lista. */
 export function AcoesAbertas({ ws }: { ws: string }) {
   const [acoes, setAcoes] = useState<(AcaoDeReuniao & { titulo: string })[] | null>(null)
   useCarrega(() => api.acoesReunioes(ws).then(setAcoes, () => setAcoes(null)), [ws])
@@ -162,10 +151,6 @@ const PEDIDOS = [
   },
 ]
 
-/**
- * Pedir uma mudança nas notas: a IA propõe, a pessoa vê o que sai e o que entra e decide. Nada
- * muda antes de aplicar.
- */
 export function MudarNotas({
   ws,
   r,
@@ -242,7 +227,6 @@ export function MudarNotas({
         >
           <pre className="diff-notas">
             {diffLinhas(r.resumo, proposta).map((l, i) => (
-              // a ordem das linhas é o próprio diff: não muda entre renders
               <span key={`${i}-${l.tipo}`} className={`diff-${l.tipo}`}>
                 {l.tipo === 'saiu' ? '− ' : l.tipo === 'entrou' ? '+ ' : '  '}
                 {l.texto || ' '}
@@ -256,7 +240,6 @@ export function MudarNotas({
   )
 }
 
-/** Um nome que a transcrição errou: troca em tudo e o motor de voz aprende. */
 export function CorrigirNome({
   ws,
   r,
@@ -321,7 +304,6 @@ export function CorrigirNome({
   )
 }
 
-/** As versões das notas em outros formatos: trocar de formato não perde a anterior. */
 export function VersoesDasNotas({
   resumos,
   r,
@@ -348,7 +330,6 @@ export function VersoesDasNotas({
   )
 }
 
-/** O resumo de 20 segundos antes de uma reunião da agenda, das reuniões anteriores. */
 export function AntesDaReuniao({ ws, eventoId }: { ws: string; eventoId: string }) {
   const [aberto, setAberto] = useState(false)
   const [r, setR] = useState<ResumoAntes | null | undefined>(undefined)

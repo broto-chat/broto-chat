@@ -1,13 +1,13 @@
 import { type PaginaWiki, saudeDo, TIPO_SOLTO, type TipoNota, tipoDe } from '@broto/tipos'
 import { useMemo, useState } from 'react'
-import { api } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { useAvisos } from '../ganchos/avisos'
-import { useCarrega } from '../ganchos/carga'
-import { Broto } from '../primitivas/Broto'
-import { Botao, Etiqueta, Vazio } from '../primitivas/base'
-import { Icone } from '../primitivas/Icone'
+import { api } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { useAvisos } from '../../ganchos/avisos'
+import { useCarrega } from '../../ganchos/carga'
+import { Broto } from '../../primitivas/Broto'
+import { Botao, Etiqueta, Vazio } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 
 import { Atalho, limpa, ordena, Ponto, VISTAS, type Vista } from './cerebro/comum'
 import { Editor } from './cerebro/Editor'
@@ -15,12 +15,6 @@ import { Leitura } from './cerebro/Leitura'
 import { Regras } from './cerebro/Regras'
 import { Revisar } from './cerebro/Revisar'
 import { Saude } from './cerebro/Saude'
-
-/**
- * O cérebro do time: notas com tipo, resumo e seções, que pessoas e agentes leem e escrevem.
- * Os agentes recebem só um índice curto e buscam o resto; por isso o resumo de uma linha e as
- * seções importam: é o que deixa a leitura barata. Rotas especiais: _revisar, _saude, _regras.
- */
 
 export function Cerebro({ id }: { id: string | undefined }) {
   const ws = useEstado((e) => e.ws) as string
@@ -49,7 +43,6 @@ export function Cerebro({ id }: { id: string | undefined }) {
     })
   })
 
-  // a busca roda no servidor (índice de texto, com trecho); espera a pessoa parar de digitar
   const q = busca.trim()
   useCarrega(
     () => {
@@ -98,7 +91,6 @@ export function Cerebro({ id }: { id: string | undefined }) {
       </Vazio>
     )
 
-  // índice: um grupo por tipo, na ordem das regras; notas de tipo apagado caem em "Nota"
   const grupos: { tipo: TipoNota; notas: PaginaWiki[] }[] = []
   for (const t of [...regras.tipos, TIPO_SOLTO]) {
     const ns = visiveis.filter((n) => tipoDe(regras, n.tipo).id === t.id)
@@ -106,7 +98,6 @@ export function Cerebro({ id }: { id: string | undefined }) {
   }
 
   return (
-    // no largo, sem nota escolhida, a primeira já aparece aberta; no celular, o índice vem primeiro
     <div className={`wiki cerebro ${id || editando || vista ? 'com-pagina' : ''}`}>
       <aside className="wiki-indice">
         <div className="linha">

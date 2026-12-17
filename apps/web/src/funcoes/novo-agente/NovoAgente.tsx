@@ -12,19 +12,18 @@ import {
 } from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
 import { type FormEvent, useRef, useState } from 'react'
-import { api, type Provedores } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { nomeDoModelo } from '../comum/Modelo'
-import { useCarrega } from '../ganchos/carga'
-import { Broto, reage } from '../primitivas/Broto'
-import { Escolha } from '../primitivas/Escolha'
-import { opcoesSetores } from '../primitivas/Gente'
-import { Icone } from '../primitivas/Icone'
+import { api, type Provedores } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { nomeDoModelo } from '../../comum/Modelo'
+import { useCarrega } from '../../ganchos/carga'
+import { Broto, reage } from '../../primitivas/Broto'
+import { Escolha } from '../../primitivas/Escolha'
+import { opcoesSetores } from '../../primitivas/Gente'
+import { Icone } from '../../primitivas/Icone'
 import { comoComeca } from './comoComeca'
 import { MODELOS } from './modelos'
 
-/** Pelo nome, o papel: "pesquisa" vira um agente de pesquisa, como no Grok Bot. */
 const PISTAS: [RegExp, string, string][] = [
   [
     /pesquis|research|analis/i,
@@ -77,7 +76,6 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const ws = useEstado((e) => e.ws) as string
   const painel = useEstado((e) => e.painel)
   const usados = new Set(painel?.agentes.map((a) => a.nome.toLowerCase()))
-  // cada abertura sorteia outros nomes e um Broto novo; tudo dá para trocar antes de criar
   const [sugestoes] = useState(() => sugereNomes([...usados], 4, Math.random))
   const doTime = () =>
     (painel?.agentes ?? []).map((a) => ({
@@ -95,12 +93,10 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const [nome, setNome] = useState(
     inicial?.nome && !usados.has(inicial.nome.toLowerCase()) ? inicial.nome : inicial ? '' : sorteio.nome,
   )
-  // o nome que veio do sorteio: sortear de novo só troca o nome se a pessoa não escreveu outro
   const [nomeSorteado, setNomeSorteado] = useState(inicial ? '' : sorteio.nome)
   const [funcao, setFuncao] = useState(inicial?.funcao ?? '')
   const [cor, setCor] = useState<string>(inicial?.cor ?? sorteio.cor)
   const [chapeu, setChapeu] = useState<ChapeuBroto>(sorteio.chapeu)
-  // o rosto é automático: um dos menos usados no time; o sorteio troca junto com o resto
   const [expressao, setExpressao] = useState<string>(sorteio.expressao)
   const sorteia = () => {
     const s = sorteiaBroto([...doTime(), { nome: nome || nomeSorteado, cor, chapeu, expressao }])
@@ -130,7 +126,6 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
       const temAnthropic = p.segredos.some(
         (s) => s.nome === 'ANTHROPIC_API_KEY' && (s.guardado || s.noAmbiente),
       )
-      // o padrão do time vence; sem ele, o cérebro mais capaz que o time já tem
       if (padrao) {
         setProvedor(padrao.provedor)
         setModeloIa(padrao.modelo)
@@ -171,7 +166,6 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const cria = async (e: FormEvent) => {
     e.preventDefault()
     setErro('')
-    // sem nome, o botão não fica apagado: leva ao campo e diz ali o porquê (#715)
     if (!nome.trim()) {
       setFaltaNome(true)
       campoNome.current?.focus()
@@ -203,7 +197,6 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
     }
   }
 
-  /** Um agente exportado de outro workspace (.broto.json): preenche tudo e mantém os acessos. */
   const importa = async (f: File) => {
     setErro('')
     try {
@@ -305,7 +298,6 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
                   const v = e.target.value
                   setNome(v)
                   if (v.trim()) setFaltaNome(false)
-                  // do zero, o nome já sugere o papel ("Pesquisa" vira um agente de pesquisa)
                   if (modelo !== 'zero') return
                   const p = PISTAS.find(([re]) => re.test(v))
                   if (p && (!funcao || funcao === pista)) {

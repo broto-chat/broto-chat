@@ -1,16 +1,16 @@
 import { type Entrega, HABILIDADES_PRONTAS, type Habilidade, paraSkillMd } from '@broto/tipos'
 import { type FormEvent, useMemo, useState } from 'react'
-import { api } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { useCarrega } from '../ganchos/carga'
-import { Broto } from '../primitivas/Broto'
-import { baixa } from '../primitivas/baixar'
-import { Botao, Campo, quando, Vazio } from '../primitivas/base'
-import { Escolha } from '../primitivas/Escolha'
-import { Icone } from '../primitivas/Icone'
-import { opcaoAgente, opcoesAgentes } from '../primitivas/opcoes'
-import { PaginaComAbas } from '../primitivas/Pagina'
+import { api } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { useCarrega } from '../../ganchos/carga'
+import { Broto } from '../../primitivas/Broto'
+import { baixa } from '../../primitivas/baixar'
+import { Botao, Campo, quando, Vazio } from '../../primitivas/base'
+import { Escolha } from '../../primitivas/Escolha'
+import { Icone } from '../../primitivas/Icone'
+import { opcaoAgente, opcoesAgentes } from '../../primitivas/opcoes'
+import { PaginaComAbas } from '../../primitivas/Pagina'
 import { Cerebro } from './Cerebro'
 
 const ABAS: [string, string][] = [
@@ -19,7 +19,6 @@ const ABAS: [string, string][] = [
   ['wiki', 'Cérebro'],
 ]
 
-/** Tudo o que o time produziu, sabe fazer e sabe: entregas, habilidades e o cérebro. */
 export function Biblioteca({ aba, id }: { aba: string; id?: string | undefined }) {
   const ws = useEstado((e) => e.ws) as string
   const titulo: Record<string, [string, string]> = {
@@ -383,10 +382,8 @@ function Habilidades() {
   )
 }
 
-/** As habilidades prontas do broto.chat que o time ainda não tem, para adicionar com um clique. */
 type PreviaGithub = Awaited<ReturnType<typeof api.previaSkillsGithub>>
 
-/** Traz habilidades de um repositório, pasta ou SKILL.md público do GitHub, escolhendo quais. */
 function HabilidadesDoGithub({ fecha }: { fecha: (mensagem: string) => void }) {
   const ws = useEstado((e) => e.ws) as string
   const [url, setUrl] = useState('')

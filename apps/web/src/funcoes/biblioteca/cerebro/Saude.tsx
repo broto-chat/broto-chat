@@ -7,7 +7,7 @@ import {
   tokensDe,
 } from '@broto/tipos'
 import { useState } from 'react'
-import { Icone } from '../../primitivas/Icone'
+import { Icone } from '../../../primitivas/Icone'
 import { fmt, tokens, type Vista, Voltar } from './comum'
 
 export function custoDoIndice(notas: PaginaWiki[], regras: RegrasCerebro) {
@@ -144,5 +144,3 @@ export function Saude({
     </div>
   )
 }
-
-// ---- regras

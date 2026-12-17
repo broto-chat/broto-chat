@@ -1,8 +1,3 @@
-/**
- * Um .zip sem compressão (método 0), feito no navegador: suficiente para exportar texto sem
- * trazer uma dependência. Nomes em UTF-8 (bit 11).
- */
-
 const TABELA = (() => {
   const t = new Uint32Array(256)
   for (let i = 0; i < 256; i++) {

@@ -1,4 +1,3 @@
-/** O servidor devolve só o motivo; a tela monta a frase. */
 export function fraseDoAviso(motivo: string): string {
   const m = motivo.trim().replace(/\.$/, '')
   if (!m) return ''

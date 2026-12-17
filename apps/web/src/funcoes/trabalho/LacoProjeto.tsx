@@ -1,13 +1,12 @@
 import type { LacoDoProjeto } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../cliente/api'
-import { useCarrega } from '../ganchos/carga'
-import { Etiqueta } from '../primitivas/base'
+import { api } from '../../cliente/api'
+import { useCarrega } from '../../ganchos/carga'
+import { Etiqueta } from '../../primitivas/base'
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0)
 const diaMes = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 
-/** O laço de um projeto: entregas por semana, reversões, contrato e o que falta para juntar sozinho. */
 export function LacoProjeto({ ws, repositorio }: { ws: string; repositorio: string }) {
   const [laco, setLaco] = useState<LacoDoProjeto | null>(null)
   const [motivo, setMotivo] = useState('')

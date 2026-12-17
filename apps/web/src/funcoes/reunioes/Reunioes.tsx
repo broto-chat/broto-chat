@@ -10,9 +10,22 @@ import {
   type TrechoReuniao,
 } from '@broto/tipos'
 import { type ReactNode, useRef, useState } from 'react'
-import { api } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
+import { api } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { useAvisos } from '../../ganchos/avisos'
+import { useCarrega } from '../../ganchos/carga'
+import { useAlturaDoTexto, useRolaAte, useSegueOFim } from '../../ganchos/dom'
+import { useVoltaNoEndereco } from '../../ganchos/endereco'
+import { useAte, useDepois } from '../../ganchos/tempo'
+import { avisa } from '../../primitivas/Avisos'
+import { Botao, BotaoIcone, Etiqueta, hora, Segmentado, Vazio } from '../../primitivas/base'
+import { Esqueleto, Falha } from '../../primitivas/Estados'
+import { relogio } from '../../primitivas/gravador'
+import { Icone } from '../../primitivas/Icone'
+import { Menu } from '../../primitivas/Menu'
+import { Confirma } from '../../primitivas/Modal'
+import { Texto } from '../../primitivas/Texto'
 import {
   comecaReuniao,
   continuaReuniao,
@@ -23,21 +36,7 @@ import {
   type SituacaoFonte,
   terminaReuniao,
   useGravacaoReuniao,
-} from '../funcoes/reunioes/gravaReuniao'
-import { useAvisos } from '../ganchos/avisos'
-import { useCarrega } from '../ganchos/carga'
-import { useAlturaDoTexto, useRolaAte, useSegueOFim } from '../ganchos/dom'
-import { useVoltaNoEndereco } from '../ganchos/endereco'
-import { useAte, useDepois } from '../ganchos/tempo'
-import { avisa } from '../primitivas/Avisos'
-import { Botao, BotaoIcone, Etiqueta, hora, Segmentado, Vazio } from '../primitivas/base'
-import { Esqueleto, Falha } from '../primitivas/Estados'
-import { relogio } from '../primitivas/gravador'
-import { Icone } from '../primitivas/Icone'
-import { Menu } from '../primitivas/Menu'
-import { Confirma } from '../primitivas/Modal'
-import { Texto } from '../primitivas/Texto'
-import { blocosDasNotas } from '../ui/notasDaIa'
+} from './gravaReuniao'
 import {
   AcaoNaLinha,
   AcoesAbertas,
@@ -45,9 +44,9 @@ import {
   CorrigirNome,
   MudarNotas,
   VersoesDasNotas,
-} from './reunioes/NotasExtras'
+} from './NotasExtras'
+import { blocosDasNotas } from './notasDaIa'
 
-/** Reuniões: grava a chamada, transcreve ao vivo e, no fim, escreve as notas com as suas. */
 export function Reunioes({ id }: { id?: string | undefined }) {
   return id ? <PaginaReuniao key={id} id={id} /> : <ListaReunioes />
 }
@@ -69,7 +68,6 @@ const minutos = (ms: number) => {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
 }
 
-/** A primeira linha de verdade do resumo, sem marcação, para a lista. */
 const previa = (r: Reuniao) =>
   (r.resumo ?? r.notas)
     .split('\n')
@@ -91,7 +89,6 @@ const iniciais = (p: Pessoa) =>
     .map((x) => x[0]?.toUpperCase())
     .join('')
 
-/** Quem foi convidado, em rostinhos sobrepostos. */
 function Rostos({ pessoas, max = 3 }: { pessoas: Pessoa[]; max?: number }) {
   if (!pessoas.length) return null
   return (
@@ -106,7 +103,6 @@ function Rostos({ pessoas, max = 3 }: { pessoas: Pessoa[]; max?: number }) {
   )
 }
 
-/** As quatro barrinhas, cada uma com a sua altura em relação ao volume. */
 const BARRAS = [
   ['a', 0.55],
   ['b', 1],
@@ -114,7 +110,6 @@ const BARRAS = [
   ['d', 0.4],
 ] as const
 
-/** Barrinhas que sobem com a voz: o sinal de que está ouvindo. */
 function Ondas({ nivel }: { nivel: number }) {
   return (
     <span className="ondas" aria-hidden="true">
@@ -125,10 +120,8 @@ function Ondas({ nivel }: { nivel: number }) {
   )
 }
 
-/** Começa a gravar e leva para a página da reunião. */
 function useGravar(ws: string) {
   const [abrindo, setAbrindo] = useState(false)
-  /** grava; de um evento da agenda, a reunião leva o nome, o link e os participantes dele */
   const grava = async (evento?: EventoAgenda) => {
     setAbrindo(true)
     try {
@@ -143,9 +136,7 @@ function useGravar(ws: string) {
   return { abrindo, grava }
 }
 
-/** Começa a gravar e abre a chamada noutra janela: o toque de "Entrar e gravar". */
 const entraEGrava = (e: EventoAgenda, grava: (e: EventoAgenda) => Promise<void>) => {
-  // a captura primeiro: abrir a janela gasta o gesto que o navegador exige para ouvir a chamada
   void grava(e)
   if (e.link) window.open(e.link, '_blank', 'noopener')
 }
@@ -158,10 +149,6 @@ const hostDo = (link: string) => {
   }
 }
 
-/**
- * A barra de perguntas, embaixo da tela: sobre uma reunião (com a transcrição) ou sobre as
- * recentes. As respostas ficam em cima dela, como uma conversa curta.
- */
 function BarraPergunta({
   ws,
   reuniaoId,
@@ -278,8 +265,6 @@ function BarraPergunta({
   )
 }
 
-// ---- a lista
-
 function ListaReunioes() {
   const ws = useEstado((e) => e.ws) as string
   const gravacao = useGravacaoReuniao()
@@ -395,7 +380,6 @@ function ListaReunioes() {
   )
 }
 
-/** As próximas reuniões da agenda do Google: gravar com um toque, ou ligar a agenda. */
 function Agenda({
   ws,
   gravando,
@@ -523,8 +507,6 @@ function Agenda({
   )
 }
 
-// ---- a página de uma reunião
-
 const FONTE: Record<SituacaoFonte, string> = {
   ouvindo: 'ouvindo',
   religando: 'voltando',
@@ -548,7 +530,6 @@ const religa = async () => {
     avisa('O som do computador não voltou. Confira as permissões e tente de novo.', { erro: true })
 }
 
-/** Por que os outros da chamada não entram, e o que fazer. */
 function dicaDoSomDaChamada(s: SituacaoFonte): string {
   if (s === 'parou') return 'O som do computador parou: daqui em diante só a sua voz entra.'
   if (s === 'religando')
@@ -561,7 +542,6 @@ function dicaDoSomDaChamada(s: SituacaoFonte): string {
   return `${comeco} Para ouvir os outros, grave escolhendo a aba da chamada com o áudio.`
 }
 
-/** A pílula da gravação, embaixo da página: o som, o tempo, a transcrição e o terminar. */
 function PilulaGravando({
   g,
   transcricao,
@@ -615,7 +595,6 @@ function PilulaGravando({
   )
 }
 
-/** A transcrição num painel ao lado: você de um lado, a chamada do outro, como numa conversa. */
 function PainelTranscricao({
   trechos,
   nome,
@@ -626,7 +605,6 @@ function PainelTranscricao({
   trechos: TrechoReuniao[]
   nome: string
   aoVivo: boolean
-  /** a fala para mostrar (veio de uma linha das notas): rola até ela e destaca */
   foco?: string | null
   fecha: () => void
 }) {
@@ -639,7 +617,6 @@ function PainelTranscricao({
       block: 'center',
     },
   )
-  // ao vivo, acompanha a última fala, a não ser que a pessoa tenha subido para reler
   useSegueOFim(lista, total)
   return (
     <aside className="painel-transcricao" aria-label="Transcrição">
@@ -683,7 +660,6 @@ function PainelTranscricao({
   )
 }
 
-/** As notas da pessoa: um bloco de notas sem moldura, que salva sozinho. */
 function Notas({ ws, r, gravando }: { ws: string; r: Reuniao; gravando: boolean }) {
   const [texto, setTexto] = useState(r.notas)
   const salvo = useRef(r.notas)
@@ -699,7 +675,6 @@ function Notas({ ws, r, gravando }: { ws: string; r: Reuniao; gravando: boolean 
     800,
     [texto, ws, r.id],
   )
-  // cresce com o texto, como uma folha
   useAlturaDoTexto(ref, texto.split('\n').length)
   return (
     <textarea
@@ -717,7 +692,6 @@ function Notas({ ws, r, gravando }: { ws: string; r: Reuniao; gravando: boolean 
   )
 }
 
-/** **negrito** dentro de uma linha; o resto vai como texto. A chave é onde o pedaço começa. */
 const comNegrito = (t: string) => {
   const pedacos: ReactNode[] = []
   let de = 0
@@ -734,10 +708,6 @@ const comNegrito = (t: string) => {
   return pedacos
 }
 
-/**
- * As notas da IA: o que veio das suas notas em destaque, o que a IA completou mais suave, e, ao
- * passar o mouse (ou focar), a fala que sustenta cada linha.
- */
 function NotasDaIa({
   r,
   trechos,
@@ -749,7 +719,6 @@ function NotasDaIa({
   trechos: TrechoReuniao[]
   nome: string
   abreFonte: (t: TrechoReuniao) => void
-  /** o próximo passo desta linha, como dado (marcar feito, virar tarefa); null quando não é */
   acao: (texto: string, parte: 'caixa' | 'depois') => ReactNode
 }) {
   const blocos = blocosDasNotas(r.resumo ?? '', r.notas, trechos)
@@ -814,7 +783,6 @@ function PaginaReuniao({ id }: { id: string }) {
   const [acoes, setAcoes] = useState<AcaoDeReuniao[]>([])
   const [resumos, setResumos] = useState<ResumoDeReuniao[]>([])
   const [corrigindo, setCorrigindo] = useState(false)
-  /** a fala que a pessoa quis ver a partir de uma linha das notas */
   const [foco, setFoco] = useState<string | null>(null)
 
   useCarrega(
@@ -835,7 +803,6 @@ function PaginaReuniao({ id }: { id: string }) {
     if (a.tipo === 'reuniao' && a.reuniao.id === id) {
       if (a.removida) return vai(`/w/${ws}/reunioes`)
       setR(a.reuniao)
-      // notas novas: os próximos passos e as versões vêm junto
       if (a.reuniao.estado === 'pronta')
         api.reuniao(ws, id).then(
           (d) => {
@@ -1012,7 +979,6 @@ function PaginaReuniao({ id }: { id: string }) {
                 <Botao
                   pequeno
                   onClick={async () => {
-                    // o que ficou guardado neste aparelho vai antes das notas
                     await reenviaGuardados().catch(() => 0)
                     api
                       .terminaReuniao(ws, r.id)
@@ -1227,7 +1193,6 @@ function PaginaReuniao({ id }: { id: string }) {
   )
 }
 
-/** No resto do app, enquanto grava: uma pílula que leva de volta à reunião. */
 export function LembreteReuniao({ rota }: { rota: string }) {
   const g = useGravacaoReuniao()
   if (!g || rota === `/reunioes/${g.reuniaoId}`) return null
@@ -1244,10 +1209,6 @@ export function LembreteReuniao({ rota }: { rota: string }) {
   )
 }
 
-/**
- * Uma reunião da agenda vai começar: uma faixa no topo do app com o gravar a um toque. O toque é
- * da pessoa porque o navegador só libera o som da chamada com um gesto dela.
- */
 export function AvisoReuniaoComecando() {
   const ws = useEstado((e) => e.ws)
   const gravacao = useGravacaoReuniao()
@@ -1256,7 +1217,6 @@ export function AvisoReuniaoComecando() {
   useAvisos((a) => {
     if (a.tipo === 'reuniao-comecando') setEvento(a.evento)
   })
-  // passou o começo em mais de 10 minutos: a faixa sai sozinha
   useAte(() => setEvento(null), evento ? evento.inicio + 10 * 60_000 : null)
   if (!evento || !ws || gravacao) return null
   const fecha = () => setEvento(null)

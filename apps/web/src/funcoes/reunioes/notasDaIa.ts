@@ -1,23 +1,17 @@
 import type { TrechoReuniao } from '@broto/tipos'
 
-/** De onde veio uma linha do resumo: do que a pessoa anotou, ou o que a IA completou. */
 export type Origem = 'pessoa' | 'ia'
 
 export type BlocoDasNotas =
   | { tipo: 'titulo'; texto: string; linha: number }
   | {
       tipo: 'item' | 'paragrafo'
-      /** a linha do resumo de onde veio: serve de chave estável na tela */
       linha: number
       texto: string
-      /** recuo do tópico: 0, 1, 2… */
       nivel: number
-      /** próximo passo: null quando não é tarefa */
       tarefa: boolean | null
       origem: Origem
-      /** a fala da transcrição que mais sustenta a linha, para conferir */
       fonte: TrechoReuniao | null
-      /** a IA disse de que momento veio ([12:30] no fim da linha); sem isso, a fonte é um palpite */
       citada: boolean
     }
 
@@ -27,7 +21,6 @@ const VAZIAS = new Set(
   ),
 )
 
-/** As palavras que contam: sem acento, minúsculas, sem as curtas e as de ligação. */
 export const palavrasQueContam = (t: string) =>
   new Set(
     t
@@ -44,10 +37,6 @@ const comuns = (a: Set<string>, b: Set<string>) => {
   return n
 }
 
-/**
- * O resumo da IA em blocos, cada linha marcada: veio das notas da pessoa (ela anotou quase tudo
- * aquilo) ou foi a IA que completou; e a fala que a sustenta, quando dá para achar.
- */
 export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReuniao[]): BlocoDasNotas[] {
   const anotadas = notas
     .split('\n')
@@ -64,7 +53,6 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
     }
     const item = linha.match(/^(\s*)[-*•]\s+(?:\[( |x|X)\]\s+)?(.*)$/)
     let texto = (item ? (item[3] ?? '') : linha).trim()
-    // "[12:30]" no fim: o momento que a IA citou; sai do texto e vira o link para a fala
     const marca = texto.match(/\s*\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*$/)
     let citado: number | null = null
     if (marca) {
@@ -74,7 +62,6 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
     }
     if (!texto) continue
     const p = palavrasQueContam(texto)
-    // da pessoa: uma nota dela cabe quase inteira nesta linha, e a linha não é só enfeite em volta
     const daPessoa = anotadas.some((n) => {
       const c = comuns(n, p)
       return c / n.size >= 0.6 && c / Math.max(1, p.size) >= 0.25
@@ -103,9 +90,7 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
   return blocos
 }
 
-/** A fala do momento citado: a que contém o instante, ou a que começa mais perto dele (até 30 s). */
 export function falaDoMomento(trechos: TrechoReuniao[], ms: number): TrechoReuniao | null {
-  // a marca vem em segundos inteiros: 1 s de folga dos dois lados
   const dentro = trechos.find((t) => t.inicioMs - 1000 <= ms && ms <= t.fimMs + 1000)
   if (dentro) return dentro
   let melhor: TrechoReuniao | null = null

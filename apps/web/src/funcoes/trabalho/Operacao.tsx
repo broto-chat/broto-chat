@@ -1,11 +1,11 @@
 import type { PainelOperacao, PrioridadeFila } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../cliente/api'
-import { vai } from '../cliente/rota'
-import { useEstado } from '../cliente/store'
-import { useCarrega } from '../ganchos/carga'
-import { Broto } from '../primitivas/Broto'
-import { Etiqueta, quando } from '../primitivas/base'
+import { api } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { useEstado } from '../../cliente/store'
+import { useCarrega } from '../../ganchos/carga'
+import { Broto } from '../../primitivas/Broto'
+import { Etiqueta, quando } from '../../primitivas/base'
 import { LacoProjeto } from './LacoProjeto'
 
 const PRIORIDADE: Record<PrioridadeFila, string> = {
@@ -22,7 +22,6 @@ const ESTADO_DO_TRABALHO: Record<string, { rotulo: string; papel: 'ao-vivo' | 'a
 
 const pct = (a: number, b: number) => `${b ? Math.round((a / b) * 100) : 0}%`
 
-/** O time inteiro de uma vez: capacidade, quem faz o quê, a fila em ordem e os contratos. */
 export function Operacao() {
   const ws = useEstado((e) => e.ws) as string
   const [p, setP] = useState<PainelOperacao | null>(null)

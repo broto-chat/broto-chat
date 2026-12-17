@@ -1,7 +1,3 @@
-/**
- * A diferença entre dois textos, linha a linha: o que ficou, o que saiu e o que entrou, na ordem.
- * Pela maior sequência de linhas em comum; para notas de reunião (centenas de linhas), basta.
- */
 export type LinhaDiff = { tipo: 'igual' | 'saiu' | 'entrou'; texto: string }
 
 export function diffLinhas(antes: string, depois: string): LinhaDiff[] {

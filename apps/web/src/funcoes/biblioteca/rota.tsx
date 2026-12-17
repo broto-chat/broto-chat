@@ -1,5 +1,5 @@
-import { Biblioteca } from '../../telas/Biblioteca'
 import type { Funcao, RotaDaFuncao } from '../funcao'
+import { Biblioteca } from './Biblioteca'
 
 const tela: RotaDaFuncao['tela'] = (p) => <Biblioteca aba={p.aba ?? 'arquivos'} id={p.id} />
 

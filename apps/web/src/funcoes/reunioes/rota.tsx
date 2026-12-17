@@ -1,7 +1,7 @@
 import { useIntervalo } from '../../ganchos/tempo'
-import { AvisoReuniaoComecando, LembreteReuniao, Reunioes } from '../../telas/Reunioes'
 import type { Funcao, RotaDaFuncao } from '../funcao'
 import { reenviaGuardados } from './gravaReuniao'
+import { AvisoReuniaoComecando, LembreteReuniao, Reunioes } from './Reunioes'
 import { useReuniaoNoApp } from './reuniaoNoApp'
 
 const tela: RotaDaFuncao['tela'] = (p) => <Reunioes id={p.id} />

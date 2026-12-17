@@ -1,9 +1,9 @@
 import { type PaginaWiki, type RegrasCerebro, type SaudeCerebro, tipoDe } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../../cliente/api'
-import { useEstado } from '../../cliente/store'
-import { Broto } from '../../primitivas/Broto'
-import { Botao, Etiqueta, quando } from '../../primitivas/base'
+import { api } from '../../../cliente/api'
+import { useEstado } from '../../../cliente/store'
+import { Broto } from '../../../primitivas/Broto'
+import { Botao, Etiqueta, quando } from '../../../primitivas/base'
 import { type Autor, ChipTipo, type Vista, Voltar } from './comum'
 import { Diferenca } from './Editor'
 
@@ -111,7 +111,3 @@ export function Revisar({
     </div>
   )
 }
-
-// ---- saúde
-
-/** O índice que vai no prompt de cada agente, do mesmo jeito que o motor monta: só tipos e endereços. */
