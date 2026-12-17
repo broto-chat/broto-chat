@@ -140,6 +140,7 @@ import {
   quemRespondeSemMarca,
   type RespostaLaco,
   type RespostaSaude,
+  type ResumoAntes,
   type Reuniao,
   type Rotina,
   redige,
@@ -240,15 +241,24 @@ import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import {
+  corrigeNome,
   cruzam,
+  extraiAcoes,
+  leResumoAntes,
+  marcaAcaoNoResumo,
   materialDaReuniao,
   materialDeVarias,
+  notasDoResumoAntes,
+  pedidoAntesDaReuniao,
   pedidoDePergunta,
   pedidoDeResumo,
   resumoSemIa,
+  SISTEMA_ANTES_DA_REUNIAO,
+  SISTEMA_MUDA_NOTAS,
   SISTEMA_PERGUNTA_REUNIAO,
   separaTitulo,
   sistemaDoResumo,
+  transcricaoEmTexto,
 } from './reunioes'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
@@ -4257,7 +4267,11 @@ export function criaApp(d: Dependencias) {
       if (!pcm || !vozLocal.pronto(m.modelo)) return null
       return vozLocal.transcreve(m.modelo, pcm)
     }
-    const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
+    const nomes = [
+      ...db.dicionarioDaVoz(ws.id),
+      ...db.agentes(ws.id).map((a) => a.nome),
+      ...db.canais(ws.id).map((x) => x.nome),
+    ]
     return transcreve(m, audio, mime, {
       nomes,
       ...(contexto ? { contexto } : {}),
@@ -4397,6 +4411,12 @@ export function criaApp(d: Dependencias) {
   // ---- reuniões: gravadas pelo app de computador, transcritas aos trechos e resumidas no fim
 
   /** A reunião, se é de quem pede: a dos outros nem aparece. */
+  /** A transcrição de uma reunião como o modelo lê. */
+  const transcricaoDaReuniao = (r: Reuniao) =>
+    transcricaoEmTexto(db.trechosDa(r.id), db.pessoa(r.pessoaId)?.nome ?? 'Eu')
+  /** O resumo de antes de cada evento, por 1 h: abrir de novo não pede à IA outra vez. */
+  const resumosAntes = new Map<string, { ate: number; resumo: ResumoAntes | null }>()
+
   const minhaReuniao = (c: Context<{ Variables: Vars }>) => {
     const r = db.reuniao(c.req.param('id') ?? '')
     if (!r || r.workspaceId !== c.get('workspace').id || r.pessoaId !== c.get('pessoa').id)
@@ -4440,13 +4460,20 @@ export function criaApp(d: Dependencias) {
       if (!trechos.length && !r.notas.trim())
         return muda({ estado: 'falhou', erro: 'Nada foi dito nem anotado nesta reunião.' })
       try {
-        const texto = await pedeAoPrincipal(ws, sistemaDoResumo(r.modelo), pedidoDeResumo(r, trechos, nome))
+        const texto = await pedeAoPrincipal(
+          ws,
+          sistemaDoResumo(r.modelo),
+          pedidoDeResumo(r, trechos, nome, db.dicionarioDaVoz(wsId)),
+        )
         if (texto === null)
           return muda({ estado: 'pronta', erro: null, resumo: resumoSemIa(r, trechos, nome) })
         const { resumo, titulo } = separaTitulo(texto)
         if (!resumo) throw new Error('resumo vazio')
         // o título que a IA sugere só entra no lugar do automático, nunca do que a pessoa escreveu
         const automatico = /^Reunião de \d{2}\/\d{2}/.test(r.titulo)
+        // cada formato guarda a sua versão; os próximos passos viram ações (e tarefas, se a pessoa quiser)
+        db.guardaResumo(id, r.modelo, resumo)
+        db.trocaAcoesDaReuniao(r, extraiAcoes(resumo))
         muda({ estado: 'pronta', erro: null, resumo, ...(titulo && automatico ? { titulo } : {}) })
       } catch (e) {
         log.warn('resumo da reunião falhou', { erro: String(e) })
@@ -4549,6 +4576,65 @@ export function criaApp(d: Dependencias) {
 
   w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
 
+  /**
+   * O resumo de 20 segundos antes de uma reunião da agenda: das reuniões anteriores da pessoa
+   * da mesma série, com o mesmo título ou com alguém em comum (últimos 90 dias, até 5). Sem
+   * nenhuma, null.
+   */
+  w.get('/agenda/:id/antes', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const id = c.req.param('id')
+    const chave = `${ws.id}:${pessoa.id}:${id}`
+    const guardado = resumosAntes.get(chave)
+    if (guardado && guardado.ate > Date.now()) return c.json(guardado.resumo)
+    const ev = (await eventosDaPessoa(ws.id, pessoa.id)).find((e) => e.id === id)
+    if (!ev) throw new ErroPedido(404, 'Evento não encontrado na sua agenda.')
+    const eu = pessoa.email.toLowerCase()
+    const deles = new Set(ev.participantes.map((p) => p.email.toLowerCase()).filter((e) => e !== eu))
+    const desde = Date.now() - 90 * 86_400_000
+    const anteriores = db
+      .reunioesDa(ws.id, pessoa.id, 300)
+      .filter((r) => r.inicio >= desde && r.estado === 'pronta' && (r.resumo || r.notas.trim()))
+      .filter(
+        (r) =>
+          (ev.serie && r.serie === ev.serie) ||
+          r.titulo.trim().toLowerCase() === ev.titulo.trim().toLowerCase() ||
+          (r.evento?.participantes ?? []).some((p) => deles.has(p.email.toLowerCase())),
+      )
+      .slice(0, 5)
+    let resumo: ResumoAntes | null = null
+    if (anteriores.length) {
+      const texto = await pedeAoPrincipal(
+        ws,
+        SISTEMA_ANTES_DA_REUNIAO,
+        pedidoAntesDaReuniao(ev.titulo, anteriores),
+      ).catch((e) => {
+        log.warn('resumo de antes da reunião falhou', { erro: String(e) })
+        return null
+      })
+      const lido = texto ? leResumoAntes(texto) : null
+      if (lido)
+        resumo = { ...lido, de: anteriores.map((r) => ({ id: r.id, titulo: r.titulo, inicio: r.inicio })) }
+    }
+    resumosAntes.set(chave, { ate: Date.now() + 3_600_000, resumo })
+    return c.json(resumo)
+  })
+
+  // ---- o dicionário de nomes da voz: o motor ouve e as notas escrevem estes nomes certo
+
+  w.get('/voz/dicionario', (c) => c.json(db.dicionarioDaVoz(c.get('workspace').id)))
+  w.post('/voz/dicionario', async (c) => {
+    const b = await corpo(c, z.object({ termo: z.string().trim().min(1).max(80) }))
+    db.poeNoDicionario(c.get('workspace').id, b.termo)
+    return c.json(db.dicionarioDaVoz(c.get('workspace').id))
+  })
+  w.delete('/voz/dicionario/:termo', (c) => {
+    exige(c, 'workspace.ajustes')
+    db.tiraDoDicionario(c.get('workspace').id, decodeURIComponent(c.req.param('termo')))
+    return c.json(db.dicionarioDaVoz(c.get('workspace').id))
+  })
+
   w.post('/reunioes', async (c) => {
     const b = await corpo(
       c,
@@ -4560,20 +4646,134 @@ export function criaApp(d: Dependencias) {
     const ev = b.eventoId
       ? (await eventosDaPessoa(ws.id, pessoa.id)).find((e) => e.id === b.eventoId)
       : undefined
+    const serie = ev?.serie ?? null
+    // o formato que a pessoa usou da última vez nesta série (a daily de toda manhã) vale de novo
+    const modelo = serie ? db.modeloDaSerie(ws.id, pessoa.id, serie) : null
+    // o resumo de antes da reunião, se a pessoa abriu: vira o começo das notas
+    const antes = ev ? resumosAntes.get(`${ws.id}:${pessoa.id}:${ev.id}`)?.resumo : null
     const r = db.criaReuniao({
       workspaceId: ws.id,
       pessoaId: pessoa.id,
       titulo: ev?.titulo ?? b.titulo,
       inicio: Date.now(),
-      evento: ev ? { id: ev.id, provedor: 'google', link: ev.link, participantes: ev.participantes } : null,
+      evento: ev
+        ? { id: ev.id, provedor: 'google', link: ev.link, participantes: ev.participantes, serie }
+        : null,
+      serie,
+      ...(modelo && MODELOS_REUNIAO.some((m) => m.id === modelo) ? { modelo: modelo as ModeloReuniao } : {}),
+      ...(antes ? { notas: notasDoResumoAntes(antes) } : {}),
     })
     avisa(ws.id, { tipo: 'reuniao', reuniao: r })
     return c.json(r, 201)
   })
 
+  // ---- os próximos passos das reuniões, como dado (antes de /reunioes/:id)
+
+  w.get('/reunioes/acoes', (c) => c.json(db.acoesAbertas(c.get('workspace').id, c.get('pessoa').id)))
+
+  const minhaAcao = (c: Context<{ Variables: Vars }>) => {
+    const a = db.acao(c.req.param('id') ?? '')
+    if (!a || a.workspaceId !== c.get('workspace').id || a.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Ação não encontrada.')
+    return a
+  }
+
+  // marcar feita: também no texto das notas, para as duas coisas dizerem o mesmo
+  w.patch('/reunioes/acoes/:id', async (c) => {
+    const a = minhaAcao(c)
+    const b = await corpo(c, z.object({ feita: z.boolean() }))
+    db.mudaAcao(a.id, { feita: b.feita })
+    const r = db.reuniao(a.reuniaoId)
+    if (r?.resumo) {
+      const nova = db.mudaReuniao(r.id, { resumo: marcaAcaoNoResumo(r.resumo, a.texto, b.feita) })
+      if (nova) avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    }
+    return c.json({ ...a, feita: b.feita })
+  })
+
+  // a ação vira uma tarefa do quadro: aí os agentes veem e podem pegar
+  w.post('/reunioes/acoes/:id/tarefa', (c) => {
+    const a = minhaAcao(c)
+    const ws = c.get('workspace')
+    if (a.tarefaId && db.tarefa(a.tarefaId)) return c.json(db.tarefa(a.tarefaId))
+    const r = db.reuniao(a.reuniaoId)
+    const t = db.criaTarefa({
+      workspaceId: ws.id,
+      titulo: a.texto.slice(0, 200),
+      descricao: [
+        `Da reunião "${r?.titulo ?? ''}".`,
+        a.dono ? `Responsável: ${a.dono}.` : '',
+        a.prazo ? `Prazo: ${a.prazo}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      criadaPor: c.get('pessoa').id,
+    })
+    db.mudaAcao(a.id, { tarefaId: t.id })
+    avisa(ws.id, { tipo: 'tarefa', tarefa: t })
+    return c.json(t, 201)
+  })
+
   w.get('/reunioes/:id', (c) => {
     const r = minhaReuniao(c)
-    return c.json({ reuniao: r, trechos: db.trechosDa(r.id) })
+    return c.json({
+      reuniao: r,
+      trechos: db.trechosDa(r.id),
+      acoes: db.acoesDaReuniao(r.id),
+      resumos: db.resumosDa(r.id),
+    })
+  })
+
+  // pedir uma mudança nas notas (encurtar, alongar, outro jeito): volta a proposta, sem salvar;
+  // a pessoa vê a diferença e aplica
+  w.post('/reunioes/:id/proposta', async (c) => {
+    const r = minhaReuniao(c)
+    if (!r.resumo) throw new ErroPedido(409, 'Esta reunião ainda não tem notas da IA.')
+    const b = await corpo(c, z.object({ pedido: z.string().trim().min(1).max(500) }))
+    const material = [
+      '## Notas atuais',
+      r.resumo,
+      '',
+      '## Transcrição',
+      transcricaoDaReuniao(r).slice(0, 60_000),
+      '',
+      '## O pedido',
+      b.pedido,
+    ].join('\n')
+    try {
+      const texto = await pedeAoPrincipal(c.get('workspace'), SISTEMA_MUDA_NOTAS, material)
+      if (!texto?.trim())
+        throw new ErroPedido(409, 'Para mudar as notas, ligue um provedor de IA em Ajustes › IA e uso.')
+      return c.json({ texto: texto.trim() })
+    } catch (e) {
+      if (e instanceof ErroPedido) throw e
+      log.warn('proposta de notas falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'A IA não respondeu agora. Tente de novo.')
+    }
+  })
+
+  // um nome que a transcrição errou: troca na transcrição e nas notas, e entra no dicionário
+  w.post('/reunioes/:id/corrige', async (c) => {
+    const r = minhaReuniao(c)
+    const b = await corpo(
+      c,
+      z.object({ de: z.string().trim().min(1).max(80), para: z.string().trim().min(1).max(80) }),
+    )
+    let trocas = 0
+    for (const t of db.trechosDa(r.id)) {
+      const novo = corrigeNome(t.texto, b.de, b.para)
+      if (novo !== t.texto) {
+        db.mudaTextoDoTrecho(t.id, novo)
+        trocas++
+      }
+    }
+    const nova = db.mudaReuniao(r.id, {
+      notas: corrigeNome(r.notas, b.de, b.para),
+      ...(r.resumo ? { resumo: corrigeNome(r.resumo, b.de, b.para) } : {}),
+    }) as Reuniao
+    db.poeNoDicionario(r.workspaceId, b.para)
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    return c.json({ reuniao: nova, trechos: db.trechosDa(r.id), trocas })
   })
 
   w.patch('/reunioes/:id', async (c) => {
@@ -4587,6 +4787,8 @@ export function criaApp(d: Dependencias) {
       }),
     )
     const nova = db.mudaReuniao(r.id, b) as Reuniao
+    // notas da IA editadas (à mão ou pela proposta aplicada): os próximos passos acompanham
+    if (b.resumo !== undefined) db.trocaAcoesDaReuniao(r, extraiAcoes(b.resumo))
     avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
     return c.json(nova)
   })
@@ -4898,6 +5100,8 @@ export function criaApp(d: Dependencias) {
         modelo: z.enum(MODELOS_REUNIAO.map((m) => m.id) as [ModeloReuniao, ...ModeloReuniao[]]).optional(),
       }),
     ).catch(() => ({ modelo: undefined }))
+    // o formato escolhido vale para as próximas da mesma série
+    if (b.modelo && r.serie) db.guardaModeloDaSerie(r.workspaceId, r.pessoaId, r.serie, b.modelo)
     const nova = db.mudaReuniao(r.id, {
       estado: 'resumindo',
       erro: null,

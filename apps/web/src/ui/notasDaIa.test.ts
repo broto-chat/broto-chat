@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { TrechoReuniao } from '@broto/tipos'
-import { blocosDasNotas } from './notasDaIa'
+import { blocosDasNotas, falaDoMomento } from './notasDaIa'
 
 const fala = (id: string, texto: string): TrechoReuniao => ({
   id,
@@ -56,4 +56,33 @@ test('cada linha aponta a fala que a sustenta, quando existe', () => {
     [t1, t2],
   )
   expect(b.map((x) => (x.tipo !== 'titulo' ? x.fonte?.id : null))).toEqual(['t1', 't2', undefined])
+})
+
+test('o momento citado pela IA vira o link para a fala, e sai do texto', () => {
+  const trechos = [
+    {
+      id: 't1',
+      reuniaoId: 'r',
+      quem: 'outros' as const,
+      inicioMs: 60_000,
+      fimMs: 70_000,
+      texto: 'Fechamos em março.',
+    },
+    {
+      id: 't2',
+      reuniaoId: 'r',
+      quem: 'eu' as const,
+      inicioMs: 750_000,
+      fimMs: 760_000,
+      texto: 'Eu mando a proposta.',
+    },
+  ]
+  const [b] = blocosDasNotas('- Ana manda a proposta na sexta [12:31]', '', trechos)
+  expect(b?.tipo !== 'titulo' && [b?.texto, b?.fonte?.id, b?.citada]).toEqual([
+    'Ana manda a proposta na sexta',
+    't2',
+    true,
+  ])
+  expect(falaDoMomento(trechos, 65_000)?.id).toBe('t1')
+  expect(falaDoMomento(trechos, 400_000)).toBeNull()
 })

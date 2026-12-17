@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, existsSync } from 'node:fs'
 import {
   ACESSOS_PADRAO,
+  type AcaoDeReuniao,
   type Acesso,
   type Agente,
   AJUSTES_PADRAO,
@@ -77,6 +78,7 @@ import {
   type ReducoesConversa,
   type RegistroProgresso,
   type ResultadoAcaoCartao,
+  type ResumoDeReuniao,
   type ResumoDeUsos,
   type Reuniao,
   type Rotina,
@@ -257,6 +259,8 @@ const paraReuniao = (l: Linha): Reuniao => ({
   fim: l.fim === null || l.fim === undefined ? null : n(l.fim),
   estado: s(l.estado) as Reuniao['estado'],
   notas: s(l.notas),
+  notasInicio: s(l.notas_inicio),
+  serie: ou(l.serie),
   resumo: ou(l.resumo),
   modelo: (ou(l.modelo) ?? 'geral') as Reuniao['modelo'],
   erro: ou(l.erro),
@@ -466,6 +470,17 @@ const paraUsoDeConexao = (l: Linha): UsoDeConexao => ({
   erro: l.erro == null ? null : s(l.erro),
   duracaoMs: n(l.duracao_ms),
   em: n(l.em),
+})
+
+const paraAcao = (l: Linha): AcaoDeReuniao => ({
+  id: s(l.id),
+  reuniaoId: s(l.reuniao_id),
+  texto: s(l.texto),
+  dono: l.dono == null ? null : s(l.dono),
+  prazo: l.prazo == null ? null : s(l.prazo),
+  feita: n(l.feita) === 1,
+  tarefaId: l.tarefa_id == null ? null : s(l.tarefa_id),
+  criadaEm: n(l.criada_em),
 })
 
 const paraAudioDeReuniao = (l: Linha): AudioDeReuniao => ({
@@ -2117,11 +2132,15 @@ export class Banco {
 
   // ---- reuniões
 
-  criaReuniao(d: Pick<Reuniao, 'workspaceId' | 'pessoaId' | 'titulo' | 'inicio' | 'evento'>): Reuniao {
+  criaReuniao(
+    d: Pick<Reuniao, 'workspaceId' | 'pessoaId' | 'titulo' | 'inicio' | 'evento'> &
+      Partial<Pick<Reuniao, 'modelo' | 'notas' | 'serie'>>,
+  ): Reuniao {
     const id = novoId()
+    const notas = d.notas ?? ''
     this.roda(
-      `INSERT INTO reunioes (id, workspace_id, pessoa_id, titulo, inicio, evento, criada_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO reunioes (id, workspace_id, pessoa_id, titulo, inicio, evento, criada_em, modelo, notas,
+        notas_inicio, serie) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       d.workspaceId,
       d.pessoaId,
@@ -2129,6 +2148,10 @@ export class Banco {
       d.inicio,
       d.evento ? JSON.stringify(d.evento) : null,
       Date.now(),
+      d.modelo ?? 'geral',
+      notas,
+      notas,
+      d.serie ?? null,
     )
     return this.reuniao(id) as Reuniao
   }
@@ -2205,6 +2228,146 @@ export class Banco {
 
   apagaTrecho(id: Id) {
     this.roda('DELETE FROM reuniao_trechos WHERE id = ?', id)
+  }
+
+  mudaTextoDoTrecho(id: Id, texto: string) {
+    this.roda('UPDATE reuniao_trechos SET texto = ? WHERE id = ?', texto, id)
+  }
+
+  // ---- ações (próximos passos) das reuniões
+
+  /**
+   * Troca as ações de uma reunião pelas do resumo novo, guardando o "feita" e a tarefa das que
+   * continuam (mesmo texto).
+   */
+  trocaAcoesDaReuniao(
+    r: Pick<Reuniao, 'id' | 'workspaceId' | 'pessoaId'>,
+    acoes: { texto: string; dono: string | null; prazo: string | null; feita: boolean }[],
+  ): AcaoDeReuniao[] {
+    const antes = new Map(this.acoesDaReuniao(r.id).map((a) => [a.texto.toLowerCase(), a]))
+    this.roda('DELETE FROM reuniao_acoes WHERE reuniao_id = ?', r.id)
+    const agora = Date.now()
+    for (const [ordem, a] of acoes.entries()) {
+      const velha = antes.get(a.texto.toLowerCase())
+      this.roda(
+        `INSERT INTO reuniao_acoes (id, reuniao_id, workspace_id, pessoa_id, texto, dono, prazo, feita, tarefa_id,
+          ordem, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        velha?.id ?? novoId(),
+        r.id,
+        r.workspaceId,
+        r.pessoaId,
+        a.texto.slice(0, 500),
+        a.dono?.slice(0, 120) ?? null,
+        a.prazo?.slice(0, 120) ?? null,
+        velha?.feita || a.feita ? 1 : 0,
+        velha?.tarefaId ?? null,
+        ordem,
+        velha?.criadaEm ?? agora,
+      )
+    }
+    return this.acoesDaReuniao(r.id)
+  }
+
+  acoesDaReuniao(reuniaoId: Id): AcaoDeReuniao[] {
+    return this.todos('SELECT * FROM reuniao_acoes WHERE reuniao_id = ? ORDER BY ordem', reuniaoId).map(
+      paraAcao,
+    )
+  }
+
+  acao(id: Id): (AcaoDeReuniao & { pessoaId: Id; workspaceId: Id }) | null {
+    const l = this.um('SELECT * FROM reuniao_acoes WHERE id = ?', id)
+    return l ? { ...paraAcao(l), pessoaId: s(l.pessoa_id), workspaceId: s(l.workspace_id) } : null
+  }
+
+  /** As ações abertas da pessoa no workspace, das reuniões mais novas para as mais velhas. */
+  acoesAbertas(workspaceId: Id, pessoaId: Id, limite = 100): (AcaoDeReuniao & { titulo: string })[] {
+    return this.todos(
+      `SELECT a.*, r.titulo AS titulo FROM reuniao_acoes a JOIN reunioes r ON r.id = a.reuniao_id
+       WHERE a.workspace_id = ? AND a.pessoa_id = ? AND a.feita = 0 ORDER BY r.inicio DESC, a.ordem LIMIT ?`,
+      workspaceId,
+      pessoaId,
+      limite,
+    ).map((l) => ({ ...paraAcao(l), titulo: s(l.titulo) }))
+  }
+
+  mudaAcao(id: Id, d: { feita?: boolean; tarefaId?: Id }) {
+    if (d.feita !== undefined)
+      this.roda('UPDATE reuniao_acoes SET feita = ? WHERE id = ?', d.feita ? 1 : 0, id)
+    if (d.tarefaId !== undefined)
+      this.roda('UPDATE reuniao_acoes SET tarefa_id = ? WHERE id = ?', d.tarefaId, id)
+  }
+
+  // ---- versões das notas da IA, uma por formato
+
+  guardaResumo(reuniaoId: Id, modelo: string, texto: string) {
+    this.roda('DELETE FROM reuniao_resumos WHERE reuniao_id = ? AND modelo = ?', reuniaoId, modelo)
+    this.roda(
+      'INSERT INTO reuniao_resumos (id, reuniao_id, modelo, texto, criado_em) VALUES (?, ?, ?, ?, ?)',
+      novoId(),
+      reuniaoId,
+      modelo,
+      texto,
+      Date.now(),
+    )
+  }
+
+  resumosDa(reuniaoId: Id): ResumoDeReuniao[] {
+    return this.todos(
+      'SELECT * FROM reuniao_resumos WHERE reuniao_id = ? ORDER BY criado_em DESC',
+      reuniaoId,
+    ).map((l) => ({
+      id: s(l.id),
+      modelo: s(l.modelo) as ResumoDeReuniao['modelo'],
+      texto: s(l.texto),
+      criadoEm: n(l.criado_em),
+    }))
+  }
+
+  // ---- o formato das notas por série da agenda
+
+  modeloDaSerie(workspaceId: Id, pessoaId: Id, serie: string): string | null {
+    const l = this.um(
+      'SELECT modelo FROM modelos_por_serie WHERE workspace_id = ? AND pessoa_id = ? AND serie = ?',
+      workspaceId,
+      pessoaId,
+      serie,
+    )
+    return l ? s(l.modelo) : null
+  }
+
+  guardaModeloDaSerie(workspaceId: Id, pessoaId: Id, serie: string, modelo: string) {
+    this.roda(
+      `INSERT INTO modelos_por_serie (workspace_id, pessoa_id, serie, modelo) VALUES (?, ?, ?, ?)
+       ON CONFLICT (workspace_id, pessoa_id, serie) DO UPDATE SET modelo = excluded.modelo`,
+      workspaceId,
+      pessoaId,
+      serie,
+      modelo,
+    )
+  }
+
+  // ---- o dicionário de nomes da voz (o time, os clientes, os produtos)
+
+  dicionarioDaVoz(workspaceId: Id): string[] {
+    return this.todos(
+      'SELECT termo FROM dicionario_voz WHERE workspace_id = ? ORDER BY termo',
+      workspaceId,
+    ).map((l) => s(l.termo))
+  }
+
+  poeNoDicionario(workspaceId: Id, termo: string) {
+    const t = termo.trim().slice(0, 80)
+    if (!t) return
+    this.roda(
+      'INSERT OR IGNORE INTO dicionario_voz (workspace_id, termo, criado_em) VALUES (?, ?, ?)',
+      workspaceId,
+      t,
+      Date.now(),
+    )
+  }
+
+  tiraDoDicionario(workspaceId: Id, termo: string) {
+    this.roda('DELETE FROM dicionario_voz WHERE workspace_id = ? AND termo = ?', workspaceId, termo)
   }
 
   // ---- o áudio dos trechos de reunião
