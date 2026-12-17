@@ -212,6 +212,16 @@ para `rotas/` com o tempo.
   o `CLAUDE.md`) vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time.
 - `rotas/integracoes.ts` (`/integracoes`, ADR 0057): o token da integração aparece só na resposta
   de quando ela é criada.
+- `rotas/maquinas.ts` (`/maquinas/*` e `/nuvens/*`): o preço de cada tamanho vem do provedor, com
+  a chave do cofre, guardado por uma hora; sem preço, a tela segue sem ele. Criar na nuvem espera a
+  VPS ganhar um IP público e anota na máquina; com IP, a VPS ainda instala e se conecta, e sem
+  sinal em 10 minutos a tela diz o que houve. A VPS que não chega ao fim sai de "criando" e mostra
+  o porquê. A máquina conectada recebe o token uma vez só, no comando para instalar. Apagar apaga
+  a VPS primeiro: se o provedor recusar, a máquina continua aqui para tentar de novo. Quando a
+  máquina do time sai, os agentes sem máquina própria ficam só com a pasta (ADR 0059). A foto da
+  tela serve à miniatura (quem quer ao vivo abre o VNC); a miniatura nunca liga a tela e, com a
+  tela desligada ou a máquina fora, responde 204. O título da conversa de quem usa a tela só vai
+  para quem participa dela.
 
 ## Consequências
 
