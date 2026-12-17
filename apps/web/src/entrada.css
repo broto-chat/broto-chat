@@ -245,6 +245,117 @@
   }
 }
 
+/* só no app de computador: onde o login entra, e a troca entre este computador e os servidores */
+.troca-servidor {
+  margin: 0 0 16px;
+  border: 1px solid var(--linha);
+  border-radius: 14px;
+  background: var(--ent-campo);
+}
+.troca-servidor-atual {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.troca-servidor-atual:focus-visible,
+.troca-servidor-opcao:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.troca-servidor-nome {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.troca-servidor-trocar {
+  color: var(--texto-suave);
+  font-size: 12.5px;
+}
+.troca-servidor-painel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 8px 10px;
+  border-top: 1px solid var(--linha);
+}
+.troca-servidor-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.troca-servidor-opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.troca-servidor-opcao:hover:not(:disabled),
+.troca-servidor-opcao.atual {
+  background: var(--superficie);
+}
+.troca-servidor-opcao:disabled {
+  cursor: default;
+}
+.troca-servidor-texto {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.troca-servidor-texto strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.troca-servidor-texto span {
+  color: var(--texto-suave);
+  font-size: 12.5px;
+}
+.troca-servidor-novo {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+}
+.troca-servidor-novo input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: var(--fundo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 13px;
+}
+.troca-servidor .erro-texto {
+  margin: 0;
+  padding: 0 4px;
+}
+
 @media (forced-colors: active) {
   .entrada,
   .entrada-ceu,

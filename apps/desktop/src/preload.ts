@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld('brotoApp', {
   reuniao: {
     estado: (e: unknown) => ipcRenderer.send('broto:reuniao:estado', e),
   },
+  servidor: {
+    lista: pede('servidores') as () => Promise<{ atual: string | null; lista: string[] }>,
+    troca: pede('troca-servidor') as (alvo: string) => Promise<{ ok: boolean; erro?: string }>,
+  },
   entradaLocal: {
     bilhete: pede('entrada-local-bilhete') as () => Promise<string | null>,
   },

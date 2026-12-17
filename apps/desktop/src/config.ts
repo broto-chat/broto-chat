@@ -32,6 +32,8 @@ export interface ConfigApp {
   modo: Modo | null
   /** modo servidor ou nuvem: o endereço */
   endereco: string
+  /** os servidores de fora já usados, o mais recente primeiro: o login troca entre eles */
+  servidores: string[]
   alcance: Alcance
   copias: { ligadas: boolean; hora: number; ultima: number | null; outraPasta: string | null }
   atualizacao: {
@@ -54,6 +56,7 @@ export interface ConfigApp {
 const PADRAO: ConfigApp = {
   modo: null,
   endereco: '',
+  servidores: [],
   alcance: { tipo: 'local' },
   copias: { ligadas: true, hora: 3, ultima: null, outraPasta: null },
   atualizacao: {
@@ -89,6 +92,8 @@ export function config(): ConfigApp {
   }
   const r = atual.atualizacao.recusadas
   atual.atualizacao.recusadas = Array.isArray(r) ? r.filter((v) => typeof v === 'string') : []
+  const s = atual.servidores
+  atual.servidores = Array.isArray(s) ? s.filter((v) => typeof v === 'string') : []
   // quem já usava o app antes das boas-vindas tem os dados aqui: continua no modo local
   if (atual.modo === null && existsSync(join(app.getPath('userData'), 'dados', 'broto.db')))
     atual.modo = 'local'

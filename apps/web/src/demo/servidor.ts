@@ -212,7 +212,8 @@ const membrosDemo = () =>
   }))
 let scimToken: { criadoEm: number; usadoEm: number | null } | null = null
 let ssoSegredo = false
-let logado = true
+// ?saiu abre a demonstração já fora da conta, na tela de entrar
+let logado = typeof location === 'undefined' || !new URLSearchParams(location.search).has('saiu')
 let preferencias: Preferencias = structuredClone(PREFERENCIAS_PADRAO)
 const convites: Convite[] = []
 const sessoesDemo: Sessao[] = [

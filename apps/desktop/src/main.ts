@@ -73,6 +73,7 @@ import { AssinanteNotch } from './notchEventos'
 import { processoDaJanela } from './notchJanela'
 import { ServidorDoNotch } from './notchServidor'
 import { type AcaoNaPagina, type EstadoDaPagina, ReuniaoNoNotch } from './reuniaoNoNotch'
+import { lembra, normaliza, servidoresConhecidos } from './servidores'
 import {
   dados,
   defineEnderecoTailscale,
@@ -287,6 +288,51 @@ async function trocaModo() {
   atualizaBandeja()
 }
 
+/**
+ * Troca entre este computador e um servidor de fora sem voltar às boas-vindas: a janela carrega
+ * o login do outro lado. Se o outro lado não liga, volta para onde estava.
+ */
+let trocando = false
+async function trocaServidor(alvo: unknown): Promise<{ ok: boolean; erro?: string }> {
+  if (typeof alvo !== 'string' || !alvo.trim()) return { ok: false, erro: 'Escolha para onde ir.' }
+  if (trocando) return { ok: false, erro: 'Já estou trocando. Espere um pouco.' }
+  const c = config()
+  const local = alvo === 'local'
+  const e = local ? '' : normaliza(alvo.slice(0, 300))
+  if (local ? c.modo === 'local' : c.modo === 'servidor' && c.endereco === e) return { ok: true }
+  if (!local && !(await ehBroto(e, 8000)))
+    return { ok: false, erro: `Não achei um broto.chat em ${e}. Confira o endereço.` }
+  trocando = true
+  const antes = { modo: c.modo, endereco: c.endereco }
+  try {
+    encerraConectores()
+    if (!local) await paraServidor()
+    salva(local ? { modo: 'local' } : { modo: 'servidor', endereco: e, servidores: lembra(c.servidores, e) })
+    registra({ tipo: 'app', texto: local ? 'Trocou para este computador' : `Trocou para ${e}` })
+    await liga()
+    return { ok: true }
+  } catch (x) {
+    registra({ tipo: 'erro', texto: (x as Error).message })
+    encerraConectores()
+    if (local) await paraServidor()
+    salva(antes)
+    await liga().catch(() => {})
+    return { ok: false, erro: local ? 'O servidor deste computador não ligou.' : (x as Error).message }
+  } finally {
+    trocando = false
+    atualizaBandeja()
+  }
+}
+
+/** Para onde o app pode ir: este computador e os servidores de fora já usados. */
+function servidoresDoApp() {
+  const c = config()
+  return {
+    atual: c.modo === 'local' ? 'local' : c.modo === 'servidor' ? c.endereco : null,
+    lista: servidoresConhecidos(c),
+  }
+}
+
 // ---- abrir ao ligar o computador
 
 function abreAoLigar(): boolean {
@@ -360,6 +406,26 @@ function atualizaBandeja() {
           atualizaBandeja()
         },
       },
+      ...(c.modo === 'local' || c.modo === 'servidor'
+        ? [
+            {
+              label: 'Ir para',
+              submenu: [
+                { label: 'Este computador', value: 'local' },
+                ...servidoresConhecidos(c).map((e) => ({ label: e.replace(/^https?:\/\//, ''), value: e })),
+              ].map((o) => ({
+                label: o.label,
+                type: 'radio' as const,
+                checked: servidoresDoApp().atual === o.value,
+                click: () => {
+                  void trocaServidor(o.value).then((r) => {
+                    if (!r.ok && r.erro) dialog.showErrorBox('Não deu para trocar', r.erro)
+                  })
+                },
+              })),
+            },
+          ]
+        : []),
       { label: 'Trocar onde o broto roda…', click: () => trocaModo() },
       { type: 'separator' },
       { label: 'Sair do broto.chat', accelerator: mac ? 'Command+Q' : 'Ctrl+Q', click: () => app.quit() },
@@ -454,13 +520,6 @@ function montaMenu() {
 
 const progresso = (p: string) => inicio?.webContents.send('broto:inicio:progresso', p)
 
-function normaliza(e: string) {
-  let t = e.trim().replace(/\/+$/, '')
-  if (!/^https?:\/\//.test(t))
-    t = /^(localhost|127\.|\d+\.\d+\.\d+\.\d+)/.test(t) ? `http://${t}` : `https://${t}`
-  return t
-}
-
 async function encontrados() {
   const achados: { nome: string; endereco: string; aqui?: boolean }[] = []
   for (const p of [PORTA_PREFERIDA, 3000]) {
@@ -525,7 +584,7 @@ async function entraEm(modo: 'servidor' | 'nuvem', bruto: string) {
           ? 'A nuvem do broto.chat ainda não abriu. Use neste computador ou num servidor seu.'
           : `Não achei um broto.chat em ${e}. Confira o endereço (o mesmo que você abre no navegador).`,
     }
-  salva({ modo, endereco: e })
+  salva({ modo, endereco: e, ...(modo === 'servidor' ? { servidores: lembra(config().servidores, e) } : {}) })
   await liga().catch(() => {})
   abreJanela(inicio)
   return { ok: true }
@@ -804,6 +863,8 @@ trata('para-todas', () => {
   avisa()
 })
 trata('troca-modo', trocaModo)
+trata('servidores', servidoresDoApp)
+trata('troca-servidor', (alvo: unknown) => trocaServidor(alvo))
 trata('abre', (caminho: unknown) => {
   // só as pastas do próprio app, comparadas depois de resolver ../ e links (#548)
   const permitidas = Object.values(pastasDoApp(config().modo === 'local')).filter((p): p is string =>

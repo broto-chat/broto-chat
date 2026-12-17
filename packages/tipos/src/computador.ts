@@ -90,9 +90,20 @@ export interface AjustesApp {
 }
 
 /** A ponte que o app de computador põe na página (`window.brotoApp`). */
+/** Para onde o app pode ir: 'local' é este computador; a lista, os servidores de fora já usados. */
+export interface ServidoresDoApp {
+  atual: string | null
+  lista: string[]
+}
+
 export interface PonteApp {
   plataforma: string
   marca(n: number): void
+  /** trocar entre este computador e um servidor de fora pelo login. Ausente em app antigo */
+  servidor?: {
+    lista(): Promise<ServidoresDoApp>
+    troca(alvo: string): Promise<{ ok: boolean; erro?: string }>
+  }
   computador?: {
     estado(): Promise<EstadoComputador>
     ouve(f: () => void): () => void

@@ -8,6 +8,7 @@ import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
 import { EntrarNesteComputador } from './EntrarNesteComputador'
 import { EsqueciSenha } from './EsqueciSenha'
 import { PainelServidor } from './PainelServidor'
+import { TrocaServidor } from './TrocaServidor'
 
 export interface ConviteAberto {
   token: string
@@ -138,6 +139,7 @@ export function Entrar({
       }
       fora="Cada agente com o próprio computador. Senhas no cofre. O que precisa de você, num lugar só."
     >
+      {!convite && <TrocaServidor />}
       <form className="entrada-form" onSubmit={envia}>
         {convite && <p className="entrada-sobretitulo">Convite</p>}
         <h1>{titulo}</h1>

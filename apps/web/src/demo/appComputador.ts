@@ -136,9 +136,17 @@ if (new URLSearchParams(location.search).has('app')) {
     f()
     avisa()
   }
+  const servidores = { atual: 'local' as string | null, lista: ['https://broto.masp.digital'] }
   const ponte: PonteApp = {
     plataforma: 'darwin',
     marca: () => {},
+    servidor: {
+      lista: async () => structuredClone(servidores),
+      troca: async (alvo) => {
+        servidores.atual = alvo
+        return { ok: true }
+      },
+    },
     computador: {
       estado: async () => structuredClone(e),
       ouve: (f) => {
