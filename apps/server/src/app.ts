@@ -1582,6 +1582,10 @@ export function criaApp(d: Dependencias) {
     doApp,
     dirMaquina: DIR_MAQUINA,
     atualizador,
+    porIp,
+    porConta,
+    porVerPareamento,
+    totp,
     ...permissoesDoPedido,
   })
 

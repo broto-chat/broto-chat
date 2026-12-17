@@ -20,7 +20,7 @@ import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
 import type { rotasGithubApp } from '../githubApp'
-import type { Limitador } from '../limite'
+import type { BloqueioTotp, Limitador } from '../limite'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
@@ -99,6 +99,10 @@ export interface Contexto extends Permissoes {
   doApp: (c: Context) => void
   dirMaquina: string
   atualizador: Atualizador
+  porIp: Limitador
+  porConta: Limitador
+  porVerPareamento: Limitador
+  totp: BloqueioTotp
 }
 
 export type Area = (ctx: Contexto) => unknown
