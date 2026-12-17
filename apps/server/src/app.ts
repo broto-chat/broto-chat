@@ -195,7 +195,6 @@ import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { type Entrada, LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
 import { catalogoDaPessoa, respondeMcp } from './mcp'
-import { notasDaVersao } from './notasVersao'
 import { criaNuvens, inicioDaVps, nomeDeHost, type ProvedorNuvem } from './nuvem'
 import {
   caminhoSeguro,
@@ -1492,18 +1491,6 @@ export function criaApp(d: Dependencias) {
   app.delete('/api/conta/sessoes/:id', (c) => {
     const p = eu(c)
     if (!db.fechaSessaoPorId(p.id, c.req.param('id'))) throw new ErroPedido(404, 'Sessão não encontrada.')
-    return c.json({ ok: true })
-  })
-
-  // "O que há de novo": as notas curtas da versão em uso e se esta pessoa já as viu (#480)
-  app.get('/api/conta/notas-versao', (c) => {
-    const p = eu(c)
-    return c.json({ versao: VERSAO, notas: notasDaVersao(VERSAO), visto: db.notaVista(p.id, VERSAO) })
-  })
-
-  app.post('/api/conta/notas-versao/visto', (c) => {
-    const p = eu(c)
-    db.marcaNotaVista(p.id, VERSAO)
     return c.json({ ok: true })
   })
 

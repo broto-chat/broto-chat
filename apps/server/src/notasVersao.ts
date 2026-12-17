@@ -1,3 +1,6 @@
+import type { PassoDepois } from '@broto/tipos/versoes'
+import { comparaVersao } from './saude'
+
 /**
  * Notas curtas por versão, mostradas uma vez a cada pessoa depois de atualizar (#480). Texto como o
  * broto escreve: curto, direto, sem travessão. Versão nova = linha nova aqui.
@@ -155,5 +158,35 @@ const NOTAS: Record<string, string[]> = {
   ],
 }
 
+const PASSOS: Record<string, PassoDepois[]> = {}
+
+export interface NotasDesde {
+  versoes: { versao: string; notas: string[] }[]
+  passos: PassoDepois[]
+}
+
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
 export const notasDaVersao = (versao: string): string[] => NOTAS[versao] ?? []
+
+export function notasDesde(
+  vista: string | null,
+  atual: string,
+  notas: Record<string, string[]> = NOTAS,
+  passos: Record<string, PassoDepois[]> = PASSOS,
+): NotasDesde {
+  const versoes = [...new Set([...Object.keys(notas), ...Object.keys(passos)])]
+    .filter((v) => comparaVersao(v, atual) <= 0 && (vista ? comparaVersao(v, vista) > 0 : v === atual))
+    .sort((a, b) => comparaVersao(b, a))
+  const tipos = new Set<string>()
+  const juntos: PassoDepois[] = []
+  for (const v of versoes)
+    for (const p of passos[v] ?? []) {
+      if (tipos.has(p.tipo)) continue
+      tipos.add(p.tipo)
+      juntos.push(p)
+    }
+  return {
+    versoes: versoes.map((v) => ({ versao: v, notas: notas[v] ?? [] })).filter((v) => v.notas.length > 0),
+    passos: juntos,
+  }
+}

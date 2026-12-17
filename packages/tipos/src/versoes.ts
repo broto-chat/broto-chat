@@ -44,3 +44,18 @@ export function avisoDeVersao(
     }
   return null
 }
+
+export interface PassoDepois {
+  tipo: string
+  texto: string
+  ir?: string
+}
+
+export interface NotasDaVersao {
+  versao: string
+  desde: string | null
+  notas: string[]
+  versoes: { versao: string; notas: string[] }[]
+  passos: PassoDepois[]
+  visto: boolean
+}
