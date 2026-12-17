@@ -35,8 +35,9 @@ export function SsoSecao() {
       .then(setInfo)
       .catch(() => {})
   }, [pode, ws])
-  useQuandoMuda([painel], () => {
-    if (painel) setRascunho(painel.workspace.ajustes.sso)
+  const ssoSalvo = painel?.workspace.ajustes.sso
+  useQuandoMuda([JSON.stringify(ssoSalvo)], () => {
+    if (ssoSalvo) setRascunho(ssoSalvo)
   })
 
   if (!painel || !rascunho) return null
