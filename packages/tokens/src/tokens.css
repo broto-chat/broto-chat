@@ -143,4 +143,28 @@
   --raio-cartao: 12px;
   --raio-painel: 16px;
   --raio-bolha: 18px;
+  --duracao-rapido: 120ms;
+  --duracao-normal: 180ms;
+  --duracao-lento: 240ms;
+  --duracao-entra: 240ms;
+  --duracao-sai: 160ms;
+  --duracao-espera: 400ms;
+  --curva-sai: cubic-bezier(0.22, 1, 0.36, 1);
+  --curva-ida-e-volta: cubic-bezier(0.76, 0, 0.24, 1);
+  --curva-mola: cubic-bezier(0.32, 1.22, 0.42, 1);
+  --curva-volta: cubic-bezier(0.45, 0, 0.2, 1);
+  --desloca-entra: 6px;
+  --escala-entra: 0.96;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duracao-rapido: 0.01ms;
+    --duracao-normal: 0.01ms;
+    --duracao-lento: 0.01ms;
+    --duracao-entra: 0.01ms;
+    --duracao-sai: 0.01ms;
+    --desloca-entra: 0px;
+    --escala-entra: 1;
+  }
 }
