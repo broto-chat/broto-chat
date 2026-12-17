@@ -5610,6 +5610,8 @@ export function criaApp(d: Dependencias) {
     liga,
     githubApp,
     relogios,
+    loginsClaude,
+    buscaLocal: d.buscaLocal,
     ...permissoesDoPedido,
   })
 
