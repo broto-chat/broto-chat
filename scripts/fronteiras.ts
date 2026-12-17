@@ -153,42 +153,58 @@ export const REGRAS_DE_PASTA: RegraDePasta[] = [
   {
     id: 'funcao-nao-importa-funcao',
     de: 'apps/web/src/funcoes/*/',
-    naoImporta: ['apps/web/src/funcoes/*/'],
+    naoImporta: ['apps/web/src/funcoes/*/', 'apps/web/src/casca/'],
     mensagem:
-      'Uma função não importa outra. O que as duas usam vai para cliente/ (dado), primitivas/ (peça de tela) ou ganchos/.',
+      'Uma função não importa outra nem a casca. O que as duas usam vai para cliente/ (dado), primitivas/ (peça de tela), ganchos/ ou comum/ (peça com dado que mais de uma função usa).',
   },
   {
     id: 'primitiva-nao-importa-cliente-nem-funcao',
     de: 'apps/web/src/primitivas/',
-    naoImporta: ['apps/web/src/cliente/', 'apps/web/src/funcoes/'],
+    naoImporta: [
+      'apps/web/src/cliente/',
+      'apps/web/src/funcoes/',
+      'apps/web/src/comum/',
+      'apps/web/src/casca/',
+    ],
     mensagem:
       'Primitiva é peça de tela sem dado do app: recebe tudo por props. Quem busca o dado é a função que a usa.',
   },
   {
     id: 'cliente-nao-importa-tela',
     de: 'apps/web/src/cliente/',
-    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/primitivas/', 'apps/web/src/ganchos/'],
+    naoImporta: [
+      'apps/web/src/funcoes/',
+      'apps/web/src/primitivas/',
+      'apps/web/src/ganchos/',
+      'apps/web/src/comum/',
+      'apps/web/src/casca/',
+    ],
     mensagem: 'O cliente (api, store, rota, eventos) não conhece tela nem React. A tela é que lê o cliente.',
   },
   {
     id: 'gancho-nao-importa-tela',
     de: 'apps/web/src/ganchos/',
-    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/primitivas/'],
+    naoImporta: [
+      'apps/web/src/funcoes/',
+      'apps/web/src/primitivas/',
+      'apps/web/src/comum/',
+      'apps/web/src/casca/',
+    ],
     mensagem: 'Gancho serve a qualquer tela e não conhece nenhuma. O que é de uma função fica na pasta dela.',
   },
   {
-    id: 'ui-nao-importa-telas',
-    de: 'apps/web/src/ui/',
-    naoImporta: ['apps/web/src/telas/'],
+    id: 'comum-nao-importa-funcao',
+    de: 'apps/web/src/comum/',
+    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/casca/'],
     mensagem:
-      'ui/ é a peça genérica que as telas usam, nunca o contrário. O que a peça precisa da tela chega por props.',
+      'comum/ é o que mais de uma função usa e não conhece nenhuma. O que é de uma função só fica na pasta dela; o que ela precisa da tela chega por props.',
   },
   {
-    id: 'ui-nao-importa-cliente',
-    de: 'apps/web/src/ui/',
-    naoImporta: ['apps/web/src/cliente/'],
+    id: 'casca-nao-importa-funcao',
+    de: 'apps/web/src/casca/',
+    naoImporta: ['apps/web/src/funcoes/*/'],
     mensagem:
-      'Peça de ui/ não busca dado: ela vira primitivas/ na migração. Quem lê o cliente (api, store, rota) passa o valor por props.',
+      'A casca acha as funções pela lista gerada (funcoes/indice.ts, bun run funcoes). O que a função põe na casca vai no rota.tsx dela (faixas, fundo, useNaCasca); o que a casca e uma função usam vai para comum/.',
   },
   {
     id: 'principal-nao-importa-preload',
@@ -212,17 +228,22 @@ const padraoDePasta = (p: string) =>
 
 const comecoDe = (padrao: string, caminho: string) => padraoDePasta(padrao).exec(caminho)?.[0]
 
-function quebraDePasta(r: RegraDePasta, origem: string, alvo: string): boolean {
+function quebraDePasta(r: RegraDePasta, origem: string, alvo: string, ehArquivo: boolean): boolean {
   return r.naoImporta.some((p) => {
     if (!p.endsWith('/')) return alvo === p || `${alvo}/index` === p
-    const destino = comecoDe(p, `${alvo}/`)
+    const destino = comecoDe(p, ehArquivo ? alvo : `${alvo}/`)
     return destino !== undefined && destino !== origem
   })
 }
 
 export type ViolacaoDePasta = { regra: string; arquivo: string; linha: number; importa: string }
 
-export function verificarPastas(arquivo: string, texto: string, regras = REGRAS_DE_PASTA): ViolacaoDePasta[] {
+export function verificarPastas(
+  arquivo: string,
+  texto: string,
+  regras = REGRAS_DE_PASTA,
+  modulos?: Set<string>,
+): ViolacaoDePasta[] {
   if (/\.test\.tsx?$/.test(arquivo)) return []
   const aplicaveis = regras.flatMap((r) => {
     const origem = comecoDe(r.de, arquivo)
@@ -235,8 +256,9 @@ export function verificarPastas(arquivo: string, texto: string, regras = REGRAS_
     const especificador = m?.[1] ?? m?.[2] ?? m?.[3]
     if (!especificador?.startsWith('.')) return
     const alvo = normalize(join(dirname(arquivo), especificador)).replace(/\.(tsx?|m?js)$/, '')
+    const ehArquivo = modulos?.has(alvo) ?? false
     for (const { r, origem } of aplicaveis)
-      if (quebraDePasta(r, origem, alvo))
+      if (quebraDePasta(r, origem, alvo, ehArquivo))
         violacoes.push({ regra: r.id, arquivo, linha: i + 1, importa: especificador })
   })
   return violacoes
@@ -286,6 +308,7 @@ if (import.meta.main) {
     .stdout.toString()
     .split('\0')
     .filter((f) => /\.(ts|tsx|mts|js|mjs)$/.test(f) && existsSync(f))
+  const modulos = new Set(lista.map((f) => f.replace(/\.(tsx?|mts|m?js)$/, '')))
   const desconhecidos = new Set<string>()
   const violacoes: Violacao[] = []
   const dePasta: ViolacaoDePasta[] = []
@@ -294,7 +317,7 @@ if (import.meta.main) {
     if (ws && !(ws in PERMITIDO)) desconhecidos.add(ws)
     const texto = readFileSync(f, 'utf8')
     violacoes.push(...verificar(f, texto))
-    dePasta.push(...verificarPastas(f, texto))
+    dePasta.push(...verificarPastas(f, texto, REGRAS_DE_PASTA, modulos))
   }
   const caminhoDaCatraca = join(import.meta.dir, '..', ARQUIVO_CATRACA_DE_PASTAS)
   const guardada: Catraca = existsSync(caminhoDaCatraca)

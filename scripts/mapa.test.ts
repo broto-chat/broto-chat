@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { validaMapa } from '../packages/tipos/src/contrato'
 import { leContrato } from './verificar'
@@ -22,22 +22,25 @@ test('o mapa de funções é válido e as provas só pedem funções dele', () =
   for (const id of contrato.provas?.funcoes ?? []) expect(mapa.funcoes.map((f) => f.id)).toContain(id)
 })
 
-test('toda rota do mapa abre uma tela da casca', () => {
-  const casca = le('apps/web/src/Casca.tsx')
-  const padroes = [
-    ...[...casca.matchAll(/casa\('(\/[^']*)'/g)].map((m) => m[1] as string),
-    ...[...casca.matchAll(/rota === '(\/[^']*)'/g)].map((m) => m[1] as string),
-    '/',
-  ]
+test('toda rota do mapa abre a tela de uma função', () => {
+  const pastas = readdirSync(join(RAIZ, 'apps/web/src/funcoes'), { withFileTypes: true }).filter((d) =>
+    d.isDirectory(),
+  )
+  const padroes = pastas.flatMap((d) => {
+    const c = join(RAIZ, 'apps/web/src/funcoes', d.name, 'rota.tsx')
+    return existsSync(c)
+      ? [...readFileSync(c, 'utf8').matchAll(/padrao: '(\/[^']*)'/g)].map((m) => m[1] as string)
+      : []
+  })
   for (const r of rotas) expect({ r, abre: padroes.some((p) => casa(p, r)) }).toEqual({ r, abre: true })
 })
 
 test('toda seção dos ajustes e toda aba do agente estão no mapa', () => {
-  const ajustes = le('apps/web/src/telas/Ajustes.tsx')
+  const ajustes = le('apps/web/src/funcoes/ajustes/Ajustes.tsx')
   const bloco = ajustes.slice(0, ajustes.indexOf('export type Tema'))
   for (const [, k] of bloco.matchAll(/\['([a-z]+)', '[^']+', '[a-z]+'\]/g))
     expect(rotas).toContain(`/ajustes/${k}`)
-  const agente = le('apps/web/src/telas/Agente.tsx')
+  const agente = le('apps/web/src/funcoes/agente/Agente.tsx')
   const abas = agente.slice(
     agente.indexOf('const ABAS'),
     agente.indexOf(']\n\n', agente.indexOf('const ABAS')),

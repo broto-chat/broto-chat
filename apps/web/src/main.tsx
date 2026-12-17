@@ -5,9 +5,9 @@ import './equipe.css'
 import './entrada.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
+import { App } from './casca/App'
 import { ligaMascoteAoStore } from './mascoteNoStore'
-import { aplicaTema, temaSalvo } from './ui/tema'
+import { aplicaTema, temaSalvo } from './primitivas/tema'
 
 aplicaTema(temaSalvo())
 ligaMascoteAoStore()

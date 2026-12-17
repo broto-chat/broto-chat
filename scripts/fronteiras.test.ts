@@ -90,6 +90,14 @@ describe('fronteiras entre pastas de um app', () => {
     expect(pegos('apps/web/src/funcoes/conversa/partes/Topo.tsx', "import { x } from '../linha'")).toEqual([])
   })
 
+  test('arquivo solto em funcoes/ (o contrato e a lista gerada) não é outra função', () => {
+    const rota = 'apps/web/src/funcoes/conversa/rota.tsx'
+    const linha = "import type { Funcao } from '../funcao'"
+    const modulos = new Set(['apps/web/src/funcoes/funcao'])
+    expect(verificarPastas(rota, linha, REGRAS_DE_PASTA, modulos)).toEqual([])
+    expect(verificarPastas(rota, "import { x } from '../caixa'", REGRAS_DE_PASTA, modulos).length).toBe(1)
+  })
+
   test('primitiva não importa cliente nem função; gancho e cliente não importam tela', () => {
     const botao = 'apps/web/src/primitivas/Botao.tsx'
     expect(pegos(botao, "import { api } from '../cliente/api'")).toEqual([
@@ -106,6 +114,22 @@ describe('fronteiras entre pastas de um app', () => {
     expect(
       pegos('apps/web/src/ganchos/useCarrega.ts', "import { Lista } from '../funcoes/caixa/Lista'"),
     ).toEqual(['gancho-nao-importa-tela'])
+  })
+
+  test('a casca só acha as funções pela lista gerada', () => {
+    const casca = 'apps/web/src/casca/Casca.tsx'
+    const modulos = new Set(['apps/web/src/funcoes/indice', 'apps/web/src/funcoes/conversa/Conversa'])
+    expect(
+      verificarPastas(casca, "import { FUNCOES } from '../funcoes/indice'", REGRAS_DE_PASTA, modulos),
+    ).toEqual([])
+    expect(
+      verificarPastas(
+        casca,
+        "import { Conversa } from '../funcoes/conversa/Conversa'",
+        REGRAS_DE_PASTA,
+        modulos,
+      ).map((v) => v.regra),
+    ).toEqual(['casca-nao-importa-funcao'])
   })
 
   test('o processo principal do app de computador não importa o preload', () => {
@@ -132,19 +156,26 @@ describe('fronteiras entre pastas de um app', () => {
   test('a catraca conta por arquivo e só desce', () => {
     const violacoes = [
       ...verificarPastas(
-        'apps/web/src/ui/A.tsx',
+        'apps/web/src/primitivas/A.tsx',
         "import { a } from '../cliente/api'\nimport { s } from '../cliente/store'",
       ),
-      ...verificarPastas('apps/web/src/ui/B.tsx', "import { a } from '../cliente/api'"),
+      ...verificarPastas('apps/web/src/primitivas/B.tsx', "import { a } from '../cliente/api'"),
     ]
     const atual = contaPastas(REGRAS_DE_PASTA, violacoes)
-    expect(atual['ui-nao-importa-cliente']).toEqual({
-      'apps/web/src/ui/A.tsx': 2,
-      'apps/web/src/ui/B.tsx': 1,
+    expect(atual['primitiva-nao-importa-cliente-nem-funcao']).toEqual({
+      'apps/web/src/primitivas/A.tsx': 2,
+      'apps/web/src/primitivas/B.tsx': 1,
     })
-    const guardada = { 'ui-nao-importa-cliente': { 'apps/web/src/ui/A.tsx': 3, 'apps/web/src/ui/C.tsx': 1 } }
-    expect(desceCatracaDePastas(guardada, atual, REGRAS_DE_PASTA)['ui-nao-importa-cliente']).toEqual({
-      'apps/web/src/ui/A.tsx': 2,
+    const guardada = {
+      'primitiva-nao-importa-cliente-nem-funcao': {
+        'apps/web/src/primitivas/A.tsx': 3,
+        'apps/web/src/primitivas/C.tsx': 1,
+      },
+    }
+    expect(
+      desceCatracaDePastas(guardada, atual, REGRAS_DE_PASTA)['primitiva-nao-importa-cliente-nem-funcao'],
+    ).toEqual({
+      'apps/web/src/primitivas/A.tsx': 2,
     })
   })
 })

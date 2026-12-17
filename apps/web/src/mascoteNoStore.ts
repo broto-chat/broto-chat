@@ -1,6 +1,6 @@
 import { criarEventos } from '@broto/mascote/comportamento'
 import { ligaReacoes, pega } from './cliente/store'
-import { espiadinha, reage } from './ui/Broto'
+import { espiadinha, reage } from './primitivas/Broto'
 
 export function ligaMascoteAoStore() {
   const eventos = criarEventos({
