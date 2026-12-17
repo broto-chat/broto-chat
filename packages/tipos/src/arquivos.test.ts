@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { pareceTexto, resumoDeArquivo, resumoEstragado } from './index'
+import { pareceTexto, resumoDeArquivo, resumoEstragado } from './arquivos'
 
 const bytes = (t: string) => new TextEncoder().encode(t)
 // começos reais: cabeçalho EBML de um webm e o de um zip

@@ -3,8 +3,9 @@
  * que veio junto (anexos, entregas, enquetes, opções, páginas, erros), em ordem. Função pura: o
  * servidor resolve os nomes e passa o fuso do workspace.
  */
+
+import { tamanhoLegivel } from './arquivos'
 import type { Mensagem, Parte } from './index'
-import { tamanhoLegivel } from './index'
 
 export interface MensagemParaExportar {
   autor: string

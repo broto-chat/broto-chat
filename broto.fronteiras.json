@@ -4,7 +4,7 @@
     "packages/tipos/src/autonomia.ts": 1,
     "packages/tipos/src/caixa.ts": 1,
     "packages/tipos/src/cerebro.ts": 1,
-    "packages/tipos/src/conversaMarkdown.ts": 2,
+    "packages/tipos/src/conversaMarkdown.ts": 1,
     "packages/tipos/src/equipe.ts": 1,
     "packages/tipos/src/escopoConversa.ts": 2,
     "packages/tipos/src/gestao.ts": 1,
