@@ -146,6 +146,13 @@ const NOTAS: Record<string, string[]> = {
     'No app de computador, o login mostra onde você vai entrar e troca entre este computador e os seus servidores.',
     'A barra de menu ganha Ir para, com a mesma lista, para trocar sem sair da conta.',
   ],
+  '0.2.29': [
+    'Reuniões no Mac: o som do computador não cai mais quando o fone ou a saída de som mudam.',
+    'Nada se perde: o áudio fica guardado, o que não chegou ao servidor vai depois, e a reunião que ficou aberta pode continuar.',
+    'Transcrição mais certa: trechos nas pausas naturais, sem as frases que o motor inventa e com o eco tirado palavra por palavra.',
+    'O notch sabe qual app está na chamada, pergunta uma vez e para de gravar quando ela acaba.',
+    'Próximos passos viram tarefas do quadro, os nomes certos entram no dicionário e cada tópico das notas abre a fala de onde veio.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
