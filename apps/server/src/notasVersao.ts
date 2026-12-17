@@ -137,6 +137,11 @@ const NOTAS: Record<string, string[]> = {
     'Disco quase cheio: os agentes param sozinhos antes que algo seja gravado pela metade.',
     'O app mostra quanto espaço sobra e volta sozinho quando você libera espaço.',
   ],
+  '0.2.27': [
+    'O PM move o quadro: estado, dono, prioridade e tarefas repetidas, sempre com o motivo.',
+    'Reconectar a conta de IA não derruba mais quem está trabalhando: o trabalho espera e segue.',
+    'No canal, quem você chama responde; os outros ficam quietos.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
