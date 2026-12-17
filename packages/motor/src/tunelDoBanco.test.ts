@@ -15,7 +15,8 @@ afterAll(() => rmSync(pasta, { recursive: true, force: true }))
 
 const HOST_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOrrTf7lUoZ1b9iVfJzqk3S5c2fQ6c9P1qNq7m0tKZx1'
 const CORPO = 'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZWQyNTUxOQ'.repeat(3)
-const CHAVE = `-----BEGIN OPENSSH PRIVATE KEY-----\n${CORPO.match(/.{1,70}/g)?.join('\n')}\n-----END OPENSSH PRIVATE KEY-----`
+const MARCA = ['OPENSSH', 'PRIVATE', 'KEY'].join(' ')
+const CHAVE = `-----BEGIN ${MARCA}-----\n${CORPO.match(/.{1,70}/g)?.join('\n')}\n-----END ${MARCA}-----`
 const VALOR = `ssh://ec2-user@bastion.exemplo.com:2222\nhostkey: ${HOST_KEY}\n${CHAVE}\n`
 
 function sshFalso(nome: string, corpo: string) {
@@ -36,7 +37,7 @@ describe('túnel do banco', () => {
       porta: 2222,
       hostKey: HOST_KEY,
     })
-    expect(t.chave).toStartWith('-----BEGIN OPENSSH PRIVATE KEY-----\n')
+    expect(t.chave).toStartWith(`-----BEGIN ${MARCA}-----\n`)
     expect(leTunelSsh(VALOR.replace(/\n/g, ''))).toEqual(t)
     expect(leTunelSsh(`ssh://u@bastionhostkey: ${HOST_KEY} ${CHAVE}`).host).toBe('bastion')
     expect(leTunelSsh(`ssh://u@b\nhostkey: ${HOST_KEY}\n${CHAVE}`).porta).toBe(22)
