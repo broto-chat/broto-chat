@@ -201,6 +201,9 @@ para `rotas/` com o tempo.
   pessoa traz pedidos, gasto, agentes mais usados, de quantos cuida e quantos criou, com o limite
   de cada um; sem "ver gastos de todos", só a própria linha. `/agentes/lote` não casa com nenhuma
   rota de `/agentes/:id` (não há POST de dois segmentos).
+- `rotas/habilidades.ts`: o formato SKILL.md deixa a mesma habilidade servir para outros agentes
+  (Claude Code e afins). Ativar uma proposta é a pessoa dizer que revisou; daí em diante vale para
+  os agentes.
 
 ## Consequências
 
