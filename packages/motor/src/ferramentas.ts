@@ -45,6 +45,16 @@ import {
   type Workspace,
 } from '@broto/tipos'
 import {
+  acharArquivos,
+  buscarNoCodigo,
+  mostraAchar,
+  mostraBusca,
+  type OpcoesBusca,
+  type ResultadoAchar,
+  type ResultadoBusca,
+  trecho,
+} from '@broto/tipos/codigo'
+import {
   achadosDaSaida,
   arquivoDeConfianca,
   aspas,
@@ -187,6 +197,10 @@ const listaDeTextos = (v: unknown) => (Array.isArray(v) ? v.map(String) : [])
 const exemplosDoPedido = (v: unknown): ExemplosDaRegra => {
   const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
   return { casa: listaDeTextos(b.casa), naoCasa: listaDeTextos(b.naoCasa) }
+}
+const numero = (v: unknown) => {
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined
 }
 const LIMITE = 20_000
 
@@ -847,10 +861,13 @@ export function arquivosDe(ctx: Contexto) {
       await mkdir(dirname(alvo), { recursive: true })
       await writeFile(alvo, dados)
     },
+    buscar: (caminho: string, opcoes: OpcoesBusca) =>
+      buscarNoCodigo(ctx.pasta, dentro(ctx.pasta, caminho), opcoes),
+    achar: (caminho: string, padrao: string) => acharArquivos(ctx.pasta, dentro(ctx.pasta, caminho), padrao),
   }
   const m = ctx.maquina
   if (!m) return local
-  const pede = <T>(ordem: { acao: string; caminho: string; base64?: string }) => {
+  const pede = <T>(ordem: { acao: string; caminho: string; [campo: string]: unknown }) => {
     if (!m.central.ligada(m.id)) throw new Error('a sua máquina está desligada agora')
     dentro(ctx.pasta, ordem.caminho)
     return m.central.pede<T>(m.id, { tipo: 'arquivo', agente: ctx.agente.id, ...ordem } as Ordem, 60_000)
@@ -872,7 +889,21 @@ export function arquivosDe(ctx: Contexto) {
       if (dados.length > 10 * 1024 * 1024) throw new Error('arquivo maior que 10 MB')
       await pede({ acao: 'escrever', caminho, base64: dados.toString('base64') })
     },
+    buscar: (caminho: string, opcoes: OpcoesBusca) =>
+      pede<ResultadoBusca>({ ...opcoes, acao: 'buscar', caminho }).catch(semBuscaNaMaquina),
+    achar: (caminho: string, padrao: string) =>
+      pede<ResultadoAchar>({ acao: 'achar', caminho, padrao }).catch(semBuscaNaMaquina),
   }
+}
+
+/** O programa de uma máquina antiga não conhece a busca: ele se atualiza ao religar. */
+function semBuscaNaMaquina(erro: unknown): never {
+  const msg = (erro as Error).message
+  if (/desconhecida|base64|first argument/i.test(msg))
+    throw new Error(
+      'o programa do seu computador ainda não tem esta busca (ele se atualiza quando religa); por enquanto, use rodar_comando com grep ou find',
+    )
+  throw erro
 }
 
 export const FERRAMENTAS: Ferramenta[] = [
@@ -894,14 +925,75 @@ export const FERRAMENTAS: Ferramenta[] = [
     nome: 'ler_arquivo',
     grupo: 'arquivos',
     nivel: 'ler',
-    descricao: 'Lê um arquivo de texto do seu computador.',
-    parametros: obj({ caminho: str('caminho relativo à sua pasta') }, ['caminho']),
+    descricao:
+      'Lê um arquivo de texto do seu computador. Arquivo grande vem em trechos: diga de_linha e linhas, ou ache o ponto antes com buscar_no_codigo.',
+    parametros: obj(
+      {
+        caminho: str('caminho relativo à sua pasta'),
+        de_linha: { type: 'number', description: 'a primeira linha do trecho (começa em 1)' },
+        linhas: { type: 'number', description: 'quantas linhas ler, até 2000' },
+      },
+      ['caminho'],
+    ),
     risco: () => 'baixo',
     titulo: (a) => `Ler ${texto(a.caminho)}`,
     deFora: (a) => `arquivo ${texto(a.caminho)}`,
     async executa(ctx, a) {
       const conteudo = (await arquivosDe(ctx).ler(texto(a.caminho))).toString('utf8')
-      return conteudo.length > LIMITE ? `${conteudo.slice(0, LIMITE)}\n…(cortado)` : conteudo
+      return trecho(conteudo, LIMITE, numero(a.de_linha), numero(a.linhas))
+    },
+  },
+  {
+    nome: 'buscar_no_codigo',
+    grupo: 'arquivos',
+    nivel: 'ler',
+    descricao:
+      'Procura um texto dentro dos arquivos da sua pasta, como o grep, e devolve arquivo, linha e o trecho. Use antes de ler arquivos inteiros. Pula ocultos, node_modules, build, binários e arquivos com cara de chave ou senha.',
+    parametros: obj(
+      {
+        padrao: str('o texto a procurar, como está escrito'),
+        regex: { type: 'boolean', description: 'o padrão é uma expressão regular' },
+        pasta: str('a pasta ou o arquivo onde procurar; a sua pasta inteira quando falta'),
+        arquivos: str('só arquivos com este nome, como *.ts ou src/**/*.tsx'),
+        ignorar_maiusculas: { type: 'boolean' },
+        contexto: { type: 'number', description: 'linhas antes e depois de cada achado, até 5' },
+        max: { type: 'number', description: 'quantos achados, até 200; padrão 100' },
+      },
+      ['padrao'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Buscar "${texto(a.padrao)}"${a.pasta ? ` em ${texto(a.pasta)}` : ''}`,
+    deFora: (a) => `busca por ${texto(a.padrao)}`,
+    async executa(ctx, a) {
+      const padrao = texto(a.padrao)
+      const r = await arquivosDe(ctx).buscar(texto(a.pasta, '.'), {
+        padrao,
+        regex: a.regex === true,
+        arquivos: texto(a.arquivos) || undefined,
+        ignorarMaiusculas: a.ignorar_maiusculas === true,
+        contexto: numero(a.contexto),
+        max: numero(a.max),
+      })
+      return mostraBusca(r, padrao)
+    },
+  },
+  {
+    nome: 'achar_arquivos',
+    grupo: 'arquivos',
+    nivel: 'ler',
+    descricao:
+      'Acha arquivos pelo nome em todas as subpastas, como **/*.test.ts ou src/**/Botao*. Mais barato que listar pasta por pasta.',
+    parametros: obj(
+      {
+        padrao: str('o nome com * e **, como **/*.ts'),
+        pasta: str('onde procurar; a sua pasta inteira quando falta'),
+      },
+      ['padrao'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Achar ${texto(a.padrao)}`,
+    async executa(ctx, a) {
+      return mostraAchar(await arquivosDe(ctx).achar(texto(a.pasta, '.'), texto(a.padrao)))
     },
   },
   {

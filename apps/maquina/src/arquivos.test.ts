@@ -78,3 +78,28 @@ describe('arquivo', () => {
     await expect(arquivo(a, { acao: 'ler', caminho: '../b2/z' })).rejects.toThrow('fora da pasta')
   })
 })
+
+describe('busca na máquina', () => {
+  test('buscar e achar na pasta do agente; ordem desconhecida é recusada', async () => {
+    const { a } = raiz()
+    mkdirSync(join(a, 'app', 'src'), { recursive: true })
+    writeFileSync(join(a, 'app', 'src', 'index.ts'), 'export const nome = "broto"\n')
+    writeFileSync(join(a, 'app', '.env'), 'NOME=broto\n')
+    expect(await arquivo(a, { acao: 'buscar', caminho: 'app', padrao: 'broto' })).toEqual({
+      achados: [{ caminho: 'app/src/index.ts', linha: 1, texto: 'export const nome = "broto"' }],
+      cortado: false,
+      parou: null,
+    })
+    expect(await arquivo(a, { acao: 'achar', caminho: '.', padrao: '**/*.ts' })).toEqual({
+      caminhos: ['app/src/index.ts'],
+      cortado: false,
+      parou: null,
+    })
+    await expect(arquivo(a, { acao: 'buscar', caminho: '../b2', padrao: 'x' })).rejects.toThrow(
+      'fora da pasta',
+    )
+    await expect(arquivo(a, { acao: 'apagar', caminho: 'x' } as never)).rejects.toThrow(
+      'ordem de arquivo desconhecida',
+    )
+  })
+})

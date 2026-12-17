@@ -1,3 +1,4 @@
+import type { OpcoesBusca } from './codigo'
 import type { Id } from './id'
 import type { Maquina } from './index'
 
@@ -82,6 +83,8 @@ export type Ordem =
       | { acao: 'ler'; caminho: string }
       | { acao: 'escrever'; caminho: string; base64: string }
       | { acao: 'existe'; caminho: string }
+      | ({ acao: 'buscar'; caminho: string } & OpcoesBusca)
+      | { acao: 'achar'; caminho: string; padrao: string }
     ))
   | { tipo: 'saude' }
   /** fecha todas as telas e navegadores e reconecta (os agentes voltam limpos) */

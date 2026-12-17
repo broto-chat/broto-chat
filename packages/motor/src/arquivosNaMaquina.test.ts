@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 /** Uma máquina de mentira: um mapa de arquivos e as ordens que recebeu. */
-function cena(ligada = true) {
+function cena(ligada = true, velha = false) {
   const pasta = pastaTemporaria('broto-am-')
   pastas.push(pasta)
   const naMaquina = new Map<string, Buffer>([['projeto/README.md', Buffer.from('# Projeto')]])
@@ -33,6 +33,16 @@ function cena(ligada = true) {
       if (o.acao === 'escrever') {
         naMaquina.set(c, Buffer.from(String(o.base64), 'base64'))
         return { tamanho: 1 }
+      }
+      if (o.acao === 'buscar' || o.acao === 'achar') {
+        if (velha) throw new TypeError('The first argument must be of type string')
+        return o.acao === 'buscar'
+          ? {
+              achados: [{ caminho: 'projeto/README.md', linha: 1, texto: '# Projeto' }],
+              cortado: false,
+              parou: null,
+            }
+          : { caminhos: ['projeto/README.md'], cortado: false, parou: null }
       }
       throw new Error('ordem inesperada')
     },
@@ -69,6 +79,53 @@ describe('ferramentas de arquivo com máquina', () => {
     expect(c.naMaquina.get('notas.md')?.toString()).toBe('oi')
     expect(existsSync(join(c.pasta, 'notas.md'))).toBe(false)
     expect(c.ordens.every((o) => o.tipo === 'arquivo' && o.agente === 'a1')).toBe(true)
+  })
+
+  test('ler em trechos, buscar e achar vão para a máquina', async () => {
+    const c = cena()
+    c.naMaquina.set('longo.txt', Buffer.from(Array.from({ length: 50 }, (_, i) => `l${i + 1}`).join('\n')))
+    expect(await roda('ler_arquivo', c.ctx, { caminho: 'longo.txt', de_linha: '10', linhas: 2 })).toBe(
+      '[linhas 10 a 11 de 50]\nl10\nl11\n[continua: ler_arquivo com de_linha 12]',
+    )
+    expect(await roda('buscar_no_codigo', c.ctx, { padrao: 'Projeto', arquivos: '*.md', contexto: 2 })).toBe(
+      'projeto/README.md\n  1: # Projeto',
+    )
+    expect(c.ordens.at(-1)).toMatchObject({
+      acao: 'buscar',
+      caminho: '.',
+      padrao: 'Projeto',
+      arquivos: '*.md',
+      contexto: 2,
+    })
+    expect(await roda('achar_arquivos', c.ctx, { padrao: '**/*.md', pasta: 'projeto' })).toBe(
+      'projeto/README.md',
+    )
+    expect(c.ordens.at(-1)).toMatchObject({ acao: 'achar', caminho: 'projeto', padrao: '**/*.md' })
+  })
+
+  test('máquina com programa antigo: a busca diz o que fazer enquanto ele não se atualiza', async () => {
+    const c = cena(true, true)
+    await expect(roda('buscar_no_codigo', c.ctx, { padrao: 'x' })).rejects.toThrow(
+      'use rodar_comando com grep',
+    )
+    await expect(roda('achar_arquivos', c.ctx, { padrao: '*.ts' })).rejects.toThrow(
+      'se atualiza quando religa',
+    )
+  })
+
+  test('sem máquina, buscar e achar olham a pasta do servidor', async () => {
+    const c = cena()
+    const semMaquina = { ...c.ctx, maquina: undefined }
+    mkdirSync(join(c.pasta, 'app', 'src'), { recursive: true })
+    writeFileSync(join(c.pasta, 'app', 'src', 'index.ts'), 'const nome = "broto"\n')
+    expect(await roda('buscar_no_codigo', semMaquina, { padrao: 'broto' })).toBe(
+      'app/src/index.ts\n  1: const nome = "broto"',
+    )
+    expect(await roda('achar_arquivos', semMaquina, { padrao: '*.ts' })).toBe('app/src/index.ts')
+    await expect(roda('buscar_no_codigo', semMaquina, { padrao: 'x', pasta: '../fora' })).rejects.toThrow(
+      'fora da pasta',
+    )
+    expect(c.ordens).toEqual([])
   })
 
   test('o que não está na máquina é lido do servidor (anexo que não chegou lá)', async () => {
