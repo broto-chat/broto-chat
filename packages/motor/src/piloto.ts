@@ -268,8 +268,14 @@ async function preparaPagina(cdp: Cdp, o: OpcoesNavegador, scripts: string[] = [
       { name: 'prefers-reduced-motion', value: 'reduce' },
     ],
   })
-  for (const s of [...(o.antesDeAbrir ? [o.antesDeAbrir] : []), ...scripts])
-    await cdp.envia('Page.addScriptToEvaluateOnNewDocument', { source: s })
+  if (o.antesDeAbrir) await cdp.envia('Page.addScriptToEvaluateOnNewDocument', { source: o.antesDeAbrir })
+  const ids: string[] = []
+  for (const s of scripts)
+    ids.push(
+      (await cdp.envia<{ identifier: string }>('Page.addScriptToEvaluateOnNewDocument', { source: s }))
+        .identifier,
+    )
+  return ids
 }
 
 async function navega(cdp: Cdp, url: string) {
@@ -401,7 +407,7 @@ export async function medeRodada(o: OpcoesDesempenho): Promise<RodadaDesempenho>
   const base = baseDoEndereco(o)
   const { cdp, fecha } = await abreChrome(achaChrome(o.chrome), o.semSandbox === true)
   try {
-    await preparaPagina(cdp, o, [OBSERVA_PRONTA(o.abertura.pronta)])
+    const observaPronta = await preparaPagina(cdp, o, [OBSERVA_PRONTA(o.abertura.pronta)])
     await navega(cdp, enderecoDaRota(base, o.abertura.rota))
     const aberturaMs = await avalia<number | null>(
       cdp,
@@ -414,6 +420,8 @@ export async function medeRodada(o: OpcoesDesempenho): Promise<RodadaDesempenho>
     )
     if (aberturaMs === null)
       throw new Error(`a tela ${o.abertura.rota} não ficou pronta: ${descreveAlvo(o.abertura.pronta)}`)
+    for (const identifier of observaPronta)
+      await cdp.envia('Page.removeScriptToEvaluateOnNewDocument', { identifier })
     await navega(cdp, enderecoDaRota(base, o.conversaLonga.rota))
     const campo = await achaAlvo(cdp, o.conversaLonga.campo)
     if (!campo) throw new Error(`não achei o campo ${descreveAlvo(o.conversaLonga.campo)}`)
