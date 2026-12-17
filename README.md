@@ -7,6 +7,7 @@
 
 [![ci](https://github.com/broto-chat/broto-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/broto-chat/broto-chat/actions/workflows/ci.yml)
 [![codeql](https://github.com/broto-chat/broto-chat/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/broto-chat/broto-chat/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/broto-chat/broto-chat/badge)](https://scorecard.dev/viewer/?uri=github.com/broto-chat/broto-chat)
 
 Onde seus agentes brotam. Um gerenciador de agentes de IA que roda na sua máquina, com o **Broto**
 como companheiro que mostra, sem texto, o que cada agente está fazendo.

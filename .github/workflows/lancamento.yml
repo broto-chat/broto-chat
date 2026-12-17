@@ -3,27 +3,29 @@ name: lançamento
 # .dmg, -setup.exe e .deb, e o .zip que a atualização automática baixa), o servidor para VPS
 # (x64 e arm64), o SBOM (CycloneDX) e o SHA256SUMS que o app e o instalar.sh conferem.
 # Como conferir: docs/verificar-lancamento.md
+# Segurança do pipeline (ADR 0146): cada job só tem a permissão que usa, toda action fica presa
+# por SHA, o build de release não usa cache, cada arquivo e a imagem saem com atestado de
+# procedência e a release nasce como rascunho e só é publicada no fim, já completa (releases
+# imutáveis não aceitam arquivo novo depois de publicadas).
 on:
   push:
     tags: ['v*']
   workflow_dispatch: # teste de fumaça: empacota tudo sem publicar
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   servidor-e-pc:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
-      - uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
+          no-cache: true
       - run: bun install --frozen-lockfile
       - if: startsWith(github.ref, 'refs/tags/v')
         name: a tag bate com a versão do app
@@ -56,7 +58,7 @@ jobs:
           bun scripts/smoke-release.ts "$BIN" "$(dirname "$BIN")/web"
       - name: SBOM das dependências (CycloneDX)
         run: bun scripts/sbom.ts apps/desktop/build/broto-chat.cdx.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: servidor-e-pc
           path: |
@@ -73,8 +75,12 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # O Docker Hub recusa às vezes o download anônimo ("incorrect username or password") e derruba
       # o job antes do build. As imagens do builder (binfmt e BuildKit) e as bases do Dockerfile vêm
       # pelo espelho público do Google do Docker Hub (mirror.gcr.io), sem login.
@@ -100,7 +106,8 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         # sem o registro do build como artefato: ele não é zip e quebrava o download do publica-mac
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
@@ -110,6 +117,13 @@ jobs:
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      # atestado de procedência da imagem, gravado no registro: gh attestation verify confere
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
 
   # Mac: com os segredos da Apple, assina com Developer ID e notariza (ADR 0043); sem eles, ad-hoc
   # (ADR 0020). Os segredos ficam no ambiente lancamento-mac, que só entra em tags v* e pede a
@@ -126,15 +140,13 @@ jobs:
       # segredos falha em vez de sair ad-hoc: depois da troca, nunca se volta ao ad-hoc sem querer.
       MAC_TEAM_ID: ${{ vars.MAC_TEAM_ID }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
+          no-cache: true
       - run: bun install --frozen-lockfile
       - name: assinatura da Apple ligada?
         id: apple
@@ -254,7 +266,7 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/broto-assinatura.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/broto-cert.p12" "$RUNNER_TEMP/broto-asc.p8"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac
           path: |
@@ -266,16 +278,23 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [servidor-e-pc]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: servidor-e-pc
           path: arquivos
       - run: cd arquivos && sha256sum * > SHA256SUMS
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+          no-cache: true
       # o começo das notas: o que baixar e como instalar em cada sistema
       - name: notas de instalação
         env:
@@ -292,21 +311,31 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign
           fi
           sh scripts/assina-somas.sh arquivos
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: arquivos/*
+      # rascunho: só o job finaliza publica, depois que o Mac entrou ou ficou de fora
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" arquivos/* --repo "${GITHUB_REPOSITORY}" --title "broto.chat ${GITHUB_REF_NAME}" --notes-file notas.md --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" arquivos/* --draft --repo "${GITHUB_REPOSITORY}" --title "broto.chat ${GITHUB_REF_NAME}" --notes-file notas.md --generate-notes
 
   # Os zips do Mac entram depois, se o job do Mac deu certo, e o SHA256SUMS é refeito.
   publica-mac:
     if: startsWith(github.ref, 'refs/tags/v') && needs.mac.result == 'success'
     needs: [publica, mac]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # só os dois artefatos que vão para a release, pelo nome: qualquer outro do run fica de fora
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: '{mac,servidor-e-pc}'
           path: arquivos
@@ -322,8 +351,28 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends minisign
           fi
           sh scripts/assina-somas.sh arquivos
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            arquivos/*.zip
+            arquivos/*.dmg
       - run: |
           cd arquivos
           EXTRA=""
           [ -f SHA256SUMS.minisig ] && EXTRA="SHA256SUMS.minisig"
           gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber *.zip *.dmg SHA256SUMS $EXTRA
+
+  # Publica o rascunho quando ele está completo: com o Mac, ou sem ele se o job do Mac falhou.
+  # Se publica-mac falhar no meio, a release fica em rascunho para alguém olhar.
+  finaliza:
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') && needs.publica.result == 'success' &&
+      (needs.publica-mac.result == 'success' || needs.publica-mac.result == 'skipped')
+    needs: [publica, publica-mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft=false
