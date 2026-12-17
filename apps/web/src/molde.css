@@ -7230,3 +7230,8 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
   color: var(--texto);
   background: var(--linha);
 }
+
+.linha-provedor.escolhida {
+  background: color-mix(in srgb, var(--acento) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) 35%, transparent);
+}
