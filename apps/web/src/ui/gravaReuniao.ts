@@ -139,22 +139,28 @@ async function abreSomDaChamada(): Promise<{ stream: MediaStream | null; situaca
 }
 
 /** Começa uma reunião: cria no servidor, abre o microfone e o som da chamada. */
-export async function comecaReuniao(ws: string, titulo: string): Promise<Reuniao> {
+export async function comecaReuniao(ws: string, titulo: string, eventoId?: string): Promise<Reuniao> {
   if (atual) throw new Error('Já tem uma reunião gravando. Termine aquela antes.')
-  const { motivo } = await preparaDitado(ws)
-  if (motivo) throw new Error(motivo)
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined')
     throw new Error('Este navegador não grava áudio.')
+  // o som da chamada primeiro: o navegador só o libera logo depois do toque da pessoa
+  const chamada = await abreSomDaChamada()
+  const solta = () => {
+    for (const t of chamada.stream?.getTracks() ?? []) t.stop()
+  }
+  const { motivo } = await preparaDitado(ws)
+  if (motivo) {
+    solta()
+    throw new Error(motivo)
+  }
   const mic = await navigator.mediaDevices
     .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
     .catch(() => null)
-  const chamada = await abreSomDaChamada()
-  if (!mic && !chamada.stream) {
+  if (!mic && !chamada.stream)
     throw new Error('Sem acesso ao microfone nem ao som da chamada. Libere nas permissões.')
-  }
   let r: Reuniao
   try {
-    r = await api.criaReuniao(ws, titulo)
+    r = await api.criaReuniao(ws, titulo, eventoId)
   } catch (e) {
     for (const t of [...(mic?.getTracks() ?? []), ...(chamada.stream?.getTracks() ?? [])]) t.stop()
     throw e

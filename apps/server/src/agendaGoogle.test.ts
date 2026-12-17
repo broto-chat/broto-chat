@@ -1,0 +1,238 @@
+/** A agenda do Google nas Reuniões. Sem rede: o Google é falso. */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import type { Aviso, Reuniao, SituacaoAgenda } from '@broto/tipos'
+import { AgendaGoogle, ehReuniao, paraEvento } from './agendaGoogle'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+
+setDefaultTimeout(30_000)
+
+describe('evento do Google em evento do broto', () => {
+  test('acha o link da chamada, quem foi convidado e quem recusou', () => {
+    const meet = paraEvento({
+      id: 'e1',
+      summary: ' Daily ',
+      start: { dateTime: '2026-12-17T12:00:00Z' },
+      end: { dateTime: '2026-12-17T12:15:00Z' },
+      hangoutLink: 'https://meet.google.com/abc-defg-hij',
+      attendees: [
+        { email: 'ana@x.com', self: true, responseStatus: 'accepted' },
+        { email: 'beto@x.com', displayName: 'Beto' },
+        { email: 'sala@resource.calendar.google.com', resource: true },
+      ],
+    })
+    expect(meet).toMatchObject({
+      titulo: 'Daily',
+      inicio: Date.parse('2026-12-17T12:00:00Z'),
+      link: 'https://meet.google.com/abc-defg-hij',
+      participantes: [
+        { nome: null, email: 'ana@x.com' },
+        { nome: 'Beto', email: 'beto@x.com' },
+      ],
+      recusado: false,
+      diaInteiro: false,
+    })
+    expect(meet && ehReuniao(meet)).toBe(true)
+    // Zoom no local
+    const zoom = paraEvento({
+      id: 'e2',
+      start: { dateTime: '2026-12-17T13:00:00Z' },
+      end: { dateTime: '2026-12-17T14:00:00Z' },
+      location: 'Sala 2 / https://acme.zoom.us/j/123456?pwd=x',
+    })
+    expect(zoom?.link).toBe('https://acme.zoom.us/j/123456?pwd=x')
+    expect(zoom?.titulo).toBe('Sem título')
+    // recusado, dia inteiro e sozinho sem link: sem aviso
+    const recusado = paraEvento({
+      id: 'e3',
+      start: { dateTime: '2026-12-17T15:00:00Z' },
+      end: { dateTime: '2026-12-17T16:00:00Z' },
+      hangoutLink: 'https://meet.google.com/x',
+      attendees: [{ email: 'ana@x.com', self: true, responseStatus: 'declined' }],
+    })
+    expect(recusado && ehReuniao(recusado)).toBe(false)
+    const feriado = paraEvento({ id: 'e4', start: { date: '2026-12-25' }, end: { date: '2026-12-26' } })
+    expect(feriado?.diaInteiro).toBe(true)
+    expect(feriado && ehReuniao(feriado)).toBe(false)
+    const foco = paraEvento({
+      id: 'e5',
+      start: { dateTime: '2026-12-17T17:00:00Z' },
+      end: { dateTime: '2026-12-17T18:00:00Z' },
+    })
+    expect(foco && ehReuniao(foco)).toBe(false)
+    expect(paraEvento({ id: 'e6', status: 'cancelled', start: { dateTime: 'x' } })).toBeNull()
+  })
+})
+
+const dir = mkdtempSync(join(tmpdir(), 'broto-agenda-'))
+const banco = new Banco(join(dir, 'b.db'))
+let app: ReturnType<typeof criaApp>
+let cookie = ''
+let ws = ''
+/** o que o Google falso viu: os pedidos de token e de eventos */
+const pedidos: { url: string; corpo: string }[] = []
+let inicioDaDaily = Date.now() + 30_000
+let googleRecusa = false
+
+const idToken = (email: string) => `x.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.y`
+const google = (async (u: string, init?: RequestInit) => {
+  const url = String(u)
+  pedidos.push({ url, corpo: String(init?.body ?? '') })
+  if (url.startsWith('https://oauth2.googleapis.com/token')) {
+    if (googleRecusa) return new Response('{"error":"invalid_grant"}', { status: 400 })
+    return Response.json({
+      access_token: 'acesso-1',
+      expires_in: 3600,
+      refresh_token: 'renova-1',
+      scope: 'openid email https://www.googleapis.com/auth/calendar.events.readonly',
+      id_token: idToken('ana@empresa.com'),
+    })
+  }
+  if (url.startsWith('https://www.googleapis.com/calendar/v3/')) {
+    expect(((init?.headers ?? {}) as Record<string, string>).authorization).toBe('Bearer acesso-1')
+    return Response.json({
+      items: [
+        {
+          id: 'daily',
+          summary: 'Daily do produto',
+          start: { dateTime: new Date(inicioDaDaily).toISOString() },
+          end: { dateTime: new Date(inicioDaDaily + 15 * 60_000).toISOString() },
+          hangoutLink: 'https://meet.google.com/abc-defg-hij',
+          attendees: [
+            { email: 'ana@empresa.com', self: true },
+            { email: 'beto@empresa.com', displayName: 'Beto' },
+          ],
+        },
+        {
+          id: 'almoco',
+          summary: 'Almoço',
+          start: { dateTime: new Date(inicioDaDaily).toISOString() },
+          end: { dateTime: new Date(inicioDaDaily + 3_600_000).toISOString() },
+        },
+      ],
+    })
+  }
+  if (url.startsWith('https://oauth2.googleapis.com/revoke')) return new Response('')
+  return new Response('?', { status: 404 })
+}) as unknown as typeof fetch
+
+beforeAll(async () => {
+  const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
+  const agendaGoogle = new AgendaGoogle({
+    clienteId: 'cliente.apps.googleusercontent.com',
+    segredo: 'segredo-do-app',
+    publicUrl: 'http://localhost',
+    busca: google,
+  })
+  app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)), agendaGoogle })
+  const r = await app.app.request('http://localhost/api/conta/cadastro', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nome: 'Ana', email: 'ana@agenda.test', senha: 'senha-bem-longa-1' }),
+  })
+  cookie = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
+})
+afterAll(() => {
+  app.motor.encerra()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const pede = (metodo: string, caminho: string, corpo?: unknown, extra: Record<string, string> = {}) =>
+  app.app.request(`http://localhost/api${caminho}`, {
+    method: metodo,
+    headers: { cookie, 'content-type': 'application/json', ...extra },
+    ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+  })
+const situacao = async () => (await (await pede('GET', `/w/${ws}/agenda`)).json()) as SituacaoAgenda
+
+/** Liga a agenda como o navegador faria: pede o endereço, vai ao Google e volta com o código. */
+const liga = async (comCookieDoState = true) => {
+  const r = await pede('POST', `/w/${ws}/agenda/google/ligar`)
+  const { url } = (await r.json()) as { url: string }
+  const u = new URL(url)
+  const presa = (r.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
+  const state = u.searchParams.get('state') ?? ''
+  const volta = await app.app.request(
+    `http://localhost/api/agenda/google/volta?state=${state}&code=codigo-1`,
+    {
+      headers: { cookie: comCookieDoState ? `${cookie}; ${presa}` : cookie },
+    },
+  )
+  return { u, volta }
+}
+
+describe('ligar a agenda e seguir as reuniões', () => {
+  test('liga pelo Google com PKCE, só leitura, e guarda a chave cifrada', async () => {
+    expect(await situacao()).toMatchObject({ disponivel: true, conectada: false, eventos: [] })
+    const { u, volta } = await liga()
+    expect(u.origin + u.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth')
+    expect(u.searchParams.get('scope')).toContain('calendar.events.readonly')
+    expect(u.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(u.searchParams.get('access_type')).toBe('offline')
+    expect(u.searchParams.get('redirect_uri')).toBe('http://localhost/api/agenda/google/volta')
+    expect(volta.status).toBe(302)
+    expect(volta.headers.get('location')).toBe(`/w/${ws}/reunioes?agenda=ligada`)
+    // a troca do código levou o verificador do PKCE
+    expect(pedidos.find((p) => p.url.includes('/token'))?.corpo).toContain('code_verifier=')
+    // a chave de renovar não fica em texto puro no banco
+    const pessoa = banco.membros(ws)[0]?.id as string
+    expect(banco.segredo(ws, `agenda-google:${pessoa}`)).not.toContain('renova-1')
+
+    const s = await situacao()
+    expect(s).toMatchObject({ conectada: true, email: 'ana@empresa.com', erro: null })
+    expect(s.eventos.map((e) => e.titulo)).toEqual(['Daily do produto', 'Almoço'])
+  })
+
+  test('a volta com o state de outro navegador não liga nada', async () => {
+    const { volta } = await liga(false)
+    expect(volta.headers.get('location')).toBe('/')
+  })
+
+  test('na hora da reunião avisa uma vez só, e não avisa o que não é reunião', async () => {
+    const avisos: Aviso[] = []
+    const para = app.central.ouve(ws, (a) => {
+      avisos.push(a)
+    })
+    await app.avisaReunioesComecando()
+    await app.avisaReunioesComecando()
+    para()
+    const comecando = avisos.filter((a) => a.tipo === 'reuniao-comecando')
+    expect(comecando).toHaveLength(1)
+    expect(comecando[0]?.tipo === 'reuniao-comecando' && comecando[0].evento.titulo).toBe('Daily do produto')
+  })
+
+  test('gravar a partir do evento leva o título, o link e os participantes', async () => {
+    const r = (await (
+      await pede('POST', `/w/${ws}/reunioes`, { titulo: 'Reunião de 17/12, 09:00', eventoId: 'daily' })
+    ).json()) as Reuniao
+    expect(r.titulo).toBe('Daily do produto')
+    expect(r.evento).toEqual({
+      id: 'daily',
+      provedor: 'google',
+      link: 'https://meet.google.com/abc-defg-hij',
+      participantes: [
+        { nome: null, email: 'ana@empresa.com' },
+        { nome: 'Beto', email: 'beto@empresa.com' },
+      ],
+    })
+    // a agenda mostra que este evento já tem reunião
+    expect((await situacao()).eventos.find((e) => e.id === 'daily')?.reuniaoId).toBe(r.id)
+  })
+
+  test('chave revogada no Google vira aviso para ligar de novo; desligar apaga a chave', async () => {
+    const outra = new AgendaGoogle({ clienteId: 'c', segredo: 's', publicUrl: 'http://x', busca: google })
+    googleRecusa = true
+    await expect(outra.eventos({ refresh: 'velha', email: '' })).rejects.toThrow('Ligue de novo')
+    googleRecusa = false
+    expect((await pede('DELETE', `/w/${ws}/agenda/google`)).status).toBe(204)
+    expect(pedidos.some((p) => p.url.startsWith('https://oauth2.googleapis.com/revoke'))).toBe(true)
+    expect(await situacao()).toMatchObject({ conectada: false, eventos: [] })
+    inicioDaDaily = Date.now()
+  })
+})

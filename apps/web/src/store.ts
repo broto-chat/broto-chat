@@ -129,7 +129,9 @@ function emSilencio(p: Preferencias) {
 function avisoDoNavegador(a: Aviso) {
   const p = estado.prefs
   if (!p?.notificacoes.navegador || typeof Notification === 'undefined') return
-  if (Notification.permission !== 'granted' || !document.hidden || emSilencio(p)) return
+  // a reunião avisa também com a janela aberta atrás de outras (o app de computador fica assim)
+  const fora = document.hidden || (a.tipo === 'reuniao-comecando' && !document.hasFocus())
+  if (Notification.permission !== 'granted' || !fora || emSilencio(p)) return
   const nome = (id: string | null | undefined) =>
     estado.painel?.agentes.find((x) => x.id === id)?.nome ?? 'Um agente'
   const t = p.notificacoes.tipos
@@ -141,6 +143,9 @@ function avisoDoNavegador(a: Aviso) {
   } else if (a.tipo === 'execucao' && a.execucao.estado === 'falhou' && t.falhas) {
     titulo = `${nome(a.execucao.agenteId)} não conseguiu`
     corpo = a.execucao.titulo
+  } else if (a.tipo === 'reuniao-comecando') {
+    titulo = `${a.evento.titulo} vai começar`
+    corpo = 'Abra o broto para gravar e transcrever com um toque.'
   } else if (a.tipo === 'entrega' && t.entregas) {
     titulo = `${nome(a.entrega.agenteId)} entregou`
     corpo = a.entrega.titulo

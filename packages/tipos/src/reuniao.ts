@@ -50,3 +50,33 @@ export interface TrechoReuniao {
 export const TRECHO_REUNIAO_MAXIMO_MS = 15_000
 /** Reunião mais longa que isso para de gravar sozinha. */
 export const REUNIAO_MAXIMA_MS = 4 * 60 * 60_000
+
+/** Um evento da agenda da pessoa, como o broto mostra e segue. */
+export interface EventoAgenda {
+  id: string
+  titulo: string
+  inicio: number
+  fim: number
+  diaInteiro: boolean
+  /** endereço da chamada (Meet, Zoom, Teams), quando o evento tem */
+  link: string | null
+  participantes: { nome: string | null; email: string }[]
+  /** a pessoa recusou o convite: o broto não avisa */
+  recusado: boolean
+  /** a reunião gravada a partir deste evento, se já tem */
+  reuniaoId: string | null
+}
+
+export interface SituacaoAgenda {
+  /** se este servidor tem o app do Google configurado (GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET) */
+  disponivel: boolean
+  conectada: boolean
+  email: string | null
+  /** os eventos de hoje e das próximas 24 horas */
+  eventos: EventoAgenda[]
+  /** a agenda não respondeu (chave revogada, rede) */
+  erro: string | null
+}
+
+/** Quanto antes do começo o broto avisa que a reunião vai começar. */
+export const AVISO_REUNIAO_ANTES_MS = 60_000

@@ -52,6 +52,7 @@ import type {
   SaudeServidor,
   Sessao,
   Setor,
+  SituacaoAgenda,
   SituacaoVoz,
   Tarefa,
   TrechoReuniao,
@@ -587,10 +588,14 @@ export const api = {
     if (!r.ok) throw new ErroApi(r.status, d.erro ?? 'Não deu para transcrever. Tente de novo.')
     return d.texto ?? ''
   },
+  agenda: (ws: string) => pede<SituacaoAgenda>('GET', w(ws, '/agenda')),
+  ligaAgenda: (ws: string) => pede<{ url: string }>('POST', w(ws, '/agenda/google/ligar')),
+  desligaAgenda: (ws: string) => pede('DELETE', w(ws, '/agenda/google')),
   reunioes: (ws: string) => pede<Reuniao[]>('GET', w(ws, '/reunioes')),
   reuniao: (ws: string, id: string) =>
     pede<{ reuniao: Reuniao; trechos: TrechoReuniao[] }>('GET', w(ws, `/reunioes/${id}`)),
-  criaReuniao: (ws: string, titulo: string) => pede<Reuniao>('POST', w(ws, '/reunioes'), { titulo }),
+  criaReuniao: (ws: string, titulo: string, eventoId?: string) =>
+    pede<Reuniao>('POST', w(ws, '/reunioes'), { titulo, ...(eventoId ? { eventoId } : {}) }),
   mudaReuniao: (ws: string, id: string, d: { titulo?: string; notas?: string; resumo?: string }) =>
     pede<Reuniao>('PATCH', w(ws, `/reunioes/${id}`), d),
   apagaReuniao: (ws: string, id: string) => pede('DELETE', w(ws, `/reunioes/${id}`)),

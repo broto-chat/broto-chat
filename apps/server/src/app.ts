@@ -49,6 +49,7 @@ import {
   type Agente,
   type AjustesSso,
   type Aprovacao,
+  AVISO_REUNIAO_ANTES_MS,
   type Aviso,
   agentesVisiveis,
   aparenciaAutomatica,
@@ -83,6 +84,7 @@ import {
   EMOJIS_DE_REACAO,
   type Entrega,
   type Evento,
+  type EventoAgenda,
   type EventoGithub,
   EXPRESSOES_BROTO,
   type Execucao,
@@ -137,6 +139,7 @@ import {
   type Rotina,
   redige,
   type Setor,
+  type SituacaoAgenda,
   type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
@@ -153,9 +156,11 @@ import {
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from 'hono/bun'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
 import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
@@ -283,6 +288,8 @@ export interface Dependencias {
   buscaVoz?: typeof fetch
   /** os modelos de voz que rodam neste servidor (os testes trocam) */
   vozLocal?: VozLocal
+  /** a agenda do Google das Reuniões (nos testes, com o Google de mentira) */
+  agendaGoogle?: AgendaGoogle
   /** fetch para api.telegram.org (os testes trocam) */
   fetchTelegram?: typeof fetch
   /** prévias de link nas mensagens (testes trocam a rede) */
@@ -1980,6 +1987,61 @@ export function criaApp(d: Dependencias) {
       const msg = (erro as Error).message.slice(0, 300)
       db.atualizaConexao(antes.id, { estado: 'erro', erro: msg })
       return destino(antes.workspaceId, `erro=${encodeURIComponent(msg)}`)
+    }
+  })
+
+  // ---- a agenda do Google de cada pessoa (Reuniões): só leitura, a chave cifrada por pessoa
+
+  const agenda =
+    d.agendaGoogle ??
+    new AgendaGoogle({
+      clienteId: cfg.GOOGLE_CLIENT_ID,
+      segredo: cfg.GOOGLE_CLIENT_SECRET,
+      publicUrl: cfg.PUBLIC_URL,
+    })
+  const segredoAgenda = (pessoaId: Id) => `agenda-google:${pessoaId}`
+  const cookieAgenda = (state: string) => `broto_agenda_${state.slice(0, 10)}`
+  const ligacaoDe = async (wsId: Id, pessoaId: Id): Promise<LigacaoGoogle | null> => {
+    const v = db.segredo(wsId, segredoAgenda(pessoaId))
+    if (!v) return null
+    try {
+      return JSON.parse(await cifra.decifra(v)) as LigacaoGoogle
+    } catch {
+      return null
+    }
+  }
+
+  // volta do Google (pública: quem volta é o navegador; o state vale uma vez e só neste navegador)
+  app.get('/api/agenda/google/volta', async (c) => {
+    const state = c.req.query('state') ?? ''
+    const preso = state ? (getCookie(c, cookieAgenda(state)) ?? '') : ''
+    if (state) deleteCookie(c, cookieAgenda(state), { path: '/api/agenda' })
+    const erro = (ws: string | null, m: string) =>
+      c.redirect(ws ? `/w/${ws}/reunioes?agenda=erro&motivo=${encodeURIComponent(m)}` : '/')
+    if (!state || preso !== state) return erro(null, 'A ligação expirou.')
+    const code = c.req.query('code')
+    const ondeVolta = agenda.ondeVolta(state)
+    try {
+      if (!code)
+        throw new Error(
+          c.req.query('error') === 'access_denied'
+            ? 'Você não autorizou a agenda.'
+            : 'O Google recusou a ligação.',
+        )
+      const { workspaceId, pessoaId, ligacao } = await agenda.termina(state, code)
+      db.guardaSegredo(workspaceId, segredoAgenda(pessoaId), await cifra.cifra(JSON.stringify(ligacao)))
+      db.registra({
+        workspaceId,
+        tipo: 'agenda.ligada',
+        atorTipo: 'pessoa',
+        atorId: pessoaId,
+        resumo: 'Ligou o Google Agenda às Reuniões',
+        dados: {},
+      })
+      return c.redirect(`/w/${workspaceId}/reunioes?agenda=ligada`)
+    } catch (e) {
+      log.warn('agenda do Google não ligou', { erro: String(e) })
+      return erro(ondeVolta, (e as Error).message)
     }
   })
 
@@ -4260,17 +4322,115 @@ export function criaApp(d: Dependencias) {
   // o servidor caiu no meio de um resumo: termina agora
   for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
 
+  /** Os eventos da agenda da pessoa, ou nenhum: agenda desligada ou fora do ar não trava a reunião. */
+  const eventosDaPessoa = async (wsId: Id, pessoaId: Id): Promise<EventoAgenda[]> => {
+    const l = await ligacaoDe(wsId, pessoaId)
+    if (!l || !agenda.disponivel) return []
+    return agenda.eventos(l).catch(() => [])
+  }
+
+  w.get('/agenda', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const l = await ligacaoDe(ws.id, pessoa.id)
+    const base: SituacaoAgenda = {
+      disponivel: agenda.disponivel,
+      conectada: Boolean(l),
+      email: l?.email || null,
+      eventos: [],
+      erro: null,
+    }
+    if (!l || !agenda.disponivel) return c.json(base)
+    try {
+      const gravadas = new Map(
+        db
+          .reunioesDa(ws.id, pessoa.id, 100)
+          .filter((r) => r.evento)
+          .map((r) => [r.evento?.id, r.id]),
+      )
+      const eventos = (await agenda.eventos(l)).map((e) => ({ ...e, reuniaoId: gravadas.get(e.id) ?? null }))
+      return c.json({ ...base, eventos })
+    } catch (e) {
+      return c.json({
+        ...base,
+        erro: e instanceof AgendaDesligada ? e.message : 'A agenda não respondeu agora.',
+      })
+    }
+  })
+
+  w.post('/agenda/google/ligar', async (c) => {
+    if (!agenda.disponivel)
+      throw new ErroPedido(409, 'Este servidor ainda não tem o app do Google configurado.')
+    const { url, state } = await agenda.comeca(c.get('workspace').id, c.get('pessoa').id)
+    setCookie(c, cookieAgenda(state), state, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: seguro,
+      path: '/api/agenda',
+      maxAge: 600,
+    })
+    return c.json({ url })
+  })
+
+  w.delete('/agenda/google', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const l = await ligacaoDe(ws.id, pessoa.id)
+    if (l) await agenda.desliga(l)
+    db.apagaSegredo(ws.id, segredoAgenda(pessoa.id))
+    return c.body(null, 204)
+  })
+
+  // na hora da reunião, avisa quem tem a agenda ligada: o app oferece gravar com um toque
+  const jaAvisadas = new Map<string, number>()
+  const avisaReunioesComecando = async (agora = Date.now()) => {
+    if (!agenda.disponivel) return
+    for (const [k, ate] of jaAvisadas) if (ate < agora) jaAvisadas.delete(k)
+    for (const ws of db.todosWorkspaces()) {
+      const pessoas = db
+        .nomesDeSegredos(ws.id)
+        .filter((n) => n.startsWith('agenda-google:'))
+        .map((n) => n.slice('agenda-google:'.length))
+      for (const pessoaId of pessoas) {
+        const proximas = (await eventosDaPessoa(ws.id, pessoaId)).filter(
+          (e) => ehReuniao(e) && e.inicio - AVISO_REUNIAO_ANTES_MS <= agora && agora < e.inicio + 5 * 60_000,
+        )
+        if (!proximas.length) continue
+        const gravadas = new Set(db.reunioesDa(ws.id, pessoaId, 50).map((r) => r.evento?.id))
+        for (const evento of proximas) {
+          const chave = `${ws.id}:${pessoaId}:${evento.id}:${evento.inicio}`
+          if (jaAvisadas.has(chave) || gravadas.has(evento.id)) continue
+          jaAvisadas.set(chave, evento.fim + 3_600_000)
+          avisa(ws.id, { tipo: 'reuniao-comecando', pessoaId, evento })
+        }
+      }
+    }
+  }
+  setInterval(
+    () =>
+      void avisaReunioesComecando().catch((e) => log.warn('aviso de reunião falhou', { erro: String(e) })),
+    30_000,
+  ).unref()
+
   w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
 
   w.post('/reunioes', async (c) => {
-    const b = await corpo(c, z.object({ titulo: z.string().trim().min(1).max(200) }))
+    const b = await corpo(
+      c,
+      z.object({ titulo: z.string().trim().min(1).max(200), eventoId: z.string().max(1024).optional() }),
+    )
     const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    // gravando um evento da agenda: a reunião leva o nome, o link e os participantes dele
+    const ev = b.eventoId
+      ? (await eventosDaPessoa(ws.id, pessoa.id)).find((e) => e.id === b.eventoId)
+      : undefined
     const r = db.criaReuniao({
       workspaceId: ws.id,
-      pessoaId: c.get('pessoa').id,
-      titulo: b.titulo,
+      pessoaId: pessoa.id,
+      titulo: ev?.titulo ?? b.titulo,
       inicio: Date.now(),
-      evento: null,
+      evento: ev ? { id: ev.id, provedor: 'google', link: ev.link, participantes: ev.participantes } : null,
     })
     avisa(ws.id, { tipo: 'reuniao', reuniao: r })
     return c.json(r, 201)
@@ -8317,6 +8477,7 @@ export function criaApp(d: Dependencias) {
     githubApp,
     vigiaGithub,
     enviaAgendadas,
+    avisaReunioesComecando,
     entregaGithub,
     avisa,
     reverificaDominiosSso,

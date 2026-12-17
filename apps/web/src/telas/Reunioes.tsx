@@ -1,4 +1,4 @@
-import type { Reuniao, TrechoReuniao } from '@broto/tipos'
+import type { EventoAgenda, Reuniao, SituacaoAgenda, TrechoReuniao } from '@broto/tipos'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { vai } from '../rota'
@@ -65,10 +65,11 @@ const comCaixas = (t: string) =>
 /** Começa a gravar e leva para a página da reunião. */
 function useGravar(ws: string) {
   const [abrindo, setAbrindo] = useState(false)
-  const grava = async () => {
+  /** grava; de um evento da agenda, a reunião leva o nome, o link e os participantes dele */
+  const grava = async (evento?: EventoAgenda) => {
     setAbrindo(true)
     try {
-      const r = await comecaReuniao(ws, tituloDeAgora())
+      const r = await comecaReuniao(ws, evento?.titulo ?? tituloDeAgora(), evento?.id)
       vai(`/w/${ws}/reunioes/${r.id}`)
     } catch (e) {
       avisa((e as Error).message, { erro: true })
@@ -111,7 +112,7 @@ function ListaReunioes() {
 
   return (
     <div className="pagina">
-      <div className="pagina-coluna media">
+      <div className="pagina-coluna media reunioes">
         <header className="pagina-topo">
           <div>
             <h1>Reuniões</h1>
@@ -126,12 +127,13 @@ function ListaReunioes() {
                 Voltar à reunião
               </Botao>
             ) : (
-              <Botao tipo="principal" icone="mic" disabled={abrindo} onClick={grava}>
+              <Botao tipo="principal" icone="mic" disabled={abrindo} onClick={() => grava()}>
                 {abrindo ? 'Abrindo…' : 'Gravar reunião'}
               </Botao>
             )}
           </div>
         </header>
+        <Agenda ws={ws} gravando={Boolean(gravacao)} grava={grava} />
         <p className="reunioes-dica">
           {noAppDoComputador()
             ? 'O app ouve o seu microfone e o som da chamada (Meet, Zoom, Teams…), sem robô na reunião. Escreva as suas notas enquanto isso; no fim, a IA junta tudo num resumo.'
@@ -179,6 +181,141 @@ function ListaReunioes() {
         )}
       </div>
     </div>
+  )
+}
+
+/** Começa a gravar e abre a chamada noutra janela: o toque de "Entrar e gravar". */
+const entraEGrava = (e: EventoAgenda, grava: (e: EventoAgenda) => Promise<void>) => {
+  // a captura primeiro: abrir a janela gasta o gesto que o navegador exige para ouvir a chamada
+  void grava(e)
+  if (e.link) window.open(e.link, '_blank', 'noopener')
+}
+
+/** As reuniões de hoje na agenda do Google: gravar com um toque, ou ligar a agenda. */
+function Agenda({
+  ws,
+  gravando,
+  grava,
+}: {
+  ws: string
+  gravando: boolean
+  grava: (e?: EventoAgenda) => Promise<void>
+}) {
+  const [a, setA] = useState<SituacaoAgenda | null>(null)
+  const [ligando, setLigando] = useState(false)
+  useEffect(() => {
+    const carrega = () =>
+      api
+        .agenda(ws)
+        .then(setA)
+        .catch(() => {})
+    void carrega()
+    // a volta do Google chega com o resultado no endereço
+    const q = new URLSearchParams(location.search)
+    if (q.get('agenda') === 'ligada') avisa('Google Agenda ligado. O broto avisa na hora de cada reunião.')
+    if (q.get('agenda') === 'erro') avisa(q.get('motivo') ?? 'A agenda não ligou.', { erro: true })
+    if (q.has('agenda')) history.replaceState(null, '', location.pathname)
+    const t = setInterval(carrega, 60_000)
+    return () => clearInterval(t)
+  }, [ws])
+  if (!a?.disponivel) return null
+  if (!a.conectada)
+    return (
+      <div className="agenda-ligar">
+        <div>
+          <strong>Siga a sua agenda</strong>
+          <p>
+            Ligue o Google Agenda: na hora de cada reunião, o broto avisa e grava com um toque, já com o nome
+            e os participantes.
+          </p>
+        </div>
+        <Botao
+          icone="calendario"
+          disabled={ligando}
+          onClick={async () => {
+            setLigando(true)
+            try {
+              location.href = (await api.ligaAgenda(ws)).url
+            } catch (e) {
+              avisa((e as Error).message, { erro: true })
+              setLigando(false)
+            }
+          }}
+        >
+          Ligar o Google Agenda
+        </Botao>
+      </div>
+    )
+  const agora = Date.now()
+  const proximas = a.eventos.filter((e) => !e.diaInteiro && !e.recusado && e.fim > agora)
+  return (
+    <section className="agenda">
+      <h2>Próximas reuniões</h2>
+      {a.erro ? (
+        <p className="reunioes-dica">{a.erro}</p>
+      ) : !proximas.length ? (
+        <p className="reunioes-dica">Nenhuma reunião pela frente nas próximas 24 horas.</p>
+      ) : (
+        <ul>
+          {proximas.map((e) => {
+            const agoraMesmo = e.inicio - 5 * 60_000 <= agora
+            return (
+              <li key={e.id} className={`agenda-evento ${agoraMesmo ? 'agora' : ''}`}>
+                <span className="agenda-hora">{hora(e.inicio)}</span>
+                <span className="agenda-titulo">
+                  <strong>{e.titulo}</strong>
+                  <span>
+                    {e.participantes.length > 1 ? `${e.participantes.length} pessoas` : 'só você'}
+                    {e.link ? ` · ${new URL(e.link).hostname.replace(/^www\./, '')}` : ''}
+                  </span>
+                </span>
+                {e.reuniaoId ? (
+                  <Botao pequeno onClick={() => vai(`/w/${ws}/reunioes/${e.reuniaoId}`)}>
+                    Abrir
+                  </Botao>
+                ) : (
+                  !gravando &&
+                  (e.link ? (
+                    <Botao
+                      pequeno
+                      tipo={agoraMesmo ? 'principal' : 'secundario'}
+                      icone="mic"
+                      onClick={() => entraEGrava(e, grava)}
+                    >
+                      Entrar e gravar
+                    </Botao>
+                  ) : (
+                    <Botao
+                      pequeno
+                      tipo={agoraMesmo ? 'principal' : 'secundario'}
+                      icone="mic"
+                      onClick={() => grava(e)}
+                    >
+                      Gravar
+                    </Botao>
+                  ))
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <p className="agenda-conta">
+        Ligada como {a.email || 'sua conta Google'} ·{' '}
+        <button
+          type="button"
+          className="link-botao"
+          onClick={() =>
+            api.desligaAgenda(ws).then(
+              () => setA({ ...a, conectada: false, email: null, eventos: [] }),
+              () => avisa('Não deu para desligar. Tente de novo.', { erro: true }),
+            )
+          }
+        >
+          Desligar
+        </button>
+      </p>
+    </section>
   )
 }
 
@@ -527,5 +664,67 @@ export function LembreteReuniao({ rota }: { rota: string }) {
       <span className="ponto-gravando" aria-hidden="true" />
       Reunião {relogio(g.decorrido)}
     </button>
+  )
+}
+
+/**
+ * Uma reunião da agenda vai começar: uma faixa no topo do app com o gravar a um toque. O toque é
+ * da pessoa porque o navegador só libera o som da chamada com um gesto dela.
+ */
+export function AvisoReuniaoComecando() {
+  const ws = useEstado((e) => e.ws)
+  const gravacao = useGravacaoReuniao()
+  const [evento, setEvento] = useState<EventoAgenda | null>(null)
+  const { abrindo, grava } = useGravar(ws ?? '')
+  useEffect(
+    () =>
+      ouveAvisos((a) => {
+        if (a.tipo === 'reuniao-comecando') setEvento(a.evento)
+      }),
+    [],
+  )
+  // passou o começo em mais de 10 minutos: a faixa sai sozinha
+  useEffect(() => {
+    if (!evento) return
+    const t = setTimeout(() => setEvento(null), Math.max(0, evento.inicio + 10 * 60_000 - Date.now()))
+    return () => clearTimeout(t)
+  }, [evento])
+  if (!evento || !ws || gravacao) return null
+  const fecha = () => setEvento(null)
+  return (
+    <div className="aviso-reuniao" role="alert">
+      <span className="ponto-gravando" aria-hidden="true" />
+      <span>
+        <strong>{evento.titulo}</strong> {evento.inicio > Date.now() ? 'vai começar' : 'começou'}
+      </span>
+      <span className="espaco" />
+      {evento.link && (
+        <Botao
+          pequeno
+          tipo="principal"
+          icone="mic"
+          disabled={abrindo}
+          onClick={() => {
+            fecha()
+            entraEGrava(evento, grava)
+          }}
+        >
+          Entrar e gravar
+        </Botao>
+      )}
+      <Botao
+        pequeno
+        tipo={evento.link ? 'secundario' : 'principal'}
+        icone={evento.link ? undefined : 'mic'}
+        disabled={abrindo}
+        onClick={() => {
+          fecha()
+          void grava(evento)
+        }}
+      >
+        {evento.link ? 'Só gravar' : 'Gravar'}
+      </Botao>
+      <BotaoIcone icone="x" rotulo="Agora não" onClick={fecha} />
+    </div>
   )
 }

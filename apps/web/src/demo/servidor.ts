@@ -27,6 +27,7 @@ import {
   type Escopo,
   type EstadoTela,
   type Evento,
+  type EventoAgenda,
   type Execucao,
   type FerramentaApp,
   GRUPOS_FERRAMENTAS,
@@ -68,6 +69,7 @@ import {
   type Rotina,
   type Sessao,
   type Setor,
+  type SituacaoAgenda,
   type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
@@ -513,6 +515,7 @@ const habilidades: Habilidade[] = []
 const agendadas: MensagemAgendada[] = []
 
 /** Reuniões da demonstração: uma de ontem, pronta, para a tela ter o que mostrar. */
+const agendaDemo = { conectada: true, avisou: false }
 const reunioesDemo: Reuniao[] = []
 const trechosDemo: TrechoReuniao[] = []
 {
@@ -5457,6 +5460,60 @@ function trata(p: Pedido): [number, unknown] {
           .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
           .slice(0, 100),
       ]
+
+    case 'agenda': {
+      // a agenda da demonstração já vem ligada, com o dia de hoje
+      if (m === 'DELETE') {
+        agendaDemo.conectada = false
+        return [204, null]
+      }
+      if (r3 === 'google' && r4 === 'ligar') {
+        agendaDemo.conectada = true
+        return [200, { url: `${location.pathname}?agenda=ligada` }]
+      }
+      const daqui = (min: number) => Math.round((agora() + min * 60_000) / 300_000) * 300_000
+      const ev = (
+        id: string,
+        titulo: string,
+        min: number,
+        dur: number,
+        link: string | null,
+        n: number,
+      ): EventoAgenda => ({
+        id,
+        titulo,
+        inicio: daqui(min),
+        fim: daqui(min + dur),
+        diaInteiro: false,
+        link,
+        participantes: Array.from({ length: n }, (_, i) => ({ nome: null, email: `p${i}@exemplo.com` })),
+        recusado: false,
+        reuniaoId: null,
+      })
+      const eventos = agendaDemo.conectada
+        ? [
+            ev('demo-daily', 'Daily do produto', 3, 15, 'https://meet.google.com/abc-defg-hij', 6),
+            ev('demo-1a1', '1:1 com o Beto', 90, 30, 'https://acme.zoom.us/j/123456', 2),
+            ev('demo-review', 'Revisão do lançamento', 240, 60, null, 4),
+          ]
+        : []
+      // a daily vai começar: a demonstração mostra o aviso uma vez, como na hora de verdade
+      if (eventos[0] && !agendaDemo.avisou) {
+        agendaDemo.avisou = true
+        const daily = eventos[0]
+        setTimeout(() => avisa({ tipo: 'reuniao-comecando', pessoaId: eu.id, evento: daily }), 1200)
+      }
+      return [
+        200,
+        {
+          disponivel: true,
+          conectada: agendaDemo.conectada,
+          email: agendaDemo.conectada ? 'voce@exemplo.com' : null,
+          erro: null,
+          eventos,
+        } satisfies SituacaoAgenda,
+      ]
+    }
 
     case 'reunioes': {
       if (!r3) {

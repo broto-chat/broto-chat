@@ -58,6 +58,7 @@ Valor inválido derruba o servidor na subida, com a mensagem de qual variável e
 | `PROVEDOR_RECUO_MS` | `1000` | Espera antes da primeira repetição, em ms; dobra a cada uma. |
 | `PROVEDOR_RECUO_MAX_MS` | `30000` | Teto da espera entre repetições, em ms. |
 | `VOZ_URL`, `VOZ_API_KEY`, `VOZ_MODELO` | vazio | Transcrição das mensagens de voz (ADR 0077), no formato `/audio/transcriptions` da OpenAI. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | vazio | App OAuth do Google (aplicativo da Web) para as Reuniões seguirem a agenda de cada pessoa, só leitura. Endereço de volta autorizado: `PUBLIC_URL` + `/api/agenda/google/volta`. Sem eles, a agenda não aparece. |
 | `MEMORIA_EMBEDDINGS` | `desligado` | Busca por similaridade na memória dos agentes, com embeddings do Ollama (ADR 0033). |
 | `MEMORIA_EMBEDDING_MODELO` | `nomic-embed-text` | Modelo de embedding do Ollama para essa busca. |
 

@@ -12,7 +12,7 @@ import { CaixaDeEntrada, entregasNovas, Inicio, naoVistos, pedeVoce } from './te
 import { Conversa } from './telas/Conversa'
 import { Equipe } from './telas/Equipe'
 import { NovoAgente } from './telas/NovoAgente'
-import { LembreteReuniao, Reunioes } from './telas/Reunioes'
+import { AvisoReuniaoComecando, LembreteReuniao, Reunioes } from './telas/Reunioes'
 import { rascunhos } from './telas/rascunhoNoAparelho'
 import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
 import { Novidades } from './telas/servidor/Novidades'
@@ -553,6 +553,7 @@ export function Casca({ caminho }: { caminho: string }) {
         <main className="app-conteudo">
           <FaixaSemHttps />
           <FaixaAtualizacao />
+          <AvisoReuniaoComecando />
           <LembreteReuniao rota={rota} />
           {tela}
         </main>
