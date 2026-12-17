@@ -6385,6 +6385,8 @@ export function criaApp(d: Dependencias) {
     validaOrganizacao,
     buscaGithub: d.buscaGithub,
     tokenGithub: (ws) => apps.tokenGithubDoTime(ws),
+    maquinas,
+    nuvens,
     ...permissoesDoPedido,
   })
 

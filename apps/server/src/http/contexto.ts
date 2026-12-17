@@ -5,6 +5,8 @@ import type { Agente, Aviso, Id, Pessoa, SituacaoVoz, Workspace } from '@broto/t
 import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
+import type { CentralMaquinas } from '../maquinas'
+import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
 import type { PonteTelegram } from '../telegram'
 import type { VozLocal } from '../vozLocal'
@@ -39,6 +41,8 @@ export interface Contexto extends Permissoes {
   validaOrganizacao: (ws: Workspace, antes: Agente, m: Partial<Agente>) => void
   buscaGithub: typeof fetch | undefined
   tokenGithub: (ws: Id) => Promise<string | null>
+  maquinas: CentralMaquinas
+  nuvens: ProvedorNuvem[]
 }
 
 export type Area = (ctx: Contexto) => void
