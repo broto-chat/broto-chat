@@ -173,7 +173,10 @@ export function Busca({ fecha }: { fecha: () => void }) {
       ['Uso e custo', '/ajustes/ia/uso', 'grafico', 'configurações'],
       ['Pessoas do time', '/ajustes/pessoas', 'pessoas', 'configurações'],
       ['Auditoria', '/ajustes/auditoria', 'historico', 'configurações'],
-      ['Workspace: exportar e apagar', '/ajustes/workspace', 'grade', 'configurações'],
+      ['Visão geral das configurações', '/ajustes/inicio', 'inicio', 'configurações'],
+      ['Identidade do workspace: nome, logo e cor', '/ajustes/geral', 'grade', 'configurações'],
+      ['Padrões dos agentes', '/ajustes/agentes', 'bot', 'configurações'],
+      ['Dados e exclusão: backup e apagar', '/ajustes/workspace', 'download', 'configurações'],
     ]
     for (const [n, c, i, sub] of paginas) {
       if (t && !n.toLowerCase().includes(t)) continue

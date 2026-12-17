@@ -256,7 +256,7 @@ export function TimeSecao() {
   return (
     <section className="grupo-ajustes time-secao">
       <TopoAjustes
-        titulo="Trazer e levar o time"
+        titulo="Importar e exportar"
         texto="Traga os agentes que você já tem em outro app, com as instruções, habilidades, canais, rotinas e memórias. Ou leve o time daqui num arquivo aberto."
       />
 

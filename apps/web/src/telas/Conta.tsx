@@ -12,11 +12,13 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type Membro } from '../api'
 import { vai } from '../rota'
 import { fechaWorkspace, muda, mudaPrefs, recarrega, useEstado } from '../store'
+import { avisa } from '../ui/Avisos'
 import { Botao, Etiqueta, Interruptor, iniciais, quando, Segmentado } from '../ui/base'
 import { Escolha, HoraEscolha } from '../ui/Escolha'
 import { Icone } from '../ui/Icone'
 import { codigoDoPerfil, EscolheIcone, IconePerfil, lePerfil, PERFIL_PADRAO } from '../ui/IconePerfil'
-import { Modal } from '../ui/Modal'
+import { Confirma, Modal } from '../ui/Modal'
+import { salvaTema, type Tema, temaSalvo } from '../ui/tema'
 import {
   avisoTokens,
   esperaDoErro,
@@ -99,6 +101,33 @@ const atualizaPessoa = (p: Awaited<ReturnType<typeof api.mudaConta>>) =>
   muda((e) => ({ conta: e.conta ? { ...e.conta, pessoa: p } : e.conta }))
 
 // ---- sua conta
+
+/** O tema da tela: de cada pessoa, guardado neste navegador. */
+function Aparencia() {
+  const [tema, setTema] = useState<Tema>(temaSalvo())
+  return (
+    <section className="grupo-ajustes">
+      <h3>Aparência</h3>
+      <div className="lista-ajustes">
+        <Linha titulo="Tema" texto="Escuro é o padrão. Vale só para você, neste navegador.">
+          <Segmentado<Tema>
+            rotulo="Tema"
+            valor={tema}
+            opcoes={[
+              { valor: 'sistema', texto: 'Sistema' },
+              { valor: 'escuro', texto: 'Escuro' },
+              { valor: 'claro', texto: 'Claro' },
+            ]}
+            muda={(t) => {
+              setTema(t)
+              salvaTema(t)
+            }}
+          />
+        </Linha>
+      </div>
+    </section>
+  )
+}
 
 export function ContaSecao() {
   const pessoa = useEstado((e) => e.conta?.pessoa)
@@ -586,6 +615,7 @@ function Sessoes() {
   return (
     <>
       <ParearCelularSecao />
+      <Aparencia />
       <section className="grupo-ajustes">
         <h3>Sessões abertas</h3>
         <div className="lista-ajustes">{navegadores.map(linha)}</div>
@@ -812,14 +842,28 @@ export function PessoasSecao() {
   const convida = async (e: React.FormEvent) => {
     e.preventDefault()
     setErro('')
-    try {
-      const r = await api.convida(ws, email.trim(), cargo)
-      setLink({ link: r.link, enviado: r.enviado, email: r.convite.email })
-      setEmail('')
-      carrega()
-    } catch (x) {
-      setErro((x as Error).message)
+    // vários e-mails de uma vez, separados por vírgula, espaço ou linha
+    const emails = [...new Set(email.split(/[\s,;]+/).filter(Boolean))]
+    if (emails.length === 1) {
+      try {
+        const r = await api.convida(ws, emails[0] as string, cargo)
+        setLink({ link: r.link, enviado: r.enviado, email: r.convite.email })
+        setEmail('')
+        carrega()
+      } catch (x) {
+        setErro((x as Error).message)
+      }
+      return
     }
+    setLink(null)
+    const falhas: string[] = []
+    for (const e of emails)
+      await api.convida(ws, e, cargo).catch((x) => falhas.push(`${e}: ${(x as Error).message}`))
+    const foram = emails.length - falhas.length
+    if (foram) avisa(`${foram} ${foram === 1 ? 'convite enviado' : 'convites enviados'}.`)
+    setErro(falhas.join(' · '))
+    setEmail(falhas.map((f) => f.split(':')[0]).join(', '))
+    carrega()
   }
   return (
     <>
@@ -832,10 +876,11 @@ export function PessoasSecao() {
           <form className="linha convite-form" onSubmit={convida}>
             <input
               type="email"
+              multiple
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@da-pessoa.com"
-              aria-label="E-mail de quem convidar"
+              placeholder="email@da-pessoa.com, outra@da-pessoa.com"
+              aria-label="E-mails de quem convidar, separados por vírgula"
               required
             />
             <Escolha<'membro' | 'admin'>
@@ -970,34 +1015,10 @@ export function PessoasSecao() {
                   {(souEu || (pode && m.cargo !== 'dono') || meuCargo === 'dono') && (
                     <button
                       type="button"
-                      className={`botao-icone ${tirar === m.id ? 'perigo' : ''}`}
-                      aria-label={
-                        tirar === m.id ? 'Confirmar' : souEu ? 'Sair do time' : `Tirar ${m.nome} do time`
-                      }
-                      title={
-                        tirar === m.id
-                          ? 'Clique de novo para confirmar'
-                          : souEu
-                            ? 'Sair do time'
-                            : 'Tirar do time'
-                      }
-                      onClick={async () => {
-                        if (tirar !== m.id) {
-                          setTirar(m.id)
-                          setTimeout(() => setTirar((x) => (x === m.id ? null : x)), 3000)
-                          return
-                        }
-                        setErro('')
-                        try {
-                          await api.tiraDoTime(ws, m.id)
-                          if (souEu) {
-                            fechaWorkspace()
-                            vai('/', true)
-                          } else carrega()
-                        } catch (x) {
-                          setErro((x as Error).message)
-                        }
-                      }}
+                      className="botao-icone"
+                      aria-label={souEu ? 'Sair do time' : `Tirar ${m.nome} do time`}
+                      title={souEu ? 'Sair do time' : 'Tirar do time'}
+                      onClick={() => setTirar(m.id)}
                     >
                       <Icone nome={souEu ? 'sair' : 'x'} tamanho={15} />
                     </button>
@@ -1033,7 +1054,10 @@ export function PessoasSecao() {
                   pequeno
                   tipo="fantasma"
                   onClick={() =>
-                    navigator.clipboard?.writeText(`${location.origin}/convite/${c.token}`).catch(() => {})
+                    navigator.clipboard?.writeText(`${location.origin}/convite/${c.token}`).then(
+                      () => avisa('Link do convite copiado.'),
+                      () => avisa('Não deu para copiar.', { erro: true }),
+                    )
                   }
                 >
                   Copiar link
@@ -1042,8 +1066,13 @@ export function PessoasSecao() {
                   pequeno
                   tipo="fantasma"
                   onClick={async () => {
-                    await api.cancelaConvite(ws, c.id)
-                    carrega()
+                    try {
+                      await api.cancelaConvite(ws, c.id)
+                      avisa(`Convite de ${c.email} cancelado.`)
+                      carrega()
+                    } catch (x) {
+                      avisa((x as Error).message, { erro: true })
+                    }
                   }}
                 >
                   Cancelar
@@ -1053,6 +1082,41 @@ export function PessoasSecao() {
           </div>
         </section>
       )}
+      {tirar &&
+        (() => {
+          const m = dados.membros.find((x) => x.id === tirar)
+          if (!m) return null
+          const souEu = m.id === eu.id
+          return (
+            <Confirma
+              titulo={souEu ? `Sair de ${painel.workspace.nome}?` : `Tirar ${m.nome} do time?`}
+              texto={
+                souEu
+                  ? 'Você perde o acesso às conversas, aos agentes e aos arquivos deste workspace. Para voltar, alguém precisa convidar de novo.'
+                  : `${m.nome} perde o acesso às conversas, aos agentes e aos arquivos deste workspace. O que fez fica na auditoria, e dá para convidar de novo depois.`
+              }
+              acao={souEu ? 'Sair do time' : 'Tirar do time'}
+              fecha={() => setTirar(null)}
+              confirma={async () => {
+                setErro('')
+                try {
+                  await api.tiraDoTime(ws, m.id)
+                  setTirar(null)
+                  if (souEu) {
+                    fechaWorkspace()
+                    vai('/', true)
+                  } else {
+                    avisa(`${m.nome} saiu do time.`)
+                    carrega()
+                  }
+                } catch (x) {
+                  setTirar(null)
+                  setErro((x as Error).message)
+                }
+              }}
+            />
+          )
+        })()}
     </>
   )
 }
@@ -1079,7 +1143,8 @@ export function WorkspaceSecao() {
   return (
     <>
       <header className="ajustes-topo">
-        <h2>Workspace</h2>
+        <h2>Dados e exclusão</h2>
+        <p className="discreto">Seus workspaces, o backup deste e o que não tem volta.</p>
       </header>
       {erro && <p className="erro-texto">{erro}</p>}
       <section className="grupo-ajustes">
@@ -1184,6 +1249,14 @@ export function WorkspaceSecao() {
                 </Botao>
               )}
             </Linha>
+            {apagando && (
+              <p className="aviso-linha atencao">
+                Antes de apagar, baixe o backup: depois disso não há como recuperar.{' '}
+                <a href={api.urlExportar(ws.id)} download>
+                  Baixar o backup agora
+                </a>
+              </p>
+            )}
             {apagando && (
               <form
                 className="linha-ajuste form-senha"

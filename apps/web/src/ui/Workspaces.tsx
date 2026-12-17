@@ -94,7 +94,7 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
                 role="menuitem"
                 onClick={() => {
                   setAberto(false)
-                  vai(`/w/${atual.id}/ajustes/workspace`)
+                  vai(`/w/${atual.id}/ajustes/geral`)
                 }}
               >
                 <Icone nome="mais" tamanho={15} /> Adicionar logo
@@ -115,7 +115,7 @@ export function SeletorWorkspace({ compacto = false }: { compacto?: boolean }) {
               role="menuitem"
               onClick={() => {
                 setAberto(false)
-                vai(`/w/${atual.id}/ajustes/workspace`)
+                vai(`/w/${atual.id}/ajustes/geral`)
               }}
             >
               <Icone nome="ajustes" tamanho={15} /> Ajustes do workspace
