@@ -1,16 +1,16 @@
 /** ADR 0066: a cor do workspace. Sem rede. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-cor-'))
+const dir = pastaTemporaria('broto-cor-')
 let app: ReturnType<typeof criaApp>
 let cookie = ''
 let ws = ''

@@ -1,16 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { ocultaSegredos, periodoDaAuditoria } from './auditoria-exporta'
 import { criaCifra } from './cifra'
 
 // biome-ignore lint/suspicious/noExplicitAny: respostas de teste
 type Json = any
-const dir = mkdtempSync(join(tmpdir(), 'broto-audexp-'))
+const dir = pastaTemporaria('broto-audexp-')
 const chamadas: { url: string; corpo: string }[] = []
 let falha = false
 const falso = (async (url: string, init: RequestInit) => {

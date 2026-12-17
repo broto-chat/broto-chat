@@ -1,17 +1,17 @@
 /** Uso por modelo, agente e conta (#288): preço versionado e nada de credencial ou e-mail. Sem rede. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { PRECOS, VERSAO_PRECOS } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-uso-agregado-'))
+const dir = pastaTemporaria('broto-uso-agregado-')
 const cfg = config({
   DATA_DIR: dir,
   OLLAMA_URL: 'http://127.0.0.1:1',

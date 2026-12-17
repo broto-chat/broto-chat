@@ -2,18 +2,18 @@
  * Contas de IA (#140, ADR 0028): várias por workspace, ordem, renomear, remover com volta,
  * e a credencial só no cofre de segredos. Sem rede e sem banco externo.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-contas-ia-'))
+const dir = pastaTemporaria('broto-contas-ia-')
 const cfg = config({
   DATA_DIR: dir,
   OLLAMA_URL: 'http://127.0.0.1:1',
@@ -441,7 +441,7 @@ describe('runtimes locais (#254)', () => {
   }) as typeof fetch
 
   const comFalso = async () => {
-    const dir2 = mkdtempSync(join(tmpdir(), 'broto-locais-'))
+    const dir2 = pastaTemporaria('broto-locais-')
     const a = criaApp({
       config: config({ DATA_DIR: dir2, PUBLIC_URL: 'http://broto.test', CADASTRO_ABERTO: 'true' }),
       db: new Banco(),

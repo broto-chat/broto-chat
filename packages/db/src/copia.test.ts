@@ -1,15 +1,15 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { Banco } from './index'
 
 // a cópia noturna da VPS roda um binário que pode ser mais novo que o servidor ligado (#456):
 // ela não pode migrar nem criar o banco de origem.
 
 test('copiaDe não migra nem muda a origem com versão antiga', () => {
-  const pasta = mkdtempSync(join(tmpdir(), 'broto-copiade-'))
+  const pasta = pastaTemporaria('broto-copiade-')
   const origem = join(pasta, 'broto.db')
   const velho = new Database(origem, { create: true })
   velho.exec("CREATE TABLE t (x TEXT); INSERT INTO t VALUES ('oi'); PRAGMA user_version = 1;")
@@ -30,7 +30,7 @@ test('copiaDe não migra nem muda a origem com versão antiga', () => {
 })
 
 test('copiaDe falha sem a origem e não cria banco vazio', () => {
-  const pasta = mkdtempSync(join(tmpdir(), 'broto-copiade-'))
+  const pasta = pastaTemporaria('broto-copiade-')
   const origem = join(pasta, 'broto.db')
   expect(() => Banco.copiaDe(origem, join(pasta, 'copia.db'))).toThrow('banco não encontrado')
   expect(existsSync(origem)).toBe(false)
@@ -38,7 +38,7 @@ test('copiaDe falha sem a origem e não cria banco vazio', () => {
 })
 
 test('a cópia da noite fica registrada no estado do servidor, sem migrar o banco', () => {
-  const pasta = mkdtempSync(join(tmpdir(), 'broto-copiade-'))
+  const pasta = pastaTemporaria('broto-copiade-')
   const arquivo = join(pasta, 'broto.db')
   const b = new Banco(arquivo)
   const versao = (b as unknown as { sql: Database }).sql.query('PRAGMA user_version').get()

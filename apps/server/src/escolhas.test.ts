@@ -1,18 +1,18 @@
 /** ADR 0064: cartão de opções no fim da resposta. Um toque responde, uma vez só. Sem rede. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { FERRAMENTAS } from '@broto/motor'
 import type { Parte } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-escolhas-'))
+const dir = pastaTemporaria('broto-escolhas-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let cookie = ''

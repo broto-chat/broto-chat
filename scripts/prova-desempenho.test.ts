@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { validaMapa } from '../packages/tipos/src/contrato'
+import { pastaTemporaria } from '../packages/tipos/src/temporaria'
 import { leCatracaDesempenho, medeBundle, resumeRodadas } from './prova-desempenho'
 import { leContrato } from './verificar'
 
@@ -27,7 +27,7 @@ test('toda função da prova de todo PR tem pilotagem no mapa', () => {
 })
 
 test('o bundle soma js e css, com e sem gzip', () => {
-  const pasta = mkdtempSync(join(tmpdir(), 'broto-bundle-'))
+  const pasta = pastaTemporaria('broto-bundle-')
   try {
     mkdirSync(join(pasta, 'sub'))
     writeFileSync(join(pasta, 'a.js'), 'x'.repeat(1000))

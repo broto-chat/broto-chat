@@ -2,12 +2,13 @@
  * ADR 0060: o agente lista o que o navegador baixou e entrega na conversa. Sem rede: o provedor
  * segue um roteiro e a máquina é falsa.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import type { Id, Ordem } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { pastaDoAgente } from './ferramentas'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { type MaquinasDoMotor, Motor } from './motor'
@@ -18,7 +19,7 @@ afterEach(() => {
 })
 
 function prepara(chamadas: Chamada[], nomeNaMaquina = 'Relatório 07-12.xlsx') {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-baixados-'))
+  const dataDir = pastaTemporaria('broto-baixados-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('ana@b.c', 'Ana', 'x')

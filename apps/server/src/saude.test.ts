@@ -1,10 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import type { SaudeServidor } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { comparaVersao, type EntradaSaude, montaSaude, registraVersao } from './saude'
@@ -104,7 +103,7 @@ test('registraVersao guarda a anterior, marca retorno e não repete', () => {
 })
 
 describe('rota /servidor/saude', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-saude-'))
+  const dir = pastaTemporaria('broto-saude-')
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   async function sobe(extra: Record<string, string> = {}) {

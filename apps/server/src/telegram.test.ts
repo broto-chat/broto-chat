@@ -1,10 +1,10 @@
 /** ADR 0071: conversas pelo Telegram. Sem rede: a API do Telegram é trocada por uma falsa. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { decideNoTelegram, pedacos } from './telegram'
@@ -27,7 +27,7 @@ describe('pedaços e decisões', () => {
 })
 
 const TOKEN_BOT = '123456789:AAEexemploDeTokenDoBotFather_123456'
-const dir = mkdtempSync(join(tmpdir(), 'broto-telegram-'))
+const dir = pastaTemporaria('broto-telegram-')
 const banco = new Banco()
 const enviadas: { metodo: string; params: Record<string, unknown> }[] = []
 const falsa = (async (url: string, init?: RequestInit) => {

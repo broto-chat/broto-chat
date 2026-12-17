@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { Motor } from './motor'
 
 const pastas: string[] = []
@@ -11,7 +10,7 @@ afterEach(() => {
 })
 
 function motorEm(db: Banco, workerId: string, juntaMs = 0) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-caixa-'))
+  const dataDir = pastaTemporaria('broto-caixa-')
   pastas.push(dataDir)
   return new Motor({
     db,

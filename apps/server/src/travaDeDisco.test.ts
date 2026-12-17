@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { DISCO_DESTRAVA, DISCO_TRAVA, deveTravar, passaTravado, TravaDeDisco } from './travaDeDisco'
@@ -64,7 +63,7 @@ describe('quando travar', () => {
 })
 
 describe('o servidor com o disco quase cheio', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-disco-'))
+  const dir = pastaTemporaria('broto-disco-')
   const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
   let livre = 50 * GB
   let app: ReturnType<typeof criaApp>
@@ -129,5 +128,26 @@ describe('o servidor com o disco quase cheio', () => {
     expect(app.travaDeDisco.confere()).toBe(true)
     expect(app.motor.travado).toBeNull()
     expect((await pede('GET', '/api/health')).dados.disco).toEqual({ travado: false })
+  })
+})
+
+describe('o servidor sem a leitura de disco', () => {
+  test('não trava pelo disco da máquina que roda o teste', async () => {
+    const dir = pastaTemporaria('broto-disco-sem-')
+    const app = criaApp({
+      config: config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' }),
+      db: new Banco(),
+      cifra: await criaCifra('e'.repeat(32)),
+    })
+    expect(app.travaDeDisco.confere()).toBe(false)
+    expect(app.travaDeDisco.estado.livre).toBeNull()
+    const r = await app.app.request('/api/conta/cadastro', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ nome: 'Bia', email: 'bia@ex.com', senha: '12345678' }),
+    })
+    expect(r.status).toBe(201)
+    app.encerra()
+    rmSync(dir, { recursive: true, force: true })
   })
 })

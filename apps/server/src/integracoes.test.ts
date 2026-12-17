@@ -2,18 +2,18 @@
  * Integrações (ADR 0057): um app de fora escreve nos canais escolhidos com o próprio token, marca
  * agentes com @, e nunca passa do canal que recebeu. Sem rede.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-integracoes-'))
+const dir = pastaTemporaria('broto-integracoes-')
 const cfg = config({
   DATA_DIR: dir,
   OLLAMA_URL: 'http://127.0.0.1:1',

@@ -1,17 +1,17 @@
 /** O laço de um projeto no painel de operação: só projetos do time, e o motivo quando falta o GitHub. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
 describe('laço do projeto', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-laco-'))
+  const dir = pastaTemporaria('broto-laco-')
   const banco = new Banco()
   let app: ReturnType<typeof criaApp>
   let cookie = ''

@@ -7,6 +7,7 @@ import { descreveErro } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra, segredoMestre } from './cifra'
 import { RegistroErros } from './observabilidade'
+import { lerDisco } from './saude'
 import { ErroTroca, geraSegredo, trocaSegredo } from './trocaSegredo'
 
 const c = config()
@@ -110,6 +111,7 @@ const {
   db,
   cifra,
   erros,
+  disco: lerDisco,
 })
 // erro que escapou de tudo vai para o log. Promessa rejeitada não derruba o servidor e fica
 // no registro sem workspace, fora do relatório de qualquer dono (#537). Exceção síncrona

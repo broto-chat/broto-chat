@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaCifra, segredoMestre } from './cifra'
 
 describe('cifra', () => {
@@ -33,7 +33,7 @@ describe('cifra', () => {
   })
 
   test('segredo mestre gerado é persistido com modo 0600', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'broto-cifra-'))
+    const dir = pastaTemporaria('broto-cifra-')
     const s = segredoMestre(dir)
     expect(s.length).toBeGreaterThanOrEqual(32)
     expect(segredoMestre(dir)).toBe(s)

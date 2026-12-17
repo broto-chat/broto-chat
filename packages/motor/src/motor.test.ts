@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import { type Aviso, horaNoFuso } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { classificaSaidaDeCli, ErroDeConta } from './erroDeConta'
 import { dentro, ferramenta } from './ferramentas'
 import type { Provedor } from './historico'
@@ -17,7 +16,7 @@ afterEach(() => {
 })
 
 function prepara(provedor?: Provedor, extra: Partial<ConstructorParameters<typeof Motor>[0]> = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-'))
+  const dataDir = pastaTemporaria('broto-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('a@b.c', 'Ana', 'x')

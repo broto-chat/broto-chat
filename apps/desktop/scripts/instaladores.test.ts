@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { podeSeTrocar } from '../src/principal/atualizacao/trocaPasta'
 import { controlDeb, nomesDosInstaladores, scriptNsis } from './instaladores'
 import { notasDeInstalacao } from './notasDeInstalacao'
@@ -58,7 +58,7 @@ describe('instaladores', () => {
 
 describe('a atualização só troca uma pasta que é da pessoa', () => {
   test('pasta gravável pode; pasta que não existe não', () => {
-    const d = mkdtempSync(join(tmpdir(), 'broto-troca-'))
+    const d = pastaTemporaria('broto-troca-')
     expect(podeSeTrocar(d)).toBe(true)
     expect(podeSeTrocar(join(d, 'nao', 'existe'))).toBe(false)
     rmSync(d, { recursive: true, force: true })

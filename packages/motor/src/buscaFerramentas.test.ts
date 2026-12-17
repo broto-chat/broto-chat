@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Apps } from './apps'
 import {
   BUSCAR_FERRAMENTAS,
@@ -196,7 +195,7 @@ function prepara(
   consulta = 'listar issues',
   alvo = 'git__listar_issue',
 ) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-busca-'))
+  const dataDir = pastaTemporaria('broto-busca-')
   pastas.push(dataDir)
   const estado = { conector: conectorFalso() }
   const db = new Banco()

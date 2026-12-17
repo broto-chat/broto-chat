@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { Freios, MAX_ALERTAS } from './freios'
 import { Motor } from './motor'
 
@@ -61,7 +59,7 @@ describe('freios no motor', () => {
       modelo: 'demo',
       responsavelId: pes.id,
     })
-    const dataDir = mkdtempSync(join(tmpdir(), 'broto-freios-'))
+    const dataDir = pastaTemporaria('broto-freios-')
     const motor = new Motor({
       db,
       dataDir,

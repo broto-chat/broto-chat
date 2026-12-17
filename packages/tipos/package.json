@@ -10,6 +10,7 @@
     "./cron": "./src/cron.ts",
     "./desempenho": "./src/desempenho.ts",
     "./processos": "./src/processos.ts",
+    "./temporaria": "./src/temporaria.ts",
     "./versoes": "./src/versoes.ts"
   },
   "scripts": {

@@ -1,13 +1,13 @@
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-sistema-'))
+const dir = pastaTemporaria('broto-sistema-')
 const TOKEN = 'a'.repeat(40)
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', APP_TOKEN: TOKEN })
 const { app, encerra } = criaApp({ config: cfg, db: new Banco(), cifra: await criaCifra('z'.repeat(32)) })

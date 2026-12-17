@@ -2,12 +2,12 @@
  * Fluxos entre pessoas e agentes: a resposta com @ acorda o colega, a cadeia tem limite, o status
  * repetido não sai e a promessa de voltar vira um retorno marcado. Sem rede.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import type { Agente } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Pedido, Provedor, Resposta } from './historico'
 import { Motor } from './motor'
 
@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 function prepara(falas: Record<string, string[]>) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-fluxos-'))
+  const dataDir = pastaTemporaria('broto-fluxos-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('ana@b.c', 'Enrick', 'x')

@@ -1,18 +1,18 @@
 /** Reações nas mensagens: pessoa e agente, sem rede. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { FERRAMENTAS } from '@broto/motor'
 import type { Aviso, Mensagem } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-reacoes-'))
+const dir = pastaTemporaria('broto-reacoes-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let cookie = ''

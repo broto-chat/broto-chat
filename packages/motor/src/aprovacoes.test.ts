@@ -1,9 +1,10 @@
 // Aprovações presas ao pedido (#533): ordem, id e versão, decisão duplicada e pedido expirado.
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { Motor } from './motor'
 
@@ -34,7 +35,7 @@ function roteiro(comandos: string[]): Provedor & { pedidos: Pedido[] } {
 }
 
 function cena(comandos: string[]) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'broto-aprov-'))
+  const dataDir = pastaTemporaria('broto-aprov-')
   pastas.push(dataDir)
   const db = new Banco()
   const p = db.criaPessoa('ana@a.com', 'Ana', 'x')
@@ -75,7 +76,7 @@ function cena(comandos: string[]) {
 
 describe('aprovações presas ao pedido (#533)', () => {
   test('decididas fora de ordem, executam na ordem em que foram pedidas', async () => {
-    const arq = join(mkdtempSync(join(tmpdir(), 'broto-ordem-')), 'ordem.txt')
+    const arq = join(pastaTemporaria('broto-ordem-'), 'ordem.txt')
     pastas.push(arq.replace(/\/ordem\.txt$/, ''))
     const { db, p, w, motor, e } = cena([`echo um >> ${arq}`, `echo dois >> ${arq}`, `echo tres >> ${arq}`])
     await motor.ocioso()
@@ -95,7 +96,7 @@ describe('aprovações presas ao pedido (#533)', () => {
   })
 
   test('duas decisões ao mesmo tempo (Conversa e notch) dão uma só execução', async () => {
-    const arq = join(mkdtempSync(join(tmpdir(), 'broto-dupla-')), 'vezes.txt')
+    const arq = join(pastaTemporaria('broto-dupla-'), 'vezes.txt')
     pastas.push(arq.replace(/\/vezes\.txt$/, ''))
     const { db, p, w, motor, e, provedor, ignoradas } = cena([`echo vez >> ${arq}`])
     await motor.ocioso()
@@ -116,7 +117,7 @@ describe('aprovações presas ao pedido (#533)', () => {
   })
 
   test('decisão duplicada depois de pronta não roda de novo e fica no rastro', async () => {
-    const arq = join(mkdtempSync(join(tmpdir(), 'broto-dup-')), 'vezes.txt')
+    const arq = join(pastaTemporaria('broto-dup-'), 'vezes.txt')
     pastas.push(arq.replace(/\/vezes\.txt$/, ''))
     const { db, p, motor, e, ignoradas } = cena([`echo vez >> ${arq}`])
     await motor.ocioso()
@@ -180,7 +181,7 @@ describe('aprovações presas ao pedido (#533)', () => {
 
 describe('aprovar o resto deste trabalho', () => {
   test('com o trabalho liberado, o pedido seguinte que volta atrás roda sem perguntar', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'broto-aprov-trab-'))
+    const dataDir = pastaTemporaria('broto-aprov-trab-')
     pastas.push(dataDir)
     const db = new Banco()
     const p = db.criaPessoa('t@a.com', 'Ana', 'x')

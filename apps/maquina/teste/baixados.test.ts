@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { leBaixado, listaBaixados, MAX_BAIXADO, pastaBaixados, preparaDownloads } from '../src/baixados'
 
-const raiz = mkdtempSync(join(tmpdir(), 'broto-baixados-'))
+const raiz = pastaTemporaria('broto-baixados-')
 afterAll(() => rmSync(raiz, { recursive: true, force: true }))
 
 describe('downloads do navegador do agente (ADR 0060)', () => {

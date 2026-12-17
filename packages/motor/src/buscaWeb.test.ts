@@ -1,5 +1,7 @@
 /** ADR 0074: busca na web e imagens da web. Sem rede: o fetch e o DNS são trocados. */
+
 import { describe, expect, test } from 'bun:test'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { baixaImagem, buscaNaWeb, formatoDaImagem, lePaginaDuckDuckGo } from './buscaWeb'
 
 const PAGINA_DDG = `
@@ -105,12 +107,11 @@ describe('imagens da web', () => {
 describe('ferramentas', () => {
   test('mostrar_imagens copia para a pasta, entrega na resposta e diz o que falhou', async () => {
     const { FERRAMENTAS } = await import('./ferramentas')
-    const { mkdtempSync, readFileSync } = await import('node:fs')
+    const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
-    const { tmpdir } = await import('node:os')
     const f = FERRAMENTAS.find((x) => x.nome === 'mostrar_imagens')
     if (!f) throw new Error('sem a ferramenta')
-    const pasta = mkdtempSync(join(tmpdir(), 'broto-img-'))
+    const pasta = pastaTemporaria('broto-img-')
     const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2])
     const partes: unknown[] = []
     const ctx = {

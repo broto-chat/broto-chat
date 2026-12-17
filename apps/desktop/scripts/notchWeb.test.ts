@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { montaNotchWeb } from './notchWeb'
 
 const raiz = join(import.meta.dir, '..', '..', '..')
 
 test('a pasta do notch leva a página, os tokens e o broto-pet.js, tudo local', () => {
-  const pasta = mkdtempSync(join(tmpdir(), 'notch-web-'))
+  const pasta = pastaTemporaria('notch-web-')
   try {
     montaNotchWeb(raiz, join(pasta, 'notch-web'))
     const f = readdirSync(join(pasta, 'notch-web'))

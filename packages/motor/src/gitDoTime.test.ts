@@ -2,15 +2,15 @@
  * ADR 0062: git e gh nos comandos do agente usam o GitHub ligado ao time. Sem rede: o git só
  * responde à pergunta de credencial, nada sai daqui.
  */
+
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import { ambienteSeguro } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { ambienteGitHub, type Contexto, FERRAMENTAS } from './ferramentas'
 
-const pasta = mkdtempSync(join(tmpdir(), 'broto-git-'))
+const pasta = pastaTemporaria('broto-git-')
 afterAll(() => rmSync(pasta, { recursive: true, force: true }))
 
 const pergunta = 'protocol=https\nhost=github.com\npath=maspdev/masp-sitef.git\n\n'

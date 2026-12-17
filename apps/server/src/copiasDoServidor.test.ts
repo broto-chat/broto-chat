@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { apagaCopiasAntigas, listaCopias, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 
 test('o nome da cópia é o mesmo do timer da noite, em UTC', () => {
@@ -9,7 +9,7 @@ test('o nome da cópia é o mesmo do timer da noite, em UTC', () => {
 })
 
 test('lista só as cópias, da mais nova; apagar as antigas deixa as mais novas', () => {
-  const dados = mkdtempSync(join(tmpdir(), 'broto-copias-'))
+  const dados = pastaTemporaria('broto-copias-')
   const pasta = pastaDasCopias(dados)
   mkdirSync(pasta)
   for (let i = 1; i <= 4; i++) {
@@ -29,7 +29,7 @@ test('lista só as cópias, da mais nova; apagar as antigas deixa as mais novas'
 })
 
 test('a ocupação separa banco, cópias, arquivos e o resto', () => {
-  const dados = mkdtempSync(join(tmpdir(), 'broto-ocupa-'))
+  const dados = pastaTemporaria('broto-ocupa-')
   writeFileSync(join(dados, 'broto.db'), 'b'.repeat(100))
   mkdirSync(join(dados, 'anexos', 'w1'), { recursive: true })
   writeFileSync(join(dados, 'anexos', 'w1', 'a.pdf'), 'a'.repeat(500))
