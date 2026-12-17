@@ -48,7 +48,7 @@ export function confereCommit(c: CommitDoPr): string[] {
   if (!co.some((x) => /^claude\b/i.test(x)))
     erros.push(`${curto}: falta Co-Authored-By: Claude ... no fim da mensagem`)
   for (const x of co.filter((x) => !/^claude\b/i.test(x)))
-    erros.push(`${curto}: coautor "${x.replace(/<[^>]*>/, '').trim()}" não vale; o único coautor é o Claude`)
+    erros.push(`${curto}: coautor "${(x.split('<')[0] ?? '').trim()}" não vale; o único coautor é o Claude`)
   return erros
 }
 
