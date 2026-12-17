@@ -1,0 +1,89 @@
+# 0159. Forma do código para agentes: sem comentário, sem remendo de ordem, arquivo que não cresce e regra que prova o que diz
+
+- Status: aceito
+- Data: 2026-12-17
+- Relacionados: 0087 (contrato do projeto), 0091 (correção vira regra)
+
+## Contexto
+
+O ADR 0087 pôs a metade "processo" do contrato no lugar: portões, regras com catraca, fronteiras,
+provas. Times que rodam milhares de PRs de agentes por mês mostram que falta a metade "forma do
+código" (a pesquisa está em `docs/pesquisa/metodologia-dune.md`). O agente vê só os arquivos que
+abriu, copia o exemplo mais perto e pega o caminho mais curto que compila. Então:
+
+- **Comentário** envelhece e vira justificativa para remendo. O agente seguinte lê o comentário, não
+  o código, e repete o remendo com a mesma desculpa.
+- **`requestAnimationFrame` e `requestIdleCallback`** fora de animação são o mesmo remendo de ordem
+  que o `timer-zero` já barra: adiam o código para o próximo quadro em vez de resolver a causa.
+- **Arquivo enorme** é colisão entre agentes em paralelo e contexto desperdiçado. `apps/server/src/app.ts`
+  tem 8.773 linhas.
+- **Regra que nunca dispara** passa despercebida. O ADR 0087 já avisava que `git grep -E` usa a regex
+  do sistema, com classes POSIX como `[[:space:]]`: um padrão escrito pensando em JavaScript pode não
+  pegar nada, e a catraca fica zerada para sempre sem ninguém notar.
+- **Exceção sem prazo** vira permanente. As `EXCECOES` de `scripts/fronteiras.ts` tinham motivo, mas
+  nada obrigava a revisitar.
+- **Os preloads do app de computador** rodam na janela com acesso ao Electron. Hoje só importam
+  `electron`, mas nada garantia.
+
+## Decisão
+
+1. **Regra `sem-comentario`** no `broto.json`: comentário de linha, de bloco, JSDoc, de fim de linha e
+   de JSX em `apps/`, `packages/` (ts, tsx e css) e `scripts/`, fora de testes. O que o nome não diz vai
+   para um nome melhor; a regra de negócio, para `docs/`; a decisão, para um ADR; o que não pode
+   quebrar, para um teste ou uma regra. Adotada com 5.104 casos em 429 arquivos na catraca. Na limpeza
+   do legado, comentário que guarda uma razão de segurança vira teste antes de sair. O AGENTS.md aponta
+   para a regra em vez de repetir o texto.
+2. **Regra `remendo-de-ordem`**: `requestAnimationFrame(` e `requestIdleCallback(` no código de produto
+   (ts e tsx de `apps/` e `packages/`, fora de testes). Ficam de fora o que é animação de verdade: o
+   `packages/mascote`, o mascote da web (`apps/web/src/ui/Broto.tsx`) e o do celular
+   (`apps/mobile/src/ui/Broto.tsx`, o laço de quadros do Broto). Adotada com 9 casos em 7 arquivos. O
+   laço do `BotaoAprovar` fica na catraca: ele não desenha nada, só mede o tempo segurado, e um
+   temporizador com esse tempo faz o mesmo.
+3. **Toda regra prova que funciona.** Cada regra ganha `exemplos: { "casa": [...], "naoCasa": [...] }`,
+   com ao menos um de cada lado. A prova roda no mesmo motor que roda a regra, nunca na regex do
+   JavaScript:
+   - regra de conteúdo: cada exemplo vira um arquivo temporário de uma linha, e o `git grep --no-index
+     -nIE` com o padrão da regra diz quais pegou;
+   - regra de arquivo (`tipo: "arquivo"`): os exemplos são caminhos; eles viram arquivos num repositório
+     git temporário, e o mesmo `git ls-files` com os pathspecs da regra, seguido do mesmo filtro de
+     caminho, diz quais pegou. Assim a prova cobre também os `:(exclude)` da regra;
+   - regra de tamanho (`tipo: "linhas"`): os exemplos são números de linhas; cada um vira um arquivo com
+     essas linhas, contadas pelo mesmo `git grep -c`.
+
+   A lógica é pura, em `packages/tipos/src/contrato.ts` (`comandoDaProva` monta o comando de shell e
+   `falhasDaProva` lê a saída). O `bun run verificar` roda a prova de todas as regras em paralelo antes
+   de contar a catraca e sai com 2 se um exemplo não se comporta como dito ou se o padrão é recusado
+   pelo git. No motor, `verificar_projeto` roda a mesma prova na pasta do agente.
+4. **Obrigatoriedade dos exemplos.** No broto.chat, regra sem exemplo invalida o contrato
+   (`validaContrato` com `exigeExemplos`). Nos projetos de clientes há transição: regra antiga sem
+   exemplo continua valendo, e `verificar_projeto` lista as que faltam como aviso, com o formato a
+   seguir. Regra com exemplo que não se comporta falha em qualquer projeto. A `adicionar_regra` passa a
+   exigir os exemplos e roda a prova antes de gravar, então toda regra nova já nasce provada e os
+   contratos convergem. Tornar obrigatório para todos fica para um ADR próprio, quando os contratos
+   dos clientes tiverem exemplos.
+5. **Exceção com validade.** Cada item de `EXCECOES` em `scripts/fronteiras.ts` ganha `ate`, uma data
+   ISO (AAAA-MM-DD), válida até o fim desse dia. Vencida ou com data inválida, o script falha dizendo
+   qual exceção, o motivo e o que fazer: resolver o import ou renovar a data com motivo na issue. A
+   exceção que existe vale até 2027-06-30. Exceções futuras de regra seguem o mesmo formato.
+6. **Fronteira dos preloads.** Em `scripts/fronteiras.ts`, `SO_IMPORTA` restringe por arquivo, além da
+   tabela por pacote: `apps/desktop/src/preload*.ts` (fora de testes) só importa `electron` e
+   `@broto/tipos` (com subcaminhos). Import relativo, `node:` ou outro pacote do repositório é
+   violação, mesmo o que o resto do app de computador pode importar.
+7. **Regra `arquivo-grande`, com um tipo novo de regra.** `tipo: "linhas"` com `limite` (sem `padrao`):
+   o `git grep --untracked -cI -e ''` conta as linhas dos arquivos dos pathspecs, e cada arquivo acima
+   do limite conta o seu número de linhas como ocorrências. Com a catraca, o arquivo grande antigo não
+   cresce (uma linha a mais já piora), quem o diminui desce a catraca no mesmo PR, e arquivo novo acima
+   do limite falha porque começa do zero. Limite de 800 linhas no código de produto ts e tsx de `apps/`
+   e `packages/`, fora de testes. Adotada com 23 arquivos, 47.252 linhas na catraca. A regra está no
+   contrato puro, no `scripts/verificar.ts` e no motor, que usam o mesmo comando.
+
+## Consequências
+
+- `bun run verificar` fica um pouco mais lento: uma prova por regra, em paralelo.
+- O total de "ocorrências antigas" que o `verificar` imprime passa a somar linhas da `arquivo-grande`.
+- Mexer num arquivo grande antigo pede cuidado: crescer barra o PR; diminuir pede `--descer`. Trabalho
+  novo vai para um arquivo próprio, do domínio dele.
+- Regra nova no broto.chat entra com padrão, arquivos, mensagem e exemplos, e o diff mostra o que ela
+  pega e o que deixa passar.
+- Ficam para depois: `sem-useEffect` (com a pasta de ganchos), quebrar os arquivos grandes por domínio
+  (ADR próprio, com a convenção de pastas e do registro) e o verificador independente no nível 2.
