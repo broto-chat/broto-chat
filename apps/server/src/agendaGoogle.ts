@@ -32,6 +32,8 @@ interface EventoGoogle {
   start?: { dateTime?: string; date?: string }
   end?: { dateTime?: string; date?: string }
   hangoutLink?: string
+  /** o evento repetido de onde esta ocorrência veio */
+  recurringEventId?: string
   location?: string
   description?: string
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] }
@@ -70,6 +72,7 @@ export function paraEvento(e: EventoGoogle): EventoAgenda | null {
       .map((a) => ({ nome: a.displayName ?? null, email: a.email as string })),
     recusado: eu?.responseStatus === 'declined',
     reuniaoId: null,
+    serie: e.recurringEventId ?? null,
   }
 }
 

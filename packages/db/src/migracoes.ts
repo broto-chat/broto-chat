@@ -1043,4 +1043,46 @@ export const MIGRACOES: string[] = [
   CREATE INDEX reuniao_audios_reuniao ON reuniao_audios (reuniao_id, inicio_ms);
   CREATE INDEX reuniao_audios_pendentes ON reuniao_audios (estado) WHERE estado = 'pendente';
   `,
+  // notas e agentes nas reuniões: notas de antes, série da agenda, tarefas, versões das notas e
+  // o dicionário de nomes da voz
+  `
+  ALTER TABLE reunioes ADD COLUMN notas_inicio TEXT NOT NULL DEFAULT '';
+  ALTER TABLE reunioes ADD COLUMN serie TEXT;
+  CREATE TABLE reuniao_acoes (
+    id TEXT PRIMARY KEY,
+    reuniao_id TEXT NOT NULL REFERENCES reunioes(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL,
+    pessoa_id TEXT NOT NULL,
+    texto TEXT NOT NULL,
+    dono TEXT,
+    prazo TEXT,
+    feita INTEGER NOT NULL DEFAULT 0,
+    tarefa_id TEXT,
+    ordem INTEGER NOT NULL DEFAULT 0,
+    criada_em INTEGER NOT NULL
+  );
+  CREATE INDEX reuniao_acoes_pessoa ON reuniao_acoes (workspace_id, pessoa_id, feita);
+  CREATE INDEX reuniao_acoes_reuniao ON reuniao_acoes (reuniao_id, ordem);
+  CREATE TABLE reuniao_resumos (
+    id TEXT PRIMARY KEY,
+    reuniao_id TEXT NOT NULL REFERENCES reunioes(id) ON DELETE CASCADE,
+    modelo TEXT NOT NULL,
+    texto TEXT NOT NULL,
+    criado_em INTEGER NOT NULL
+  );
+  CREATE INDEX reuniao_resumos_reuniao ON reuniao_resumos (reuniao_id, criado_em DESC);
+  CREATE TABLE modelos_por_serie (
+    workspace_id TEXT NOT NULL,
+    pessoa_id TEXT NOT NULL,
+    serie TEXT NOT NULL,
+    modelo TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, pessoa_id, serie)
+  );
+  CREATE TABLE dicionario_voz (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    termo TEXT NOT NULL,
+    criado_em INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, termo)
+  );
+  `,
 ]

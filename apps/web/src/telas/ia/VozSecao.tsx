@@ -14,6 +14,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api } from '../../api'
 import { useEstado } from '../../store'
+import { avisa } from '../../ui/Avisos'
 import { Botao, Campo, Etiqueta, Segmentado } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
 import { Esqueleto, Falha } from '../../ui/Estados'
@@ -435,5 +436,71 @@ function CampoModelo({
     <Campo rotulo="Modelo" dica="O nome que o serviço espera, ex.: whisper-large-v3.">
       <input value={valor} onChange={(e) => muda(e.target.value)} className="mono" disabled={desativado} />
     </Campo>
+  )
+}
+
+/**
+ * O dicionário de nomes: o time, os clientes, os produtos. O motor de voz ouve com eles e as notas
+ * das reuniões escrevem assim. "Corrigir um nome" numa reunião também põe aqui.
+ */
+export function DicionarioDaVoz() {
+  const ws = useEstado((e) => e.ws) as string
+  const pode = useEstado((e) => e.painel?.permissoes.includes('workspace.ajustes')) ?? false
+  const [termos, setTermos] = useState<string[] | null>(null)
+  const [novo, setNovo] = useState('')
+  useEffect(() => {
+    api.dicionarioVoz(ws).then(setTermos, () => setTermos([]))
+  }, [ws])
+  const poe = (e: FormEvent) => {
+    e.preventDefault()
+    const t = novo.trim()
+    if (!t) return
+    api.poeNoDicionario(ws, t).then(
+      (l) => {
+        setTermos(l)
+        setNovo('')
+      },
+      (x) => avisa((x as Error).message, { erro: true }),
+    )
+  }
+  return (
+    <section className="grupo-apps dicionario-voz">
+      <h3>Nomes certos</h3>
+      <p className="discreto pequeno">
+        Nomes que o motor de voz costuma errar: pessoas, clientes, produtos. Ele passa a ouvir com eles, e as
+        notas das reuniões escrevem assim.
+      </p>
+      <form className="linha" onSubmit={poe}>
+        <input
+          value={novo}
+          onChange={(e) => setNovo(e.target.value)}
+          placeholder="Ex.: Seiva, Broto, Merc1"
+          aria-label="Nome para o dicionário"
+          maxLength={80}
+        />
+        <Botao pequeno type="submit" disabled={!novo.trim()}>
+          Pôr
+        </Botao>
+      </form>
+      {termos && termos.length > 0 && (
+        <ul className="termos">
+          {termos.map((t) => (
+            <li key={t}>
+              {t}
+              {pode && (
+                <button
+                  type="button"
+                  className="botao-icone"
+                  aria-label={`Tirar ${t}`}
+                  onClick={() => api.tiraDoDicionario(ws, t).then(setTermos, () => {})}
+                >
+                  <Icone nome="x" tamanho={12} />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

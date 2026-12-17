@@ -134,6 +134,32 @@ export function Segmentado<T extends string>({
   )
 }
 
+/** Marcar e desmarcar um item (um próximo passo): a caixinha do produto, sem a cara do navegador. */
+export function Caixinha({
+  marcada,
+  rotulo,
+  muda,
+  desligado,
+}: {
+  marcada: boolean
+  rotulo: string
+  muda: (v: boolean) => void
+  desligado?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={marcada}
+      aria-label={rotulo}
+      disabled={desligado}
+      className={`caixinha ${marcada ? 'marcada' : ''}`}
+      onClick={() => muda(!marcada)}
+    >
+      {marcada && <Icone nome="ok" tamanho={12} />}
+    </button>
+  )
+}
+
 export function Interruptor({
   ligado,
   muda,

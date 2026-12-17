@@ -17,6 +17,8 @@ export interface EventoDaReuniao {
   /** endereço da chamada (Meet, Zoom, Teams), quando o evento tem */
   link: string | null
   participantes: { nome: string | null; email: string }[]
+  /** a série do evento repetido (a daily de toda manhã): o formato das notas vale para todas */
+  serie?: string | null
 }
 
 export interface Reuniao {
@@ -29,6 +31,10 @@ export interface Reuniao {
   estado: EstadoReuniao
   /** o que a pessoa escreveu durante a reunião, em markdown */
   notas: string
+  /** o que já estava nas notas quando a gravação começou (o resumo de antes, a pauta) */
+  notasInicio: string
+  /** a série do evento repetido, quando a reunião veio de um */
+  serie: string | null
   /** o resumo da IA, em markdown; a pessoa pode editar */
   resumo: string | null
   /** o formato do resumo */
@@ -73,6 +79,8 @@ export interface EventoAgenda {
   recusado: boolean
   /** a reunião gravada a partir deste evento, se já tem */
   reuniaoId: string | null
+  /** a série do evento repetido (Google: recurringEventId) */
+  serie?: string | null
 }
 
 export interface SituacaoAgenda {
@@ -157,3 +165,32 @@ export interface AudioDeReuniao {
 export const TENTATIVAS_DO_TRECHO = 6
 /** Quantos dias o áudio de uma reunião fica guardado depois que ela termina. */
 export const DIAS_DO_AUDIO_DA_REUNIAO = 30
+
+/** Um próximo passo das notas, como dado: quem faz, até quando, se já foi, e a tarefa que virou. */
+export interface AcaoDeReuniao {
+  id: Id
+  reuniaoId: Id
+  texto: string
+  dono: string | null
+  prazo: string | null
+  feita: boolean
+  /** a tarefa do quadro que esta ação virou (os agentes veem o quadro) */
+  tarefaId: Id | null
+  criadaEm: number
+}
+
+/** Uma versão das notas da IA num formato: trocar o formato não perde a anterior. */
+export interface ResumoDeReuniao {
+  id: Id
+  modelo: ModeloReuniao
+  texto: string
+  criadoEm: number
+}
+
+/** O resumo de antes da reunião: uma frase e até três pontos, das reuniões anteriores. */
+export interface ResumoAntes {
+  abertura: string
+  pontos: string[]
+  /** as reuniões de onde veio */
+  de: { id: Id; titulo: string; inicio: number }[]
+}
