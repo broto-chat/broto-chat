@@ -10,6 +10,7 @@ import {
   mostraBusca,
   nomeDeSegredo,
   trecho,
+  trocaNoTexto,
 } from './codigo'
 import { pastaTemporaria } from './temporaria'
 
@@ -210,6 +211,36 @@ describe('trecho', () => {
   test('uma linha só maior que o limite sai cortada, e o trecho segue', () => {
     expect(trecho(`${'x'.repeat(50)}\nfim`, 10)).toBe(
       `[linhas 1 a 1 de 2]\n${'x'.repeat(10)}…\n[continua: ler_arquivo com de_linha 2]`,
+    )
+  })
+})
+
+describe('troca no texto', () => {
+  const codigo = 'const a = 1\nconst b = 2\nconst a2 = 1\n'
+
+  test('troca o trecho único e diz em que linha', () => {
+    expect(trocaNoTexto(codigo, 'const b = 2', 'const b = 3')).toEqual({
+      texto: 'const a = 1\nconst b = 3\nconst a2 = 1\n',
+      trocas: 1,
+      linhas: [2],
+    })
+  })
+  test('trecho repetido pede mais contexto ou todas', () => {
+    expect(() => trocaNoTexto(codigo, '= 1', '= 9')).toThrow('aparece 2 vezes (linhas 1, 3)')
+    expect(trocaNoTexto(codigo, '= 1', '= 9', true).texto).toBe('const a = 9\nconst b = 2\nconst a2 = 9\n')
+  })
+  test('trecho ausente, vazio ou igual explica', () => {
+    expect(() => trocaNoTexto(codigo, 'const c', 'x')).toThrow('não está no arquivo')
+    expect(() => trocaNoTexto(codigo, '', 'x')).toThrow('diga o trecho')
+    expect(() => trocaNoTexto(codigo, 'a', 'a')).toThrow('igual ao antigo')
+  })
+  test('$ no texto novo entra como está', () => {
+    expect(trocaNoTexto(codigo, 'const b = 2', "const b = '$&$1'").texto).toContain("const b = '$&$1'")
+  })
+  test('arquivo com fim de linha do Windows aceita o trecho com \\n', () => {
+    const win = 'linha 1\r\nlinha 2\r\nlinha 3\r\n'
+    expect(trocaNoTexto(win, 'linha 1\nlinha 2', 'linha 1\nnova').texto).toBe(
+      'linha 1\r\nnova\r\nlinha 3\r\n',
     )
   })
 })
