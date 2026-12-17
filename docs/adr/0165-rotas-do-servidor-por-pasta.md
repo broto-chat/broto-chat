@@ -167,6 +167,8 @@ para `rotas/` com o tempo.
 - `rotas/auditoria.ts`: a lista lê mais do que mostra, porque no escopo restrito parte dos eventos
   fica de fora. A exportação leva os eventos do período pedido, no escopo de quem pede, sem
   segredos.
+- `rotas/convites.ts` (`/api/convite/*` e `/convites`): o link do convite é público e mostra de
+  quem é; aceitar pede conta. O limite por IP de `/api/convite/*` continua global, em `app.ts`.
 
 ## Consequências
 
