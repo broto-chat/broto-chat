@@ -152,6 +152,7 @@ import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './cop
 import { criaEnviador, type Enviador } from './email'
 import {
   ipPrivadoLiberado,
+  laco,
   MOTIVO_ENDERECO_CONTA,
   recusaEnderecoLocal,
   recusaEnderecoNuvem,
@@ -301,8 +302,6 @@ const hashDe = (x: string) => createHash('sha256').update(x).digest()
 
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
-
-const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
 
 /**
  * O servidor do broto.chat: API em /api, tempo real em /api/w/:ws/eventos (SSE) e, em
