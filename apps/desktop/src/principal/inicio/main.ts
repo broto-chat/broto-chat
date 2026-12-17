@@ -29,14 +29,7 @@ import {
   shell,
   Tray,
 } from 'electron'
-import {
-  agendaAtualizacao,
-  confereAoAbrir,
-  confirma,
-  instala,
-  procura,
-  tentaDeNovo,
-} from '../atualizacao/atualiza'
+import * as atualiza from '../atualizacao/atualiza'
 import {
   abreAjustesDoSistema,
   acordado,
@@ -56,7 +49,7 @@ import {
   permissoes,
   registra,
 } from '../computador/computador'
-import { cifra, config, salva } from '../config/config'
+import { cifra, config, horaDasCopias, salva } from '../config/config'
 import { lembra, normaliza, servidoresConhecidos } from '../config/servidores'
 import {
   criaPonteNotch,
@@ -257,7 +250,7 @@ async function liga() {
   }
   carrega()
   await ligaMaquinasSalvas()
-  confirma()
+  atualiza.confirma()
   atualizaBandeja()
 }
 
@@ -640,7 +633,7 @@ async function estado(): Promise<EstadoComputador> {
     tailscale: { ...ts, download: DOWNLOAD_TAILSCALE },
     abreAoLigar: abreAoLigar(),
     copias: { ...c.copias, lista: c.modo === 'local' ? copias() : [] },
-    atualizacao: c.atualizacao,
+    atualizacao: { ...c.atualizacao, baixando: atualiza.baixandoAgora() },
     naoDormir: c.naoDormir,
     acordado: acordado(),
     notch: {
@@ -673,7 +666,7 @@ function pastasDoApp(local: boolean) {
 trata('estado', estado)
 trata('permissao', (id: string) => pedePermissao(String(id)).then(avisa))
 trata('ajustes-sistema', (id: string) => abreAjustesDoSistema(String(id)))
-trata('muda', (a: AjustesApp) => {
+function mudaAjustes(a: AjustesApp) {
   const c = config()
   if (typeof a.abreAoLigar === 'boolean') mudaAbreAoLigar(a.abreAoLigar)
   salva({
@@ -688,11 +681,7 @@ trata('muda', (a: AjustesApp) => {
           copias: {
             ...c.copias,
             ...(typeof a.copias.ligadas === 'boolean' ? { ligadas: a.copias.ligadas } : {}),
-            ...(Number.isInteger(a.copias.hora) &&
-            (a.copias.hora as number) >= 0 &&
-            (a.copias.hora as number) < 24
-              ? { hora: a.copias.hora as number }
-              : {}),
+            ...horaDasCopias(a.copias.hora),
           },
         }
       : {}),
@@ -714,7 +703,8 @@ trata('muda', (a: AjustesApp) => {
   if (a.notchTelas !== undefined) mandaTelas()
   avisa()
   atualizaBandeja()
-})
+}
+trata('muda', mudaAjustes)
 trata('alcance', (a: AlcanceApp) =>
   tenta(async () => {
     if (config().modo !== 'local') throw new Error('só vale para o servidor deste computador')
@@ -782,7 +772,7 @@ trata('outra-pasta', async () => {
 })
 trata('procura-atualizacao', async () => {
   try {
-    const l = await procura()
+    const l = await atualiza.procura()
     avisa()
     return { versao: l?.versao ?? null }
   } catch (e) {
@@ -791,20 +781,20 @@ trata('procura-atualizacao', async () => {
 })
 trata('atualiza', () =>
   tenta(async () => {
-    const l = await procura()
+    const l = await atualiza.procura()
     if (!l) throw new Error('já está na versão mais nova')
-    await instala(l)
+    await atualiza.instala(l, avisa)
   }),
 )
 trata('tenta-de-novo', (versao: string) =>
   tenta(async () => {
     const v = String(versao).replace(/^v/, '')
     if (!config().atualizacao.recusadas.includes(v)) throw new Error('essa versão não foi desfeita')
-    tentaDeNovo(v)
-    const l = await procura()
+    atualiza.tentaDeNovo(v)
+    const l = await atualiza.procura()
     avisa()
     if (!l) throw new Error('já está na versão mais nova')
-    await instala(l)
+    await atualiza.instala(l, avisa)
   }),
 )
 trata('reinicia', reiniciaServidor)
@@ -958,6 +948,7 @@ function aplicaNotch() {
             await assinanteNotch?.recarrega()
           },
           abre: () => abreJanela(),
+          esconde: () => mudaAjustes({ notch: false }),
           registra: (texto) => console.warn(`[notch] ${texto}`),
         }),
     },
@@ -1070,7 +1061,7 @@ app.whenReady().then(async () => {
   }
   screen.on('display-added', telasMudaram)
   screen.on('display-removed', telasMudaram)
-  confereAoAbrir()
+  atualiza.confereAoAbrir()
   app.setAboutPanelOptions({
     applicationName: NOME,
     applicationVersion: app.getVersion(),
@@ -1102,7 +1093,7 @@ app.whenReady().then(async () => {
   else aplicaNotch()
   atualizaFerramentas().then(avisa)
   agendaCopias(() => config().modo === 'local' && rodando())
-  agendaAtualizacao(
+  atualiza.agendaAtualizacao(
     async () => !(await trabalhando()),
     (versao) => {
       avisa()

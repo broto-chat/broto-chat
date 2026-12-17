@@ -7,7 +7,12 @@
  *
  * Funções puras: rodam no navegador (pasta escolhida pela pessoa) e no servidor (link do GitHub).
  */
+
+import { anexoAceito, filtraAnexos } from './anexosDaHabilidade'
+import { acessosDoSubagente } from './subagenteDoClaudeCode'
 import { FORMATO_TIME, type PacoteDeTime } from './time'
+
+export * from './subagenteDoClaudeCode'
 
 export interface ArquivoDoProjeto {
   /** caminho relativo à raiz do projeto, com barras normais */
@@ -33,7 +38,8 @@ export function caminhoDoClaudeCode(c: string): boolean {
     const tipo = seg[i + 1]?.toLowerCase()
     const resto = seg.length - i - 2
     if (tipo === 'agents' && resto === 1 && ultimo.length > 3 && ultimo.endsWith('.md')) return true
-    if (tipo === 'skills' && resto === 2 && ultimo === 'skill.md' && seg[i + 2]) return true
+    if (tipo === 'skills' && resto >= 2 && seg[i + 2])
+      return ultimo === 'skill.md' ? resto === 2 : anexoAceito(seg.slice(i + 3).join('/'))
     if (tipo === 'commands' && resto >= 1 && ultimo.length > 3 && ultimo.endsWith('.md')) return true
     if (tipo === 'settings.json' && resto === 0) return true
   }
@@ -91,6 +97,7 @@ export function pacoteDoClaudeCode(
     .filter((a) => caminhoDoClaudeCode(a.caminho))
     .sort((a, b) => a.caminho.localeCompare(b.caminho))
   const ferramentas = new Set<string>()
+  const apps = new Set<string>()
   const modelos = new Set<string>()
   for (const a of ordenados) {
     const texto = a.conteudo.slice(0, MAX_ARQUIVO)
@@ -98,17 +105,33 @@ export function pacoteDoClaudeCode(
       const { campos, corpo } = frontmatter(texto)
       if (!corpo) continue
       const nome = nomeDoAgente(campos.name || base(a.caminho))
-      if (campos.tools) ferramentas.add(nome)
-      if (campos.model && campos.model !== 'inherit') modelos.add(`${nome} (${campos.model})`)
+      const traduzido = acessosDoSubagente(campos.tools)
+      for (const f of traduzido.semEquivalente) ferramentas.add(`${nome} (${f})`)
+      for (const x of traduzido.apps) apps.add(x)
+      const modelo = campos.model && campos.model !== 'inherit' ? campos.model : null
+      if (modelo) modelos.add(`${nome} (${modelo})`)
       pacote.agentes.push({
         chave: a.caminho,
         nome,
+        acessos: traduzido.acessos,
+        ...(modelo ? { modelo } : {}),
         funcao: umaLinha(campos.description ?? '').slice(0, 200),
         instrucoes: corpo,
         habilidades: [],
       })
     } else if (/SKILL\.md$/i.test(a.caminho)) {
-      if (frontmatter(texto).corpo) pacote.habilidades.push({ chave: a.caminho, markdown: texto })
+      if (!frontmatter(texto).corpo) continue
+      const pasta = a.caminho.slice(0, -'SKILL.md'.length)
+      const { aceitos } = filtraAnexos(
+        ordenados
+          .filter((x) => x.caminho.startsWith(pasta) && x.caminho !== a.caminho)
+          .map((x) => ({ caminho: x.caminho.slice(pasta.length), conteudo: x.conteudo })),
+      )
+      pacote.habilidades.push({
+        chave: a.caminho,
+        markdown: texto,
+        ...(aceitos.length ? { anexos: aceitos } : {}),
+      })
     } else if (/\.claude\/commands\//i.test(a.caminho)) {
       // um comando de barra vira habilidade: o mesmo nome, chamado com /nome
       const { campos, corpo } = frontmatter(texto)
@@ -155,13 +178,22 @@ export function pacoteDoClaudeCode(
     pacote.deFora.push({
       tipo: 'ferramentas',
       rotulo: [...ferramentas].slice(0, 10).join(', '),
-      motivo: 'a lista de ferramentas do subagente não vem; ajuste o Acesso de cada agente',
+      motivo:
+        'ferramentas sem equivalente aqui; o terminal, os arquivos e a internet já vêm no Acesso de cada agente',
+    })
+  if (apps.size)
+    pacote.deFora.push({
+      tipo: 'app',
+      rotulo: [...apps].slice(0, 10).join(', '),
+      motivo:
+        'apps que os subagentes usam: conecte em Configurações › Apps e libere no Acesso de cada agente',
     })
   if (modelos.size)
     pacote.deFora.push({
       tipo: 'modelo',
       rotulo: [...modelos].slice(0, 10).join(', '),
-      motivo: 'o modelo escolhido na importação vale para todos; troque no Cérebro de cada agente',
+      motivo:
+        'o modelo de cada um vem quando o cérebro da importação é Claude Code ou Anthropic; com outro, vale o escolhido',
     })
   return pacote
 }

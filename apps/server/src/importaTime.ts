@@ -5,9 +5,12 @@
  * e nada que a importação não criou é mudado.
  */
 import type { Banco } from '@broto/db'
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import { nomeDeHabilidade, proxima, valida } from '@broto/motor'
 import {
+  type AcessosDoPacote,
   type Agente,
+  type AnexoDaHabilidade,
   aparenciaAutomatica,
   aparenciaValida,
   type Conversa,
@@ -15,10 +18,12 @@ import {
   deMarkdown,
   deSkillMd,
   expressaoAutomatica,
+  filtraAnexos,
   type Id,
   type ItemDoPlano,
   impressao,
   LIMITES_PACOTE,
+  modeloDoSubagente,
   type PacoteDeTime,
   type Provedor,
   semSegredo,
@@ -71,6 +76,9 @@ interface DadosItem {
   canal?: string | null
   em?: number
   texto?: string
+  acessos?: AcessosDoPacote
+  modeloDaOrigem?: string
+  anexos?: AnexoDaHabilidade[]
   sempre?: boolean
 }
 
@@ -124,10 +132,17 @@ function monta(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: PedidoImp
     }
     const nome = nomeDeHabilidade(lida.nome)
     const limpo = semSegredo(lida.instrucao)
-    const dados = { nome, titulo: lida.titulo, descricao: lida.descricao, instrucao: limpo.texto }
+    const anexos = filtraAnexos(h.anexos ?? []).aceitos
+    const dados = {
+      nome,
+      titulo: lida.titulo,
+      descricao: lida.descricao,
+      instrucao: limpo.texto,
+      ...(anexos.length ? { anexos } : {}),
+    }
     const item: ItemDoPlano = {
       ...base,
-      rotulo: `/${nome}`,
+      rotulo: anexos.length ? `/${nome} (+${anexos.length} arquivos)` : `/${nome}`,
       ...(limpo.oculto ? { segredoOculto: true } : {}),
     }
     const antes = existe('habilidade', h.chave, (id) => Boolean(db.habilidade(id)))
@@ -156,7 +171,12 @@ function monta(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: PedidoImp
     const limpo = semSegredo(instr.texto)
     const funcao = cabe(a.funcao.trim(), 120)
     const cortado = [...(instr.cortou ? ['instruções'] : []), ...(funcao.cortou ? ['função'] : [])]
-    const conteudo = { funcao: funcao.texto, instrucoes: limpo.texto }
+    const conteudo = {
+      funcao: funcao.texto,
+      instrucoes: limpo.texto,
+      ...(a.acessos && Object.keys(a.acessos).length ? { acessos: a.acessos } : {}),
+      ...(a.modelo ? { modeloDaOrigem: a.modelo } : {}),
+    }
     const imp = impressao(conteudo)
     const marcas = {
       ...(cortado.length ? { cortado } : {}),
@@ -397,6 +417,7 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
           titulo: t(d.titulo),
           descricao: d.descricao,
           instrucao: t(d.instrucao),
+          ...(d.anexos?.length ? { anexos: d.anexos } : {}),
         })
         let id = item.alvoId
         if (id)
@@ -409,6 +430,7 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
             descricao: d.descricao,
             instrucao: t(d.instrucao),
           }).id
+        new TabelaAnexos(db).troca(id, d.anexos ?? [])
         marca(item, id, imp)
         habilidades.push({ id, donos: d.donos as unknown as string[] })
         const h = db.habilidade(id)
@@ -416,8 +438,14 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
         feitos.push({ ...item, alvoId: id })
       } else if (item.tipo === 'agente') {
         let a: Agente
+        const modelo = modeloDoSubagente(d.modeloDaOrigem, cerebro.provedor) ?? cerebro.modelo
         if (item.alvoId) {
-          a = db.atualizaAgente(item.alvoId, { funcao: d.funcao, instrucoes: d.instrucoes }) as Agente
+          const atual = db.agente(item.alvoId) as Agente
+          a = db.atualizaAgente(item.alvoId, {
+            funcao: d.funcao,
+            instrucoes: d.instrucoes,
+            ...(d.acessos ? { acessos: { ...atual.acessos, ...d.acessos } } : {}),
+          }) as Agente
         } else {
           const outros = db.agentes(ws.id)
           const auto = aparenciaAutomatica(outros.map((x) => ({ chapeu: x.chapeu, cor: x.cor })))
@@ -429,7 +457,8 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
             chapeu: (d.chapeu as string | null) ?? auto.chapeu,
             expressao: (d.expressao as string | null) ?? expressaoAutomatica(outros.map((x) => x.expressao)),
             provedor: cerebro.provedor,
-            modelo: cerebro.modelo,
+            modelo,
+            ...(d.acessos ? { acessos: d.acessos } : {}),
             responsavelId: pessoaId,
             criadoPor: pessoaId,
           } as Parameters<Banco['criaAgente']>[1])

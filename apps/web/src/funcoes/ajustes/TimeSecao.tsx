@@ -8,6 +8,7 @@ import {
   type Provedor,
   pacoteDoClaudeCode,
   ROTULO_MOTIVO,
+  resumoDosAcessos,
   type TipoDoItem,
 } from '@broto/tipos'
 import { descreve } from '@broto/tipos/cron'
@@ -131,7 +132,8 @@ export function TimeSecao() {
   const leLink = () =>
     carrega(async () => {
       const r = await api.claudeCodeDoGithub(ws, link)
-      return { json: r.pacote, nome: r.pacote.origem.ref }
+      const nome = r.pacote.origem.ref
+      return { json: r.pacote, nome: r.comAppDoGithub ? `${nome} (lido com o app do GitHub do time)` : nome }
     })
 
   const solta = (e: DragEvent) => {
@@ -170,7 +172,14 @@ export function TimeSecao() {
     const p = previa.pacote
     if (i.tipo === 'agente') {
       const a = p.agentes.find((x) => x.chave === i.chave)
-      return [a?.funcao, a?.principal ? 'coordenava o time lá' : ''].filter(Boolean).join(' · ')
+      return [
+        a?.funcao,
+        a?.principal ? 'coordenava o time lá' : '',
+        resumoDosAcessos(a?.acessos),
+        a?.modelo ?? '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
     }
     if (i.tipo === 'rotina') {
       const r = p.rotinas.find((x) => x.chave === i.chave)
@@ -286,7 +295,7 @@ export function TimeSecao() {
           <h3>Trazer do Claude Code</h3>
           <p className="discreto">
             Subagentes viram agentes; skills, comandos de barra e o CLAUDE.md viram habilidades e memória do
-            time. O resto do projeto não é lido.
+            time. O resto do projeto não é lido. Repositório privado entra pelo app do GitHub ligado ao time.
           </p>
           <form
             className="linha"

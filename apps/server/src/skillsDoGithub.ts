@@ -2,14 +2,23 @@
  * Habilidades vindas de um link do GitHub: um repositório, uma pasta ou um SKILL.md. O servidor
  * só fala com api.github.com e raw.githubusercontent.com, e o dono e o repositório do link passam
  * por uma regra estreita antes de virar endereço, então o link não leva o servidor a outro lugar.
- * Só repositórios públicos.
+ * Sem token, só repositórios públicos; com o token do GitHub ligado ao time, também os privados
+ * que ele alcança.
  */
-import { deSkillMd, type SkillLida } from '@broto/tipos'
+import {
+  type AnexoDaHabilidade,
+  anexoAceito,
+  deSkillMd,
+  filtraAnexos,
+  LIMITES_ANEXOS,
+  type SkillLida,
+} from '@broto/tipos'
 
 const API = 'https://api.github.com'
 const CRU = 'https://raw.githubusercontent.com'
 /** quantas skills um link traz de uma vez */
 export const MAX_SKILLS_POR_LINK = 50
+const MAX_ANEXOS_POR_LINK = 150
 const MAX_BYTES = 60_000
 const NOME_GH = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,99})$/
 
@@ -55,8 +64,8 @@ export function leLinkDoGithub(texto: string): LinkDoGithub | null {
 }
 
 export interface SkillAchada extends SkillLida {
-  /** onde o SKILL.md está no repositório */
   caminho: string
+  anexos: AnexoDaHabilidade[]
 }
 
 export interface Achados {
@@ -77,18 +86,38 @@ export class CotaDoGithub extends Error {
   }
 }
 
-const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto') => {
+export class NaoAchouNoGithub extends Error {
+  constructor(comToken: boolean) {
+    super(
+      comToken
+        ? 'não achei esse repositório ou caminho, nem com o app do GitHub do time: dê a ele acesso ao repositório'
+        : 'não achei esse repositório ou caminho; se for privado, ligue o app do GitHub ao time com acesso a ele',
+    )
+  }
+}
+
+const pede = async (
+  busca: Busca,
+  url: string,
+  tipo: 'json' | 'texto',
+  token: string | null,
+  max = MAX_BYTES,
+) => {
   const r = await busca(url, {
-    headers: { 'user-agent': 'broto.chat', accept: tipo === 'json' ? 'application/vnd.github+json' : '*/*' },
+    headers: {
+      'user-agent': 'broto.chat',
+      accept: tipo === 'json' ? 'application/vnd.github+json' : '*/*',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
     signal: AbortSignal.timeout(15_000),
     redirect: 'error',
   })
-  if (r.status === 404) throw new Error('não achei esse repositório ou caminho (só repositórios públicos)')
+  if (r.status === 404) throw new NaoAchouNoGithub(Boolean(token))
   if (r.status === 403 || r.status === 429) throw new CotaDoGithub()
   if (!r.ok) throw new Error(`o GitHub respondeu ${r.status}`)
   if (tipo === 'json') return (await r.json()) as unknown
   const texto = await r.text()
-  if (texto.length > MAX_BYTES) throw new Error('o SKILL.md passa de 60 KB')
+  if (texto.length > max) throw new Error(`o arquivo passa de ${max / 1000} KB`)
   return texto
 }
 
@@ -103,6 +132,7 @@ export async function arquivosDoGithub(
   filtro: (caminho: string) => boolean,
   max: number,
   busca: Busca = fetch,
+  token: string | null = null,
 ): Promise<{
   fonte: string
   arquivos: { caminho: string; conteudo: string }[]
@@ -112,7 +142,9 @@ export async function arquivosDoGithub(
   const base = `${link.dono}/${link.repo}`
   let ref = link.ref
   if (!ref) {
-    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json')) as { default_branch?: unknown }
+    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json', token)) as {
+      default_branch?: unknown
+    }
     ref = typeof info.default_branch === 'string' ? info.default_branch : 'main'
   }
   let caminhos: string[]
@@ -122,6 +154,7 @@ export async function arquivosDoGithub(
       busca,
       `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
       'json',
+      token,
     )) as {
       tree?: { path?: unknown; type?: unknown }[]
     }
@@ -146,6 +179,8 @@ export async function arquivosDoGithub(
         busca,
         `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`,
         'texto',
+        token,
+        LIMITES_ANEXOS.bytes,
       )) as string
       arquivos.push({ caminho: caminho.slice(dentro.length), conteudo })
     } catch (erro) {
@@ -161,42 +196,97 @@ export async function arquivosDoGithub(
 }
 
 /** Acha e lê os SKILL.md do link. Um link para um arquivo traz só aquele arquivo. */
-export async function achaSkills(link: LinkDoGithub, busca: Busca = fetch): Promise<Achados> {
+export async function achaSkills(
+  link: LinkDoGithub,
+  busca: Busca = fetch,
+  token: string | null = null,
+): Promise<Achados> {
   const base = `${link.dono}/${link.repo}`
   let ref = link.ref
   if (!ref) {
-    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json')) as { default_branch?: unknown }
+    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json', token)) as {
+      default_branch?: unknown
+    }
     ref = typeof info.default_branch === 'string' ? info.default_branch : 'main'
   }
-  let caminhos: string[]
-  if (/\.md$/i.test(link.caminho)) caminhos = [link.caminho]
-  else {
-    const arvore = (await pede(
-      busca,
-      `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
-      'json',
-    )) as {
-      tree?: { path?: unknown; type?: unknown }[]
-    }
-    const dentro = link.caminho ? `${link.caminho.replace(/\/$/, '')}/` : ''
-    caminhos = (arvore.tree ?? [])
-      .filter((n) => n.type === 'blob' && typeof n.path === 'string')
-      .map((n) => n.path as string)
-      .filter((p) => (!dentro || p.startsWith(dentro)) && /(^|\/)SKILL\.md$/i.test(p))
-      .sort()
-  }
+  const umArquivo = /\.md$/i.test(link.caminho)
+  const blobs = await arvoreDe(busca, base, ref, token).catch((erro) => {
+    if (umArquivo) return []
+    throw erro
+  })
+  const dentro = link.caminho ? `${link.caminho.replace(/\/$/, '')}/` : ''
+  const caminhos = umArquivo
+    ? [link.caminho]
+    : blobs
+        .map((b) => b.caminho)
+        .filter((p) => (!dentro || p.startsWith(dentro)) && /(^|\/)SKILL\.md$/i.test(p))
+        .sort()
   const fonte = `github.com/${base}${link.caminho ? `/${link.caminho}` : ''}`
   if (caminhos.length === 0) return { fonte, skills: [], falhas: [], cortadas: 0 }
   const cortadas = Math.max(0, caminhos.length - MAX_SKILLS_POR_LINK)
+  const pastas = blobs.filter((b) => /(^|\/)SKILL\.md$/i.test(b.caminho)).map((b) => pastaDe(b.caminho))
   const skills: SkillAchada[] = []
   const falhas: Achados['falhas'] = []
+  const cru = (caminho: string, max?: number) =>
+    pede(busca, `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`, 'texto', token, max) as Promise<string>
+  let leituras = 0
   for (const caminho of caminhos.slice(0, MAX_SKILLS_POR_LINK)) {
     try {
-      const texto = (await pede(busca, `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`, 'texto')) as string
-      skills.push({ ...deSkillMd(texto), caminho })
+      const lida = deSkillMd(await cru(caminho))
+      const pasta = pastaDe(caminho)
+      const lidos: AnexoDaHabilidade[] = []
+      for (const b of blobs) {
+        const relativo = b.caminho.slice(pasta.length)
+        if (!b.caminho.startsWith(pasta) || b.caminho === caminho || !anexoAceito(relativo)) continue
+        if (pastas.some((o) => o !== pasta && o.startsWith(pasta) && b.caminho.startsWith(o))) continue
+        if (b.tamanho > LIMITES_ANEXOS.bytes || leituras >= MAX_ANEXOS_POR_LINK) {
+          falhas.push({
+            caminho: b.caminho,
+            motivo: 'ficou de fora: grande demais ou passou do limite do link',
+          })
+          continue
+        }
+        leituras++
+        try {
+          lidos.push({ caminho: relativo, conteudo: await cru(b.caminho, LIMITES_ANEXOS.bytes) })
+        } catch (erro) {
+          falhas.push({ caminho: b.caminho, motivo: (erro as Error).message })
+        }
+      }
+      const { aceitos, fora } = filtraAnexos(lidos)
+      for (const f of fora) falhas.push({ caminho: pasta + f.caminho, motivo: f.motivo })
+      skills.push({ ...lida, caminho, anexos: aceitos })
     } catch (erro) {
       falhas.push({ caminho, motivo: (erro as Error).message })
     }
   }
   return { fonte, skills, falhas, cortadas }
+}
+
+const pastaDe = (caminho: string) => caminho.slice(0, caminho.lastIndexOf('/') + 1)
+
+async function arvoreDe(busca: Busca, base: string, ref: string, token: string | null) {
+  const arvore = (await pede(
+    busca,
+    `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
+    'json',
+    token,
+  )) as { tree?: { path?: unknown; type?: unknown; size?: unknown }[] }
+  return (arvore.tree ?? [])
+    .filter((n) => n.type === 'blob' && typeof n.path === 'string')
+    .map((n) => ({ caminho: n.path as string, tamanho: typeof n.size === 'number' ? n.size : 0 }))
+}
+
+export async function comTokenSePreciso<T>(
+  ler: (token: string | null) => Promise<T>,
+  token: () => Promise<string | null>,
+): Promise<T & { comAppDoGithub: boolean }> {
+  try {
+    return { ...(await ler(null)), comAppDoGithub: false }
+  } catch (erro) {
+    if (!(erro instanceof NaoAchouNoGithub || erro instanceof CotaDoGithub)) throw erro
+    const t = await token().catch(() => null)
+    if (!t) throw erro
+    return { ...(await ler(t)), comAppDoGithub: true }
+  }
 }

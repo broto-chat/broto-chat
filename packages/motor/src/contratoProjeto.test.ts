@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
@@ -69,6 +69,35 @@ describe('leitura do comando e do remoto', () => {
 })
 
 describe('verificaProjeto', () => {
+  test('ambiente: o Node pedido entra no PATH dos portões e o agente lê como usar', async () => {
+    const so = process.platform === 'darwin' ? 'darwin' : 'linux'
+    const arq = process.arch === 'arm64' ? 'arm64' : 'x64'
+    const bin = join(pasta, '.cache', 'broto', 'node', `node-v999.1.0-${so}-${arq}`, 'bin')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(bin, 'node'), '#!/bin/sh\necho v999.1.0\n')
+    chmodSync(join(bin, 'node'), 0o755)
+    const dir = repo('ambiente', {
+      ...contrato('node --version | grep -q v999.1.0'),
+      ambiente: { node: '999' },
+    })
+    const v = await verificaProjeto(rodar, dir, true)
+    expect(v.portoes).toEqual([{ nome: 'testes', ok: true, saida: '' }])
+    expect(v.ambiente).toEqual([bin])
+    expect(textoDaVerificacao(v, 1)).toContain(`export PATH='${bin}':"$PATH"`)
+  })
+
+  test('ambiente que não se prepara para antes dos portões', async () => {
+    const dir = repo('ambiente-quebrado', {
+      ...contrato('touch rodou'),
+      ambiente: { preparar: [{ nome: 'jq', confere: 'false', instala: 'echo sem rede; exit 1' }] },
+    })
+    const v = await verificaProjeto(rodar, dir, true)
+    expect(v.ok).toBe(false)
+    expect(v.portoes.map((p) => [p.nome, p.ok])).toEqual([['ambiente', false]])
+    expect(textoDaVerificacao(v, 1)).toContain('o instala de jq falhou')
+    expect(sh('test -f rodou', dir).codigo).toBe(1)
+  })
+
   test('sem broto.json: passa, sem contrato', async () => {
     const dir = repo('sem', null, { 'a.txt': 'x' })
     const v = await verificaProjeto(rodar, dir, true)

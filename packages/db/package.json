@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./zeladoria": "./src/zeladoria.ts"
+    "./zeladoria": "./src/zeladoria.ts",
+    "./anexosDaHabilidade": "./src/anexosDaHabilidade.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

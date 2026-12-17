@@ -63,6 +63,7 @@ import {
   validaMapa,
 } from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
+import { anexosNaPasta } from './anexosNaPasta'
 import { confereConsulta, consultaSoLeitura, formataLinhas } from './bancoLeitura'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
@@ -87,6 +88,7 @@ import type { GanchosGestao } from './gestao'
 import type { DefinicaoFerramenta } from './historico'
 import type { MaquinasDoMotor, NovoEvento } from './motor'
 import { lerRemoto } from './remotoGithub'
+import { comTunelSePreciso } from './tunelDoBanco'
 import * as verificador from './verificarPr'
 import {
   type AlvoPagina,
@@ -270,7 +272,6 @@ export function dicaDeProgramaFaltando(codigo: number, saida: string) {
 const EMAIL_DE_RESERVA = 'agente@users.noreply.github.com'
 
 async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
-  // as chaves do cofre viram variáveis; a saída volta com os valores escondidos
   const env: Record<string, string> = {}
   for (const n of Array.isArray(a.segredos) ? a.segredos.map(String) : []) {
     const it = itemDoCofre(ctx, n)
@@ -281,7 +282,6 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   }
   const segredosUsados = Object.keys(env)
   const ocultos = Object.values(env)
-  // git e gh com o GitHub ligado ao time: o mesmo login do conector, sem chave no cofre (ADR 0062)
   if (/\b(git|gh)\b/.test(texto(a.comando))) {
     const token = await ctx.credencialGit?.().catch(() => null)
     if (token) {
@@ -596,7 +596,6 @@ async function comecoDoArquivo(alvo: string, formato: string, tamanho: number) {
  */
 async function entregaDoArquivo(ctx: Contexto, caminho: string, titulo: string) {
   const alvo = dentro(ctx.pasta, caminho)
-  // na máquina, o arquivo vem para a pasta do agente no servidor, de onde a entrega é baixada
   if (ctx.maquina) {
     const dados = await arquivosDe(ctx).ler(caminho)
     await mkdir(dirname(alvo), { recursive: true })
@@ -613,7 +612,6 @@ async function entregaDoArquivo(ctx: Contexto, caminho: string, titulo: string) 
     caminho,
     tamanho: info.size,
   })
-  // só o começo do arquivo: um vídeo ou um zip nunca vira texto no cartão
   const inicio = TIPOS_DE_IMAGEM[`.${formato}`] ? '' : await comecoDoArquivo(alvo, formato, info.size)
   ctx.partes.push({ tipo: 'entrega', entregaId: e.id, titulo: e.titulo, formato, resumo: inicio })
   ctx.avisa({ tipo: 'entrega', entrega: e })
@@ -2881,7 +2879,8 @@ FERRAMENTAS.push(
       const h = ctx.db.habilidadePorNome(ctx.agente.workspaceId, nomeDeHabilidade(texto(a.nome)))
       if (!h || (h.agenteId && h.agenteId !== ctx.agente.id)) throw new Error('habilidade não encontrada')
       ctx.db.usaHabilidade(h.id)
-      return `${h.titulo}\n\n${h.instrucao}`
+      const arquivos = await anexosNaPasta(ctx.db, h, (c, d) => arquivosDe(ctx).escrever(c, d))
+      return `${h.titulo}\n\n${h.instrucao}${arquivos}`
     },
   },
   {
@@ -3099,7 +3098,6 @@ const visivel = (n: PaginaWiki, a: Agente) => !n.setorId || n.setorId === a.seto
 export const ferramenta = (nome: string) => FERRAMENTAS.find((f) => f.nome === nome)
 
 /** Ferramentas que o agente pode usar, pelo acesso de cada grupo. */
-// ---- computador: a tela, o mouse, o teclado e o navegador da máquina do agente
 
 /** A conversa que manda a ação de tela, para a máquina anotar quem usou (só aviso). */
 const conv = (ctx: Contexto) => (ctx.execucao.conversaId ? { conversa: ctx.execucao.conversaId } : {})
@@ -3408,8 +3406,6 @@ async function naPagina(ctx: Contexto, a: AcaoPagina) {
   }
 }
 
-// ---- valores do cofre que o agente usou: nunca voltam a ele, nem na página, nem na foto
-
 const SEGREDOS_USADOS = new Map<Id, { valores: Set<string>; vistoNaPagina: boolean }>()
 const MAX_AGENTES_COM_SEGREDOS = 500
 
@@ -3715,8 +3711,11 @@ FERRAMENTAS.push({
     const it = itemDoCofre(ctx, texto(a.nome))
     if (it.tipo !== 'chave')
       throw new Error(`"${it.nome}" é um login de site; o endereço do banco vai no cofre como chave`)
-    const endereco = await valorDoCofre(ctx, it.id)
-    const r = await consultaSoLeitura(endereco, texto(a.sql), ctx.sinal ? { sinal: ctx.sinal } : {})
+    const r = await comTunelSePreciso(
+      await valorDoCofre(ctx, it.id),
+      (nome) => valorDoCofre(ctx, itemDoCofre(ctx, nome).id),
+      (endereco) => consultaSoLeitura(endereco, texto(a.sql), ctx.sinal ? { sinal: ctx.sinal } : {}),
+    )
     return formataLinhas(r.linhas, r.cortadas)
   },
 })

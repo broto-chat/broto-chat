@@ -1,12 +1,13 @@
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import { nomeDeHabilidade } from '@broto/motor'
-import { deSkillMd, paraSkillMd } from '@broto/tipos'
+import { deSkillMd, type Id, paraSkillMd } from '@broto/tipos'
 import { z } from 'zod'
 import type { Contexto } from '../http/contexto'
 import { esquemaHabilidade } from '../http/esquemas'
 import { corpo, doWs, ErroPedido } from '../http/pedido'
-import { achaSkills, leLinkDoGithub } from '../skillsDoGithub'
+import { achaSkills, comTokenSePreciso, leLinkDoGithub } from '../skillsDoGithub'
 
-export function rotas({ w, db, avisa, buscaGithub }: Contexto) {
+export function rotas({ w, db, avisa, buscaGithub, tokenGithub }: Contexto) {
   w.get('/habilidades', (c) => c.json(db.habilidades(c.get('workspace').id, true)))
 
   w.post('/habilidades', async (c) => {
@@ -69,9 +70,13 @@ export function rotas({ w, db, avisa, buscaGithub }: Contexto) {
       )
     return link
   }
-  const achaNoGithub = async (url: string) => {
+  const achaNoGithub = async (url: string, ws: Id) => {
+    const link = linkDeSkills(url)
     try {
-      return await achaSkills(linkDeSkills(url), buscaGithub ?? fetch)
+      return await comTokenSePreciso(
+        (token) => achaSkills(link, buscaGithub ?? fetch, token),
+        () => tokenGithub(ws),
+      )
     } catch (erro) {
       if (erro instanceof ErroPedido) throw erro
       throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
@@ -82,9 +87,10 @@ export function rotas({ w, db, avisa, buscaGithub }: Contexto) {
   w.post('/habilidades/github/previa', async (c) => {
     const ws = c.get('workspace')
     const b = await corpo(c, esquemaLinkSkills)
-    const a = await achaNoGithub(b.url)
+    const a = await achaNoGithub(b.url, ws.id)
     return c.json({
       fonte: a.fonte,
+      comAppDoGithub: a.comAppDoGithub,
       cortadas: a.cortadas,
       falhas: a.falhas,
       skills: a.skills.map((s) => {
@@ -94,6 +100,7 @@ export function rotas({ w, db, avisa, buscaGithub }: Contexto) {
           nome,
           titulo: s.titulo,
           descricao: s.descricao,
+          anexos: s.anexos.length,
           existe: Boolean(db.habilidadePorNome(ws.id, nome, true)),
         }
       }),
@@ -110,7 +117,7 @@ export function rotas({ w, db, avisa, buscaGithub }: Contexto) {
       }),
     )
     if (b.agenteId) doWs(db.agente(b.agenteId), ws)
-    const a = await achaNoGithub(b.url)
+    const a = await achaNoGithub(b.url, ws.id)
     const querem = new Set(b.caminhos)
     const criadas: ReturnType<typeof db.criaHabilidade>[] = []
     const puladas: { nome: string; motivo: string }[] = []
@@ -121,8 +128,9 @@ export function rotas({ w, db, avisa, buscaGithub }: Contexto) {
         puladas.push({ nome, motivo: 'já existe' })
         continue
       }
-      const { caminho: _caminho, ...lida } = s
+      const { caminho: _caminho, anexos, ...lida } = s
       const h = db.criaHabilidade({ workspaceId: ws.id, ...lida, nome, agenteId: b.agenteId })
+      new TabelaAnexos(db).troca(h.id, anexos)
       avisa(ws.id, { tipo: 'habilidade', habilidade: h })
       criadas.push(h)
     }

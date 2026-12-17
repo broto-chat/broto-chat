@@ -16,6 +16,7 @@ import {
   type Mudanca,
   PERMISSOES,
   type Permissao,
+  type Pessoa,
   permissoesDe,
   podeAprovar,
   podeFalar,
@@ -25,7 +26,7 @@ import {
 } from '@broto/tipos'
 import type { Context } from 'hono'
 import { aprovacaoPara, entregaVisivel, execucaoPara } from '../avisoVisivel'
-import { type ComQuem, ErroPedido, type Vars } from './pedido'
+import { type ComQuem, doWs, ErroPedido, type Vars } from './pedido'
 
 export function criaPermissoes({ db, avisa }: { db: Banco; avisa: (ws: Id, a: Aviso) => void }) {
   const contextoDe = (ws: Workspace, pessoaId: Id): ContextoPermissao => {
@@ -177,6 +178,15 @@ export function criaPermissoes({ db, avisa }: { db: Banco; avisa: (ws: Id, a: Av
     if (!podeFalar(c.get('pessoa').id, a, contexto(c)))
       throw new ErroPedido(403, `Você não está entre quem pode falar com ${a.nome}. Peça a quem cuida dele.`)
   }
+  const conversaVisivel = (c: { get: (k: 'workspace' | 'pessoa') => Workspace | Pessoa }, id: Id) => {
+    const ws = c.get('workspace') as Workspace
+    const p = c.get('pessoa') as Pessoa
+    const conv = doWs(db.conversa(id), ws)
+    if (!db.participantes(conv.id).some((x) => x.tipo === 'pessoa' && x.id === p.id)) {
+      throw new ErroPedido(404, 'Conversa não encontrada.')
+    }
+    return conv
+  }
   return {
     contextoDe,
     contexto,
@@ -195,5 +205,6 @@ export function criaPermissoes({ db, avisa }: { db: Banco; avisa: (ws: Id, a: Av
     exigeGerencia,
     exigeNoCanal,
     exigeFalar,
+    conversaVisivel,
   }
 }

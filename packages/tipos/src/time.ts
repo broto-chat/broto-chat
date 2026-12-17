@@ -4,9 +4,11 @@
  * no navegador (prévia) e no servidor (que confere de novo antes de criar).
  */
 
+import type { AnexoDaHabilidade } from './anexosDaHabilidade'
 import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from './aparencia'
 import { valida } from './cron'
 import { redige } from './logSeguro'
+import { type AcessosDoPacote, acessosDoPacote } from './subagenteDoClaudeCode'
 
 export const FORMATO_TIME = 'broto.time'
 
@@ -22,12 +24,15 @@ export interface AgenteDoPacote {
   /** o agente principal da origem (o que coordena o time) */
   principal?: boolean
   habilidades: string[]
+  acessos?: AcessosDoPacote
+  modelo?: string | null
 }
 
 export interface HabilidadeDoPacote {
   chave: string
   /** o SKILL.md inteiro, com o frontmatter */
   markdown: string
+  anexos?: AnexoDaHabilidade[]
 }
 
 export interface CanalDoPacote {
@@ -66,6 +71,33 @@ export interface ItemDeFora {
   rotulo: string
   /** por que não vem: o que falta configurar aqui, ou o que este app ainda não tem */
   motivo: string
+}
+
+export interface FalhaDoGithub {
+  caminho: string
+  motivo: string
+}
+
+export interface ClaudeCodeDoGithub {
+  pacote: PacoteDeTime
+  falhas: FalhaDoGithub[]
+  cortadas: number
+  comAppDoGithub: boolean
+}
+
+export interface PreviaSkillsDoGithub {
+  fonte: string
+  cortadas: number
+  comAppDoGithub: boolean
+  falhas: FalhaDoGithub[]
+  skills: {
+    caminho: string
+    nome: string
+    titulo: string
+    descricao: string
+    anexos: number
+    existe: boolean
+  }[]
 }
 
 export interface PacoteDeTime {
@@ -137,10 +169,22 @@ function normaliza(b: Record<string, unknown>): PacoteDeTime {
         chapeu: txt(a.chapeu, 40) || null,
         principal: a.principal === true,
         habilidades: lista(a.habilidades).map((h) => txt(h, 200)),
+        ...(obj(a.acessos) ? { acessos: acessosDoPacote(a.acessos) } : {}),
+        ...(typeof a.modelo === 'string' && a.modelo.trim() ? { modelo: txt(a.modelo, 100) } : {}),
       })),
     habilidades: lista(b.habilidades)
       .filter(obj)
-      .map((h) => ({ chave: txt(h.chave, 200), markdown: txt(h.markdown, 1_000_000) })),
+      .map((h) => ({
+        chave: txt(h.chave, 200),
+        markdown: txt(h.markdown, 1_000_000),
+        ...(Array.isArray(h.anexos)
+          ? {
+              anexos: lista(h.anexos)
+                .filter(obj)
+                .map((x) => ({ caminho: txt(x.caminho, 300), conteudo: txt(x.conteudo, 200_000) })),
+            }
+          : {}),
+      })),
     canais: lista(b.canais)
       .filter(obj)
       .map((c) => ({

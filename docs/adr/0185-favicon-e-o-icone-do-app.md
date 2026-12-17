@@ -1,4 +1,4 @@
-# 0179. O favicon é o ícone do app, só a placa
+# 0185. O favicon é o ícone do app, só a placa
 
 Data: 17/12/2026 · Estado: aceito (muda parte do ADR 0125)
 

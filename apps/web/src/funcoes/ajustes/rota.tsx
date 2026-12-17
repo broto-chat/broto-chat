@@ -1,7 +1,7 @@
 import type { Funcao, RotaDaFuncao } from '../funcao'
 import { Ajustes } from './Ajustes'
-import { FaixaAtualizacao } from './servidor/Atualizacao'
 import { Novidades } from './servidor/Novidades'
+import { PilulaAtualizacao } from './servidor/PilulaAtualizacao'
 
 const tela: RotaDaFuncao['tela'] = (p) => (
   <Ajustes secao={p.secao ?? 'inicio'} raiz={!p.secao} sub={p.sub} id={p.id} />
@@ -42,6 +42,6 @@ export const funcao: Funcao = {
     { padrao: '/ajustes/:secao/:sub', tela },
     { padrao: '/ajustes/:secao/:sub/:id', tela },
   ],
-  faixas: [FaixaAtualizacao],
+  rodapeDaLista: [PilulaAtualizacao],
   fundo: [Novidades],
 }

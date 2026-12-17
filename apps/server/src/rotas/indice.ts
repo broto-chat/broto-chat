@@ -1,14 +1,24 @@
 import type { Area } from '../http/contexto'
+import { rotas as agentes } from './agentes'
+import { rotas as aprovacoes } from './aprovacoes'
 import { rotas as auditoria } from './auditoria'
+import { rotas as caixa } from './caixa'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
+import { rotas as conexoes } from './conexoes'
+import { rotas as contasIa } from './contasIa'
+import { rotas as conversas } from './conversas'
 import { rotas as convites } from './convites'
 import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
 import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
+import { rotas as eventos } from './eventos'
+import { rotas as execucoes } from './execucoes'
 import { rotas as gravacoes } from './gravacoes'
 import { rotas as habilidades } from './habilidades'
+import { rotas as integracoes } from './integracoes'
+import { rotas as maquinas } from './maquinas'
 import { rotas as memorias } from './memorias'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
@@ -16,6 +26,9 @@ import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
+import { rotas as rotinas } from './rotinas'
+import { rotas as scim } from './scim'
+import { rotas as sso } from './sso'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
 import { rotas as time } from './time'
@@ -24,17 +37,27 @@ import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
 import { rotas as zeladoria } from './zeladoria'
 
-export const AREAS: Area[] = [
+export const AREAS = [
+  agentes,
+  aprovacoes,
   auditoria,
+  caixa,
   claudeCode,
   cofre,
+  conexoes,
+  contasIa,
+  conversas,
   convites,
   disco,
   entregas,
   equipe,
   erros,
+  eventos,
+  execucoes,
   gravacoes,
   habilidades,
+  integracoes,
+  maquinas,
   memorias,
   mudancas,
   notas,
@@ -42,6 +65,9 @@ export const AREAS: Area[] = [
   preferencias,
   provedores,
   push,
+  rotinas,
+  scim,
+  sso,
   tarefas,
   telegram,
   time,
@@ -49,4 +75,4 @@ export const AREAS: Area[] = [
   voz,
   wiki,
   zeladoria,
-]
+] as const satisfies readonly Area[]

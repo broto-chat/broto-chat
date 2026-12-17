@@ -1,0 +1,135 @@
+import { proxima, valida } from '@broto/motor'
+import { leQuandoGithub, quandoGithub } from '@broto/tipos'
+import { z } from 'zod'
+import type { Contexto } from '../http/contexto'
+import { comDescricao, semSegredo, tokenDeGatilho } from '../http/esquemas'
+import { corpo, doWs, ErroPedido } from '../http/pedido'
+
+export function rotas({
+  w,
+  cfg,
+  db,
+  avisa,
+  motor,
+  avisoRotinaGithub,
+  leitor,
+  visao,
+  doEscopo,
+  exige,
+  conversaVisivel,
+}: Contexto) {
+  w.get('/rotinas', (c) => {
+    const ws = c.get('workspace').id
+    return c.json(
+      doEscopo(c, db.rotinas(ws), (r) => r.agenteId).map((r) => {
+        const f = r.gatilho === 'github' ? leQuandoGithub(r.quando) : null
+        const aviso = f ? avisoRotinaGithub(r, f.repo) : ''
+        return { ...comDescricao(r), ...(aviso ? { aviso } : {}) }
+      }),
+    )
+  })
+
+  w.post('/rotinas', async (c) => {
+    const ws = c.get('workspace')
+    exige(c, 'rotinas.criar')
+    const b = await corpo(
+      c,
+      z.object({
+        agenteId: z.string(),
+        nome: z.string().trim().min(1).max(120),
+        gatilho: z.enum(['agenda', 'webhook', 'github']).default('agenda'),
+        quando: z.string().trim().default(''),
+        instrucao: z.string().trim().min(1).max(10_000),
+        conversaId: z.string().nullable().default(null),
+        evento: z.string().max(40).default(''),
+        repo: z.string().trim().max(200).default(''),
+      }),
+    )
+    if (b.gatilho === 'agenda' && valida(b.quando) !== null)
+      throw new ErroPedido(400, 'expressão cron inválida: use 5 campos, como 0 9 * * 1-5')
+    let filtroGithub = ''
+    if (b.gatilho === 'github') {
+      try {
+        filtroGithub = quandoGithub(b.evento, b.repo)
+      } catch (erro) {
+        throw new ErroPedido(400, `Rotina do GitHub: ${(erro as Error).message}.`)
+      }
+    }
+    doWs(db.agente(b.agenteId), ws)
+    if (b.conversaId) conversaVisivel(c, b.conversaId)
+    const webhook = b.gatilho === 'webhook'
+    const { evento: _evento, repo: _repo, ...dados } = b
+    const r = db.criaRotina({
+      workspaceId: ws.id,
+      ...dados,
+      quando: webhook ? 'webhook' : filtroGithub || b.quando,
+      token: webhook ? tokenDeGatilho() : null,
+      proximaEm: webhook || filtroGithub ? null : proxima(b.quando, Date.now(), ws.ajustes.fuso),
+    })
+    avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(r) })
+    return c.json(
+      { ...comDescricao(semSegredo(r)), url: r.token ? `${cfg.PUBLIC_URL}/api/gatilho/${r.token}` : null },
+      201,
+    )
+  })
+
+  w.patch('/rotinas/:id', async (c) => {
+    const ws = c.get('workspace')
+    const r = doWs(db.rotina(c.req.param('id')), ws)
+    const b = await corpo(
+      c,
+      z.object({
+        nome: z.string().trim().min(1).max(120).optional(),
+        quando: z
+          .string()
+          .trim()
+          .refine((q) => valida(q) === null, 'expressão cron inválida')
+          .optional(),
+        instrucao: z.string().trim().min(1).max(10_000).optional(),
+        ativa: z.boolean().optional(),
+      }),
+    )
+    if (b.quando && r.gatilho === 'webhook') throw new ErroPedido(400, 'Rotina por webhook não tem horário.')
+    if (b.quando && r.gatilho === 'github') throw new ErroPedido(400, 'Rotina do GitHub não tem horário.')
+    const quando = b.quando ?? r.quando
+    const recalcula = (b.quando || b.ativa) && quando !== 'uma vez' && r.gatilho === 'agenda'
+    const nova = db.atualizaRotina(r.id, {
+      ...b,
+      ...(recalcula ? { proximaEm: proxima(quando, Date.now(), ws.ajustes.fuso) } : {}),
+    })
+    if (nova) avisa(ws.id, { tipo: 'rotina', rotina: nova })
+    return c.json(nova && comDescricao(nova))
+  })
+
+  w.post('/rotinas/:id/nova-url', (c) => {
+    const ws = c.get('workspace')
+    const r = doWs(db.rotina(c.req.param('id')), ws)
+    if (!visao(c).ve(r.agenteId)) throw new ErroPedido(404, 'Não encontrado.')
+    if (r.gatilho !== 'webhook') throw new ErroPedido(400, 'Só rotina por webhook tem endereço.')
+    const nova = db.trocaTokenDaRotina(r.id, tokenDeGatilho())
+    if (!nova) throw new ErroPedido(404, 'Não encontrado.')
+    avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(nova) })
+    return c.json({ ...comDescricao(semSegredo(nova)), url: `${cfg.PUBLIC_URL}/api/gatilho/${nova.token}` })
+  })
+
+  w.get('/rotinas/:id/execucoes', (c) => {
+    const ws = c.get('workspace')
+    const r = doWs(db.rotina(c.req.param('id')), ws)
+    if (!visao(c).ve(r.agenteId)) throw new ErroPedido(404, 'Não encontrado.')
+    return c.json(db.execucoes(ws.id, { rotinaId: r.id, limite: 30 }).map(leitor(c).execucao))
+  })
+
+  w.post('/rotinas/:id/rodar', (c) => {
+    const ws = c.get('workspace')
+    const r = doWs(db.rotina(c.req.param('id')), ws)
+    const d = motor.disparaRotina(r, r.gatilho === 'agenda' ? '' : '(teste manual, sem dados)')
+    if (!d) throw new ErroPedido(400, 'O agente desta rotina está pausado ou não existe mais.')
+    return c.json({ ok: true })
+  })
+
+  w.delete('/rotinas/:id', (c) => {
+    const r = doWs(db.rotina(c.req.param('id')), c.get('workspace'))
+    db.apagaRotina(r.id)
+    return c.json({ ok: true })
+  })
+}

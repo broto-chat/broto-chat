@@ -7,13 +7,14 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import type { ItemDoPlano, PacoteDeTime } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 const dir = pastaTemporaria('broto-time-')
-const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
+const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
 let app: ReturnType<typeof criaApp>
 const banco = new Banco()
 
@@ -256,6 +257,78 @@ describe('trazer um time de outro gerenciador', () => {
     const regra = banco.paginas(ws).find((n) => n.titulo === 'Projeto time/app')
     expect(regra?.sempre).toBe(true)
     expect(regra?.corpo).toContain('Commit sem IA.')
+  })
+
+  test('habilidade com anexos vai e volta com eles', async () => {
+    const um = await cadastra('anexos@ex.com')
+    const pacote: PacoteDeTime = {
+      formato: 'broto.time',
+      versao: 1,
+      origem: { app: 'claude-code', ref: 'github.com/time/app', nome: 'time/app' },
+      agentes: [],
+      habilidades: [
+        {
+          chave: '.claude/skills/deploy/SKILL.md',
+          markdown: '---\nname: deploy\ndescription: Sobe\n---\n\nRode scripts/sobe.sh.',
+          anexos: [
+            { caminho: 'scripts/sobe.sh', conteudo: 'echo sobe' },
+            { caminho: 'logo.png', conteudo: 'png' },
+          ],
+        },
+      ],
+      canais: [],
+      rotinas: [],
+      memorias: [],
+      deFora: [],
+    }
+    const previa = await um.pede<{ itens: ItemDoPlano[] }>('POST', `/api/w/${um.ws}/time/previa`, {
+      arquivo: pacote,
+    })
+    expect(previa.dados.itens[0]?.rotulo).toBe('/deploy (+1 arquivos)')
+    await um.pede('POST', `/api/w/${um.ws}/time/importar`, { arquivo: pacote })
+    const ex = await um.pede<PacoteDeTime>('GET', `/api/w/${um.ws}/time/exportar`)
+    const deploy = ex.dados.habilidades.find((h) => h.markdown.includes('name: deploy'))
+    expect(deploy?.anexos).toEqual([{ caminho: 'scripts/sobe.sh', conteudo: 'echo sobe' }])
+    const outro = await cadastra('anexos-volta@ex.com')
+    await outro.pede('POST', `/api/w/${outro.ws}/time/importar`, { arquivo: ex.dados })
+    const h = banco.habilidadePorNome(outro.ws, 'deploy')
+    expect(new TabelaAnexos(banco).lista(h?.id ?? '')).toEqual([
+      { caminho: 'scripts/sobe.sh', conteudo: 'echo sobe' },
+    ])
+  })
+
+  test('subagente chega com os acessos e o modelo de lá', async () => {
+    const { pede, ws } = await cadastra('subagente@ex.com')
+    const pacote: PacoteDeTime = {
+      formato: 'broto.time',
+      versao: 1,
+      origem: { app: 'claude-code', ref: 'github.com/time/app', nome: 'time/app' },
+      agentes: [
+        {
+          chave: '.claude/agents/revisor.md',
+          nome: 'Revisor',
+          funcao: 'Revisa PRs',
+          instrucoes: 'Revise.',
+          habilidades: [],
+          acessos: { comandos: 'nenhum', arquivos: 'ler', web: 'nenhum', gestao: 'escrever' },
+          modelo: 'opus',
+        },
+      ],
+      habilidades: [],
+      canais: [],
+      rotinas: [],
+      memorias: [],
+      deFora: [],
+    }
+    const r = await pede('POST', `/api/w/${ws}/time/importar`, {
+      arquivo: pacote,
+      cerebro: { provedor: 'claude-code', modelo: 'padrão' },
+    })
+    expect(r.status).toBe(200)
+    const revisor = banco.agentePorNome(ws, 'Revisor')
+    expect(revisor?.acessos).toMatchObject({ comandos: 'nenhum', arquivos: 'ler', web: 'nenhum' })
+    expect(revisor?.acessos.gestao).not.toBe('escrever')
+    expect(revisor?.modelo).toBe('opus')
   })
 
   test('arquivo que não é time volta 400', async () => {

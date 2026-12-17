@@ -113,6 +113,8 @@ comentário:
   só se está ligado. `contaIaId` null no agente volta para a conta automática (ADR 0029). Agente
   "somente local" nunca usa a nuvem, nem como cérebro nem como reserva. As reservas vão em ordem
   de tentativa, sem repetir o mesmo modelo na mesma conta.
+- `conversaVisivel` (em `criaPermissoes`): a conversa do workspace em que a pessoa participa, ou
+  404, o mesmo de uma conversa que não existe.
 
 ### Como o registro acha os arquivos
 
@@ -128,6 +130,16 @@ Por uma lista gerada, conferida no teste:
 O glob em tempo de execução foi descartado pela restrição do binário. Um plugin do bundler que
 gerasse a lista na hora resolveria o binário, mas não o `bun src/main.ts` sem build, e seria uma peça
 a mais em cada empacotamento.
+
+### Trabalho de fundo de uma área
+
+Uma área com relógio ou com algo que o `main.ts` chama (conferir contas na subida, enviar as
+agendadas) devolve esse trabalho num objeto: `return { confereEnderecosContasIa }`. O relógio em
+si passa pelo `relogios` do `Contexto`, o mesmo que o `encerra()` de `criaApp` para. O
+`registraRotas` junta o que as áreas devolvem e devolve para `criaApp`, que repassa como antes. A
+lista gerada é uma tupla, `[...] as const satisfies readonly Area[]`, para o tipo do que cada área
+devolve chegar a `criaApp` (`Fundo`): num array comum o TypeScript reduz a união e fica só com a
+área que não devolve nada. Um nome que nenhuma área devolve quebra o typecheck.
 
 ### Ordem de registro
 
@@ -210,6 +222,119 @@ para `rotas/` com o tempo.
 - `rotas/time.ts` (`/time/*`): trazer e levar o time lê o arquivo de novo no servidor, nunca só no
   navegador. O time do Claude Code de um repositório do GitHub (`.claude/agents`, skills, commands e
   o `CLAUDE.md`) vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time.
+- `rotas/integracoes.ts` (`/integracoes`, ADR 0057): o token da integração aparece só na resposta
+  de quando ela é criada.
+- `rotas/maquinas.ts` (`/maquinas/*` e `/nuvens/*`): o preço de cada tamanho vem do provedor, com
+  a chave do cofre, guardado por uma hora; sem preço, a tela segue sem ele. Criar na nuvem espera a
+  VPS ganhar um IP público e anota na máquina; com IP, a VPS ainda instala e se conecta, e sem
+  sinal em 10 minutos a tela diz o que houve. A VPS que não chega ao fim sai de "criando" e mostra
+  o porquê. A máquina conectada recebe o token uma vez só, no comando para instalar. Apagar apaga
+  a VPS primeiro: se o provedor recusar, a máquina continua aqui para tentar de novo. Quando a
+  máquina do time sai, os agentes sem máquina própria ficam só com a pasta (ADR 0059). A foto da
+  tela serve à miniatura (quem quer ao vivo abre o VNC); a miniatura nunca liga a tela e, com a
+  tela desligada ou a máquina fora, responde 204. O título da conversa de quem usa a tela só vai
+  para quem participa dela.
+- `rotas/conexoes.ts` (`/conexoes/*` e `/catalogo-apps`): os usos de uma conexão trazem o último
+  uso e as chamadas e falhas dos últimos 7 dias, e as chamadas dos agentes da mais nova para a mais
+  antiga. O catálogo deixa de fora os apps stdio quando o servidor não tem comando local (#691);
+  comando local roda no processo do servidor, só quando ele deixa (ADR 0044). Os cabeçalhos extras
+  são conferidos um a um, sem nome repetido; os valores vão para o cofre e os nomes ficam na
+  conexão, e lista vazia apaga os que havia. App por HTTP só com https://, ou localhost para testes
+  e servidores locais. Os segredos de uma conexão valem para o destino em que foram colados (por
+  HTTP, a origem do endereço; num comando local, o comando e os argumentos): se o destino muda,
+  nada do que foi colado segue para o novo (#678), e o destino fica na trilha sem segredo. App do
+  catálogo aceita só a autenticação dele ou um dos modos de token que ele aceita; um modo que pede
+  e-mail (Atlassian) vira `Basic base64(email:token)`. `automatico` entra aberto e, se o servidor
+  recusar sem conta (401/403 ou pedido de entrar), passa para OAuth. Servidor próprio sem nome fica
+  com o endereço até dizer o próprio nome. Quem usa começa seguro: o principal lê e escreve
+  (escrever pede ok), os outros só leem, e quem cuida dos apps abre mais em "Quem usa".
+  Reconectar entra de novo na mesma conta, ou troca token, cabeçalhos ou app OAuth, sem perder quem
+  usa nem a marcação das ferramentas; em OAuth esquece a entrada de antes, e um token colado não
+  substitui a entrada. O token do app do GitHub só vai para o servidor MCP do próprio GitHub. A
+  pessoa decide que uma ferramenta de app só lê; a anotação do servidor não decide (ADR 0047).
+  `liga` ficou em `app.ts` e entra no `Contexto`, porque a volta do OAuth e o app do GitHub também
+  ligam conexões.
+- `rotas/contasIa.ts` (`/contas-ia/*`, ADR 0028, 0029 e 0053): várias contas por pessoa; a
+  credencial vai para o cofre de segredos e nunca volta, e só os 4 últimos caracteres aparecem
+  quando a chave é longa o bastante para não vazar demais. Uma conta removida pode voltar por 10
+  minutos; depois a credencial é apagada de vez (e a conta de login sai do `claude` e perde a
+  pasta). Conta compatível com OpenAI salva antes da regra de endereço (#1017) para com um motivo
+  em português se o endereço hoje seria recusado, e volta sozinha se a regra afrouxar; só mexe nas
+  que nós mesmos paramos. O login de cada conta Claude é conferido no máximo a cada 10 minutos,
+  porque a conferência roda o `claude`. O login é o do próprio `claude`, na página da Anthropic.
+  A área devolve `confereEnderecosContasIa`, que `criaApp` roda na subida.
+- `rotas/scim.ts` (`/scim` e `/scim/token` do workspace): o token do SCIM aparece uma vez só;
+  guardamos o hash. As rotas `/scim/v2` de `scim.ts` entram nesta área quando o módulo antigo
+  mudar.
+- `rotas/sso.ts` (`/sso/*`, #688, ADR 0046): o segredo do cliente fica cifrado; o teste confere a
+  descoberta do emissor. A prova de domínio é um registro TXT. A área devolve
+  `reverificaDominiosSso`, que confere de novo o TXT dos domínios provados (#712) a cada 6 horas:
+  registro que sumiu duas vezes seguidas solta o domínio; erro de rede não solta, para o DNS fora
+  do ar não derrubar o SSO de ninguém. Sem registro (ENOTFOUND, ENODATA) conta como registro
+  errado.
+- `rotas/eventos.ts` (`/eventos`, o tempo real): a visão de quem ouve segue a mesma regra das rotas
+  (#593) e é refeita quando passa algo que a muda, ou a cada 30 s. Quem saiu do time para de
+  receber na hora e a conexão fecha; na dúvida, não entrega. Ouvir e pegar o que faltou acontecem
+  no mesmo instante e de forma síncrona, sem aviso novo no meio do reenvio: nada some e nada repete
+  (#694). O contrato do painel que a web relê está no ADR 0051.
+- `rotas/rotinas.ts`: rotina do GitHub leva o evento e, opcional, o repositório dono/repo. Rodar
+  agora não mexe na agenda: entra na caixa do agente como um disparo avulso.
+- `rotas/aprovacoes.ts` (`/delegacoes` e `/aprovacoes`, os pedidos entre agentes e os pedidos de
+  ok): o corpo da decisão traz o que vale para o resto do trabalho (o que pode ser liberado e volta
+  atrás), o que a pessoa digitou no cartão de `cofre_pedir` (vai direto para o cofre), a opção de
+  `perguntar`, onde a pessoa decidiu (o cartão mostra "Você aprovou no celular"), como aprovou
+  (segurar, tecla, dois passos ou toque; ação que não volta pede segurar) e a versão do pedido que
+  ela viu: versão velha não decide nada (#533). O notch só aprova o que é baixo e volta; o resto se
+  aprova no app (#655). Em `pedir_ajuda_na_tela` a pessoa fez e devolveu, e o recado opcional vai
+  para o agente. Outra decisão pode chegar enquanto cifra (Conversa e notch): só uma fica (#533).
+  Os pedidos do mesmo trabalho que já esperam saem junto. Para ferramenta de app, o "sempre" fica
+  preso à impressão que a pessoa viu no pedido (ADR 0047); se a definição mudou até o clique, ou
+  não há impressão, aprova só desta vez. "Aprovar sempre" vale também para os pedidos iguais que já
+  esperam: mesma ferramenta, mesmo agente, mesma impressão (ADR 0061).
+- `rotas/execucoes.ts`: o detalhe diz por que uma execução rodou e o que fez (eventos da caixa,
+  passos, efeitos e pedidos). É o trabalho inteiro: de conversa alheia, só quem decide os pedidos
+  do agente vê (#662). Salvar a execução como habilidade (#996) cria uma proposta, que a pessoa
+  revisa e ativa, com a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como
+  se não existisse.
+- `rotas/caixa.ts` (`/inicio`, `/caixa/*`, `/operacao/*`, `/servidor/saude` e `/resumo/*`): o
+  início junta o que precisa da pessoa, quem trabalha e o que saiu. Os pedidos de ok que a pessoa
+  decide vêm do responsável, do setor ou da permissão; sem ninguém cuidando do agente, quem pode
+  aprovar qualquer agente vê. As propostas vão para quem gere agentes ou ajustes e para quem pediu
+  a mudança. A saúde do servidor traz versão, cópia, HTTPS, disco e as máquinas do workspace. A
+  caixa da pessoa mostra entregas, revisões e wiki só do que ela vê (#677). O painel de operação
+  traz capacidade, quem faz o quê, a fila em ordem e os contratos dos projetos; o laço de um
+  projeto traz entregas por semana, reversões, contrato e o que falta para juntar sozinho. O resumo
+  de volta (#293) só lê a caixa e guarda visita e dispensa por dispositivo: na primeira vez num
+  dispositivo não há "fora" para resumir; conversa (diretas e threads) a pessoa lê na conversa, e o
+  resumo fica no que aconteceu com o trabalho. Repetir a dispensa no mesmo dispositivo em menos de
+  1 minuto não gera outro rastro (#377).
+- `rotas/agentes.ts` (`/agentes`, `/agentes/:id/*`): cada reserva com conta precisa de uma conta
+  deste workspace, do mesmo provedor. Sem chapéu nem cor na criação, o padrão é um par que ninguém
+  usa no workspace (#888, #910), e o rosto é automático, um dos menos usados. No PATCH, os padrões
+  do esquema completo não sobrescrevem o que não veio. Autonomia é governança: cuidar do agente não
+  basta, precisa da permissão própria. Trocar de provedor solta a conta fixa, que era do outro.
+  Duplicar copia jeito, instruções, cérebro e acessos, sem memória nem conversas. As versões
+  anteriores das instruções vêm da mais nova para a mais antiga. Nenhum caminho daqui casa com
+  `/agentes/lote` (equipe) nem com `/agentes/:id/memoria*` (memórias).
+- `rotas/conversas.ts` (`/conversas/*`, `/conversa-rapida`, `/cartoes/*`, `/mensagens/*` e
+  `/anexos/:id`): nome de canal se guarda sem #, minúsculo e com hífen no lugar de espaço, e um
+  nome que já é de outro canal é recusado (#703). A conversa rápida do notch (ADR 0049) é uma por
+  pessoa e workspace, direta com a Seiva. Nos cartões (ADR 0032) a tela manda só `{acaoId}` e o
+  servidor executa o que ele gravou; repetir não repete o efeito, e aprovar não executa: leva ao
+  cartão de aprovação, com a autonomia da pessoa valendo. O escopo visível (#294) só reduz aqui;
+  ampliar passa pelo cartão (#166). O agente precisa ser deste workspace e estar na conversa; só
+  se guarda o que foge do padrão, e ninguém mexe em quem está acima (só o dono muda exceções de
+  admins e donos). Editar uma mensagem sua faz o agente que ainda não respondeu ler a versão nova.
+  A busca (ADR 0067) olha só as mensagens que a pessoa vê, com filtro de autor e de conversa.
+  Responder um cartão de opções (ADR 0064) grava a escolha uma vez e a manda ao agente como
+  mensagem da pessoa, pela mesma rota de quem escreve. Nas enquetes (ADR 0078) cada pessoa vota,
+  lista vazia tira o voto, e a enquete fecha no prazo (conferido a cada minuto e uma vez na
+  subida) ou quando todos votaram; o resultado volta ao agente como mensagem, e se a mensagem não
+  sai o cartão volta a ficar aberto. Refazer faz o agente responder de novo ao último pedido da
+  conversa ou thread. Exportar dá a conversa em Markdown, da mais antiga para a mais nova, em
+  páginas até 10 mil. Os anexos (ADR 0068) sobem antes, crus, e vão na mensagem pelo id; o corpo
+  cru impede um formulário de outro site de mandar sem pré-voo; imagem abre na tela e o resto só
+  baixa.
 
 ## Consequências
 

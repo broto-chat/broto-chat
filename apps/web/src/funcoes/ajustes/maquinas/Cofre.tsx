@@ -208,7 +208,15 @@ export function CofreSecao() {
                 <p className="discreto pequeno">
                   É um banco Postgres: os agentes que puderem usar esta chave consultam o banco só para
                   leitura (uma consulta por vez, até 200 linhas), sem ver o endereço. Prefira um usuário do
-                  banco que só lê.
+                  banco que só lê. Banco numa rede privada: termine o endereço com ?ssh=NOME_DO_TUNEL, o item
+                  do cofre com o túnel até ele.
+                </p>
+              )}
+              {tipo === 'chave' && /^ssh:\/\//i.test(valor.trim()) && (
+                <p className="discreto pequeno">
+                  É um túnel SSH para um banco: ssh://usuario@bastion:22, depois "hostkey: " com a chave
+                  pública do bastion (ssh-keyscan) e a chave privada sem senha. O túnel só abre durante cada
+                  consulta. Use uma chave que só encaminha a porta do banco, sem shell.
                 </p>
               )}
               <div className="campo-painel campo-vence">

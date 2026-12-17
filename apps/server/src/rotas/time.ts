@@ -4,9 +4,9 @@ import { exportaTime } from '../exportaTime'
 import type { Contexto } from '../http/contexto'
 import { corpo, ErroPedido } from '../http/pedido'
 import { aplica, cerebroDosImportados, contagem, planeja } from '../importaTime'
-import { arquivosDoGithub, leLinkDoGithub } from '../skillsDoGithub'
+import { arquivosDoGithub, comTokenSePreciso, leLinkDoGithub } from '../skillsDoGithub'
 
-export function rotas({ w, db, avisa, motor, exige, buscaGithub }: Contexto) {
+export function rotas({ w, db, avisa, motor, exige, buscaGithub, tokenGithub }: Contexto) {
   const esquemaTime = z.object({
     arquivo: z.unknown(),
     escolha: z.array(z.string().max(500)).max(20_000).optional(),
@@ -58,9 +58,12 @@ export function rotas({ w, db, avisa, motor, exige, buscaGithub }: Contexto) {
     const b = await corpo(c, z.object({ url: z.string().trim().min(1).max(500) }))
     const link = leLinkDoGithub(b.url)
     if (!link) throw new ErroPedido(400, 'Cole o link de um repositório do GitHub (github.com/dono/repo).')
-    let lido: Awaited<ReturnType<typeof arquivosDoGithub>>
+    let lido: Awaited<ReturnType<typeof arquivosDoGithub>> & { comAppDoGithub: boolean }
     try {
-      lido = await arquivosDoGithub(link, caminhoDoClaudeCode, 100, buscaGithub ?? fetch)
+      lido = await comTokenSePreciso(
+        (token) => arquivosDoGithub(link, caminhoDoClaudeCode, 300, buscaGithub ?? fetch, token),
+        () => tokenGithub(c.get('workspace').id),
+      )
     } catch (erro) {
       throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
     }
@@ -70,7 +73,12 @@ export function rotas({ w, db, avisa, motor, exige, buscaGithub }: Contexto) {
         404,
         `Nenhum agente ou habilidade do Claude Code em ${lido.fonte} (procurei em .claude/).`,
       )
-    return c.json({ pacote, falhas: lido.falhas, cortadas: lido.cortadas })
+    return c.json({
+      pacote,
+      falhas: lido.falhas,
+      cortadas: lido.cortadas,
+      comAppDoGithub: lido.comAppDoGithub,
+    })
   })
 
   w.post('/time/importar', async (c) => {

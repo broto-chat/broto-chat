@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { EstadoAtualizacao } from '@broto/tipos'
-import { faixaDe, notasCurtas, situacao } from './atualizacaoTexto'
+import { faixaDe, notasCurtas, porcentoDe, situacao } from './atualizacaoTexto'
 
 const base: EstadoAtualizacao = {
   modo: 'vps',
@@ -68,4 +68,11 @@ describe('situação', () => {
     ])
     expect(notasCurtas('Full Changelog: x\nok')).toEqual(['ok'])
   })
+})
+
+test('a porcentagem do download só aparece quando o tamanho é conhecido', () => {
+  expect(porcentoDe(null)).toBeNull()
+  expect(porcentoDe({ feitos: 10, total: 0 })).toBeNull()
+  expect(porcentoDe({ feitos: 57, total: 100 })).toBe(57)
+  expect(porcentoDe({ feitos: 120, total: 100 })).toBe(100)
 })

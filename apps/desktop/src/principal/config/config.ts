@@ -99,3 +99,6 @@ export const cifra = (t: string) =>
 
 export const decifra = (t: string) =>
   t.startsWith('claro:') ? t.slice(6) : safeStorage.decryptString(Buffer.from(t, 'base64'))
+
+export const horaDasCopias = (hora: unknown): { hora?: number } =>
+  Number.isInteger(hora) && (hora as number) >= 0 && (hora as number) < 24 ? { hora: hora as number } : {}
