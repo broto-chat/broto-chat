@@ -277,6 +277,8 @@ para `rotas/` com o tempo.
   receber na hora e a conexão fecha; na dúvida, não entrega. Ouvir e pegar o que faltou acontecem
   no mesmo instante e de forma síncrona, sem aviso novo no meio do reenvio: nada some e nada repete
   (#694). O contrato do painel que a web relê está no ADR 0051.
+- `rotas/rotinas.ts`: rotina do GitHub leva o evento e, opcional, o repositório dono/repo. Rodar
+  agora não mexe na agenda: entra na caixa do agente como um disparo avulso.
 
 ## Consequências
 
