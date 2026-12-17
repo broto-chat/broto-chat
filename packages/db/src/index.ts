@@ -255,6 +255,7 @@ const paraReuniao = (l: Linha): Reuniao => ({
   estado: s(l.estado) as Reuniao['estado'],
   notas: s(l.notas),
   resumo: ou(l.resumo),
+  modelo: (ou(l.modelo) ?? 'geral') as Reuniao['modelo'],
   erro: ou(l.erro),
   evento: json<Reuniao['evento']>(l.evento, null),
   criadaEm: n(l.criada_em),
@@ -2096,7 +2097,7 @@ export class Banco {
 
   mudaReuniao(
     id: Id,
-    d: Partial<Pick<Reuniao, 'titulo' | 'fim' | 'estado' | 'notas' | 'resumo' | 'erro'>>,
+    d: Partial<Pick<Reuniao, 'titulo' | 'fim' | 'estado' | 'notas' | 'resumo' | 'erro' | 'modelo'>>,
   ): Reuniao | null {
     const mapa = {
       titulo: 'titulo',
@@ -2105,6 +2106,7 @@ export class Banco {
       notas: 'notas',
       resumo: 'resumo',
       erro: 'erro',
+      modelo: 'modelo',
     } as const
     const campos: string[] = []
     const args: unknown[] = []

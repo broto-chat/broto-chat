@@ -990,6 +990,7 @@ export const MIGRACOES: string[] = [
     estado TEXT NOT NULL DEFAULT 'gravando',
     notas TEXT NOT NULL DEFAULT '',
     resumo TEXT,
+    modelo TEXT NOT NULL DEFAULT 'geral',
     erro TEXT,
     evento TEXT,
     criada_em INTEGER NOT NULL

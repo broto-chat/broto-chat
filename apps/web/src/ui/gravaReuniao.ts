@@ -18,6 +18,8 @@ export interface GravacaoReuniao {
   fontes: Record<LadoDaFala, SituacaoFonte>
   /** trechos já cortados esperando virar texto */
   pendentes: number
+  /** o volume de agora de cada lado, de 0 a 1, para as barrinhas da gravação */
+  niveis: Record<LadoDaFala, number>
   terminando: boolean
   /** o último problema ao mandar um trecho, para a tela mostrar */
   aviso: string | null
@@ -100,9 +102,20 @@ async function envia(quem: LadoDaFala) {
   }
 }
 
+const niveis: Record<LadoDaFala, number> = { eu: 0, outros: 0 }
+let mostrouNivel = 0
+
 function ouve(quem: LadoDaFala, cru: Float32Array, taxa: number) {
   const l = lados[quem]
   if (!l || atual?.terminando) return
+  let soma = 0
+  for (const v of cru) soma += v * v
+  // fala normal fica perto de 0,05 de energia: a raiz leva isso para o meio da escala
+  niveis[quem] = Math.min(1, Math.sqrt(Math.sqrt(soma / Math.max(1, cru.length))) * 1.6)
+  if (Date.now() - mostrouNivel > 120) {
+    mostrouNivel = Date.now()
+    muda({ niveis: { ...niveis } })
+  }
   l.reamostrador ??= new Reamostrador(taxa)
   for (const t of l.fatiador.empurraComPosicao(l.reamostrador.empurra(cru))) l.fila.push(t)
   if (l.fila.length) {
@@ -172,6 +185,7 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
     decorrido: 0,
     fontes: { eu: mic ? 'ouvindo' : 'recusado', outros: chamada.situacao },
     pendentes: 0,
+    niveis: { eu: 0, outros: 0 },
     terminando: false,
     aviso: null,
   }

@@ -229,9 +229,60 @@ describe('uma reunião do começo ao resumo', () => {
     }
   })
 
+  test('o modelo muda o formato, e dá para perguntar sobre uma reunião ou sobre todas', async () => {
+    const principal = banco.workspace(ws)?.ajustes.principalId as string
+    banco.atualizaAgente(principal, { provedor: 'anthropic', modelo: 'claude-x' })
+    const pedidos: { sistema: string; texto: string }[] = []
+    const original = app.motor.provedor.bind(app.motor)
+    app.motor.provedor = () => ({
+      responde: async (p) => {
+        const t = p.turnos[0]
+        pedidos.push({ sistema: p.sistema, texto: t && 'texto' in t ? t.texto : '' })
+        return { texto: 'A Ana revisa até sexta [0:00].', chamadas: [], uso: { entrada: 1, saida: 1 } }
+      },
+    })
+    try {
+      const r = (await (await pede('POST', '', { titulo: 'Reunião de 18/12, 10:00' })).json()) as Reuniao
+      await fala(r.id, 'outros', 0, 2000, 'Quem revisa o contrato?')
+      await pede('POST', `/${r.id}/termina`)
+      await espera(r.id, 'pronta')
+      expect(pedidos.at(-1)?.sistema).toContain('"### Decisões"')
+
+      await pede('POST', `/${r.id}/resume`, { modelo: 'daily' })
+      expect((await espera(r.id, 'pronta')).modelo).toBe('daily')
+      expect(pedidos.at(-1)?.sistema).toContain('um "### " por pessoa que falou')
+      expect((await pede('POST', `/${r.id}/resume`, { modelo: 'inventado' })).status).toBe(200)
+      expect((await espera(r.id, 'pronta')).modelo).toBe('daily')
+
+      // sobre uma reunião: vai a transcrição; o histórico entra para entender a continuação
+      const p1 = await pede('POST', `/${r.id}/pergunta`, {
+        pergunta: 'E até quando?',
+        historico: [{ pergunta: 'Quem revisa?', resposta: 'A Ana.' }],
+      })
+      expect(await p1.json()).toEqual({
+        pergunta: 'E até quando?',
+        resposta: 'A Ana revisa até sexta [0:00].',
+      })
+      expect(pedidos.at(-1)?.texto).toContain('[0:00] Outros: Quem revisa o contrato?')
+      expect(pedidos.at(-1)?.texto).toContain('Pergunta: Quem revisa?\nResposta: A Ana.')
+      expect(pedidos.at(-1)?.texto.endsWith('## Pergunta\nE até quando?')).toBe(true)
+      // sobre todas: vão os resumos das reuniões da pessoa
+      expect((await pede('POST', '/pergunta', { pergunta: 'O que prometi esta semana?' })).status).toBe(200)
+      expect(pedidos.at(-1)?.texto).toContain('# Relatório com o Beto')
+      // a reunião dos outros não responde
+      expect((await pede('POST', `/${r.id}/pergunta`, { pergunta: 'oi' }, cookieBeto)).status).toBe(404)
+    } finally {
+      app.motor.provedor = original
+      banco.atualizaAgente(principal, { provedor: 'demo', modelo: 'demo' })
+    }
+    // sem IA: a resposta diz como ligar
+    const semIa = (await (await pede('POST', '/pergunta', { pergunta: 'oi' })).json()) as { resposta: string }
+    expect(semIa.resposta).toContain('ligue um provedor')
+  })
+
   test('lista só as da pessoa, e apagar leva os trechos junto', async () => {
     const minhas = (await (await pede('GET', '')).json()) as Reuniao[]
-    expect(minhas).toHaveLength(2)
+    expect(minhas).toHaveLength(3)
     expect((await (await pede('GET', '', undefined, cookieBeto)).json()) as Reuniao[]).toHaveLength(0)
     const id = minhas[1]?.id as string
     expect((await pede('DELETE', `/${id}`)).status).toBe(204)

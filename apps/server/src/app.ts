@@ -109,7 +109,9 @@ import {
   limiteDe,
   type Mensagem,
   type MensagemAgendada,
+  MODELOS_REUNIAO,
   MODELOS_VOZ_LOCAIS,
+  type ModeloReuniao,
   type Mudanca,
   marcadosNoTexto,
   montaCaixa,
@@ -230,7 +232,17 @@ import {
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
-import { ehEco, pedidoDeResumo, resumoSemIa, SISTEMA_RESUMO_REUNIAO, separaTitulo } from './reunioes'
+import {
+  ehEco,
+  materialDaReuniao,
+  materialDeVarias,
+  pedidoDePergunta,
+  pedidoDeResumo,
+  resumoSemIa,
+  SISTEMA_PERGUNTA_REUNIAO,
+  separaTitulo,
+  sistemaDoResumo,
+} from './reunioes'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
   type EstadoVersao,
@@ -4277,6 +4289,23 @@ export function criaApp(d: Dependencias) {
       throw new ErroPedido(404, 'Reunião não encontrada.')
     return r
   }
+  /**
+   * Uma pergunta avulsa ao agente principal do workspace, sem ferramentas. Null quando não há IA de
+   * verdade (o agente da demonstração, ou nenhum principal).
+   */
+  const pedeAoPrincipal = async (ws: Workspace, sistema: string, texto: string): Promise<string | null> => {
+    const agente = ws.ajustes.principalId ? db.agente(ws.ajustes.principalId) : null
+    if (!agente || agente.provedor === 'demo') return null
+    const r = await motor.provedor(agente).responde({
+      sistema,
+      turnos: [{ papel: 'usuario', texto }],
+      ferramentas: [],
+      modelo: agente.modelo,
+      esforco: 'baixo',
+      pasta: pastaDoAgente(cfg.DATA_DIR, agente.id),
+    })
+    return r.texto.trim()
+  }
   const resumindoReuniao = new Set<Id>()
   /** Escreve o resumo com o agente principal do workspace; sem IA, junta as notas e as falas. */
   const resumeReuniao = async (wsId: Id, id: Id) => {
@@ -4294,19 +4323,11 @@ export function criaApp(d: Dependencias) {
       }
       if (!trechos.length && !r.notas.trim())
         return muda({ estado: 'falhou', erro: 'Nada foi dito nem anotado nesta reunião.' })
-      const agente = ws.ajustes.principalId ? db.agente(ws.ajustes.principalId) : null
-      if (!agente || agente.provedor === 'demo')
-        return muda({ estado: 'pronta', erro: null, resumo: resumoSemIa(r, trechos, nome) })
       try {
-        const resposta = await motor.provedor(agente).responde({
-          sistema: SISTEMA_RESUMO_REUNIAO,
-          turnos: [{ papel: 'usuario', texto: pedidoDeResumo(r, trechos, nome) }],
-          ferramentas: [],
-          modelo: agente.modelo,
-          esforco: 'baixo',
-          pasta: pastaDoAgente(cfg.DATA_DIR, agente.id),
-        })
-        const { resumo, titulo } = separaTitulo(resposta.texto)
+        const texto = await pedeAoPrincipal(ws, sistemaDoResumo(r.modelo), pedidoDeResumo(r, trechos, nome))
+        if (texto === null)
+          return muda({ estado: 'pronta', erro: null, resumo: resumoSemIa(r, trechos, nome) })
+        const { resumo, titulo } = separaTitulo(texto)
         if (!resumo) throw new Error('resumo vazio')
         // o título que a IA sugere só entra no lugar do automático, nunca do que a pessoa escreveu
         const automatico = /^Reunião de \d{2}\/\d{2}/.test(r.titulo)
@@ -4527,12 +4548,61 @@ export function criaApp(d: Dependencias) {
     return c.json(nova)
   })
 
-  // refaz o resumo (falhou, ou a pessoa mudou as notas)
-  w.post('/reunioes/:id/resume', (c) => {
+  // perguntas sobre as reuniões: uma só (com a transcrição) ou as recentes (pelos resumos)
+  const esquemaPergunta = z.object({
+    pergunta: z.string().trim().min(1).max(2000),
+    historico: z
+      .array(z.object({ pergunta: z.string().max(2000), resposta: z.string().max(20_000) }))
+      .max(10)
+      .default([]),
+  })
+  const responde = async (c: Context<{ Variables: Vars }>, material: string) => {
+    const b = await corpo(c, esquemaPergunta)
+    try {
+      const resposta = await pedeAoPrincipal(
+        c.get('workspace'),
+        SISTEMA_PERGUNTA_REUNIAO,
+        pedidoDePergunta(material, b.historico, b.pergunta),
+      )
+      return c.json({
+        pergunta: b.pergunta,
+        resposta:
+          resposta ?? 'Para perguntar sobre as reuniões, ligue um provedor de IA em Ajustes › IA e uso.',
+      })
+    } catch (e) {
+      log.warn('pergunta sobre reunião falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'A IA não respondeu agora. Tente de novo.')
+    }
+  }
+  w.post('/reunioes/:id/pergunta', (c) => {
+    const r = minhaReuniao(c)
+    return responde(c, materialDaReuniao(r, db.trechosDa(r.id), c.get('pessoa').nome))
+  })
+  w.post('/reunioes/pergunta', (c) =>
+    responde(
+      c,
+      materialDeVarias(
+        db.reunioesDa(c.get('workspace').id, c.get('pessoa').id, 30).filter((r) => r.estado !== 'gravando'),
+      ),
+    ),
+  )
+
+  // refaz o resumo (falhou, a pessoa mudou as notas ou escolheu outro modelo)
+  w.post('/reunioes/:id/resume', async (c) => {
     const r = minhaReuniao(c)
     if (r.estado === 'gravando') throw new ErroPedido(409, 'Termine a reunião antes do resumo.')
     if (resumindoReuniao.has(r.id)) return c.json(r)
-    const nova = db.mudaReuniao(r.id, { estado: 'resumindo', erro: null }) as Reuniao
+    const b = await corpo(
+      c,
+      z.object({
+        modelo: z.enum(MODELOS_REUNIAO.map((m) => m.id) as [ModeloReuniao, ...ModeloReuniao[]]).optional(),
+      }),
+    ).catch(() => ({ modelo: undefined }))
+    const nova = db.mudaReuniao(r.id, {
+      estado: 'resumindo',
+      erro: null,
+      ...(b.modelo ? { modelo: b.modelo } : {}),
+    }) as Reuniao
     avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
     void resumeReuniao(r.workspaceId, r.id)
     return c.json(nova)

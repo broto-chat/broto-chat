@@ -31,6 +31,8 @@ export interface Reuniao {
   notas: string
   /** o resumo da IA, em markdown; a pessoa pode editar */
   resumo: string | null
+  /** o formato do resumo */
+  modelo: ModeloReuniao
   erro: string | null
   evento: EventoDaReuniao | null
   criadaEm: number
@@ -80,3 +82,51 @@ export interface SituacaoAgenda {
 
 /** Quanto antes do começo o broto avisa que a reunião vai começar. */
 export const AVISO_REUNIAO_ANTES_MS = 60_000
+
+/** O formato do resumo: cada modelo pede seções diferentes à IA. */
+export type ModeloReuniao = 'geral' | 'daily' | 'um-a-um' | 'cliente' | 'entrevista' | 'planejamento'
+
+export const MODELOS_REUNIAO: { id: ModeloReuniao; nome: string; secoes: string }[] = [
+  {
+    id: 'geral',
+    nome: 'Geral',
+    secoes:
+      'um "### " para cada assunto discutido; "### Decisões", só se houve alguma; "### Próximos passos"',
+  },
+  {
+    id: 'daily',
+    nome: 'Daily',
+    secoes:
+      'um "### " por pessoa que falou, com o que fez, o que vai fazer e o que a bloqueia; "### Bloqueios" juntando os que precisam de ajuda; "### Próximos passos"',
+  },
+  {
+    id: 'um-a-um',
+    nome: '1:1',
+    secoes:
+      '"### Como está", com o clima e o que preocupa; um "### " para cada assunto; "### Feedback", nos dois sentidos, só se houve; "### Combinados"',
+  },
+  {
+    id: 'cliente',
+    nome: 'Conversa com cliente',
+    secoes:
+      '"### Contexto do cliente"; "### Dores e necessidades"; "### Objeções e dúvidas"; "### Interesse e orçamento", só o que foi dito; "### Próximos passos"',
+  },
+  {
+    id: 'entrevista',
+    nome: 'Entrevista',
+    secoes:
+      '"### Sobre a pessoa", com a trajetória que ela contou; "### Pontos fortes"; "### Pontos de atenção"; "### Perguntas dela"; "### Próximos passos"',
+  },
+  {
+    id: 'planejamento',
+    nome: 'Planejamento',
+    secoes:
+      '"### Objetivo"; "### Opções discutidas"; "### Decisões"; "### Riscos", só se apareceram; "### Próximos passos", com responsável e prazo',
+  },
+]
+
+/** Uma pergunta feita sobre reuniões, e a resposta da IA, em markdown. */
+export interface PerguntaReuniao {
+  pergunta: string
+  resposta: string
+}

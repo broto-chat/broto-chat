@@ -1,4 +1,4 @@
-import type { Reuniao, TrechoReuniao } from '@broto/tipos'
+import { MODELOS_REUNIAO, type ModeloReuniao, type Reuniao, type TrechoReuniao } from '@broto/tipos'
 
 /** m:ss (ou h:mm:ss) de um ponto da gravação. */
 export const marcaDeTempo = (ms: number) => {
@@ -65,19 +65,68 @@ export function transcricaoEmTexto(trechos: TrechoReuniao[], nome: string): stri
   return linhas.join('\n')
 }
 
-export const SISTEMA_RESUMO_REUNIAO = `Você escreve as notas finais de uma reunião, em português do Brasil, a partir das notas que a pessoa tomou e da transcrição.
+/** As instruções do resumo, no formato do modelo escolhido. */
+export function sistemaDoResumo(modelo: ModeloReuniao = 'geral'): string {
+  const m =
+    MODELOS_REUNIAO.find((x) => x.id === modelo) ?? (MODELOS_REUNIAO[0] as (typeof MODELOS_REUNIAO)[number])
+  return `Você escreve as notas finais de uma reunião, em português do Brasil, a partir das notas que a pessoa tomou e da transcrição.
 
 Regras:
-- As notas da pessoa são o esqueleto: mantenha o que ela anotou e a ordem dos assuntos dela, completando com o que a transcrição mostra. O que ela anotou importa mais do que o resto.
+- As notas da pessoa são o esqueleto: mantenha o que ela anotou, com as palavras dela sempre que der, completando com o que a transcrição mostra. O que ela anotou importa mais do que o resto.
 - Na transcrição, "Outros" é o som da chamada: pode ser mais de uma pessoa. Quando os participantes forem conhecidos e der para saber quem falou pelo contexto, use o nome; na dúvida, não invente.
 - Seja fiel: nada que não esteja nas notas ou na transcrição. Números, datas e nomes exatamente como foram ditos.
-- Escreva em markdown, curto e direto, nesta ordem:
-  - uma linha de abertura com o assunto da reunião (sem título antes dela);
-  - "### " para cada assunto discutido, com tópicos curtos embaixo;
-  - "### Decisões", só se houve alguma;
-  - "### Próximos passos", com "- [ ] Responsável: ação (prazo, se dito)"; sem responsável claro, só a ação.
+- Escreva em markdown, curto e direto: tópicos com "- " e, para detalhes, "  - " embaixo.
+- Comece com uma linha de abertura com o assunto da reunião (sem título antes dela). Depois, nesta ordem: ${m.secoes}.
+- Seção sem conteúdo não aparece.
+- Próximos passos sempre como "- [ ] Responsável: ação (prazo, se dito)"; sem responsável claro, só a ação.
 - Não repita a transcrição, não cite marcações de tempo, não escreva conclusão nem despedida.
 - Na última linha, escreva "Título: " e um título curto (até 6 palavras) para a reunião.`
+}
+
+export const SISTEMA_PERGUNTA_REUNIAO = `Você responde perguntas sobre reuniões, em português do Brasil, só com o que está nas notas, nos resumos e nas transcrições que vêm junto.
+
+Regras:
+- Curto e direto, em markdown. Tópicos quando a resposta for uma lista.
+- Quando ajudar a conferir, diga de que reunião veio e, se for da transcrição, o momento entre colchetes, como [12:30].
+- Se a resposta não estiver no material, diga que não aparece nas reuniões. Não invente.
+- Pedidos de texto (e-mail de retorno, mensagem para o time, plano) vêm prontos para copiar, sem comentário antes ou depois.`
+
+/** O material de uma reunião para perguntas: contexto, notas, resumo e transcrição. */
+export function materialDaReuniao(r: Reuniao, trechos: TrechoReuniao[], nome: string): string {
+  return [pedidoDeResumo(r, trechos, nome), '', '## Resumo', r.resumo?.trim() || '(sem resumo)'].join('\n')
+}
+
+/** Várias reuniões, das mais novas: só os resumos (ou as notas), para caber. */
+export function materialDeVarias(rs: Reuniao[]): string {
+  return rs
+    .map((r) =>
+      [
+        `# ${r.titulo} (${new Date(r.inicio).toISOString().slice(0, 10)})`,
+        r.resumo?.trim() || r.notas.trim() || '(sem resumo nem notas)',
+      ].join('\n'),
+    )
+    .join('\n\n')
+    .slice(0, 60_000)
+}
+
+/** A conversa até aqui e a pergunta nova, para a IA entender o "e quem ficou com isso?". */
+export function pedidoDePergunta(
+  material: string,
+  historico: { pergunta: string; resposta: string }[],
+  pergunta: string,
+) {
+  const antes = historico
+    .slice(-4)
+    .map((h) => `Pergunta: ${h.pergunta}\nResposta: ${h.resposta}`)
+    .join('\n\n')
+  return [
+    material,
+    ...(antes ? ['', '## Perguntas anteriores', antes] : []),
+    '',
+    '## Pergunta',
+    pergunta,
+  ].join('\n')
+}
 
 /** O pedido ao modelo: o contexto da reunião, as notas e a transcrição. */
 export function pedidoDeResumo(r: Reuniao, trechos: TrechoReuniao[], nome: string): string {

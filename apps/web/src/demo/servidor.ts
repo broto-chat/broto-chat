@@ -530,9 +530,19 @@ const trechosDemo: TrechoReuniao[] = []
     estado: 'pronta',
     notas: '- data do lançamento\n- quem escreve o anúncio',
     resumo:
-      'Alinhamento da data e das tarefas do lançamento da nova versão.\n\n### Data\n- Lançamento na quinta-feira, 10h, depois da revisão de quarta.\n- Se a revisão atrasar, passa para a segunda seguinte.\n\n### Anúncio\n- Texto curto no blog e no canal #geral; a Seiva rascunha a partir das notas da versão.\n\n### Decisões\n- O lançamento não espera o app de celular.\n\n### Próximos passos\n- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)',
+      'Alinhamento da data e das tarefas do lançamento da nova versão.\n\n### Data\n- Data do lançamento: quinta-feira, 10h, depois da revisão de quarta.\n  - Se a revisão atrasar, passa para a segunda seguinte.\n\n### Anúncio\n- Quem escreve o anúncio: a Seiva, a partir das notas da versão.\n  - Texto curto no blog e no canal #geral.\n\n### Decisões\n- O lançamento não espera o app de celular.\n\n### Próximos passos\n- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)',
+    modelo: 'geral',
     erro: null,
-    evento: null,
+    evento: {
+      id: 'demo-lancamento',
+      provedor: 'google',
+      link: 'https://meet.google.com/abc-defg-hij',
+      participantes: [
+        { nome: 'Você', email: 'voce@exemplo.com' },
+        { nome: 'Beto', email: 'beto@exemplo.com' },
+        { nome: 'Carla', email: 'carla@exemplo.com' },
+      ],
+    },
     criadaEm: inicio,
   }
   reunioesDemo.push(r)
@@ -5528,6 +5538,7 @@ function trata(p: Pedido): [number, unknown] {
             estado: 'gravando',
             notas: '',
             resumo: null,
+            modelo: 'geral',
             erro: null,
             evento: null,
             criadaEm: agora(),
@@ -5538,7 +5549,18 @@ function trata(p: Pedido): [number, unknown] {
         }
         return [200, reunioesDemo]
       }
+      // a demonstração não tem IA: responde com o que dá para tirar das notas da reunião de exemplo
+      const resposta = (pergunta: string) =>
+        /tarefa|prometi|passos/i.test(pergunta)
+          ? '- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)'
+          : /e-mail|email/i.test(pergunta)
+            ? 'Oi, pessoal,\n\nObrigado pela conversa. Fechamos o lançamento para quinta, às 10h, depois da revisão de quarta. A Seiva rascunha o anúncio, o Beto faz a revisão final e eu aprovo o texto na quinta cedo.\n\nAbraço'
+            : 'Na reunião **Planejamento do lançamento**, ficou decidido lançar na quinta, às 10h, sem esperar o app de celular [0:33].'
+      if (r3 === 'pergunta' && m === 'POST')
+        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
       const r = exige(reunioesDemo.find((x) => x.id === r3))
+      if (r4 === 'pergunta' && m === 'POST')
+        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
       if (!r4) {
         if (m === 'DELETE') {
           reunioesDemo.splice(reunioesDemo.indexOf(r), 1)
@@ -5571,6 +5593,11 @@ function trata(p: Pedido): [number, unknown] {
       }
       if (r4 === 'termina' || r4 === 'resume') {
         if (r4 === 'termina') r.fim = agora()
+        if (typeof b.modelo === 'string') r.modelo = b.modelo as Reuniao['modelo']
+        if (r.id === 'reuniao-1') {
+          avisa({ tipo: 'reuniao', reuniao: r })
+          return [200, r]
+        }
         r.estado = 'pronta'
         r.resumo = `${r.notas.trim() ? `### Suas notas\n${r.notas.trim()}\n\n` : ''}_Resumo da demonstração: ligue um provedor em Ajustes › IA e uso para as decisões e os próximos passos._`
         avisa({ tipo: 'reuniao', reuniao: r })

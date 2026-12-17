@@ -30,6 +30,7 @@ import type {
   Memoria,
   Mensagem,
   MensagemAgendada,
+  ModeloReuniao,
   ModeloVozLocal,
   MotorVoz,
   Mudanca,
@@ -38,6 +39,7 @@ import type {
   PaginaWiki,
   PainelOperacao,
   Participante,
+  PerguntaReuniao,
   Permissao,
   Pessoa,
   PROVEDORES,
@@ -600,7 +602,18 @@ export const api = {
     pede<Reuniao>('PATCH', w(ws, `/reunioes/${id}`), d),
   apagaReuniao: (ws: string, id: string) => pede('DELETE', w(ws, `/reunioes/${id}`)),
   terminaReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/termina`)),
-  resumeReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/resume`)),
+  resumeReuniao: (ws: string, id: string, modelo?: ModeloReuniao) =>
+    pede<Reuniao>('POST', w(ws, `/reunioes/${id}/resume`), modelo ? { modelo } : {}),
+  /** pergunta sobre uma reunião, ou sobre as recentes sem o id */
+  perguntaReuniao: (ws: string, reuniaoId: string | null, pergunta: string, historico: PerguntaReuniao[]) =>
+    pede<PerguntaReuniao>(
+      'POST',
+      w(ws, reuniaoId ? `/reunioes/${reuniaoId}/pergunta` : '/reunioes/pergunta'),
+      {
+        pergunta,
+        historico,
+      },
+    ),
   /** um trecho do que foi dito, em WAV; null quando não deu texto (silêncio ou eco) */
   trechoReuniao: async (
     ws: string,
