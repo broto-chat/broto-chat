@@ -49,4 +49,4 @@ export interface Contexto extends Permissoes {
   githubApp: ReturnType<typeof rotasGithubApp>
 }
 
-export type Area = (ctx: Contexto) => void
+export type Area = (ctx: Contexto) => unknown

@@ -14,9 +14,9 @@ export function areasDaPasta(arquivos: string[]) {
 const LARGURA_DO_BIOME = 110
 
 function listaDasAreas(areas: string[]) {
-  const umaLinha = `export const AREAS: Area[] = [${areas.join(', ')}]`
+  const umaLinha = `export const AREAS = [${areas.join(', ')}] satisfies Area[]`
   if (umaLinha.length <= LARGURA_DO_BIOME) return umaLinha
-  return ['export const AREAS: Area[] = [', ...areas.map((a) => `  ${a},`), ']'].join('\n')
+  return ['export const AREAS = [', ...areas.map((a) => `  ${a},`), '] satisfies Area[]'].join('\n')
 }
 
 export function indiceDasRotas(areas: string[]) {

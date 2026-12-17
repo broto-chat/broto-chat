@@ -129,6 +129,15 @@ O glob em tempo de execução foi descartado pela restrição do binário. Um pl
 gerasse a lista na hora resolveria o binário, mas não o `bun src/main.ts` sem build, e seria uma peça
 a mais em cada empacotamento.
 
+### Trabalho de fundo de uma área
+
+Uma área com relógio ou com algo que o `main.ts` chama (conferir contas na subida, enviar as
+agendadas) devolve esse trabalho num objeto: `return { confereEnderecosContasIa }`. O relógio em
+si passa pelo `relogios` do `Contexto`, o mesmo que o `encerra()` de `criaApp` para. O
+`registraRotas` junta o que as áreas devolvem e devolve para `criaApp`, que repassa como antes. A
+lista gerada é `[...] satisfies Area[]`, para o tipo do que cada área devolve chegar a `criaApp`
+(`Fundo`): um nome que nenhuma área devolve quebra o typecheck.
+
 ### Ordem de registro
 
 O roteador do Hono roda os handlers na ordem em que foram registrados, e um caminho com parâmetro

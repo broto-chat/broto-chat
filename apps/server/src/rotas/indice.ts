@@ -27,7 +27,7 @@ import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
 import { rotas as zeladoria } from './zeladoria'
 
-export const AREAS: Area[] = [
+export const AREAS = [
   auditoria,
   claudeCode,
   cofre,
@@ -55,4 +55,4 @@ export const AREAS: Area[] = [
   voz,
   wiki,
   zeladoria,
-]
+] satisfies Area[]
