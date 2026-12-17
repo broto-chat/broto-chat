@@ -123,6 +123,12 @@ const NOTAS: Record<string, string[]> = {
     'Em cada app, o que os agentes fizeram: o último uso, as falhas da semana e cada chamada.',
     'VPS nova mostra o preço, e o app pergunta o que fazer quando o servidor local não liga.',
   ],
+  '0.2.24': [
+    'Os agentes leem o quadro de tarefas: a lista com dono e estado, e cada tarefa inteira.',
+    'Menos "continua parado": o status sem novidade sai uma vez só.',
+    'No Mac, o navegador dos agentes funciona sem tela, sem mexer na sua.',
+    'O CI confere o título e o coautor de cada PR.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
