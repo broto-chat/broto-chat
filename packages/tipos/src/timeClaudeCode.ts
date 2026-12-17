@@ -7,8 +7,12 @@
  *
  * Funções puras: rodam no navegador (pasta escolhida pela pessoa) e no servidor (link do GitHub).
  */
+
 import { anexoAceito, filtraAnexos } from './anexosDaHabilidade'
+import { acessosDoSubagente } from './subagenteDoClaudeCode'
 import { FORMATO_TIME, type PacoteDeTime } from './time'
+
+export * from './subagenteDoClaudeCode'
 
 export interface ArquivoDoProjeto {
   /** caminho relativo à raiz do projeto, com barras normais */
@@ -93,6 +97,7 @@ export function pacoteDoClaudeCode(
     .filter((a) => caminhoDoClaudeCode(a.caminho))
     .sort((a, b) => a.caminho.localeCompare(b.caminho))
   const ferramentas = new Set<string>()
+  const apps = new Set<string>()
   const modelos = new Set<string>()
   for (const a of ordenados) {
     const texto = a.conteudo.slice(0, MAX_ARQUIVO)
@@ -100,11 +105,16 @@ export function pacoteDoClaudeCode(
       const { campos, corpo } = frontmatter(texto)
       if (!corpo) continue
       const nome = nomeDoAgente(campos.name || base(a.caminho))
-      if (campos.tools) ferramentas.add(nome)
-      if (campos.model && campos.model !== 'inherit') modelos.add(`${nome} (${campos.model})`)
+      const traduzido = acessosDoSubagente(campos.tools)
+      for (const f of traduzido.semEquivalente) ferramentas.add(`${nome} (${f})`)
+      for (const x of traduzido.apps) apps.add(x)
+      const modelo = campos.model && campos.model !== 'inherit' ? campos.model : null
+      if (modelo) modelos.add(`${nome} (${modelo})`)
       pacote.agentes.push({
         chave: a.caminho,
         nome,
+        acessos: traduzido.acessos,
+        ...(modelo ? { modelo } : {}),
         funcao: umaLinha(campos.description ?? '').slice(0, 200),
         instrucoes: corpo,
         habilidades: [],
@@ -168,13 +178,22 @@ export function pacoteDoClaudeCode(
     pacote.deFora.push({
       tipo: 'ferramentas',
       rotulo: [...ferramentas].slice(0, 10).join(', '),
-      motivo: 'a lista de ferramentas do subagente não vem; ajuste o Acesso de cada agente',
+      motivo:
+        'ferramentas sem equivalente aqui; o terminal, os arquivos e a internet já vêm no Acesso de cada agente',
+    })
+  if (apps.size)
+    pacote.deFora.push({
+      tipo: 'app',
+      rotulo: [...apps].slice(0, 10).join(', '),
+      motivo:
+        'apps que os subagentes usam: conecte em Configurações › Apps e libere no Acesso de cada agente',
     })
   if (modelos.size)
     pacote.deFora.push({
       tipo: 'modelo',
       rotulo: [...modelos].slice(0, 10).join(', '),
-      motivo: 'o modelo escolhido na importação vale para todos; troque no Cérebro de cada agente',
+      motivo:
+        'o modelo de cada um vem quando o cérebro da importação é Claude Code ou Anthropic; com outro, vale o escolhido',
     })
   return pacote
 }

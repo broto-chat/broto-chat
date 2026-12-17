@@ -8,6 +8,7 @@ import {
   type Provedor,
   pacoteDoClaudeCode,
   ROTULO_MOTIVO,
+  resumoDosAcessos,
   type TipoDoItem,
 } from '@broto/tipos'
 import { descreve } from '@broto/tipos/cron'
@@ -171,7 +172,14 @@ export function TimeSecao() {
     const p = previa.pacote
     if (i.tipo === 'agente') {
       const a = p.agentes.find((x) => x.chave === i.chave)
-      return [a?.funcao, a?.principal ? 'coordenava o time lá' : ''].filter(Boolean).join(' · ')
+      return [
+        a?.funcao,
+        a?.principal ? 'coordenava o time lá' : '',
+        resumoDosAcessos(a?.acessos),
+        a?.modelo ?? '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
     }
     if (i.tipo === 'rotina') {
       const r = p.rotinas.find((x) => x.chave === i.chave)

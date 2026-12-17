@@ -297,6 +297,40 @@ describe('trazer um time de outro gerenciador', () => {
     ])
   })
 
+  test('subagente chega com os acessos e o modelo de lá', async () => {
+    const { pede, ws } = await cadastra('subagente@ex.com')
+    const pacote: PacoteDeTime = {
+      formato: 'broto.time',
+      versao: 1,
+      origem: { app: 'claude-code', ref: 'github.com/time/app', nome: 'time/app' },
+      agentes: [
+        {
+          chave: '.claude/agents/revisor.md',
+          nome: 'Revisor',
+          funcao: 'Revisa PRs',
+          instrucoes: 'Revise.',
+          habilidades: [],
+          acessos: { comandos: 'nenhum', arquivos: 'ler', web: 'nenhum', gestao: 'escrever' },
+          modelo: 'opus',
+        },
+      ],
+      habilidades: [],
+      canais: [],
+      rotinas: [],
+      memorias: [],
+      deFora: [],
+    }
+    const r = await pede('POST', `/api/w/${ws}/time/importar`, {
+      arquivo: pacote,
+      cerebro: { provedor: 'claude-code', modelo: 'padrão' },
+    })
+    expect(r.status).toBe(200)
+    const revisor = banco.agentePorNome(ws, 'Revisor')
+    expect(revisor?.acessos).toMatchObject({ comandos: 'nenhum', arquivos: 'ler', web: 'nenhum' })
+    expect(revisor?.acessos.gestao).not.toBe('escrever')
+    expect(revisor?.modelo).toBe('opus')
+  })
+
   test('arquivo que não é time volta 400', async () => {
     const { pede, ws } = await cadastra('ruim@ex.com')
     expect((await pede('POST', `/api/w/${ws}/time/previa`, { arquivo: { qualquer: 1 } })).status).toBe(400)
