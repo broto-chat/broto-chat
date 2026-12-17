@@ -6054,6 +6054,7 @@ export function criaApp(d: Dependencias) {
     nuvens,
     apps,
     liga,
+    githubApp,
     ...permissoesDoPedido,
   })
 

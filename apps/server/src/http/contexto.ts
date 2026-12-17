@@ -5,6 +5,7 @@ import type { Agente, Aviso, Conexao, Id, Pessoa, SituacaoVoz, Workspace } from 
 import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
+import type { rotasGithubApp } from '../githubApp'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
@@ -45,6 +46,7 @@ export interface Contexto extends Permissoes {
   nuvens: ProvedorNuvem[]
   apps: Apps
   liga: (conexao: Conexao) => Promise<{ conexao: Conexao; entrar: string | null }>
+  githubApp: ReturnType<typeof rotasGithubApp>
 }
 
 export type Area = (ctx: Contexto) => void
