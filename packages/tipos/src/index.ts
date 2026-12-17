@@ -20,6 +20,7 @@ import {
 import type { Acesso } from './ferramentas'
 import type { Mudanca, Proposta } from './gestao'
 import type { Id } from './id'
+import type { Passo } from './passo'
 import type { Esforco, PrecosDoWorkspace, Provedor } from './provedores'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
@@ -377,22 +378,6 @@ export type Parte =
       /** mensagem de voz (ADR 0077): quanto dura e se o texto da mensagem é a transcrição */
       voz?: { duracaoMs: number; transcrita: boolean }
     }
-
-export interface Passo {
-  texto: string
-  estado: 'feito' | 'rodando' | 'falhou' | 'esperando'
-  em: number
-  /**
-   * passo da busca de ferramentas (ADR 0041): a consulta e o que ficou liberado, só nome e app
-   * (nunca a descrição, que vem do servidor do app). Vazia quando nada foi achado.
-   */
-  busca?: { consulta: string; liberadas: { nome: string; app: string }[] }
-  /**
-   * passo que diz quantas ferramentas a execução começou com (carregadas) e quantas ficaram
-   * para a busca (sob demanda). Só aparece quando alguma ficou sob demanda.
-   */
-  kit?: { carregadas: number; sobDemanda: number }
-}
 
 /**
  * Quantas ferramentas a execução carregou no início e quantas ficaram sob demanda. null quando
@@ -1182,6 +1167,7 @@ export * from './maquina'
 export * from './notch'
 export * from './operacao'
 export * from './papeis'
+export * from './passo'
 export * from './provedores'
 export * from './reuniao'
 export * from './rotinaGithub'
