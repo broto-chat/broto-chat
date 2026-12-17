@@ -1,5 +1,6 @@
 import type { EstadoAgente } from '@broto/tipos'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { type ButtonHTMLAttributes, type CSSProperties, type ReactNode, useId } from 'react'
+import { flushSync } from 'react-dom'
 import { Broto } from './Broto'
 import { Icone } from './Icone'
 
@@ -102,6 +103,12 @@ export function Campo({ rotulo, dica, children }: { rotulo: string; dica?: strin
   )
 }
 
+export function trocaComTransicao(f: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return f()
+  doc.startViewTransition(() => flushSync(f))
+}
+
 export function Segmentado<T extends string>({
   valor,
   opcoes,
@@ -115,6 +122,7 @@ export function Segmentado<T extends string>({
   rotulo: string
   desligado?: boolean
 }) {
+  const nome = `segmento-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   return (
     <fieldset aria-label={rotulo} className="segmentado" disabled={desligado}>
       {opcoes.map((o) => (
@@ -123,7 +131,8 @@ export function Segmentado<T extends string>({
           type="button"
           aria-pressed={o.valor === valor}
           className={o.valor === valor ? 'sel' : ''}
-          onClick={() => muda(o.valor)}
+          style={o.valor === valor ? ({ viewTransitionName: nome } as CSSProperties) : undefined}
+          onClick={() => o.valor !== valor && trocaComTransicao(() => muda(o.valor))}
         >
           {o.texto}
         </button>
