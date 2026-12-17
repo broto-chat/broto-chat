@@ -40,7 +40,12 @@ describe('PWA (#475)', () => {
     for (const s of any) expect(alfaDoCanto(s.slice(1))).toBe(0)
     for (const s of mask) expect(alfaDoCanto(s.slice(1))).toBe(255)
     expect(alfaDoCanto('icones/apple-touch-icon.png')).toBe(255)
-    expect(readFileSync(publico('icones/broto.svg'), 'utf8')).not.toContain('<rect')
+  })
+  test('favicon é o ícone do app recortado na placa, sem margem nem sombra', () => {
+    const favicon = readFileSync(publico('icones/broto.svg'), 'utf8')
+    expect(favicon).toContain('viewBox="100 100 824 824"')
+    expect(favicon).not.toContain('sombra')
+    expect(favicon).toContain('<title>Folha do broto</title>')
   })
   test('cores do manifesto e do index iguais ao fundo do tema escuro', () => {
     expect(m.theme_color).toBe(escuro.fundo)
