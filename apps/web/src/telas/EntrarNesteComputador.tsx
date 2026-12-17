@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../cliente/api'
 import { useCarrega } from '../ganchos/carga'
-import { Botao } from '../ui/base'
+import { Botao } from '../primitivas/base'
 
 type Conta = Awaited<ReturnType<typeof api.conta>>
 

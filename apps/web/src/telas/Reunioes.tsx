@@ -13,15 +13,6 @@ import { type ReactNode, useRef, useState } from 'react'
 import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { useEstado } from '../cliente/store'
-import { useAvisos } from '../ganchos/avisos'
-import { useCarrega } from '../ganchos/carga'
-import { useAlturaDoTexto, useRolaAte, useSegueOFim } from '../ganchos/dom'
-import { useVoltaNoEndereco } from '../ganchos/endereco'
-import { useAte, useDepois } from '../ganchos/tempo'
-import { avisa } from '../ui/Avisos'
-import { Botao, BotaoIcone, Etiqueta, hora, Segmentado, Vazio } from '../ui/base'
-import { Esqueleto, Falha } from '../ui/Estados'
-import { relogio } from '../ui/gravador'
 import {
   comecaReuniao,
   continuaReuniao,
@@ -32,12 +23,21 @@ import {
   type SituacaoFonte,
   terminaReuniao,
   useGravacaoReuniao,
-} from '../ui/gravaReuniao'
-import { Icone } from '../ui/Icone'
-import { Menu } from '../ui/Menu'
-import { Confirma } from '../ui/Modal'
+} from '../funcoes/reunioes/gravaReuniao'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
+import { useAlturaDoTexto, useRolaAte, useSegueOFim } from '../ganchos/dom'
+import { useVoltaNoEndereco } from '../ganchos/endereco'
+import { useAte, useDepois } from '../ganchos/tempo'
+import { avisa } from '../primitivas/Avisos'
+import { Botao, BotaoIcone, Etiqueta, hora, Segmentado, Vazio } from '../primitivas/base'
+import { Esqueleto, Falha } from '../primitivas/Estados'
+import { relogio } from '../primitivas/gravador'
+import { Icone } from '../primitivas/Icone'
+import { Menu } from '../primitivas/Menu'
+import { Confirma } from '../primitivas/Modal'
+import { Texto } from '../primitivas/Texto'
 import { blocosDasNotas } from '../ui/notasDaIa'
-import { Texto } from '../ui/Texto'
 import {
   AcaoNaLinha,
   AcoesAbertas,

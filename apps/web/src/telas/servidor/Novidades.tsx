@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao } from '../../ui/base'
-import { Modal } from '../../ui/Modal'
+import { Botao } from '../../primitivas/base'
+import { Modal } from '../../primitivas/Modal'
 
 /** "O que há de novo" (#483, #480): uma vez por pessoa depois de atualizar; "Entendi" marca como visto. */
 export function Novidades() {

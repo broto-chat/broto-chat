@@ -1,7 +1,7 @@
 import type { PaginaWiki, TipoNota } from '@broto/tipos'
 import { corAgente } from '@broto/tokens'
 import type { ReactNode } from 'react'
-import { Icone } from '../../ui/Icone'
+import { Icone } from '../../primitivas/Icone'
 
 export const ordena = (x: PaginaWiki, y: PaginaWiki) =>
   Number(y.fixada) - Number(x.fixada) || y.atualizadoEm - x.atualizadoEm

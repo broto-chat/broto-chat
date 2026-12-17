@@ -2,8 +2,8 @@ import { type Agente as Ag, CHAPEUS_BROTO, CORES_BROTO, NOME_CHAPEU } from '@bro
 import { corBroto } from '@broto/tokens'
 import { useCallback, useRef } from 'react'
 import type { BrotoPetElement } from '../../broto.d'
-import { Broto } from '../../ui/Broto'
-import { Botao } from '../../ui/base'
+import { Broto } from '../../primitivas/Broto'
+import { Botao } from '../../primitivas/base'
 import { Linha } from '../Conta'
 import { Salvar, useSalva } from './comum'
 

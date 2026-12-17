@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { type Arquivo, api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao, Vazio } from '../../ui/base'
-import { Icone } from '../../ui/Icone'
+import { Botao, Vazio } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 
 export function ComputadorAba({ agente }: { agente: Ag }) {
   const ws = useEstado((e) => e.ws) as string

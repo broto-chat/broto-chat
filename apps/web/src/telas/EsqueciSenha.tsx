@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { api, ErroApi } from '../cliente/api'
-import { Botao, Campo } from '../ui/base'
-import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
+import { Botao, Campo } from '../primitivas/base'
+import { CartaoEntrada, TrioEntrada } from '../primitivas/CartaoEntrada'
 import { SEM_EMAIL, textoDaEspera } from './senhaEsquecida'
 
 /** "Esqueci a senha": pede o e-mail e dá a mesma resposta para qualquer um (o servidor também). */

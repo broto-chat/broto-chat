@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { Broto } from '../../ui/Broto'
-import { Botao, quando } from '../../ui/base'
-import { Icone } from '../../ui/Icone'
+import { Broto } from '../../primitivas/Broto'
+import { Botao, quando } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 
 /** Barra de uso (carga, memória, disco) com o número ao lado. */
 function Medidor({ rotulo, parte, texto }: { rotulo: string; parte: number; texto: string }) {

@@ -3,9 +3,16 @@ import { useState } from 'react'
 import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { recarrega, useEstado } from '../cliente/store'
-import { camadasDoAgente, decideCategoria, Efeito, EscolheModo, Regras, Temporario } from '../ui/Autonomia'
-import { Broto } from '../ui/Broto'
-import { Escolha } from '../ui/Escolha'
+import {
+  camadasDoAgente,
+  decideCategoria,
+  Efeito,
+  EscolheModo,
+  Regras,
+  Temporario,
+} from '../primitivas/Autonomia'
+import { Broto } from '../primitivas/Broto'
+import { Escolha } from '../primitivas/Escolha'
 import { Linha } from './Conta'
 import { TopoAjustes } from './TopoAjustes'
 

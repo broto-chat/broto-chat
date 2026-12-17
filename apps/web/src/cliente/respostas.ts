@@ -25,3 +25,9 @@ export interface DetalheDaExecucao {
   delegacoes: Delegacao[]
   origem: Delegacao | null
 }
+
+export interface ConviteAberto {
+  token: string
+  email: string
+  workspace: string
+}

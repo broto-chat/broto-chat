@@ -2,7 +2,7 @@ import type { LacoDoProjeto } from '@broto/tipos'
 import { useState } from 'react'
 import { api } from '../cliente/api'
 import { useCarrega } from '../ganchos/carga'
-import { Etiqueta } from '../ui/base'
+import { Etiqueta } from '../primitivas/base'
 
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0)
 const diaMes = (t: number) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })

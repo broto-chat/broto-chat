@@ -1,5 +1,5 @@
 import type { ContaIa } from '@broto/tipos'
-import { Etiqueta, quando } from '../../ui/base'
+import { Etiqueta, quando } from '../../primitivas/base'
 
 /** Só o começo do e-mail: `en•••@gmail.com`. */
 export function mascaraEmail(email: string | null | undefined): string {

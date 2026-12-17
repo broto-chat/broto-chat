@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao, quando } from '../../ui/base'
-import { Icone } from '../../ui/Icone'
+import { Botao, quando } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 
 export function MemoriaAba({ agente }: { agente: Ag }) {
   const ws = useEstado((e) => e.ws) as string

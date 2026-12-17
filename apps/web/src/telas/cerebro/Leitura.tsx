@@ -2,9 +2,9 @@ import { linksDe, type PaginaWiki, type RegrasCerebro, secoesDe, tipoDe, tokensD
 import { type MouseEvent, useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
-import { Botao, Etiqueta, quando } from '../../ui/base'
-import { Icone } from '../../ui/Icone'
-import { Texto } from '../../ui/Texto'
+import { Botao, Etiqueta, quando } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
+import { Texto } from '../../primitivas/Texto'
 import { type Autor, Aviso, ChipTipo, fmt, tokens, type Vista, Voltar } from './comum'
 import { Proposta } from './Editor'
 

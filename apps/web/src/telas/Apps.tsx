@@ -5,12 +5,21 @@ import { api, type Ligacao, type NovaConexao } from '../cliente/api'
 import { useEstado } from '../cliente/store'
 import { useEvento } from '../ganchos/evento'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { avisa } from '../ui/Avisos'
-import { Broto } from '../ui/Broto'
-import { Botao, BotaoIcone, Campo, Etiqueta, Interruptor, type Papel, quando, Segmentado } from '../ui/base'
-import { Escolha } from '../ui/Escolha'
-import { Icone } from '../ui/Icone'
-import { Logo, temLogo } from '../ui/Logo'
+import { avisa } from '../primitivas/Avisos'
+import { Broto } from '../primitivas/Broto'
+import {
+  Botao,
+  BotaoIcone,
+  Campo,
+  Etiqueta,
+  Interruptor,
+  type Papel,
+  quando,
+  Segmentado,
+} from '../primitivas/base'
+import { Escolha } from '../primitivas/Escolha'
+import { Icone } from '../primitivas/Icone'
+import { Logo, temLogo } from '../primitivas/Logo'
 
 export const ESTADO: Record<Conexao['estado'], { papel: Papel; texto: string }> = {
   nova: { papel: 'neutro', texto: 'nova' },

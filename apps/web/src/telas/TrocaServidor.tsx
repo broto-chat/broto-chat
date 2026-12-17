@@ -1,8 +1,8 @@
 import type { PonteApp, ServidoresDoApp } from '@broto/tipos'
 import { type FormEvent, useState } from 'react'
 import { useCarrega } from '../ganchos/carga'
-import { Botao } from '../ui/base'
-import { Icone } from '../ui/Icone'
+import { Botao } from '../primitivas/base'
+import { Icone } from '../primitivas/Icone'
 
 /** A ponte do app de computador para trocar de servidor. Fora do app, ou em app antigo, não existe. */
 export const ponteServidor = () => (window as unknown as { brotoApp?: PonteApp }).brotoApp?.servidor ?? null

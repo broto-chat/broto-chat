@@ -2,9 +2,9 @@ import { type FormEvent, useCallback, useState } from 'react'
 import { api, type Nuvens } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao } from '../../ui/base'
-import { Escolha } from '../../ui/Escolha'
-import { Icone } from '../../ui/Icone'
+import { Botao } from '../../primitivas/base'
+import { Escolha } from '../../primitivas/Escolha'
+import { Icone } from '../../primitivas/Icone'
 
 /** Criar uma VPS na conta da pessoa: provedor, região, tamanho e a chave da API (vai para o cofre). */
 export function NovaNaNuvem({ ws, pronto }: { ws: string; pronto: () => void }) {

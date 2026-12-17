@@ -1,6 +1,6 @@
 import { type Agente as Ag, nomeModo } from '@broto/tipos'
 import { useEstado } from '../../cliente/store'
-import { camadasDoAgente, Efeito, EscolheModo, heranca, Regras, Temporario } from '../../ui/Autonomia'
+import { camadasDoAgente, Efeito, EscolheModo, heranca, Regras, Temporario } from '../../primitivas/Autonomia'
 import { Salvar, useSalva } from './comum'
 
 /** Autonomia do agente: o modo (ou herdar), liberar por um tempo, regras próprias e o efeito. */

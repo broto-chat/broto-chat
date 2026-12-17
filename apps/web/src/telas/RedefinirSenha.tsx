@@ -2,8 +2,8 @@ import { type FormEvent, useState } from 'react'
 import { api, ErroApi } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { useVoltaNoEndereco } from '../ganchos/endereco'
-import { Botao, Campo } from '../ui/base'
-import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
+import { Botao, Campo } from '../primitivas/base'
+import { CartaoEntrada, TrioEntrada } from '../primitivas/CartaoEntrada'
 import { erroDaSenhaNova, textoDaEspera, tokenDoHash } from './senhaEsquecida'
 
 /** /redefinir-senha#t=<token>: lê o token do hash, apaga o hash da barra e pede a senha nova. */

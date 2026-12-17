@@ -2,8 +2,8 @@ import type { Agente as Ag } from '@broto/tipos'
 import { useState } from 'react'
 import { api, type RotinaD } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
-import { Botao, quando } from '../../ui/base'
-import { Icone } from '../../ui/Icone'
+import { Botao, quando } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 import { NovaRotina } from '../Trabalho'
 
 export function RotinasDoAgente({ agente, rotinas }: { agente: Ag; rotinas: RotinaD[] }) {

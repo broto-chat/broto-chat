@@ -2,12 +2,18 @@ import { type Agente, criaCiclo, type QuemFala } from '@broto/tipos'
 import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
-import { avisa, avisaErro } from '../../ui/Avisos'
-import { Escolha } from '../../ui/Escolha'
-import { AvatarPessoa, NOME_CARGO, opcoesAgentesMini, opcoesPessoas, opcoesSetores } from '../../ui/Gente'
-import { Icone } from '../../ui/Icone'
-import { Modal } from '../../ui/Modal'
-import { gerencio, nomePessoa } from './comum'
+import { gerencio, nomePessoa } from '../../comum/time'
+import { avisa, avisaErro } from '../../primitivas/Avisos'
+import { Escolha } from '../../primitivas/Escolha'
+import {
+  AvatarPessoa,
+  NOME_CARGO,
+  opcoesAgentesMini,
+  opcoesPessoas,
+  opcoesSetores,
+} from '../../primitivas/Gente'
+import { Icone } from '../../primitivas/Icone'
+import { Modal } from '../../primitivas/Modal'
 
 type Campo = 'responsavelId' | 'setorId' | 'respondeA' | 'quemFala'
 

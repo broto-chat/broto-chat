@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { api } from '../cliente/api'
 import { useCarrega } from '../ganchos/carga'
-import { Botao } from '../ui/base'
-import { Icone } from '../ui/Icone'
+import { Botao } from '../primitivas/base'
+import { Icone } from '../primitivas/Icone'
 import { ponteDoApp } from './Computador'
 import { Linha } from './Conta'
 

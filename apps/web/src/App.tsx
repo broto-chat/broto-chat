@@ -1,23 +1,28 @@
 import { useState } from 'react'
 import { Casca } from './Casca'
 import { api } from './cliente/api'
+import type { ConviteAberto } from './cliente/respostas'
 import { casa, useCaminho, vai } from './cliente/rota'
 import { muda, useEstado } from './cliente/store'
 import { useCarrega } from './ganchos/carga'
 import { useWorkspaceDaRota } from './ganchos/workspace'
-import { type ConviteAberto, Entrar } from './telas/Entrar'
+import { Avisos } from './primitivas/Avisos'
+import { ChapeuDoAgente } from './primitivas/Broto'
+import { Dicas } from './primitivas/Dicas'
+import { Entrar } from './telas/Entrar'
 import { ParearCelular } from './telas/ParearCelular'
 import { RedefinirSenha } from './telas/RedefinirSenha'
-import { Avisos } from './ui/Avisos'
-import { Dicas } from './ui/Dicas'
+
+const useChapeuDoStore = (agenteId: string | undefined) =>
+  useEstado((e) => (agenteId ? e.painel?.agentes.find((a) => a.id === agenteId)?.chapeu : undefined))
 
 export function App() {
   return (
-    <>
+    <ChapeuDoAgente.Provider value={useChapeuDoStore}>
       <Dicas />
       <Conteudo />
       <Avisos />
-    </>
+    </ChapeuDoAgente.Provider>
   )
 }
 

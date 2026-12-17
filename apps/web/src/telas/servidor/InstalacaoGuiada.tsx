@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Botao, Campo } from '../../ui/base'
+import { Botao, Campo } from '../../primitivas/base'
 import { Linha } from '../Conta'
 import { comandoDeInstalacao, dominioValido, limpaDominio, type ModoInstalacao } from './instalacao'
 

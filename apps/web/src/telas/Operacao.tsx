@@ -4,8 +4,8 @@ import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { Broto } from '../ui/Broto'
-import { Etiqueta, quando } from '../ui/base'
+import { Broto } from '../primitivas/Broto'
+import { Etiqueta, quando } from '../primitivas/base'
 import { LacoProjeto } from './LacoProjeto'
 
 const PRIORIDADE: Record<PrioridadeFila, string> = {

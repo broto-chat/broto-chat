@@ -153,28 +153,57 @@ export const REGRAS_DE_PASTA: RegraDePasta[] = [
   {
     id: 'funcao-nao-importa-funcao',
     de: 'apps/web/src/funcoes/*/',
-    naoImporta: ['apps/web/src/funcoes/*/'],
+    naoImporta: ['apps/web/src/funcoes/*/', 'apps/web/src/casca/'],
     mensagem:
-      'Uma função não importa outra. O que as duas usam vai para cliente/ (dado), primitivas/ (peça de tela) ou ganchos/.',
+      'Uma função não importa outra nem a casca. O que as duas usam vai para cliente/ (dado), primitivas/ (peça de tela), ganchos/ ou comum/ (peça com dado que mais de uma função usa).',
   },
   {
     id: 'primitiva-nao-importa-cliente-nem-funcao',
     de: 'apps/web/src/primitivas/',
-    naoImporta: ['apps/web/src/cliente/', 'apps/web/src/funcoes/'],
+    naoImporta: [
+      'apps/web/src/cliente/',
+      'apps/web/src/funcoes/',
+      'apps/web/src/comum/',
+      'apps/web/src/casca/',
+      'apps/web/src/telas/',
+      'apps/web/src/ui/',
+    ],
     mensagem:
       'Primitiva é peça de tela sem dado do app: recebe tudo por props. Quem busca o dado é a função que a usa.',
   },
   {
     id: 'cliente-nao-importa-tela',
     de: 'apps/web/src/cliente/',
-    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/primitivas/', 'apps/web/src/ganchos/'],
+    naoImporta: [
+      'apps/web/src/funcoes/',
+      'apps/web/src/primitivas/',
+      'apps/web/src/ganchos/',
+      'apps/web/src/comum/',
+      'apps/web/src/casca/',
+      'apps/web/src/telas/',
+      'apps/web/src/ui/',
+    ],
     mensagem: 'O cliente (api, store, rota, eventos) não conhece tela nem React. A tela é que lê o cliente.',
   },
   {
     id: 'gancho-nao-importa-tela',
     de: 'apps/web/src/ganchos/',
-    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/primitivas/'],
+    naoImporta: [
+      'apps/web/src/funcoes/',
+      'apps/web/src/primitivas/',
+      'apps/web/src/comum/',
+      'apps/web/src/casca/',
+      'apps/web/src/telas/',
+      'apps/web/src/ui/',
+    ],
     mensagem: 'Gancho serve a qualquer tela e não conhece nenhuma. O que é de uma função fica na pasta dela.',
+  },
+  {
+    id: 'comum-nao-importa-funcao',
+    de: 'apps/web/src/comum/',
+    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/casca/', 'apps/web/src/telas/'],
+    mensagem:
+      'comum/ é o que mais de uma função usa e não conhece nenhuma. O que é de uma função só fica na pasta dela; o que ela precisa da tela chega por props.',
   },
   {
     id: 'ui-nao-importa-telas',

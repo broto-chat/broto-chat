@@ -1,21 +1,16 @@
 import { type FormEvent, useState } from 'react'
 import { api, ErroApi } from '../cliente/api'
+import type { ConviteAberto } from '../cliente/respostas'
 import { vai } from '../cliente/rota'
 import { muda } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { reage } from '../ui/Broto'
-import { Botao, Campo } from '../ui/base'
-import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
+import { reage } from '../primitivas/Broto'
+import { Botao, Campo } from '../primitivas/base'
+import { CartaoEntrada, TrioEntrada } from '../primitivas/CartaoEntrada'
 import { EntrarNesteComputador } from './EntrarNesteComputador'
 import { EsqueciSenha } from './EsqueciSenha'
 import { PainelServidor } from './PainelServidor'
 import { TrocaServidor } from './TrocaServidor'
-
-export interface ConviteAberto {
-  token: string
-  email: string
-  workspace: string
-}
 
 export function Entrar({
   primeiroAcesso,

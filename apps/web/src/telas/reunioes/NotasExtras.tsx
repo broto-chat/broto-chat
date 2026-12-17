@@ -15,11 +15,11 @@ import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { useCarrega } from '../../ganchos/carga'
-import { avisa } from '../../ui/Avisos'
-import { Botao, Caixinha } from '../../ui/base'
+import { avisa } from '../../primitivas/Avisos'
+import { Botao, Caixinha } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
+import { Modal } from '../../primitivas/Modal'
 import { diffLinhas } from '../../ui/diffLinhas'
-import { Icone } from '../../ui/Icone'
-import { Modal } from '../../ui/Modal'
 
 /**
  * Um próximo passo dentro das notas: a caixinha marca feito (no texto também) e "Virar tarefa"

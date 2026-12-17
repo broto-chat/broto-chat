@@ -13,32 +13,36 @@ import { type Agendada, api, ErroApi } from '../cliente/api'
 import { rascunhos } from '../cliente/rascunhoNoAparelho'
 import { vai } from '../cliente/rota'
 import { muda, ouveAvisos, pega, useEstado } from '../cliente/store'
+import { nomeDoAutor } from '../comum/pecas'
+import { meuContexto } from '../comum/time'
+import {
+  AguardandoRespostas,
+  Bolha,
+  PrecisaDeVoce,
+  precisaSeparador,
+  Separador,
+} from '../funcoes/conversa/Chat'
 import { useAvisos } from '../ganchos/avisos'
 import { useCarrega } from '../ganchos/carga'
 import { useAoAbrirConversa, useRolagemDaConversa } from '../ganchos/conversa'
 import { useRolaAte } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
 import { useDepois, useRelogio } from '../ganchos/tempo'
-import { Broto, reage } from '../ui/Broto'
-import { AguardandoRespostas, Bolha, PrecisaDeVoce, precisaSeparador, Separador } from '../ui/Chat'
-import { Icone } from '../ui/Icone'
+import { Broto, reage } from '../primitivas/Broto'
+import { CartaoComPonteiro } from '../primitivas/CartaoComPonteiro'
+import { Icone } from '../primitivas/Icone'
 import { linkDaMensagem, mensagemDoLink, semMensagem } from '../ui/linkMensagem'
-import { nomeDoAutor } from '../ui/pecas'
 import { sugestoesPara } from '../ui/sugestoes'
 import { PerguntasDeOutroLugar } from './Caixa'
 import { CampoRascunho } from './CampoRascunho'
-import { CartaoComPonteiro } from './CartaoComPonteiro'
-import { meuContexto } from './equipe/comum'
 import { fundoDe } from './fundoConversa'
 import { anuncio, decideRolagem, marcou, minha, primeiraNova, resumoChegadas, rotuloBotao } from './lugar'
 import { PainelAgente, PainelCanal } from './PainelAgente'
 import { ResumoDeVolta } from './ResumoDeVolta'
 import { SeletorFundo, useFundos } from './SeletorFundo'
 
-// na demonstração a rota fica em memória: sem endereço para copiar nem ?m para ler
 const memoriaDeRota = import.meta.env.VITE_ROTA === 'memoria'
 
-/** Duas mensagens seguidas do mesmo autor, em menos de dois minutos e sem cartões, se juntam. */
 const junta = (m: Msg, ant: Msg | undefined) =>
   Boolean(
     ant &&
@@ -73,29 +77,23 @@ export function Conversa({
   const [aprovacoes, setAprovacoes] = useState<Aprovacao[]>([])
   const [digitando, setDigitando] = useState(false)
   const [erro, setErro] = useState('')
-  // buscar nesta conversa: ⌘F abre; Enter vai para a próxima ocorrência
   const [busca, setBusca] = useState<string | null>(null)
   const [achado, setAchado] = useState(0)
   const rolagem = useRef<HTMLElement>(null)
-  // mensagem aberta por link: fica marcada por um instante
   const [ligada, setLigada] = useState<string | null>(null)
   useDepois(() => setLigada(null), ligada ? 2600 : null, [ligada])
   const colado = useRef(true)
-  // não perder o lugar (#670): linha "Novas", o que chegou longe do fim, resposta longa aberta no começo
   const [novasDesde, setNovasDesde] = useState<string | null>(null)
   const [chegaram, setChegaram] = useState<Msg[]>([])
   const [longe, setLonge] = useState(false)
   const [lendoResposta, setLendoResposta] = useState(false)
-  // a única região de status da conversa (#671): o leitor de tela lê só o que vai aqui
   const [anunciado, setAnunciado] = useState('')
   const relogioAviso = useRelogio()
-  // avisos pontuais (ex.: "Rascunho recuperado"): limpa antes para o mesmo texto ser lido de novo
   const avisa = (t: string) => {
     setAnunciado('')
     relogioAviso.agenda(() => setAnunciado(t), 50)
   }
   const abriu = useRef(false)
-  // a resposta longa que já abriu no começo: não abre de novo a cada edição, reação ou aprovação
   const abertaNoInicio = useRef<string | null>(null)
   const fila = useRef<{
     n: number
@@ -117,7 +115,6 @@ export function Conversa({
     setLendoResposta(false)
     const f = fila.current
     const anunciadas = new Set<string>()
-    // a região de status fala no máximo a cada 5 s, juntando o que chegou no meio
     const anuncia = (m: Msg) => {
       f.n++
       if (!f.quem && marcou(m, nomePessoa())) f.quem = nomeDe(m)
@@ -143,7 +140,6 @@ export function Conversa({
         setAprovacoes(aps)
       })
       .catch((e) => {
-        // conversa apagada ou sem acesso: o rascunho dela some deste aparelho
         const semAcesso = e instanceof ErroApi && (e.status === 403 || e.status === 404)
         if (semAcesso) rascunhos.apagaDaConversa(ws, id)
         setErro(e.message)
@@ -171,11 +167,9 @@ export function Conversa({
         } else {
           setMensagens((ms) => (ms && !ms.some((m) => m.id === a.mensagem.id) ? [...ms, a.mensagem] : ms))
           const m = a.mensagem
-          // o mesmo aviso pode chegar duas vezes (reconexão do SSE): anuncia e conta uma vez só
           if (!minha(m, euAgora) && !anunciadas.has(m.id)) {
             anunciadas.add(m.id)
             anuncia(m)
-            // longe do fim: não move nada, só conta no botão e marca onde começou
             if (!colado.current) {
               setChegaram((l) => (l.some((x) => x.id === m.id) ? l : [...l, m]))
               setNovasDesde((d) => d ?? m.id)
@@ -204,7 +198,6 @@ export function Conversa({
       para()
       if (f.timer) clearTimeout(f.timer)
       f.timer = null
-      // a contagem é desta conversa: não passa para a próxima
       f.n = 0
       f.quem = null
       muda(() => ({ aberta: null }))
@@ -214,8 +207,6 @@ export function Conversa({
   const ativas = Object.values(execucoes).filter(
     (e) => e.conversaId === id && !e.threadId && ['na_fila', 'rodando', 'esperando'].includes(e.estado),
   )
-  // na conversa direta com um agente, os pedidos dele de qualquer lugar (um canal, uma thread, uma
-  // rotina sem conversa) aparecem aqui também: quem abre o agente que está esperando acha o que liberar
   const pendentes = [
     ...aprovacoes.filter((a) => a.estado === 'pendente' && a.conversaId === id),
     ...(conversa?.tipo === 'direta' && conversa.agenteId
@@ -225,14 +216,11 @@ export function Conversa({
       : []),
   ].filter((a, i, l) => l.findIndex((x) => x.id === a.id) === i)
 
-  // ao abrir: na linha "Novas" se ela está a mais de uma tela do fim; senão no fim.
-  // depois: desce sozinho só para quem está no fim; resposta de agente mais alta que a tela para no começo
   useRolagemDaConversa(() => {
     const r = rolagem.current
     if (!r || !mensagens) return
     if (!abriu.current) {
       abriu.current = true
-      // link de uma mensagem (?m=): abre nela, no meio da tela, e tira o ?m do endereço
       const pedida = memoriaDeRota ? null : mensagemDoLink(location.search)
       const alvo = pedida ? document.getElementById(`msg-${pedida}`) : null
       if (pedida) history.replaceState(null, '', semMensagem(location.pathname, location.search))
@@ -327,7 +315,6 @@ export function Conversa({
   if (!conversa || !mensagens || !painel) return <div className="carregando" aria-busy="true" />
 
   const canal = conversa.tipo === 'canal'
-  // numa direta em que outro agente respondeu (um pedido entre agentes), cada um aparece com o nome
   const variasVozes =
     canal || new Set(mensagens.filter((x) => x.autorTipo === 'agente').map((x) => x.autorId)).size > 1
   const ctx = meuContexto(painel, eu)
@@ -337,12 +324,10 @@ export function Conversa({
   const podeChamar = podeCanal('chamar')
   const podeFalarAqui = !agente || podeFalar(eu, agente, ctx)
   const nomeConversa = canal ? `#${conversa.nome}` : (agente?.nome ?? conversa.nome)
-  // o fundo toma a cor da conversa: a do agente na direta, a do workspace no canal (ADR 0070)
   const corDoFundo = !canal && agente ? (corAgente[agente.cor] ?? 'var(--acento)') : 'var(--acento)'
   const comoFiz = painel.workspace.ajustes.comoFizAberto
   const semPedido = !mensagens.some((m) => m.autorTipo === 'pessoa')
   const pensando = agente && (agente.estado === 'pensando' || ativas.some((e) => e.estado === 'na_fila'))
-  // refazer: só na última resposta de agente, e quando ninguém está trabalhando aqui
   const ultimaDoAgente = ativas.length
     ? undefined
     : [...mensagens].reverse().find((m) => m.autorTipo === 'agente')
@@ -758,7 +743,6 @@ const quandoSaiLongo = (t: number) =>
     minute: '2-digit',
   }).format(new Date(t))
 
-/** As mensagens que a pessoa agendou para esta conversa (ou thread), com cancelar; e a que falhou, com o motivo. */
 function AgendadasDaConversa({
   ws,
   conversaId,
@@ -824,7 +808,6 @@ function AgendadasDaConversa({
   )
 }
 
-/** Baixa a conversa (ou thread): sem mensagem fica desligado com a dica; se o servidor falhar, diz numa linha. */
 function BaixarConversa({
   ws,
   conversaId,

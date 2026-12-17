@@ -3,7 +3,7 @@ import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { useEstado } from '../cliente/store'
 import { useIntervalo } from '../ganchos/tempo'
-import { Botao } from '../ui/base'
+import { Botao } from '../primitivas/base'
 import { contagem } from './parear'
 import { matrizQr } from './qr'
 

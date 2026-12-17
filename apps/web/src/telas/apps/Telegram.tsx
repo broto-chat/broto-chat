@@ -3,10 +3,10 @@ import { useCallback, useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao, Campo, quando } from '../../ui/base'
-import { Escolha } from '../../ui/Escolha'
-import { Icone } from '../../ui/Icone'
-import { opcaoAgente } from '../../ui/opcoes'
+import { Botao, Campo, quando } from '../../primitivas/base'
+import { Escolha } from '../../primitivas/Escolha'
+import { Icone } from '../../primitivas/Icone'
+import { opcaoAgente } from '../../primitivas/opcoes'
 
 /**
  * Telegram (ADR 0071): quem cuida do workspace liga um bot do @BotFather; cada pessoa liga o

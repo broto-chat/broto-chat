@@ -4,10 +4,10 @@ import { api, type OcupacaoServidor } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { avisa } from '../../ui/Avisos'
-import { Botao } from '../../ui/base'
-import { Modal } from '../../ui/Modal'
-import { CartaoSaude, LinhaSaude } from '../../ui/Saude'
+import { avisa } from '../../primitivas/Avisos'
+import { Botao } from '../../primitivas/base'
+import { Modal } from '../../primitivas/Modal'
+import { CartaoSaude, LinhaSaude } from '../../primitivas/Saude'
 
 const tamanho = (b: number) =>
   b >= 1024 ** 3

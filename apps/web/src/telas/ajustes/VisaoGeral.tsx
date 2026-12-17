@@ -4,9 +4,9 @@ import { api } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao, hora } from '../../ui/base'
-import { dinheiro } from '../../ui/Gente'
-import { Icone } from '../../ui/Icone'
+import { Botao, hora } from '../../primitivas/base'
+import { dinheiro } from '../../primitivas/Gente'
+import { Icone } from '../../primitivas/Icone'
 import { useAtualizacaoServidor } from '../servidor/Atualizacao'
 
 /** Um passo para deixar o workspace pronto, com onde fazer e se já está feito. */

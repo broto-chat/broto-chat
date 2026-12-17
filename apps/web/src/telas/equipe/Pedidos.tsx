@@ -2,12 +2,12 @@ import { DELEGACAO_ABERTA, type Delegacao } from '@broto/tipos'
 import { useMemo, useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
+import { CartaoDelegacao } from '../../comum/Delegacao'
 import { useAvisos } from '../../ganchos/avisos'
 import { useCarrega } from '../../ganchos/carga'
-import { Broto } from '../../ui/Broto'
-import { quando, Segmentado, Vazio } from '../../ui/base'
-import { CartaoDelegacao } from '../../ui/Delegacao'
-import { Escolha } from '../../ui/Escolha'
+import { Broto } from '../../primitivas/Broto'
+import { quando, Segmentado, Vazio } from '../../primitivas/base'
+import { Escolha } from '../../primitivas/Escolha'
 
 /**
  * Pedidos entre agentes: quem pediu o quê a quem, em que pé está e o que não voltou. Serve para

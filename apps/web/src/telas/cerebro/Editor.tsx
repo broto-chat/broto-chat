@@ -12,10 +12,10 @@ import {
 import { useRef, useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
-import { Botao, Campo, quando } from '../../ui/base'
-import { Escolha } from '../../ui/Escolha'
-import { Icone } from '../../ui/Icone'
-import { Texto } from '../../ui/Texto'
+import { Botao, Campo, quando } from '../../primitivas/base'
+import { Escolha } from '../../primitivas/Escolha'
+import { Icone } from '../../primitivas/Icone'
+import { Texto } from '../../primitivas/Texto'
 import { type Autor, Aviso, ESCRITA, Ponto, tokens } from './comum'
 
 export function Proposta({

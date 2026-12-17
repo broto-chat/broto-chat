@@ -1,5 +1,6 @@
 {
   "cliente-nao-importa-tela": {},
+  "comum-nao-importa-funcao": {},
   "dominio-nao-importa-index": {
     "packages/tipos/src/autonomia.ts": 1,
     "packages/tipos/src/caixa.ts": 1,
@@ -17,32 +18,6 @@
   "gancho-nao-importa-tela": {},
   "primitiva-nao-importa-cliente-nem-funcao": {},
   "principal-nao-importa-preload": {},
-  "ui-nao-importa-cliente": {
-    "apps/web/src/ui/AjudaNaTela.tsx": 2,
-    "apps/web/src/ui/BotaoDitar.tsx": 1,
-    "apps/web/src/ui/Broto.tsx": 1,
-    "apps/web/src/ui/CartaoAprovacao.tsx": 1,
-    "apps/web/src/ui/Chat.tsx": 2,
-    "apps/web/src/ui/Delegacao.tsx": 2,
-    "apps/web/src/ui/DetalheExecucao.tsx": 2,
-    "apps/web/src/ui/DiscoCheio.tsx": 1,
-    "apps/web/src/ui/ditadoAoVivo.ts": 1,
-    "apps/web/src/ui/ErroConta.tsx": 2,
-    "apps/web/src/ui/Gente.tsx": 1,
-    "apps/web/src/ui/Gestao.tsx": 2,
-    "apps/web/src/ui/gravaReuniao.ts": 2,
-    "apps/web/src/ui/Lista.tsx": 3,
-    "apps/web/src/ui/Modelo.tsx": 2,
-    "apps/web/src/ui/pecas.tsx": 3,
-    "apps/web/src/ui/PreviaLink.tsx": 2,
-    "apps/web/src/ui/Provas.tsx": 1,
-    "apps/web/src/ui/reuniaoNoApp.ts": 2,
-    "apps/web/src/ui/TelaAoVivo.tsx": 2,
-    "apps/web/src/ui/UsoDaTela.tsx": 2,
-    "apps/web/src/ui/Workspaces.tsx": 3
-  },
-  "ui-nao-importa-telas": {
-    "apps/web/src/ui/AjudaNaTela.tsx": 2,
-    "apps/web/src/ui/Chat.tsx": 1
-  }
+  "ui-nao-importa-cliente": {},
+  "ui-nao-importa-telas": {}
 }

@@ -1,8 +1,8 @@
 import type { ItemCaixa } from '@broto/tipos'
 import { useState } from 'react'
 import type { ItemResumo, ResumoDeVolta as Resumo } from '../cliente/api'
-import { quando } from '../ui/base'
-import { Icone } from '../ui/Icone'
+import { quando } from '../primitivas/base'
+import { Icone } from '../primitivas/Icone'
 
 /** Quantos itens cada grupo mostra antes de mandar para a Caixa. */
 const POR_GRUPO = 3

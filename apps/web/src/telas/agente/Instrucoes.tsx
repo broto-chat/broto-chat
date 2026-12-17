@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { Botao, Campo, quando } from '../../ui/base'
-import { Icone } from '../../ui/Icone'
+import { Botao, Campo, quando } from '../../primitivas/base'
+import { Icone } from '../../primitivas/Icone'
 import { Salvar, useSalva } from './comum'
 
 export function Instrucoes({ agente }: { agente: Ag }) {

@@ -1,8 +1,8 @@
 import { type CSSProperties, useRef, useState } from 'react'
 import { useEvento } from '../ganchos/evento'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { Segmentado } from '../ui/base'
-import { Icone } from '../ui/Icone'
+import { Segmentado } from '../primitivas/base'
+import { Icone } from '../primitivas/Icone'
 import { FUNDOS, type Fundo, fundoDe, lePrefs, mudaFundo, type PrefsFundo, temProprio } from './fundoConversa'
 
 const chave = (ws: string) => `broto:fundo:${ws}`

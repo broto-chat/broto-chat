@@ -4,22 +4,21 @@ import { useMemo, useState } from 'react'
 import { api, type MapaEquipe, type Membro, type UsoEquipe } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { useEstado } from '../../cliente/store'
+import { nomeDoModelo } from '../../comum/Modelo'
+import { conversaCom, estaTrabalhando, gerencio, juntaNomes, mudaEmLote, nomePessoa } from '../../comum/time'
 import { useCarrega } from '../../ganchos/carga'
-import { avisa, avisaErro } from '../../ui/Avisos'
-import { Broto } from '../../ui/Broto'
-import { Escolha } from '../../ui/Escolha'
-import { AvatarPessoa, dinheiro, MarcaSetor, NOME_CARGO } from '../../ui/Gente'
-import { Icone } from '../../ui/Icone'
-import { type ItemMenu, Menu } from '../../ui/Menu'
-import { Modal } from '../../ui/Modal'
-import { nomeDoModelo } from '../../ui/Modelo'
-import { CartaoComPonteiro } from '../CartaoComPonteiro'
-import { conversaCom, estaTrabalhando, gerencio, juntaNomes, mudaEmLote, nomePessoa } from './comum'
+import { avisa, avisaErro } from '../../primitivas/Avisos'
+import { Broto } from '../../primitivas/Broto'
+import { CartaoComPonteiro } from '../../primitivas/CartaoComPonteiro'
+import { Escolha } from '../../primitivas/Escolha'
+import { AvatarPessoa, dinheiro, MarcaSetor, NOME_CARGO } from '../../primitivas/Gente'
+import { Icone } from '../../primitivas/Icone'
+import { type ItemMenu, Menu } from '../../primitivas/Menu'
+import { Modal } from '../../primitivas/Modal'
 
 type Filtro = 'meus' | 'trabalhando' | 'esperando' | 'semDono'
 type Agrupa = 'setor' | 'responsavel' | 'nada'
 
-/** Os canais de cada agente, do mapa (o painel não traz quem está em cada canal). */
 export function useCanaisDosAgentes() {
   const ws = useEstado((e) => e.ws) as string
   const [mapa, setMapa] = useState<MapaEquipe | null>(null)
@@ -410,7 +409,6 @@ function LinhaAgente({
   )
 }
 
-/** A barra que aparece com agentes marcados: muda setor, responsável, IA ou pausa de uma vez. */
 function BarraLote({ agentes, limpa }: { agentes: Agente[]; limpa: () => void }) {
   const painel = useEstado((e) => e.painel)
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
@@ -521,7 +519,6 @@ function BarraLote({ agentes, limpa }: { agentes: Agente[]; limpa: () => void })
   )
 }
 
-/** Novo setor: nome, cor, quem cuida e, opcionalmente, os agentes que já entram nele. */
 export function NovoSetor({ agentes: iniciais = [], fecha }: { agentes?: Agente[]; fecha: () => void }) {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string
@@ -787,7 +784,6 @@ function ListaPessoas() {
   )
 }
 
-/** Barra do gasto do mês contra o limite: verde, amarela aos 80%, vermelha no limite. */
 export function BarraUso({ gasto, limite }: { gasto: number; limite: number | null }) {
   const pct = limite ? Math.min(1, gasto / limite) : 0
   const nivel = !limite ? 'livre' : pct >= 1 ? 'no-limite' : pct >= 0.8 ? 'perto' : 'ok'
@@ -814,7 +810,6 @@ export function BarraUso({ gasto, limite }: { gasto: number; limite: number | nu
   )
 }
 
-/** Os cargos do time de uma pessoa, marcando e desmarcando. */
 export function CargosDaPessoa({ membro, fecha }: { membro: Membro; fecha: () => void }) {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ContaIa } from '@broto/tipos'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Logo, temLogo } from '../../ui/Logo'
+import { Logo, temLogo } from '../../primitivas/Logo'
 import { detalheDaConta, mascaraEmail, SeloConta } from './contas'
 
 const conta = (o: Partial<ContaIa> = {}): ContaIa => ({

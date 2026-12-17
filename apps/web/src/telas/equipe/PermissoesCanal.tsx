@@ -9,12 +9,12 @@ import {
 import { useState } from 'react'
 import { api } from '../../cliente/api'
 import { useEstado } from '../../cliente/store'
-import { avisa, avisaErro } from '../../ui/Avisos'
-import { Escolha } from '../../ui/Escolha'
-import { AvatarPessoa, MarcaSetor, NOME_CARGO } from '../../ui/Gente'
-import { Icone } from '../../ui/Icone'
-import { Modal } from '../../ui/Modal'
-import { meuContexto } from './comum'
+import { meuContexto } from '../../comum/time'
+import { avisa, avisaErro } from '../../primitivas/Avisos'
+import { Escolha } from '../../primitivas/Escolha'
+import { AvatarPessoa, MarcaSetor, NOME_CARGO } from '../../primitivas/Gente'
+import { Icone } from '../../primitivas/Icone'
+import { Modal } from '../../primitivas/Modal'
 
 /** O canal pode isso para mim? (o servidor confere de novo) */
 export function usePodeNoCanal(conversa: Conversa | null | undefined, acao: AcaoCanal) {

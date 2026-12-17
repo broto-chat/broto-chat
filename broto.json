@@ -72,7 +72,7 @@
       "id": "controle-nativo",
       "padrao": "<select|type=\"(checkbox|radio|date|time|range|color)\"",
       "arquivos": ["apps/web/src/*.tsx"],
-      "mensagem": "Controle do navegador com a cara padrão. Use os componentes de apps/web/src/ui (Escolha, DataEscolha, HoraEscolha, Numero). Falta peça? Ela entra em ui/, nunca local na tela.",
+      "mensagem": "Controle do navegador com a cara padrão. Use os componentes de apps/web/src/primitivas (Escolha, DataEscolha, HoraEscolha, Numero). Falta peça? Ela entra em primitivas/, nunca local na tela.",
       "exemplos": {
         "casa": ["<select value={valor}>", "<input type=\"checkbox\" />", "<input type=\"date\" />"],
         "naoCasa": ["<Escolha valor={valor} />", "<input type=\"text\" />"]
@@ -270,7 +270,7 @@
         "packages/*.ts",
         "packages/*.tsx",
         ":!packages/mascote/*",
-        ":!apps/web/src/ui/Broto.tsx",
+        ":!apps/web/src/primitivas/Broto.tsx",
         ":!apps/mobile/src/ui/Broto.tsx",
         ":!*.test.ts",
         ":!*.test.tsx"

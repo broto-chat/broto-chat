@@ -1,5 +1,5 @@
 import { useEvento } from '../ganchos/evento'
-import { BotaoIcone } from '../ui/base'
+import { BotaoIcone } from '../primitivas/base'
 
 const LISTA: [string, string][] = [
   ['⌘ K', 'Buscar ou pedir a qualquer agente'],

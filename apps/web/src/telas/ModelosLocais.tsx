@@ -3,8 +3,8 @@ import { api, ErroApi } from '../cliente/api'
 import type { CapacidadeLocal, ModeloLocal, ResultadoModelosLocais } from '../cliente/respostas'
 import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { Botao } from '../ui/base'
-import { Icone } from '../ui/Icone'
+import { Botao } from '../primitivas/base'
+import { Icone } from '../primitivas/Icone'
 
 /** Onde os dados vêm: a rota real do servidor liga aqui sem mudar a tela. */
 export interface FonteModelosLocais {
