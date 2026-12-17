@@ -1,45 +1,28 @@
-/**
- * Ler código gastando pouco contexto: busca no conteúdo, busca por nome e leitura por
- * trecho, cada uma com limite e com o jeito de continuar quando corta. O mesmo código serve à
- * máquina do agente e à pasta dele no servidor.
- */
 import type { Dirent } from 'node:fs'
 import { open, readdir, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { pareceTexto } from './index'
 
-/** Pastas que a busca não desce: dependências, caches e saída de build. */
 const PASTAS_FORA = new Set(['node_modules', '__pycache__', 'dist', 'coverage', 'target', 'venv'])
-/** Arquivo com cara de chave, senha ou login: nunca entra numa busca. */
 const NOME_DE_SEGREDO =
   /^\.env|\.(pem|key|p12|pfx|keystore|jks)$|^id_(rsa|dsa|ecdsa|ed25519)|(^|[._-])(secrets?|segredos?|credentials?|credenciais)([._-]|$)/i
 
 export const LIMITES_CODIGO = {
-  /** resultados de uma busca no conteúdo */
   achados: 100,
   achadosMax: 200,
-  /** caminhos de uma busca por nome */
   caminhos: 200,
-  /** linhas de contexto em volta de cada achado */
   contexto: 5,
-  /** uma linha mostrada passa disto: aparece só o pedaço em volta do achado */
   linha: 300,
-  /** arquivo maior que isto fica fora da busca */
   arquivoBytes: 1024 * 1024,
-  /** quantos arquivos uma busca olha antes de parar */
   arquivos: 20_000,
-  /** quanto tempo uma busca roda antes de parar */
   ms: 10_000,
-  /** linhas de um trecho lido */
   trechoLinhas: 2_000,
 } as const
 
 export const nomeDeSegredo = (nome: string) => NOME_DE_SEGREDO.test(nome)
 
-/** Um glob vira até tantas alternativas com `{a,b}`; passou disto, o padrão é recusado. */
 const MAX_ALTERNATIVAS = 64
 
-/** Expande `{a,b}` (inclusive dentro de outro) nas alternativas que ele descreve. */
 function expandeChaves(glob: string): string[] {
   const abre = glob.indexOf('{')
   if (abre < 0) return [glob]
@@ -69,9 +52,7 @@ function expandeChaves(glob: string): string[] {
   return saida
 }
 
-/** Um nome contra um pedaço do glob, com `*`, `?` e `[abc]` (`[!abc]` nega). */
 function casaNome(padrao: string, nome: string): boolean {
-  // programação dinâmica: tempo proporcional a padrão × nome, nunca exponencial
   let atual = new Array<boolean>(nome.length + 1).fill(false)
   atual[0] = true
   for (let p = 0; p < padrao.length; p++) {
@@ -115,7 +96,6 @@ function casaNome(padrao: string, nome: string): boolean {
   return atual[nome.length] as boolean
 }
 
-/** Os segmentos de um caminho contra os do glob; `**` vale por zero ou mais pastas. */
 function casaSegmentos(glob: string[], caminho: string[]): boolean {
   const memo = new Map<number, boolean>()
   const casa = (g: number, c: number): boolean => {
@@ -132,10 +112,6 @@ function casaSegmentos(glob: string[], caminho: string[]): boolean {
   return casa(0, 0)
 }
 
-/**
- * Um glob como o do terminal: `*` e `?` dentro de um nome, `**` atravessa pastas, `{a,b}` e
- * `[abc]`. Sem `/`, vale para o nome em qualquer pasta (`*.ts`). Devolve quem confere um caminho.
- */
 export function casadorDeGlob(glob: string): (caminho: string) => boolean {
   if (glob.length > 300) throw new Error('padrão de nome longo demais')
   const alternativas = expandeChaves(glob).map((g) => {
@@ -149,17 +125,10 @@ export function casadorDeGlob(glob: string): (caminho: string) => boolean {
 }
 
 interface Caminhada {
-  /** caminhos relativos à pasta do agente, com `/` */
   arquivos: AsyncGenerator<{ rel: string; abs: string }>
-  /** por que parou antes de olhar tudo, se parou */
   parou: () => string | null
 }
 
-/**
- * Os arquivos debaixo de `inicio`, em ordem de nome. Não segue links (a pasta compartilhada só
- * entra quando é o próprio início) e pula ocultos e pastas de dependência, a não ser que o início
- * já esteja numa delas.
- */
 function caminha(pasta: string, inicio: string, ocultos: boolean): Caminhada {
   const comeco = Date.now()
   let vistos = 0
@@ -198,7 +167,6 @@ function caminha(pasta: string, inicio: string, ocultos: boolean): Caminhada {
   return { arquivos: todos(), parou: () => motivo }
 }
 
-/** O caminho visto do início da busca: é contra ele que o glob casa. */
 function relativoAoInicio(pasta: string, inicio: string) {
   const base = relative(pasta, inicio).split(sep).join('/')
   return (rel: string) => (base && rel.startsWith(`${base}/`) ? rel.slice(base.length + 1) : rel)
@@ -206,12 +174,9 @@ function relativoAoInicio(pasta: string, inicio: string) {
 
 export interface OpcoesBusca {
   padrao: string
-  /** o padrão é uma expressão regular (JavaScript) */
   regex?: boolean
-  /** só arquivos cujo nome casa com este glob, como `*.ts` */
   arquivos?: string
   ignorarMaiusculas?: boolean
-  /** linhas antes e depois de cada achado */
   contexto?: number
   max?: number
 }
@@ -226,9 +191,7 @@ export interface Achado {
 
 export interface ResultadoBusca {
   achados: Achado[]
-  /** havia mais achados que o máximo */
   cortado: boolean
-  /** por que a busca parou antes de olhar tudo */
   parou: string | null
 }
 
@@ -242,7 +205,6 @@ const corta = (linha: string, em: number) => {
 const inteiro = (v: number | undefined, padrao: number, max: number) =>
   Math.max(0, Math.min(Math.floor(Number.isFinite(v) ? (v as number) : padrao), max))
 
-/** Procura `padrao` nos arquivos debaixo de `inicio` (já resolvido dentro da pasta do agente). */
 export async function buscarNoCodigo(pasta: string, inicio: string, o: OpcoesBusca): Promise<ResultadoBusca> {
   if (!o.padrao) throw new Error('diga o que procurar')
   const procura = o.regex ? await procuraPorRegex(o.padrao, o.ignorarMaiusculas === true) : procuraPorTexto(o)
@@ -253,7 +215,6 @@ export async function buscarNoCodigo(pasta: string, inicio: string, o: OpcoesBus
   }
 }
 
-/** Onde, num arquivo já em linhas, o padrão aparece: `[linha, coluna]`, até `limite`. */
 type Acha = (linhas: string[], limite: number, caminho: string) => Promise<[number, number][]>
 
 function procuraPorTexto(o: OpcoesBusca): { acha: Acha; fecha: () => void } {
@@ -274,13 +235,8 @@ function procuraPorTexto(o: OpcoesBusca): { acha: Acha; fecha: () => void } {
   }
 }
 
-/** Quanto uma expressão regular pode levar num arquivo antes de ser parada. */
 export const REGEX_MS_POR_ARQUIVO = 2_000
 
-/**
- * A expressão regular vem do modelo e pode levar um tempo sem fim em certos textos. Ela roda num
- * worker à parte, parado quando passa do tempo, para nunca travar o processo dos agentes.
- */
 const CODIGO_DO_WORKER = `let re
 self.onmessage = (e) => {
   const d = e.data
@@ -388,7 +344,6 @@ export interface ResultadoAchar {
   parou: string | null
 }
 
-/** Os arquivos debaixo de `inicio` cujo caminho casa com o glob. */
 export async function acharArquivos(pasta: string, inicio: string, glob: string): Promise<ResultadoAchar> {
   if (!glob) throw new Error('diga o padrão do nome, como **/*.ts')
   const casa = casadorDeGlob(glob)
@@ -404,7 +359,6 @@ export async function acharArquivos(pasta: string, inicio: string, glob: string)
   return { caminhos, cortado: false, parou: c.parou() }
 }
 
-/** Os achados como o modelo lê: o arquivo uma vez, depois `linha: texto` (contexto com `-`). */
 export function mostraBusca(r: ResultadoBusca, padrao: string): string {
   if (!r.achados.length)
     return r.parou
@@ -449,10 +403,6 @@ export function mostraAchar(r: ResultadoAchar): string {
   return r.caminhos.join('\n') + fim
 }
 
-/**
- * Um trecho de um texto, por linhas, até `maxChars`. O arquivo inteiro que cabe volta como está;
- * um trecho diz quais linhas são e como ler as seguintes.
- */
 export function trecho(texto: string, maxChars: number, deLinha?: number, quantas?: number): string {
   const pediuTrecho = deLinha !== undefined || quantas !== undefined
   if (!pediuTrecho && texto.length <= maxChars) return texto

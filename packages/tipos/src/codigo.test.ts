@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   acharArquivos,
@@ -12,6 +11,7 @@ import {
   nomeDeSegredo,
   trecho,
 } from './codigo'
+import { pastaTemporaria } from './temporaria'
 
 let pasta = ''
 let comum = ''
@@ -22,7 +22,7 @@ const escreve = (caminho: string, conteudo: string | Buffer) => {
 }
 
 beforeAll(() => {
-  pasta = mkdtempSync(join(tmpdir(), 'codigo-'))
+  pasta = pastaTemporaria('codigo-')
   escreve('projeto/src/conta.ts', 'export function soma(a: number, b: number) {\n  return a + b\n}\n')
   escreve('projeto/src/conta.test.ts', "import { soma } from './conta'\ntest('soma', () => soma(1, 2))\n")
   escreve('projeto/src/ui/Botao.tsx', 'export const Botao = () => <button>Soma</button>\n')
@@ -33,7 +33,7 @@ beforeAll(() => {
   escreve('projeto/dist/conta.js', 'function soma(){}\n')
   escreve('projeto/.github/workflows/ci.yml', 'run: bun test # soma\n')
   escreve('projeto/logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0x73, 0x6f, 0x6d, 0x61]))
-  comum = mkdtempSync(join(tmpdir(), 'comum-'))
+  comum = pastaTemporaria('comum-')
   writeFileSync(join(comum, 'outro.ts'), 'soma()\n')
   symlinkSync(comum, join(pasta, 'compartilhada'), 'dir')
 })
