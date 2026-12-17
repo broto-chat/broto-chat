@@ -402,6 +402,10 @@ para `rotas/` com o tempo.
 - `rotas/gatilho.ts` (`/api/gatilho/:token`): o gatilho de rotina por webhook é público, protegido
   pelo segredo do endereço. Quem reenvia a mesma entrega (GitHub, Stripe, filas) manda o mesmo id,
   e a rotina roda uma vez só.
+- `rotas/v1.ts` (`/api/v1/*`, ADR 0057): apps de fora escrevem nos canais com o próprio token, até
+  60 mensagens por minuto por integração, para um robô não inundar o canal. Falha conta para o
+  limite por IP (o mesmo de `/api/gatilho`), para tentar tokens não compensar. Quem foi marcado com
+  @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa.
 
 ## Consequências
 

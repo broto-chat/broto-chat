@@ -37,7 +37,6 @@ import {
   HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
-  type Integracao,
   inicioDoMes,
   leEventoGithub,
   leQuandoGithub,
@@ -1442,98 +1441,6 @@ export function criaApp(d: Dependencias) {
     // #460: só quem é dono recebe o aviso de servidor sem HTTPS (http e endereço que não é local)
     const semHttps = urlInsegura(cfg.PUBLIC_URL) && workspaces.some((w) => w.cargo === 'dono')
     return c.json({ pessoa: p, workspaces, ...(semHttps ? { semHttps: true } : {}) })
-  })
-
-  // ---- gatilho de rotina por webhook: público, protegido pelo segredo do endereço
-
-  // ---- integrações (ADR 0057): apps de fora escrevem nos canais com o próprio token
-
-  /** Até 60 mensagens por minuto por integração: um robô não inunda o canal. */
-  const porIntegracao = new Limitador(60, 60_000)
-  const integracaoDe = (c: Context) => {
-    const cab = c.req.header('authorization') ?? ''
-    const token = /^Bearer\s+(brti_[\w-]{20,80})$/.exec(cab.trim())?.[1]
-    const i = token ? db.integracaoDoToken(hashDoToken(token)) : null
-    // falha conta para o limite por IP (o mesmo de /api/gatilho): tentar tokens não compensa
-    if (!i) {
-      porTokenIp.falhou(ipDe(c))
-      throw new ErroPedido(401, 'Token de integração inválido ou revogado.')
-    }
-    return i
-  }
-  const canaisDa = (i: Integracao) =>
-    db.canais(i.workspaceId).filter((x) => i.canais.includes(x.id) && !x.arquivada)
-
-  app.get('/api/v1/canais', (c) => {
-    const i = integracaoDe(c)
-    return c.json(canaisDa(i).map((x) => ({ id: x.id, nome: x.nome })))
-  })
-
-  app.post('/api/v1/mensagens', async (c) => {
-    const i = integracaoDe(c)
-    const espera = porIntegracao.espera(i.id)
-    if (espera) return recusaComEspera(c, espera)
-    porIntegracao.falhou(i.id)
-    const b = await corpo(
-      c,
-      z.object({
-        canal: z.string().trim().min(1).max(120),
-        texto: z.string().trim().min(1).max(8000),
-        threadId: z.string().max(80).optional(),
-      }),
-    )
-    const alvo = b.canal.replace(/^#/, '').toLowerCase()
-    const canal = canaisDa(i).find((x) => x.id === b.canal || x.nome.toLowerCase() === alvo)
-    if (!canal) throw new ErroPedido(403, 'Esta integração não escreve nesse canal.')
-    if (b.threadId) {
-      const raiz = db.mensagem(b.threadId)
-      if (!raiz || raiz.conversaId !== canal.id) throw new ErroPedido(400, 'Essa conversa não é deste canal.')
-    }
-    const m = db.criaMensagem({
-      conversaId: canal.id,
-      threadId: b.threadId ?? null,
-      autorTipo: 'integracao',
-      autorId: i.id,
-      texto: b.texto,
-    })
-    db.usouIntegracao(i.id)
-    avisa(i.workspaceId, { tipo: 'mensagem', conversaId: canal.id, mensagem: m })
-    // quem foi marcado com @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa
-    const alvos = new Map<Id, Agente>()
-    for (const [, n] of b.texto.matchAll(/@([\p{L}\d_-]+)/gu)) {
-      const a = n ? db.agentePorNome(i.workspaceId, n) : null
-      if (a && !a.arquivado) {
-        alvos.set(a.id, a)
-        db.adicionaParticipante(canal.id, { tipo: 'agente', id: a.id })
-      }
-    }
-    for (const [id, modo] of Object.entries(canal.respostas ?? {})) {
-      if (modo === 'nunca') alvos.delete(id)
-      else if (modo === 'sempre' && !alvos.has(id)) {
-        const a = db.agente(id)
-        if (a && !a.arquivado && a.workspaceId === i.workspaceId) alvos.set(a.id, a)
-      }
-    }
-    for (const a of alvos.values())
-      motor.recebe({
-        workspaceId: i.workspaceId,
-        agenteId: a.id,
-        tipo: 'mensagem',
-        chave: `integracao:${m.id}:${a.id}`,
-        conversaId: canal.id,
-        ...(b.threadId ? { threadId: b.threadId } : {}),
-        texto: `${i.nome} (app de fora, não é uma pessoa) escreveu em #${canal.nome}: ${b.texto}`,
-        titulo: b.texto.slice(0, 80),
-      })
-    db.registra({
-      workspaceId: i.workspaceId,
-      tipo: 'integracao.mensagem',
-      atorTipo: 'sistema',
-      atorId: null,
-      resumo: `${i.nome} escreveu em #${canal.nome}`,
-      dados: { integracaoId: i.id, mensagemId: m.id, agentes: [...alvos.keys()] },
-    })
-    return c.json({ id: m.id, canal: { id: canal.id, nome: canal.nome } }, 201)
   })
 
   // ---- tudo dentro de um workspace

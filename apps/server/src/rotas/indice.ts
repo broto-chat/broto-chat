@@ -38,6 +38,7 @@ import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
 import { rotas as time } from './time'
 import { rotas as uso } from './uso'
+import { rotas as v1 } from './v1'
 import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
 import { rotas as workspace } from './workspace'
@@ -83,6 +84,7 @@ export const AREAS = [
   telegram,
   time,
   uso,
+  v1,
   voz,
   wiki,
   workspace,
