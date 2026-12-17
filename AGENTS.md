@@ -66,3 +66,4 @@ PRs do Dependabot (`.github/dependabot.yml`): toda segunda, um PR agrupado com a
 - `docs/como-testar.md`: do teste automático ao app de computador.
 - `docs/adr/`: o porquê de cada decisão.
 - `docs/pesquisa/`: concorrentes e agentes sempre ligados.
+- `docs/conectores.md`: antes de pôr ou mudar um app do catálogo.
