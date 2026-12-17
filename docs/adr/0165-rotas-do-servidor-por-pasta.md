@@ -169,6 +169,8 @@ para `rotas/` com o tempo.
   segredos.
 - `rotas/convites.ts` (`/api/convite/*` e `/convites`): o link do convite é público e mostra de
   quem é; aceitar pede conta. O limite por IP de `/api/convite/*` continua global, em `app.ts`.
+- `rotas/pessoas.ts` (`/pessoas` e `/membros`): sair do time é sempre possível; tirar outra pessoa
+  é para donos e admins.
 
 ## Consequências
 
