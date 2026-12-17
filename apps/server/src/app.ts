@@ -2131,6 +2131,7 @@ export function criaApp(d: Dependencias) {
     travaDeDisco,
     agendaGoogle: d.agendaGoogle,
     seguro,
+    ipDe,
     ...permissoesDoPedido,
   })
 
