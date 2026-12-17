@@ -86,7 +86,6 @@ const IDIOMA_RESPOSTA: Record<Idioma, string> = {
 import { proxima } from '@broto/tipos/cron'
 import { type Apps, appOficial } from './apps'
 import {
-  BUSCAR_FERRAMENTAS,
   busca,
   definicaoBusca,
   LIMITE_PADRAO,
@@ -95,6 +94,7 @@ import {
   semReferenciasOrfas,
   separa,
   textoDaBusca,
+  textoDoIndice,
 } from './buscaFerramentas'
 import { type OpcoesContas, provedorComContas } from './contas'
 import { envelope, REGRA_ENVELOPE } from './conteudoDeFora'
@@ -156,6 +156,7 @@ import {
   SISTEMA_RESUMO,
 } from './memoria'
 import { EmbeddingsOllama, enderecoLocal, MemoriaVetorial, MODELO_EMBEDDING_PADRAO } from './memoriaVetorial'
+import { comIndice, type PonteDaExecucao, ponteSobDemanda } from './ponteSobDemanda'
 import { anthropic } from './provedores/anthropic'
 import { claudeCode } from './provedores/claudeCode'
 import { demo } from './provedores/demo'
@@ -381,16 +382,6 @@ const TEMPORARIO =
   /\b(429|500|502|503|504|529)\b|rate.?limit|overload|timed? ?out|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|socket hang up|temporar|unavailable|indispon/i
 const MAX_PROFUNDIDADE = 4
 const MAX_ABERTAS = 6
-
-/** As ferramentas de uma execução abertas pela ponte MCP (para o Claude Code). */
-export interface PonteDaExecucao {
-  execucaoId: Id
-  ferramentas: { nome: string; descricao: string; parametros: Record<string, unknown> }[]
-  chama: (
-    nome: string,
-    argumentos: Record<string, unknown>,
-  ) => Promise<{ texto: string; imagem?: string; erro?: boolean }>
-}
 
 /** A decisão não vale (ex.: ação que não volta aprovada sem segurar). */
 export class ErroDecisao extends Error {}
@@ -1782,6 +1773,8 @@ export class Motor {
     // a busca só olha este kit, já filtrado pelo acesso: o que o agente não pode usar nunca aparece
     const { carregadas, adiadas } = separa(kit, this.o.limiteFerramentas ?? LIMITE_PADRAO)
     const adiados = new Set(adiadas.map((f) => f.nome))
+    const indiceDosApps = adiadas.length ? textoDoIndice(this.o.apps?.indicePara?.(acessoDaVez) ?? []) : ''
+    let pelaPonte = false
     // o que cada busca liberou, por chamada: vai para o passo dela (#648)
     const buscas = new Map<string, NonNullable<Passo['busca']>>()
     if (adiadas.length && !passos.some((p) => p.kit)) {
@@ -1819,7 +1812,11 @@ export class Motor {
                 g.startsWith('app:') ? (db.conexao(g.slice(4))?.nome ?? g.slice(4)) : g,
               ),
             )
-          return { texto: textoDaBusca(achadas), referencias: achadas.map((f) => f.nome) }
+          const comoDaPonte = {
+            porDespachante: pelaPonte,
+            usoDoApp: (g: string) => this.o.apps?.usoDoApp?.(g),
+          }
+          return { texto: textoDaBusca(achadas, comoDaPonte), referencias: achadas.map((f) => f.nome) }
         },
       })
     }
@@ -2048,12 +2045,11 @@ export class Motor {
       const nativasDoCli = (f: Ferramenta) => !naMaquina && f.grupo === 'arquivos'
       if (cerebro.provedor === 'claude-code' && this.o.enderecoPonte) {
         tokenPonte = randomBytes(24).toString('base64url')
-        this.pontes.set(tokenPonte, {
+        pelaPonte = true
+        const daPonte = ponteSobDemanda({
           execucaoId: e.id,
-          // a lista da ponte segue inteira por enquanto (#551); a busca não faz sentido lá
-          ferramentas: kit
-            .filter((f) => !nativasDoCli(f) && f.nome !== BUSCAR_FERRAMENTAS)
-            .map(({ nome, descricao, parametros }) => ({ nome, descricao, parametros })),
+          kit: kit.filter((f) => !nativasDoCli(f)),
+          adiados,
           chama: async (nome, argumentos) => {
             const f = acha(nome)
             if (!f || nativasDoCli(f)) return { texto: `Você não tem a ferramenta ${nome}.`, erro: true }
@@ -2116,6 +2112,7 @@ export class Motor {
             }
           },
         })
+        this.pontes.set(tokenPonte, daPonte)
       }
       const ponte =
         tokenPonte && this.o.enderecoPonte
@@ -2138,7 +2135,7 @@ export class Motor {
             sinal,
             (s) =>
               provedor.responde({
-                sistema: this.sistema(agente, ws),
+                sistema: comIndice(this.sistema(agente, ws), indiceDosApps),
                 turnos: aliviaImagens(semReferenciasOrfas(historico, nomesDoKit)),
                 ferramentas: ferramentasDaVolta(),
                 modelo: cerebro.modelo,

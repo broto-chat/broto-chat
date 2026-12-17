@@ -147,3 +147,37 @@ describe('limite semanal do Claude Code', () => {
     expect(voltaPorExtenso('sem hora nenhuma', agora)).toBeUndefined()
   })
 })
+
+describe('pedido grande demais', () => {
+  const saida = JSON.stringify({
+    duration_api_ms: 0,
+    stop_reason: 'stop_sequence',
+    usage: { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } },
+    is_error: true,
+    result:
+      'Prompt is too long · the request is ~1258408 tokens (limit 1000000) but this conversation is only ~18688 tokens',
+  })
+
+  test('vira um código próprio, com mensagem que diz o que fazer', () => {
+    const e = classificaSaidaDeCli('Claude Code', 1, saida, '')
+    expect(e.codigo).toBe('pedido_grande_demais')
+    expect(e.message).toContain('ferramentas demais')
+    expect(e.message).not.toContain('1258408')
+  })
+
+  test('o motivo vem antes do JSON, para sobreviver a um corte de 500 caracteres', () => {
+    const e = classificaSaidaDeCli('Claude Code', 1, saida, '')
+    expect(e.bruto.slice(0, 500)).toContain('Prompt is too long')
+  })
+
+  test('lê a lista errors do Claude Code', () => {
+    const e = classificaSaidaDeCli(
+      'Claude Code',
+      1,
+      JSON.stringify({ errors: [{ message: 'Invalid API key' }] }),
+      '',
+    )
+    expect(e.codigo).toBe('conta_desconectada')
+    expect(e.bruto.slice(0, 200)).toContain('Invalid API key')
+  })
+})

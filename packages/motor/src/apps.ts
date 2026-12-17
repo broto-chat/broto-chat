@@ -415,6 +415,25 @@ export class Apps {
    * Anotação do servidor nunca libera nem baixa o risco (ADR 0047): "ler" só libera o que a pessoa
    * marcou como só leitura, e a marcação cai se a definição mudou.
    */
+  indicePara(agente: Agente): string[] {
+    const linhas: string[] = []
+    for (const c of this.o.db.conexoes(agente.workspaceId)) {
+      if (c.estado !== 'ligada') continue
+      if ((agente.acessos[chaveApp(c.id)] ?? 'nenhum') === 'nenhum') continue
+      const guia = CATALOGO_APPS.find((x) => x.id === c.app)?.guia
+      const n = c.ferramentas.length
+      linhas.push(`- ${c.nome}${guia ? `: ${guia.indice}` : ''} (${n} ferramenta${n === 1 ? '' : 's'})`)
+    }
+    return linhas
+  }
+
+  usoDoApp(grupo: string): string | undefined {
+    if (!grupo.startsWith('app:')) return undefined
+    const c = this.o.db.conexao(grupo.slice(4))
+    const guia = c && CATALOGO_APPS.find((x) => x.id === c.app)?.guia
+    return guia ? `${c.nome}: ${guia.uso}` : undefined
+  }
+
   ferramentasPara(agente: Agente): Ferramenta[] {
     const saida: Ferramenta[] = []
     for (const c of this.o.db.conexoes(agente.workspaceId)) {
