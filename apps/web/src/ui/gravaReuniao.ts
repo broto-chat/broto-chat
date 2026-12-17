@@ -144,15 +144,35 @@ async function liga(quem: LadoDaFala, stream: MediaStream) {
 async function abreSomDaChamada(): Promise<{ stream: MediaStream | null; situacao: SituacaoFonte }> {
   if (!navigator.mediaDevices?.getDisplayMedia) return { stream: null, situacao: 'desligado' }
   try {
-    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-    const audio = s.getAudioTracks()
-    // o vídeo só veio porque o navegador exige; sem ele, sobra o áudio
-    for (const v of s.getVideoTracks()) v.stop()
-    if (!audio.length) return { stream: null, situacao: 'sem-som' }
-    return { stream: new MediaStream(audio), situacao: 'ouvindo' }
+    // o vídeo só vem porque o Chromium exige; pequeno e a 1 quadro por segundo
+    const s = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 1, width: 320, height: 180 },
+      audio: true,
+    })
+    return situacaoDoSom(s, noAppDoComputador())
   } catch {
     return { stream: null, situacao: 'recusado' }
   }
+}
+
+/**
+ * O que veio do pedido do som da chamada. No Mac sem a permissão de áudio do sistema, a faixa
+ * chega já encerrada e sem erro nenhum: isso é falta de permissão, não "ouvindo". O vídeo fica
+ * vivo e desligado até o fim: em alguns Macs o áudio e o vídeo saem da mesma captura, e parar
+ * o vídeo cala o áudio.
+ */
+export function situacaoDoSom(
+  s: MediaStream,
+  noApp: boolean,
+): { stream: MediaStream | null; situacao: SituacaoFonte } {
+  const audio = s.getAudioTracks().filter((t) => t.readyState !== 'ended')
+  const video = s.getVideoTracks()
+  if (!audio.length) {
+    for (const t of s.getTracks()) t.stop()
+    return { stream: null, situacao: noApp ? 'recusado' : 'sem-som' }
+  }
+  for (const v of video) v.enabled = false
+  return { stream: new MediaStream([...audio, ...video]), situacao: 'ouvindo' }
 }
 
 /** Começa uma reunião: cria no servidor, abre o microfone e o som da chamada. */
