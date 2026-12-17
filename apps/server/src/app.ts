@@ -20,7 +20,6 @@ import {
   caminhoDoAnexo,
   dentro,
   descobreRuntimes,
-  descreve,
   type ErroDeConta,
   ErroDecisao,
   ErroHabilidade,
@@ -40,7 +39,6 @@ import {
 } from '@broto/motor'
 import {
   type Agente,
-  type AjustesSso,
   type Aprovacao,
   type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
@@ -51,8 +49,6 @@ import {
   CATALOGO_APPS,
   type CabecalhoConexao,
   type CargoTime,
-  type CategoriaAcao,
-  CHAPEUS_BROTO,
   CORES_BROTO,
   type Conexao,
   type ContaIa,
@@ -70,12 +66,10 @@ import {
   DIAS_DO_AUDIO_DA_REUNIAO,
   deSkillMd,
   descreveErro,
-  descreveQuandoGithub,
   destinoDoPedido,
   EMOJIS_DE_REACAO,
   type EventoAgenda,
   type EventoGithub,
-  EXPRESSOES_BROTO,
   type Execucao,
   expressaoAutomatica,
   filtraPassos,
@@ -122,7 +116,6 @@ import {
   type Setor,
   type SituacaoAgenda,
   type SituacaoVoz,
-  SSO_PADRAO,
   simboloDeWorkspaceValido,
   somaUsoPorPessoa,
   TENTATIVAS_DO_TRECHO,
@@ -180,6 +173,19 @@ import { Central } from './eventos'
 import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
 import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
+import {
+  comDescricao,
+  esquemaAgente,
+  esquemaPolitica,
+  esquemaPoliticaWs,
+  esquemaSso,
+  nome,
+  semSegredo,
+  ssoPublico,
+  tokenDeGatilho,
+  validaModeloReserva,
+  validaSomenteLocal,
+} from './http/esquemas'
 import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
@@ -303,189 +309,10 @@ const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
 
-const nome = z.string().trim().min(1).max(80)
-
-/** Rotina como a tela vê: sem o segredo do endereço (ele só vai em `url`, uma vez). */
-const semSegredo = (r: Rotina) => ({ ...r, token: null })
-
-const comDescricao = <T extends { quando: string; gatilho?: string }>(r: T) => ({
-  ...r,
-  descricao:
-    r.gatilho === 'webhook'
-      ? 'quando chamarem o endereço'
-      : r.gatilho === 'github'
-        ? descreveQuandoGithub(r.quando)
-        : r.quando === 'uma vez'
-          ? 'uma vez'
-          : descreve(r.quando),
-})
-
-/** Segredo do endereço de um webhook: 24 bytes aleatórios em base64url. */
-const tokenDeGatilho = () => Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url')
-const MODO = z.enum(['tudo', 'escrita', 'arriscado', 'automatico', 'autonomo'])
-const esquemaPolitica = z.object({
-  modo: MODO.nullable(),
-  regras: z
-    .array(
-      z.object({
-        alvo: z
-          .string()
-          .max(140)
-          .regex(/^(cat:[a-z]+|ferramenta:[\w.:-]+)$/) as z.ZodType<
-          `cat:${CategoriaAcao}` | `ferramenta:${string}`
-        >,
-        decisao: z.enum(['permitir', 'perguntar', 'negar']),
-      }),
-    )
-    .max(100),
-  temporario: z.object({ modo: MODO, ate: z.number().int().positive() }).nullable(),
-})
-const esquemaPoliticaWs = esquemaPolitica.extend({
-  modo: MODO,
-  teto: MODO,
-  expiraEm: z
-    .number()
-    .int()
-    .min(5)
-    .max(60 * 24 * 30)
-    .nullable(),
-  verificador: z.enum(['regras', 'modelo']).optional(),
-})
-
-const esquemaSso = z.object({
-  ativo: z.boolean(),
-  emissor: z.union([z.literal(''), z.url().max(300)]),
-  clienteId: z.string().trim().max(300),
-  dominios: z
-    .array(
-      z
-        .string()
-        .trim()
-        .toLowerCase()
-        .regex(/^[a-z0-9.-]+\.[a-z]{2,}$/),
-    )
-    .max(20),
-  exigir: z.boolean(),
-  provisionar: z.boolean(),
-  cargoPadrao: z.enum(['admin', 'membro']),
-  grupos: z
-    .array(
-      z.object({
-        grupo: z.string().trim().min(1).max(200),
-        cargoTimeId: z.string().nullable(),
-        setorId: z.string().nullable(),
-      }),
-    )
-    .max(100),
-  protocolo: z.enum(['oidc', 'saml']).default('oidc'),
-  saml: z
-    .object({
-      entrada: z.union([z.literal(''), z.url().max(500)]),
-      emissor: z.string().trim().max(300),
-      certificado: z.string().trim().max(10_000),
-    })
-    .default({ entrada: '', emissor: '', certificado: '' }),
-  scim: z.boolean().default(false),
-})
-
-/** O que de SSO aparece no painel: quem não cuida dos ajustes vê só se está ligado. */
-function ssoPublico(s: AjustesSso, perms: Set<Permissao>): AjustesSso {
-  if (perms.has('workspace.ajustes')) return s
-  return { ...SSO_PADRAO, ativo: s.ativo, dominios: s.dominios, exigir: s.exigir, protocolo: s.protocolo }
-}
-
-const esquemaAgente = z.object({
-  nome,
-  funcao: z.string().trim().max(120).default(''),
-  cor: z.enum(CORES_BROTO).default('ouro'),
-  expressao: z.enum(EXPRESSOES_BROTO).optional(),
-  chapeu: z.enum(CHAPEUS_BROTO).optional(),
-  instrucoes: z.string().max(40_000).default(''),
-  provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']).default('demo'),
-  modelo: z.string().trim().min(1).max(120).default('demo'),
-  esforco: z.enum(['baixo', 'medio', 'alto']).default('medio'),
-  acessos: z.record(z.string(), z.enum(['nenhum', 'ler', 'escrever'])).optional(),
-  reserva: z
-    .object({
-      provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
-      modelo: z.string().trim().min(1).max(120),
-    })
-    .nullable()
-    .optional(),
-  maquinaId: z.string().nullable().optional(),
-  setorId: z.string().nullable().optional(),
-  respondeA: z.string().nullable().optional(),
-  responsavelId: z.string().nullable().optional(),
-  quemFala: z
-    .object({
-      todos: z.boolean(),
-      cargos: z.array(z.string().max(60)).max(100),
-      pessoas: z.array(z.string().max(60)).max(500),
-    })
-    .optional(),
-  pausado: z.boolean().optional(),
-  modeloReserva: z
-    .array(
-      z.object({
-        provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
-        modelo: z.string().trim().min(1).max(120),
-        contaId: z.string().max(80).nullable().optional(),
-      }),
-    )
-    .max(3)
-    .optional(),
-  politicaTroca: z.enum(['perguntar', 'automatico', 'nunca']).optional(),
-  /** conta de IA fixa (ADR 0029); null volta para automática */
-  contaIaId: z.string().max(80).nullable().optional(),
-  somenteLocal: z.boolean().optional(),
-  limiteMensal: z.number().positive().max(1_000_000).nullable().optional(),
-  limiteExecucoes: z.number().int().positive().max(10_000_000).nullable().optional(),
-  sitesLiberados: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .max(253)
-        .regex(/^(\*\.)?[a-z0-9.-]+$/i, 'use só o domínio, como github.com'),
-    )
-    .max(200)
-    .nullable()
-    .optional(),
-})
-
 /**
  * O servidor do broto.chat: API em /api, tempo real em /api/w/:ws/eventos (SSE) e, em
  * produção, o front compilado. Um processo só.
  */
-const PROVEDORES_LOCAIS = ['ollama', 'demo']
-/** Agente "somente local" nunca usa a nuvem: nem como cérebro nem como reserva. */
-function validaSomenteLocal(
-  provedor: string,
-  reserva: { provedor: string } | null | undefined,
-  modeloReserva: { provedor: string }[] = [],
-) {
-  if (
-    !PROVEDORES_LOCAIS.includes(provedor) ||
-    (reserva && !PROVEDORES_LOCAIS.includes(reserva.provedor)) ||
-    modeloReserva.some((m) => !PROVEDORES_LOCAIS.includes(m.provedor))
-  ) {
-    throw new ErroPedido(400, 'Agente somente local só pode usar provedor local, também na reserva.')
-  }
-}
-
-/** Reservas em ordem de tentativa: sem repetir o mesmo modelo na mesma conta. */
-function validaModeloReserva(
-  lista: { provedor: string; modelo: string; contaId?: string | null }[] | undefined,
-) {
-  const vistos = new Set<string>()
-  for (const m of lista ?? []) {
-    const k = `${m.contaId ?? ''}|${m.provedor}|${m.modelo}`
-    if (vistos.has(k)) throw new ErroPedido(400, 'Reserva repetida: cada modelo entra uma vez só.')
-    vistos.add(k)
-  }
-}
-
 export function criaApp(d: Dependencias) {
   const { config: cfg, db, cifra } = d
   const central = new Central()

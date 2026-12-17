@@ -107,6 +107,12 @@ comentário:
   workspace que o cofre de chaves aceita. Sem `VOZ_*`, a transcrição das mensagens de voz usa a
   conta OpenAI ou Groq (ADR 0077); sem `BRAVE_API_KEY` nem `SEARXNG_URL`, a busca na web dos
   agentes vai pelo DuckDuckGo (ADR 0074). As chaves decifradas ficam só em memória.
+- `http/esquemas.ts`: os esquemas e validações que mais de uma área usa (agente, política, SSO,
+  rotina). A rotina como a tela vê vai sem o segredo do endereço, que só sai em `url`, uma vez; o
+  segredo de um webhook são 24 bytes aleatórios em base64url. Do SSO, quem não cuida dos ajustes vê
+  só se está ligado. `contaIaId` null no agente volta para a conta automática (ADR 0029). Agente
+  "somente local" nunca usa a nuvem, nem como cérebro nem como reserva. As reservas vão em ordem
+  de tentativa, sem repetir o mesmo modelo na mesma conta.
 
 ### Como o registro acha os arquivos
 
