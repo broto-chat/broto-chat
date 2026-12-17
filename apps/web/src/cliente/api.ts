@@ -36,6 +36,7 @@ import type {
   ModeloVozLocal,
   MotorVoz,
   Mudanca,
+  MudancaDaNota,
   OrdemRegistrada,
   PacoteDeTime,
   PaginaWiki,
@@ -926,18 +927,8 @@ export const api = {
     ws: string,
     d: { titulo: string; corpo: string } & Partial<Pick<PaginaWiki, 'tipo' | 'resumo' | 'tags' | 'setorId'>>,
   ) => pede<PaginaWiki>('POST', w(ws, '/wiki'), d),
-  mudaPagina: (
-    ws: string,
-    id: string,
-    d: Partial<
-      Pick<
-        PaginaWiki,
-        'titulo' | 'corpo' | 'slug' | 'fixada' | 'sempre' | 'tipo' | 'resumo' | 'tags' | 'setorId'
-      > & {
-        estado: 'ativa' | 'arquivada'
-      }
-    >,
-  ) => pede<PaginaWiki>('PATCH', w(ws, `/wiki/${id}`), d),
+  mudaPagina: (ws: string, id: string, d: MudancaDaNota) =>
+    pede<PaginaWiki>('PATCH', w(ws, `/wiki/${id}`), d),
   buscaCerebro: (ws: string, q: string, tipo?: string) =>
     pede<{ id: string; trecho: string }[]>(
       'GET',
