@@ -7,6 +7,7 @@ import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Log, RegistroErros } from '../observabilidade'
 import type { VozLocal } from '../vozLocal'
+import type { PonteTelegram } from '../telegram'
 import type { Vars } from './pedido'
 import type { criaPermissoes } from './permissoes'
 
@@ -31,6 +32,7 @@ export interface Contexto extends Permissoes {
   carregaChaves: (ws: Id) => Promise<void>
   ambiente: Record<string, string | undefined>
   voz: { local: VozLocal; situacao: (ws: Workspace) => SituacaoVoz }
+  telegram: PonteTelegram
 }
 
 export type Area = (ctx: Contexto) => void

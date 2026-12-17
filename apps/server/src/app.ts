@@ -7743,6 +7743,7 @@ export function criaApp(d: Dependencias) {
     carregaChaves,
     ambiente,
     voz: { local: vozLocal, situacao: situacaoVoz },
+    telegram,
     ...permissoesDoPedido,
   })
 
