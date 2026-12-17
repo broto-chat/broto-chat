@@ -4081,6 +4081,7 @@ export function criaApp(d: Dependencias) {
       transcreve,
       motor: ws.ajustes.voz ?? null,
       usando: m && transcreve ? m.descricao : null,
+      local: transcreve && m?.tipo === 'local',
       localDisponivel: vozLocal.disponivel,
       locais: vozLocal.modelos.map((id) => ({ id, situacao: vozLocal.situacao(id) })),
       chaveGuardada: Boolean(chaves.get(`${ws.id}:VOZ_API_KEY`)),

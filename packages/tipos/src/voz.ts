@@ -140,6 +140,8 @@ export interface SituacaoVoz {
   motor: MotorVoz | null
   /** em texto, o que transcreve de fato (ex. "Parakeet TDT v3, neste servidor") */
   usando: string | null
+  /** se quem transcreve roda neste servidor: aí o ditado ao vivo mostra também o texto provisório */
+  local: boolean
   /** se este servidor consegue rodar modelos locais (o pacote nativo carregou) */
   localDisponivel: boolean
   locais: { id: ModeloVozLocal; situacao: EstadoModeloVoz }[]

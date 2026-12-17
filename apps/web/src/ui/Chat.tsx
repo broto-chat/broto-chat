@@ -4,7 +4,6 @@ import {
   type Aprovacao,
   EMOJIS_DE_REACAO,
   type Execucao,
-  LIMITE_DITADO_MS,
   type Mensagem as Msg,
   type Parte,
   type Passo,
@@ -18,12 +17,12 @@ import { recarrega, useEstado } from '../store'
 import { aprovo, cuidaDe } from '../telas/equipe/comum'
 import { FormAjudaTela } from './AjudaNaTela'
 import { BotaoAprovar, type ComoAprovou } from './BotaoAprovar'
-import { motivoSemVoz, ouve, SEM_SOM } from './BotaoDitar'
+import { ouve, useDitadoNoCampo } from './BotaoDitar'
 import { acorda, Broto, reage } from './Broto'
 import { hora, iniciais } from './base'
 import { CartaoAprovacao, lembraPendente } from './CartaoAprovacao'
 import { CartaoDelegacao } from './Delegacao'
-import { insereDitado } from './ditado'
+import { SEM_SOM } from './ditadoAoVivo'
 import { ErroConta } from './ErroConta'
 import { DataEscolha, diaIso, Escolha } from './Escolha'
 import { CartaoProposta } from './Gestao'
@@ -861,57 +860,16 @@ export function CampoMensagem({
   // a fala vira texto: o microfone dita no campo; a mensagem de voz, com o áudio, fica no +
   const ws = useEstado((e) => e.ws)
   const gravador = useGravador()
-  const [gravandoPara, setGravandoPara] = useState<'ditado' | 'voz'>('ditado')
-  const [transcrevendo, setTranscrevendo] = useState(false)
-  // onde o cursor estava ao começar a ditar: o texto entra ali
-  const selecao = useRef<[number, number] | null>(null)
-  const grava = async (para: 'ditado' | 'voz') => {
+  // o ditado escreve no campo enquanto a pessoa fala, onde estava o cursor
+  const ditado = useDitadoNoCampo({ campo: ref, texto, muda: setTexto, aoErro: setErro })
+  const dita = () => {
+    setErro('')
+    if (ws) void ditado.comeca(ws)
+  }
+  const gravaVoz = async () => {
     setErro('')
     if (!ws) return
-    if (para === 'ditado') {
-      // antes de abrir o microfone: sem motor de voz, falar não adianta
-      const motivo = await motivoSemVoz(ws)
-      if (motivo) {
-        setErro(motivo)
-        return
-      }
-      const el = ref.current
-      selecao.current = el ? [el.selectionStart, el.selectionEnd] : null
-    }
-    setGravandoPara(para)
-    await gravador
-      .comeca(para === 'ditado' ? LIMITE_DITADO_MS : undefined)
-      .catch((e) => setErro((e as Error).message))
-  }
-  const terminaDitado = async () => {
-    const g = await gravador.para()
-    if (!g) {
-      setErro(SEM_SOM)
-      return
-    }
-    if (g.duracaoMs < 700) {
-      setErro('Áudio curto demais. Fale de novo.')
-      return
-    }
-    setTranscrevendo(true)
-    try {
-      const dito = ws ? await ouve(ws, g.audio, g.duracaoMs) : ''
-      if (!dito.trim()) {
-        setErro('Não deu para entender. Fale de novo, mais perto do microfone.')
-        return
-      }
-      const [inicio, fim] = selecao.current ?? [texto.length, texto.length]
-      const r = insereDitado(texto, dito, inicio, fim)
-      setTexto(r.texto)
-      requestAnimationFrame(() => {
-        ref.current?.focus()
-        ref.current?.setSelectionRange(r.cursor, r.cursor)
-      })
-    } catch (e) {
-      setErro((e as Error).message)
-    } finally {
-      setTranscrevendo(false)
-    }
+    await gravador.comeca().catch((e) => setErro((e as Error).message))
   }
   // mensagem de voz: sobe o áudio e, junto, transcreve pelo ditado; sem ditado, o servidor tenta
   const mandaVoz = async () => {
@@ -1187,7 +1145,7 @@ export function CampoMensagem({
                   type="button"
                   onClick={() => {
                     setMais(false)
-                    grava('voz')
+                    void gravaVoz()
                   }}
                 >
                   <Icone nome="mic" tamanho={15} /> Mensagem de voz
@@ -1199,23 +1157,15 @@ export function CampoMensagem({
         {gravador.gravando && (
           <div className="gravando" role="status" aria-live="polite">
             <span className="ponto-gravando" aria-hidden="true" />
-            <span>
-              {gravandoPara === 'ditado' ? 'Ouvindo' : 'Gravando'} {relogio(gravador.decorrido)}
-            </span>
+            <span>Gravando {relogio(gravador.decorrido)}</span>
             <span className="espaco" />
             <button type="button" className="gravando-cancelar" onClick={gravador.cancela}>
               Cancelar
             </button>
           </div>
         )}
-        {transcrevendo && (
-          <div className="gravando" role="status" aria-live="polite">
-            <span className="girando pequeno" aria-hidden="true" />
-            <span>Transcrevendo…</span>
-          </div>
-        )}
         <textarea
-          hidden={gravador.gravando || transcrevendo}
+          hidden={gravador.gravando}
           ref={ref}
           rows={1}
           value={texto}
@@ -1235,7 +1185,7 @@ export function CampoMensagem({
               sobe(fs)
             }
           }}
-          placeholder={placeholder ?? `Mensagem para ${para}`}
+          placeholder={ditado.ativo ? 'Pode falar…' : (placeholder ?? `Mensagem para ${para}`)}
           aria-label={`Mensagem para ${para}`}
           role="combobox"
           aria-autocomplete="list"
@@ -1243,35 +1193,59 @@ export function CampoMensagem({
           aria-controls={sugestoes.length > 0 || skills.length > 0 ? 'sugestoes-campo' : undefined}
           aria-activedescendant={sugestoes.length > 0 || skills.length > 0 ? `sugestao-${sel}` : undefined}
         />
-        {!gravador.gravando && !transcrevendo && ws && (
+        {!gravador.gravando && !ditado.ativo && ws && (
           <button
             type="button"
             className="campo-enviar microfone"
             aria-label="Ditar"
-            title="Ditar: fale e o texto entra no campo"
+            title="Ditar: o texto aparece no campo enquanto você fala"
             disabled={enviando}
-            onClick={() => grava('ditado')}
+            onClick={dita}
           >
             <Icone nome="mic" tamanho={16} />
           </button>
         )}
         {gravador.gravando ? (
-          gravandoPara === 'ditado' ? (
+          <button type="button" className="campo-enviar" aria-label="Enviar áudio" onClick={mandaVoz}>
+            <Icone nome="enviar" tamanho={16} />
+          </button>
+        ) : ditado.ativo ? (
+          <>
+            <span className="ditando" role="status" aria-live="polite">
+              {ditado.estado === 'terminando' ? (
+                <>
+                  <span className="girando pequeno" aria-hidden="true" />
+                  <span className="so-leitor">Terminando o ditado</span>
+                </>
+              ) : (
+                <>
+                  <span className="ponto-gravando" aria-hidden="true" />
+                  <span className="so-leitor">Ouvindo</span>
+                  {relogio(ditado.decorrido)}
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              className="campo-enviar microfone"
+              aria-label="Cancelar o ditado"
+              title="Cancelar o ditado (Esc)"
+              onClick={ditado.cancela}
+            >
+              <Icone nome="x" tamanho={16} />
+            </button>
             <button
               type="button"
               className="campo-enviar"
-              aria-label="Terminar e transcrever"
-              title="Terminar e transcrever"
-              onClick={terminaDitado}
+              aria-label="Terminar o ditado"
+              title="Terminar o ditado (Enter)"
+              disabled={ditado.estado === 'terminando'}
+              onClick={ditado.termina}
             >
               <Icone nome="ok" tamanho={16} />
             </button>
-          ) : (
-            <button type="button" className="campo-enviar" aria-label="Enviar áudio" onClick={mandaVoz}>
-              <Icone nome="enviar" tamanho={16} />
-            </button>
-          )
-        ) : transcrevendo ? null : trabalhando && !texto.trim() && !pendentes.length && parar ? (
+          </>
+        ) : trabalhando && !texto.trim() && !pendentes.length && parar ? (
           <button
             type="button"
             className="campo-enviar parar"

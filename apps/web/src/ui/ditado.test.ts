@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { codificaWav, insereDitado } from './ditado'
+import { codificaWav, Fatiador, insereDitado, juntaDitos, Reamostrador } from './ditado'
 
 test('o WAV do ditado é PCM de 16 bits, mono, com as amostras limitadas', () => {
   const wav = codificaWav(new Float32Array([0, 0.5, -1, 2]), 16000)
@@ -22,4 +22,92 @@ test('o ditado entra onde está o cursor, com os espaços certos', () => {
   // o selecionado sai e o ditado entra no lugar
   expect(insereDitado('manda o arquivo velho hoje', 'novo', 16, 21).texto).toBe('manda o arquivo novo hoje')
   expect(insereDitado('fica igual', '   ')).toEqual({ texto: 'fica igual', cursor: 10 })
+})
+
+/** Som de teste: fala é uma senoide alta, silêncio um chiado baixo. */
+const som = (partes: [tipo: 'fala' | 'quieto', ms: number][], taxa = 16000) => {
+  const n = partes.reduce((s, [, ms]) => s + (ms * taxa) / 1000, 0)
+  const x = new Float32Array(n)
+  let i = 0
+  for (const [tipo, ms] of partes)
+    for (let k = 0; k < (ms * taxa) / 1000; k++, i++)
+      x[i] = tipo === 'fala' ? 0.3 * Math.sin((2 * Math.PI * 220 * i) / taxa) : 0.001 * Math.sin(i * 1.7)
+  return x
+}
+const ms = (t: Float32Array) => Math.round((t.length / 16000) * 1000)
+
+test('o fatiador fecha um trecho em cada pausa e ignora o silêncio', () => {
+  const f = new Fatiador()
+  const x = som([
+    ['quieto', 2000],
+    ['fala', 1500],
+    ['quieto', 1000],
+    ['fala', 900],
+    ['quieto', 3000],
+  ])
+  // em pedaços do tamanho que o navegador entrega
+  const trechos: Float32Array[] = []
+  for (let i = 0; i < x.length; i += 2048) trechos.push(...f.empurra(x.subarray(i, i + 2048)))
+  expect(trechos).toHaveLength(2)
+  // cada um com a fala, um pouco antes e um respiro depois; nada dos 2 s de silêncio do começo
+  expect(ms(trechos[0] as Float32Array)).toBeGreaterThanOrEqual(1500)
+  expect(ms(trechos[0] as Float32Array)).toBeLessThan(2100)
+  expect(ms(trechos[1] as Float32Array)).toBeGreaterThanOrEqual(900)
+  expect(ms(trechos[1] as Float32Array)).toBeLessThan(1500)
+  expect(f.aberto()).toBeNull()
+  expect(f.fecha()).toBeNull()
+})
+
+test('o fatiador mostra o trecho em andamento e entrega o resto ao fechar', () => {
+  const f = new Fatiador()
+  expect(f.empurra(som([['quieto', 500]]))).toEqual([])
+  expect(f.aberto()).toBeNull()
+  expect(f.empurra(som([['fala', 1200]]))).toEqual([])
+  expect(ms(f.aberto() as Float32Array)).toBeGreaterThanOrEqual(1200)
+  expect(ms(f.fecha() as Float32Array)).toBeGreaterThanOrEqual(1200)
+  expect(f.aberto()).toBeNull()
+})
+
+test('fala sem pausa é cortada no ponto mais quieto, sem perder nada', () => {
+  const f = new Fatiador({ maximoMs: 6000 })
+  const x = som([
+    ['fala', 3000],
+    ['quieto', 300],
+    ['fala', 4000],
+  ])
+  const trechos = f.empurra(x)
+  expect(trechos).toHaveLength(1)
+  // o corte cai na respiração curta, entre 3 e 3,3 s
+  expect(ms(trechos[0] as Float32Array)).toBeGreaterThanOrEqual(3000)
+  expect(ms(trechos[0] as Float32Array)).toBeLessThanOrEqual(3300)
+  const resto = f.fecha() as Float32Array
+  expect((trechos[0]?.length ?? 0) + resto.length).toBe(x.length - (x.length % 480))
+})
+
+test('um estalo solto não abre trecho', () => {
+  const f = new Fatiador()
+  expect(
+    f.empurra(
+      som([
+        ['quieto', 600],
+        ['fala', 30],
+        ['quieto', 2000],
+      ]),
+    ),
+  ).toEqual([])
+  expect(f.fecha()).toBeNull()
+})
+
+test('o reamostrador leva 48 kHz para 16 kHz aos pedaços, sem perder amostra', () => {
+  const r = new Reamostrador(48000)
+  const x = som([['fala', 1000]], 48000)
+  let n = 0
+  for (let i = 0; i < x.length; i += 1000) n += r.empurra(x.subarray(i, i + 1000)).length
+  expect(n).toBe(16000)
+  // 44,1 kHz não divide certo, e mesmo assim dá a conta
+  const r2 = new Reamostrador(44100)
+  let n2 = 0
+  for (let i = 0; i < 44100; i += 4096) n2 += r2.empurra(new Float32Array(Math.min(4096, 44100 - i))).length
+  expect(Math.abs(n2 - 16000)).toBeLessThanOrEqual(1)
+  expect(juntaDitos([' Bom dia ', '', 'tudo bem?'])).toBe('Bom dia tudo bem?')
 })

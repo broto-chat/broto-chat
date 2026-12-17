@@ -6238,6 +6238,18 @@ kbd {
   background: var(--elevada);
   color: var(--texto);
 }
+/* ditando: o tempo ao lado do campo, que segue à vista com o texto chegando */
+.ditando {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--texto-suave);
+  font-variant-numeric: tabular-nums;
+}
 .campo-enviar.microfone {
   background: transparent;
   color: var(--texto-suave);
