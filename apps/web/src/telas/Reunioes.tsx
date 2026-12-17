@@ -514,6 +514,25 @@ const FONTE: Record<SituacaoFonte, string> = {
   desligado: 'não disponível',
 }
 
+const ponte = () =>
+  (
+    window as {
+      brotoApp?: { plataforma?: string; computador?: { abreAjustesDoSistema?: (id: string) => unknown } }
+    }
+  ).brotoApp
+const noMac = () => noAppDoComputador() && ponte()?.plataforma === 'darwin'
+const abreAjustesDoSom = () => void ponte()?.computador?.abreAjustesDoSistema?.('tela')
+
+/** Por que os outros da chamada não entram, e o que fazer. */
+function dicaDoSomDaChamada(s: SituacaoFonte): string {
+  const comeco = `Chamada ${FONTE[s]}: só a sua voz entra.`
+  if (noMac())
+    return `${comeco} Ative o broto.chat em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela e Áudio do Sistema (pode ser em "Só áudio do sistema"), reabra o app e grave de novo.`
+  if (noAppDoComputador())
+    return `${comeco} Confira se o sistema deixa o broto.chat gravar o áudio do computador.`
+  return `${comeco} Para ouvir os outros, grave escolhendo a aba da chamada com o áudio.`
+}
+
 /** A pílula da gravação, embaixo da página: o som, o tempo, a transcrição e o terminar. */
 function PilulaGravando({
   g,
@@ -529,10 +548,12 @@ function PilulaGravando({
     <div className="barra-inferior">
       {(semChamada || g.aviso) && (
         <p className={`pilula-dica ${g.aviso ? 'erro' : ''}`}>
-          {g.aviso ??
-            (noAppDoComputador()
-              ? `Chamada ${FONTE[g.fontes.outros]}: só a sua voz entra. No Mac, libere "Gravação de tela e áudio do sistema" para o broto.chat em Ajustes do Sistema › Privacidade.`
-              : `Chamada ${FONTE[g.fontes.outros]}: só a sua voz entra. Para ouvir os outros, grave escolhendo a aba da chamada com o áudio.`)}
+          {g.aviso ?? dicaDoSomDaChamada(g.fontes.outros)}
+          {!g.aviso && noMac() && (
+            <button type="button" className="link-botao" onClick={() => abreAjustesDoSom()}>
+              Abrir os Ajustes
+            </button>
+          )}
         </p>
       )}
       <div className="pilula-gravando">
