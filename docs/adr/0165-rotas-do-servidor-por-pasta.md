@@ -252,6 +252,15 @@ para `rotas/` com o tempo.
   pessoa decide que uma ferramenta de app só lê; a anotação do servidor não decide (ADR 0047).
   `liga` ficou em `app.ts` e entra no `Contexto`, porque a volta do OAuth e o app do GitHub também
   ligam conexões.
+- `rotas/contasIa.ts` (`/contas-ia/*`, ADR 0028, 0029 e 0053): várias contas por pessoa; a
+  credencial vai para o cofre de segredos e nunca volta, e só os 4 últimos caracteres aparecem
+  quando a chave é longa o bastante para não vazar demais. Uma conta removida pode voltar por 10
+  minutos; depois a credencial é apagada de vez (e a conta de login sai do `claude` e perde a
+  pasta). Conta compatível com OpenAI salva antes da regra de endereço (#1017) para com um motivo
+  em português se o endereço hoje seria recusado, e volta sozinha se a regra afrouxar; só mexe nas
+  que nós mesmos paramos. O login de cada conta Claude é conferido no máximo a cada 10 minutos,
+  porque a conferência roda o `claude`. O login é o do próprio `claude`, na página da Anthropic.
+  A área devolve `confereEnderecosContasIa`, que `criaApp` roda na subida.
 
 ## Consequências
 
