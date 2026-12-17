@@ -2,7 +2,7 @@ import type { Agente } from '@broto/tipos'
 import { useRef, useState } from 'react'
 import { api } from '../../api'
 import { useVisivel } from '../../ganchos/dom'
-import { useSincroniza } from '../../ganchos/sincroniza'
+import { useMiniaturaDaTela } from '../../ganchos/telaRemota'
 import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
 import { Botao } from '../../ui/base'
@@ -230,7 +230,6 @@ export function MiniaturaTela({ agente, abre }: { agente: Agente; abre: () => vo
   const m = useEstado((e) =>
     e.painel?.maquinas.find((x) => x.id === maquinaDoAgente(agente, e.painel?.workspace)),
   )
-  const [foto, setFoto] = useState<string | null>(null)
   const caixa = useRef<HTMLButtonElement>(null)
   const visivel = useVisivel(caixa)
   const trabalhando =
@@ -238,46 +237,11 @@ export function MiniaturaTela({ agente, abre }: { agente: Agente; abre: () => vo
   const ligada = Boolean(m && m.estado === 'ligada' && m.sistema?.tela)
   const maquinaId = m?.id
 
-  useSincroniza(() => {
-    if (!ligada || !maquinaId || !visivel) return
-    let vivo = true
-    let ocupado = false
-    let atual: string | null = null
-    const pega = async () => {
-      if (ocupado || document.visibilityState !== 'visible') return
-      ocupado = true
-      try {
-        const r = await fetch(api.urlMiniaturaTela(ws, maquinaId, agente.id), { credentials: 'same-origin' })
-        if (!vivo || r.status !== 200) return
-        const url = URL.createObjectURL(await r.blob())
-        const img = new Image()
-        img.src = url
-        await img.decode()
-        if (!vivo || !(await temConteudo(img))) {
-          URL.revokeObjectURL(url)
-          return
-        }
-        const velho = atual
-        atual = url
-        setFoto(url)
-        if (velho) requestAnimationFrame(() => URL.revokeObjectURL(velho))
-      } catch {
-        // foto que não veio: fica a anterior
-      } finally {
-        ocupado = false
-      }
-    }
-    pega()
-    const t = setInterval(pega, trabalhando ? 2500 : 15_000)
-    const volta = () => document.visibilityState === 'visible' && pega()
-    document.addEventListener('visibilitychange', volta)
-    return () => {
-      vivo = false
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', volta)
-      if (atual) URL.revokeObjectURL(atual)
-    }
-  }, [ligada, maquinaId, visivel, trabalhando, ws, agente.id])
+  const foto = useMiniaturaDaTela({
+    url: ligada && maquinaId && visivel ? api.urlMiniaturaTela(ws, maquinaId, agente.id) : null,
+    aCada: trabalhando ? 2500 : 15_000,
+    temConteudo,
+  })
 
   if (!ligada) return null
   return (

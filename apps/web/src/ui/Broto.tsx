@@ -8,10 +8,15 @@ import {
 } from '@broto/tipos'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
-import { useAoMontar } from '../ganchos/ciclo'
 import { useVisivel } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
-import { useSincroniza } from '../ganchos/sincroniza'
+import {
+  useEntregaElemento,
+  useGestosDoMascote,
+  useReacaoPedida,
+  useReacoesDoMascote,
+  useVagaDoMascote,
+} from '../ganchos/mascote'
 import { useDepois } from '../ganchos/tempo'
 import { useEstado } from '../store'
 import { criarOrcamento } from './orcamentoBroto'
@@ -207,23 +212,9 @@ export function Broto({
   const [reagindo, setReagindo] = useState(0)
   const pendente = useRef<string | null>(null)
   const congela = ocioso || !temVez
-  const vaga = useRef<ReturnType<typeof orcamento.entra> | null>(null)
   const ocupado = estado === 'pensando' || estado === 'trabalhando'
   const pedido = { visivel: visivel && !ocioso, interativo, reagindo: reagindo > 0, ocupado, tamanho }
-  const pedidoRef = useRef(pedido)
-  pedidoRef.current = pedido
-  useAoMontar(() => {
-    const v = orcamento.entra(pedidoRef.current, setTemVez)
-    vaga.current = v
-    return () => {
-      v.sai()
-      vaga.current = null
-    }
-  })
-  useSincroniza(
-    () => vaga.current?.muda(pedido),
-    [pedido.visivel, pedido.interativo, pedido.reagindo, pedido.ocupado, pedido.tamanho],
-  )
+  useVagaDoMascote(orcamento, pedido, setTemVez)
   useDepois(() => setReagindo(0), reagindo ? 3000 : null, [reagindo])
   useDepois(
     () => {
@@ -236,58 +227,54 @@ export function Broto({
   )
   const dados = useRef({ estado, tamanho, congela, expressao: expressaoFinal })
   dados.current = { estado, tamanho, congela, expressao: expressaoFinal }
-  useSincroniza(() => {
-    aoMontar?.(ref.current)
-    return () => aoMontar?.(null)
-  }, [aoMontar])
+  useEntregaElemento(ref, aoMontar)
   // reações do agente (eventos, ponteiro, gestos ociosos)
-  useSincroniza(() => {
-    if (!agenteId) return
-    return reator.registra(agenteId, {
-      el: caixa.current,
-      toca: (r) => {
-        setReagindo(Date.now())
-        if (dados.current.congela) {
-          pendente.current = r
-          return true
-        }
-        return ref.current?.reage?.(r)
-      },
-      temperamento: () => temperamento(agenteId, dados.current.expressao),
-    })
-  }, [agenteId])
+  useReacoesDoMascote(reator, agenteId, (id) => ({
+    el: caixa.current,
+    toca: (r: string) => {
+      setReagindo(Date.now())
+      if (dados.current.congela) {
+        pendente.current = r
+        return true
+      }
+      return ref.current?.reage?.(r)
+    },
+    temperamento: () => temperamento(id, dados.current.expressao),
+  }))
   // gestos ociosos: só Broto de agente, 24 px ou mais e acordado
-  useSincroniza(() => {
-    if (!agenteId || tamanho < 24 || congela) return
-    const v = { agenteId, el: caixa.current }
-    vivos.add(v)
-    const tira = agendador.registra({
-      temperamento: () => temperamento(agenteId, dados.current.expressao),
-      estado: () => ({
-        congelado: dados.current.congela,
-        foraDaTela: foraDaTela.current,
-        tamanho: dados.current.tamanho,
-        ocupado: dados.current.estado === 'pensando' || dados.current.estado === 'trabalhando',
-        dormindo: dados.current.estado === 'dormindo',
-        reacaoEventoEm: reator.ultimoEvento(agenteId),
-      }),
-      gesto: (id) => {
-        const e = dados.current.estado
-        if (
-          e === 'parado' ||
-          e === 'esperando' ||
-          e === 'pensando' ||
-          e === 'trabalhando' ||
-          e === 'dormindo'
-        )
-          reage(agenteId, id, { prioridade: 'ocioso', so: caixa.current })
-      },
-    })
-    return () => {
-      vivos.delete(v)
-      tira()
-    }
-  }, [agenteId, tamanho, congela])
+  const comGestos = agenteId && tamanho >= 24 && !congela ? agenteId : null
+  useGestosDoMascote(
+    agendador,
+    vivos,
+    comGestos
+      ? () => ({
+          vivo: { agenteId: comGestos, el: caixa.current },
+          alvo: {
+            temperamento: () => temperamento(comGestos, dados.current.expressao),
+            estado: () => ({
+              congelado: dados.current.congela,
+              foraDaTela: foraDaTela.current,
+              tamanho: dados.current.tamanho,
+              ocupado: dados.current.estado === 'pensando' || dados.current.estado === 'trabalhando',
+              dormindo: dados.current.estado === 'dormindo',
+              reacaoEventoEm: reator.ultimoEvento(comGestos),
+            }),
+            gesto: (id: string) => {
+              const e = dados.current.estado
+              if (
+                e === 'parado' ||
+                e === 'esperando' ||
+                e === 'pensando' ||
+                e === 'trabalhando' ||
+                e === 'dormindo'
+              )
+                reage(comGestos, id, { prioridade: 'ocioso', so: caixa.current })
+            },
+          },
+        })
+      : null,
+    [agenteId, tamanho, congela],
+  )
   // cliques seguidos no Broto: ele fica bravo (gesto `bravo` do catálogo)
   const toques = useRef<number[]>([])
   useEvento(
@@ -314,16 +301,16 @@ export function Broto({
     agenteId && interativo && tamanho >= 40 && !chegou ? 900 : null,
     [agenteId, interativo, tamanho],
   )
-  useSincroniza(() => {
-    if (!reacao) return
-    setReagindo(Date.now())
-    if (dados.current.congela) {
-      pendente.current = reacao
-      return
-    }
-    const t = setTimeout(() => ref.current?.reage?.(reacao), 120)
-    return () => clearTimeout(t)
-  }, [reacao])
+  useReacaoPedida(
+    reacao,
+    (r) => {
+      setReagindo(Date.now())
+      if (!dados.current.congela) return true
+      pendente.current = r
+      return false
+    },
+    (r) => ref.current?.reage?.(r),
+  )
   return (
     <span
       ref={caixa}

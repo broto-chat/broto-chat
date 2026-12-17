@@ -1,7 +1,7 @@
 import { LIMITE_DITADO_MS } from '@broto/tipos'
 import { useRef, useState } from 'react'
 import { api } from '../api'
-import { useAoDesmontar } from '../ganchos/ciclo'
+import { useSoltaMicrofoneAoSair } from '../ganchos/microfone'
 import { codificaWav, Fatiador, juntaDitos, Reamostrador, TAXA_DITADO } from './ditado'
 import { marcaMicrofone } from './microfoneEmUso'
 
@@ -143,7 +143,7 @@ export function useDitadoAoVivo(o: {
     relogio.current = null
   }
   // ao sair da tela, solta o microfone e esquece o que estava a caminho
-  useAoDesmontar(() => {
+  useSoltaMicrofoneAoSair(() => {
     if (relogio.current) clearInterval(relogio.current)
     s.current?.fecha()
     s.current = null

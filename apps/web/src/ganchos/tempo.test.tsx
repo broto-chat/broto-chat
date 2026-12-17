@@ -1,12 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToString } from 'react-dom/server'
-import { comecaAte, comecaDepois, comecaIntervalo, useAte, useDepois, useIntervalo } from './tempo'
+import {
+  comecaAte,
+  comecaDepois,
+  comecaIntervalo,
+  useAte,
+  useDepois,
+  useIntervalo,
+  useRelogio,
+} from './tempo'
 
 let disparos = 0
 function Tela() {
   useIntervalo(() => disparos++, 5, true)
   useDepois(() => disparos++, 5, ['a'])
   useAte(() => disparos++, 0)
+  useRelogio()
   return <p>ok</p>
 }
 

@@ -86,10 +86,53 @@ export function useFoco(alvo: Alvo<HTMLElement>, chaves: readonly unknown[]) {
   }, [...chaves])
 }
 
-export function useRolaAte(alvo: Alvo<Element>, chaves: readonly unknown[], opcoes?: ScrollIntoViewOptions) {
+const ehLista = (x: Element | Iterable<Element>): x is Iterable<Element> => Symbol.iterator in x
+
+export const listaDe = (x: Element | Iterable<Element> | null | undefined): Element[] =>
+  !x ? [] : ehLista(x) ? [...x] : [x]
+
+export function useRolaAte(
+  alvo: Alvo<Element | Iterable<Element>>,
+  chaves: readonly unknown[],
+  opcoes?: ScrollIntoViewOptions,
+  noProximoQuadro = false,
+) {
   const acha = useEffectEvent(alvo)
   const como = useEffectEvent(() => opcoes)
   useEffect(() => {
-    acha()?.scrollIntoView(como())
-  }, [...chaves])
+    const rola = () => {
+      for (const el of listaDe(acha())) el.scrollIntoView(como())
+    }
+    if (!noProximoQuadro) return rola()
+    const q = requestAnimationFrame(rola)
+    return () => cancelAnimationFrame(q)
+  }, [noProximoQuadro, ...chaves])
+}
+
+export function useAtributo(
+  alvo: Alvo<Element>,
+  nome: string,
+  valor: string | null,
+  chaves: readonly unknown[],
+) {
+  const acha = useEffectEvent(alvo)
+  useEffect(() => {
+    const el = acha()
+    if (!el) return
+    if (valor === null) el.removeAttribute(nome)
+    else el.setAttribute(nome, valor)
+  }, [nome, valor, ...chaves])
+}
+
+export const pertoDoFim = (
+  el: { scrollHeight: number; scrollTop: number; clientHeight: number },
+  folga: number,
+) => el.scrollHeight - el.scrollTop - el.clientHeight < folga
+
+export function useSegueOFim(ref: RefObject<HTMLElement | null>, total: number, folga = 160) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !total) return
+    if (pertoDoFim(el, folga)) el.scrollTop = el.scrollHeight
+  }, [ref, total, folga])
 }

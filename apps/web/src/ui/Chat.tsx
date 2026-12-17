@@ -11,12 +11,12 @@ import {
   tamanhoLegivel,
 } from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
-import { Fragment, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
+import { useLembraPendentes } from '../ganchos/aprovacoes'
+import { useAvisoDeDigitacao, useDigitacao } from '../ganchos/digitacao'
 import { useAlturaDoTexto } from '../ganchos/dom'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { useSincroniza } from '../ganchos/sincroniza'
-import { useDepois } from '../ganchos/tempo'
 import { recarrega, useEstado } from '../store'
 import { aprovo, cuidaDe } from '../telas/equipe/comum'
 import { FormAjudaTela } from './AjudaNaTela'
@@ -574,9 +574,7 @@ export function PrecisaDeVoce({ aprovacoes }: { aprovacoes: Aprovacao[] }) {
   const [erro, setErro] = useState('')
   const painel = useEstado((e) => e.painel)
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
-  useSincroniza(() => {
-    for (const ap of aprovacoes) lembraPendente(ap.id)
-  }, [aprovacoes])
+  useLembraPendentes(aprovacoes, lembraPendente)
   if (!aprovacoes.length) return null
   const primeira = aprovacoes[0] as Aprovacao
   const decido = (ap: Aprovacao) => {
@@ -912,7 +910,7 @@ export function CampoMensagem({
   const expressao = agente?.expressao
   const dormindo = useRef(false)
   dormindo.current = agente?.estado === 'dormindo'
-  const digitacao = useMemo(
+  const digitacao = useDigitacao(
     () =>
       criarDigitacao({
         reage: (r) => {
@@ -926,7 +924,6 @@ export function CampoMensagem({
       }),
     [agenteId],
   )
-  useSincroniza(() => digitacao.para, [digitacao])
   const mencao = texto.match(/@([\p{L}\d_-]*)$/u)?.[1]
   const sugestoes =
     mencao !== undefined
@@ -943,9 +940,7 @@ export function CampoMensagem({
   const opcoes = sugestoes.length ? sugestoes.length : skills.length
   useQuandoMuda([mencao, barra], () => setSel(0))
 
-  const escrevendo = Boolean(texto.trim())
-  useSincroniza(() => onDigitando?.(escrevendo), [texto])
-  useDepois(() => onDigitando?.(false), escrevendo ? 1500 : null, [texto])
+  useAvisoDeDigitacao(texto, onDigitando)
 
   useAlturaDoTexto(ref, texto, 240)
 

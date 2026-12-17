@@ -1,9 +1,9 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { usePosicaoDoBalao } from '../ganchos/balao'
 import { useFoco, useRolaAte } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { useSincroniza, useSincronizaAntesDePintar } from '../ganchos/sincroniza'
 import { Icone } from './Icone'
 
 /**
@@ -16,30 +16,7 @@ import { Icone } from './Icone'
 
 export function useBalao(aberto: boolean, fecha: () => void, ancora: React.RefObject<HTMLElement | null>) {
   const balao = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ top: number; left: number; minWidth: number; acima: boolean } | null>(null)
-
-  const posiciona = useCallback(() => {
-    const a = ancora.current
-    const b = balao.current
-    if (!a) return
-    const r = a.getBoundingClientRect()
-    const alto = b?.offsetHeight ?? 280
-    const largo = b?.offsetWidth ?? r.width
-    const embaixo = window.innerHeight - r.bottom
-    const acima = embaixo < alto + 12 && r.top > embaixo
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - largo - 8))
-    setPos({ top: acima ? r.top - alto - 6 : r.bottom + 6, left, minWidth: r.width, acima })
-  }, [ancora])
-
-  useSincronizaAntesDePintar(() => {
-    if (!aberto) {
-      setPos(null)
-      return
-    }
-    posiciona()
-    const q = requestAnimationFrame(posiciona)
-    return () => cancelAnimationFrame(q)
-  }, [aberto, posiciona])
+  const pos = usePosicaoDoBalao(aberto, ancora, balao)
 
   useEvento(
     'documento',
@@ -62,16 +39,6 @@ export function useBalao(aberto: boolean, fecha: () => void, ancora: React.RefOb
     },
     { ligado: aberto },
   )
-  useEvento(
-    'janela',
-    'scroll',
-    (e) => {
-      if (balao.current?.contains(e.target as Node)) return
-      posiciona()
-    },
-    { captura: true, ligado: aberto },
-  )
-  useEvento('janela', 'resize', posiciona, { ligado: aberto })
 
   return { balao, pos }
 }
@@ -519,14 +486,12 @@ export function HoraEscolha({
   const [h = 9, m = 0] = valor.split(':').map(Number)
   const minutos = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b)
   // ao abrir, as colunas rolam até a hora e o minuto escolhidos
-  useSincroniza(() => {
-    if (!aberto) return
-    const q = requestAnimationFrame(() => {
-      for (const el of balao.current?.querySelectorAll('.hora-coluna .sel') ?? [])
-        el.scrollIntoView({ block: 'center' })
-    })
-    return () => cancelAnimationFrame(q)
-  }, [aberto])
+  useRolaAte(
+    () => (aberto ? balao.current?.querySelectorAll('.hora-coluna .sel') : null),
+    [aberto],
+    { block: 'center' },
+    true,
+  )
   const poe = (hh: number, mm: number) => muda(`${doisDig(hh)}:${doisDig(mm)}`)
   const coluna = (titulo: string, itens: number[], atual: number, f: (n: number) => void) => (
     <div className="hora-coluna" role="listbox" aria-label={titulo}>

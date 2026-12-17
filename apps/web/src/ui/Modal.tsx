@@ -1,6 +1,6 @@
 import { type ReactNode, useRef } from 'react'
-import { useAoMontar } from '../ganchos/ciclo'
 import { useEvento } from '../ganchos/evento'
+import { useFocoDaJanela } from '../ganchos/janela'
 import { BotaoIcone } from './base'
 
 /**
@@ -23,13 +23,7 @@ export function Modal({
   largura?: 'estreito' | 'medio' | 'largo'
 }) {
   const caixa = useRef<HTMLDialogElement>(null)
-  useAoMontar(() => {
-    const antes = document.activeElement as HTMLElement | null
-    caixa.current
-      ?.querySelector<HTMLElement>('input, textarea, [role="combobox"], button:not(.botao-icone)')
-      ?.focus()
-    return () => antes?.focus?.()
-  })
+  useFocoDaJanela(caixa)
   useEvento('janela', 'keydown', (e) => {
     if (e.key !== 'Escape' || document.querySelector('.balao')) return
     e.stopPropagation()

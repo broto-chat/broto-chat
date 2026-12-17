@@ -1,8 +1,7 @@
 import { SEGURAR_MIN_MS } from '@broto/tipos'
-import { type KeyboardEvent, useCallback, useId, useRef, useState } from 'react'
-import { useAoDesmontar } from '../ganchos/ciclo'
+import { type KeyboardEvent, useId, useRef, useState } from 'react'
+import { useQuadros } from '../ganchos/quadros'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
-import { useSincroniza } from '../ganchos/sincroniza'
 import { hora } from './base'
 import { Icone } from './Icone'
 
@@ -73,7 +72,6 @@ export function BotaoAprovar({
   const [dica, setDica] = useState(false)
   const [errou, setErrou] = useState(estado === 'erro')
   const inicio = useRef(0)
-  const quadro = useRef(0)
   const origem = useRef<'segurar' | 'segurar_teclado'>('segurar')
   const aprova = useRef(onAprova)
   aprova.current = onAprova
@@ -81,19 +79,19 @@ export function BotaoAprovar({
   const decidido = estado === 'decidido'
   const ocupado = enviando || decidido
 
-  const para = useCallback(() => {
-    cancelAnimationFrame(quadro.current)
-    quadro.current = 0
+  const parado = ocupado || Boolean(disabled)
+  const quadros = useQuadros(parado)
+  const para = () => {
+    quadros.para()
     setSegurando(false)
-  }, [])
-  useAoDesmontar(para)
-  useSincroniza(() => {
-    if (ocupado || disabled) para()
-  }, [ocupado, disabled])
+  }
+  useQuandoMuda([parado], () => {
+    if (parado) setSegurando(false)
+  })
   useQuandoMuda([estado], () => setErrou(estado === 'erro'))
 
   const comeca = (como: 'segurar' | 'segurar_teclado') => {
-    if (quadro.current || disabled || ocupado) return
+    if (quadros.andando() || disabled || ocupado) return
     origem.current = como
     inicio.current = performance.now()
     setSegurando(true)
@@ -106,12 +104,12 @@ export function BotaoAprovar({
         aprova.current({ metodo: origem.current, segurouMs: Math.round(ms) })
         return
       }
-      quadro.current = requestAnimationFrame(passo)
+      quadros.pede(passo)
     }
-    quadro.current = requestAnimationFrame(passo)
+    quadros.pede(passo)
   }
   const solta = () => {
-    if (!quadro.current) return
+    if (!quadros.andando()) return
     para()
     setDica(true)
   }

@@ -12,11 +12,10 @@ import { type CSSProperties, useMemo, useRef, useState } from 'react'
 import { type Agendada, api, ErroApi } from '../api'
 import { useAvisos } from '../ganchos/avisos'
 import { useCarrega } from '../ganchos/carga'
-import { useAoDesmontar } from '../ganchos/ciclo'
+import { useAoAbrirConversa, useRolagemDaConversa } from '../ganchos/conversa'
 import { useRolaAte } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
-import { useSincroniza, useSincronizaAntesDePintar } from '../ganchos/sincroniza'
-import { useDepois } from '../ganchos/tempo'
+import { useDepois, useRelogio } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { muda, ouveAvisos, pega, useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
@@ -89,14 +88,12 @@ export function Conversa({
   const [lendoResposta, setLendoResposta] = useState(false)
   // a única região de status da conversa (#671): o leitor de tela lê só o que vai aqui
   const [anunciado, setAnunciado] = useState('')
-  const relogioAviso = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const relogioAviso = useRelogio()
   // avisos pontuais (ex.: "Rascunho recuperado"): limpa antes para o mesmo texto ser lido de novo
   const avisa = (t: string) => {
-    clearTimeout(relogioAviso.current)
     setAnunciado('')
-    relogioAviso.current = setTimeout(() => setAnunciado(t), 50)
+    relogioAviso.agenda(() => setAnunciado(t), 50)
   }
-  useAoDesmontar(() => clearTimeout(relogioAviso.current))
   const abriu = useRef(false)
   // a resposta longa que já abriu no começo: não abre de novo a cada edição, reação ou aprovação
   const abertaNoInicio = useRef<string | null>(null)
@@ -107,7 +104,7 @@ export function Conversa({
     timer: ReturnType<typeof setTimeout> | null
   }>({ n: 0, quem: null, ultimo: 0, timer: null })
 
-  useSincroniza(() => {
+  useAoAbrirConversa(ws, id, () => {
     muda(() => ({ aberta: id }))
     let vivo = true
     const euAgora = pega().conta?.pessoa?.id ?? ''
@@ -212,7 +209,7 @@ export function Conversa({
       f.quem = null
       muda(() => ({ aberta: null }))
     }
-  }, [ws, id])
+  })
 
   const ativas = Object.values(execucoes).filter(
     (e) => e.conversaId === id && !e.threadId && ['na_fila', 'rodando', 'esperando'].includes(e.estado),
@@ -230,7 +227,7 @@ export function Conversa({
 
   // ao abrir: na linha "Novas" se ela está a mais de uma tela do fim; senão no fim.
   // depois: desce sozinho só para quem está no fim; resposta de agente mais alta que a tela para no começo
-  useSincronizaAntesDePintar(() => {
+  useRolagemDaConversa(() => {
     const r = rolagem.current
     if (!r || !mensagens) return
     if (!abriu.current) {

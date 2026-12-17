@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import { api, ErroApi } from '../api'
-import { useAoMontar } from '../ganchos/ciclo'
+import { useVoltaNoEndereco } from '../ganchos/endereco'
 import { vai } from '../rota'
 import { Botao, Campo } from '../ui/base'
 import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
@@ -17,9 +17,7 @@ export function RedefinirSenha() {
   const [ocupado, setOcupado] = useState(false)
 
   // o token já está guardado em memória: tira da barra, do histórico e do Referer
-  useAoMontar(() => {
-    if (location.hash) history.replaceState(null, '', location.pathname)
-  })
+  useVoltaNoEndereco(({ hash }) => Boolean(hash))
 
   const envia = async (e: FormEvent) => {
     e.preventDefault()

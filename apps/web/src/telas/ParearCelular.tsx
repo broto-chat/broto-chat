@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useCarrega } from '../ganchos/carga'
+import { useVoltaNoEndereco } from '../ganchos/endereco'
 import { vai } from '../rota'
 import { muda } from '../store'
 import { Botao } from '../ui/base'
@@ -27,9 +28,9 @@ export function ParearCelular() {
   )
   const olhou = useRef(false)
 
-  useSincroniza(() => {
-    // o bilhete já está em memória: tira da barra, do histórico e do Referer
-    if (location.hash) history.replaceState(null, '', location.pathname)
+  // o bilhete já está em memória: tira da barra, do histórico e do Referer
+  useVoltaNoEndereco(({ hash }) => Boolean(hash))
+  useCarrega(() => {
     // o StrictMode roda o efeito duas vezes; olhar uma só basta
     if (!bilhete || olhou.current) return
     olhou.current = true

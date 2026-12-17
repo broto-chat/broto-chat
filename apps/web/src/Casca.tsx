@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { api } from './api'
 import { FaixaSemHttps } from './FaixaSemHttps'
 import { useMidia } from './ganchos/dom'
+import { useRotaPelaHash } from './ganchos/endereco'
 import { useEvento } from './ganchos/evento'
+import { useMandaParaOApp } from './ganchos/ponte'
 import { useQuandoMuda } from './ganchos/quandoMuda'
-import { useSincroniza } from './ganchos/sincroniza'
 import { useIntervalo } from './ganchos/tempo'
 import { casa, rotaPeloHash, vai } from './rota'
 import { fechaWorkspace, muda, useEstado } from './store'
@@ -83,19 +84,11 @@ export function Casca({ caminho }: { caminho: string }) {
   )
   const [abas, setAbas] = usePreferencia<string[]>(`abas:${ws0}`, [])
   // no app de Mac: o número do Dock é o mesmo "pede você" da tela, e o menu leva aos ajustes
-  useSincroniza(() => appDoComputador()?.marca(pede), [pede])
+  useMandaParaOApp(pede, (n) => appDoComputador()?.marca(n))
   useEvento('janela', 'broto:ir', (e) => vai(`/w/${ws0}/${(e as CustomEvent<string>).detail}`), {
     ligado: Boolean(ws0),
   })
-  const segueHash = () => {
-    const h = decodeURIComponent(location.hash.slice(1))
-    if (h.startsWith('/')) vai(`/w/${ws0}${h === '/' ? '' : h}`)
-  }
-  const pelaHash = Boolean(ws0 && rotaPeloHash)
-  useSincroniza(() => {
-    if (pelaHash) segueHash()
-  }, [ws0])
-  useEvento('janela', 'hashchange', segueHash, { ligado: pelaHash })
+  useRotaPelaHash(ws0, Boolean(ws0 && rotaPeloHash), vai)
   const [atalhos, setAtalhos] = useState(false)
   const [busca, setBusca] = useState(false)
   const [listaCelular, setListaCelular] = useState(false)

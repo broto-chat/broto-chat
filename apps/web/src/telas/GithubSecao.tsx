@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { api, type EstadoGithubApp } from '../api'
 import { useCarrega } from '../ganchos/carga'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useVoltaNoEndereco } from '../ganchos/endereco'
 import { useEstado } from '../store'
 import { avisa } from '../ui/Avisos'
 import { Botao, Etiqueta } from '../ui/base'
@@ -47,14 +47,12 @@ export function GithubAppDetalhe({ voltar }: { voltar: () => void }) {
       .catch(() => setFalhou(true))
   }, [ws])
   useCarrega(carrega, [carrega], { aviso: (a) => a.tipo === 'conexao' })
-  useSincroniza(() => {
-    const q = new URLSearchParams(location.search)
-    const msg = q.get('mensagem')
-    if (q.get('github') && msg) {
-      avisa(msg, q.get('github') === 'erro' ? { erro: true } : {})
-      history.replaceState(null, '', location.pathname)
-    }
-  }, [carrega])
+  useVoltaNoEndereco(({ busca }) => {
+    const msg = busca.get('mensagem')
+    if (!busca.get('github') || !msg) return false
+    avisa(msg, busca.get('github') === 'erro' ? { erro: true } : {})
+    return true
+  })
 
   const faz = async (f: () => Promise<void>) => {
     setOcupado(true)

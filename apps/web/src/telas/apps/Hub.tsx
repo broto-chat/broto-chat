@@ -11,7 +11,7 @@ import {
 import { type FormEvent, useMemo, useState } from 'react'
 import { api, type EstadoGithubApp } from '../../api'
 import { useCarrega } from '../../ganchos/carga'
-import { useAoMontar } from '../../ganchos/ciclo'
+import { useVoltaNoEndereco } from '../../ganchos/endereco'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
@@ -159,9 +159,7 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
       return { conectado: null, erro: null }
     }
   })
-  useAoMontar(() => {
-    if (volta.conectado || volta.erro) history.replaceState(null, '', location.pathname)
-  })
+  useVoltaNoEndereco(() => Boolean(volta.conectado || volta.erro))
   const aviso = volta.conectado
     ? { papel: 'pronto', texto: 'Conta conectada. As ferramentas já estão com os agentes.' }
     : volta.erro

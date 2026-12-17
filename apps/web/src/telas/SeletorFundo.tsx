@@ -1,6 +1,6 @@
 import { type CSSProperties, useRef, useState } from 'react'
 import { useEvento } from '../ganchos/evento'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { FUNDOS, type Fundo, fundoDe, lePrefs, mudaFundo, type PrefsFundo, temProprio } from './fundoConversa'
@@ -19,7 +19,7 @@ function le(ws: string): PrefsFundo {
 /** As preferências de fundo deste workspace, acompanhando outras abas e outros seletores. */
 export function useFundos(ws: string): [PrefsFundo, (p: PrefsFundo) => void] {
   const [p, setP] = useState(() => le(ws))
-  useSincroniza(() => setP(le(ws)), [ws])
+  useQuandoMuda([ws], () => setP(le(ws)))
   useEvento('janela', 'storage', () => setP(le(ws)))
   useEvento('janela', EVENTO, () => setP(le(ws)))
   const guarda = (novo: PrefsFundo) => {

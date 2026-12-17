@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { api } from './api'
 import { Casca } from './Casca'
 import { useCarrega } from './ganchos/carga'
-import { useSincroniza } from './ganchos/sincroniza'
+import { useWorkspaceDaRota } from './ganchos/workspace'
 import { casa, useCaminho, vai } from './rota'
-import { abreWorkspace, fechaWorkspace, muda, useEstado } from './store'
+import { muda, useEstado } from './store'
 import { type ConviteAberto, Entrar } from './telas/Entrar'
 import { ParearCelular } from './telas/ParearCelular'
 import { RedefinirSenha } from './telas/RedefinirSenha'
@@ -48,30 +48,7 @@ function Conteudo() {
 
   const ws = casa('/w/:ws', caminho.split('/').slice(0, 3).join('/'))?.ws ?? null
 
-  useSincroniza(() => {
-    if (!conta?.pessoa) return
-    // logado e com um convite aberto: aceita e abre o time novo
-    if (token) {
-      if (!convite || convite === 'invalido') return
-      api
-        .aceitaConvite(token)
-        .then((r) => {
-          muda(() => ({ conta: { ...conta, workspaces: r.workspaces } }))
-          vai(`/w/${r.workspaceId}`, true)
-        })
-        .catch(() => vai('/', true))
-      return
-    }
-    if (!ws) {
-      const primeiro = conta.workspaces?.[0]
-      if (primeiro) vai(`/w/${primeiro.id}`, true)
-      return
-    }
-    abreWorkspace(ws).catch(() => {
-      fechaWorkspace()
-      vai('/', true)
-    })
-  }, [conta, ws, token, convite])
+  useWorkspaceDaRota(conta, ws, token, convite)
 
   if (caminho === '/redefinir-senha') return <RedefinirSenha />
   if (caminho === '/parear') return <ParearCelular />

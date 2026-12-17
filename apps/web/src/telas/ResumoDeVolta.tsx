@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type ResumoDeVolta as Resumo } from '../api'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useCarrega } from '../ganchos/carga'
+import { useIntervalo } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { useEstado } from '../store'
 import { destinoDe, dispositivo, ResumoDeVoltaVista } from './ResumoDeVoltaVista'
@@ -17,24 +18,31 @@ export function ResumoDeVolta() {
   const caixa = useEstado((e) => e.caixa)
   const [resumo, setResumo] = useState<Resumo | null>(null)
 
-  useSincroniza(() => {
-    let id: string
+  const deste = () => {
     try {
-      id = dispositivo()
+      return dispositivo()
     } catch {
-      return
+      return null
     }
-    let vivo = true
-    const marca = () => api.resumoVisita(ws, id).catch(() => {})
-    cache.pega(ws, () => api.resumo(ws, id), marca).then((r) => vivo && setResumo(r))
-    const pulso = setInterval(() => {
-      if (document.visibilityState === 'visible') marca()
-    }, PULSO)
-    return () => {
-      vivo = false
-      clearInterval(pulso)
-    }
-  }, [ws])
+  }
+  useCarrega(
+    (vivo) => {
+      const id = deste()
+      if (!id) return
+      cache
+        .pega(
+          ws,
+          () => api.resumo(ws, id),
+          () => api.resumoVisita(ws, id).catch(() => {}),
+        )
+        .then((r) => vivo() && setResumo(r))
+    },
+    [ws],
+  )
+  useIntervalo(() => {
+    const id = deste()
+    if (id && document.visibilityState === 'visible') api.resumoVisita(ws, id).catch(() => {})
+  }, PULSO)
 
   if (!resumo) return null
   const fecha = () => {

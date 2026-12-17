@@ -5,11 +5,15 @@ import {
   ajustaAltura,
   assinaMidia,
   casaMidia,
+  listaDe,
+  pertoDoFim,
   useAlturaDoTexto,
   useAoRedimensionar,
+  useAtributo,
   useFoco,
   useMidia,
   useRolaAte,
+  useSegueOFim,
   useVisivel,
 } from './dom'
 
@@ -21,6 +25,9 @@ function Tela() {
   useAlturaDoTexto(ref, 'oi', 240)
   useFoco(() => ref.current, [])
   useRolaAte(() => ref.current, [], { block: 'nearest' })
+  useRolaAte(() => [], [], { block: 'center' }, true)
+  useAtributo(() => ref.current, 'aria-describedby', 'x', [])
+  useSegueOFim(ref, 3)
   return <textarea ref={ref} value={`${largo} ${visivel}`} readOnly />
 }
 
@@ -51,5 +58,20 @@ describe('mídia sem navegador', () => {
 describe('ganchos de DOM no render', () => {
   test('devolvem o valor inicial sem tocar no DOM', () => {
     expect(renderToString(<Tela />)).toContain('false false')
+  })
+})
+
+describe('listaDe e pertoDoFim', () => {
+  test('um ou vários alvos viram lista', () => {
+    expect(listaDe(null)).toEqual([])
+    expect(listaDe([])).toEqual([])
+    const um = { scrollIntoView: () => {} } as unknown as Element
+    expect(listaDe(um)).toEqual([um])
+    expect(listaDe([um, um])).toHaveLength(2)
+  })
+
+  test('perto do fim é a folga que falta rolar', () => {
+    expect(pertoDoFim({ scrollHeight: 1000, scrollTop: 700, clientHeight: 200 }, 160)).toBe(true)
+    expect(pertoDoFim({ scrollHeight: 1000, scrollTop: 100, clientHeight: 200 }, 160)).toBe(false)
   })
 })

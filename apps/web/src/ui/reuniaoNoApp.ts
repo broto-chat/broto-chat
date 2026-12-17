@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useAvisos } from '../ganchos/avisos'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useAcoesNaJanela, useMandaParaOApp } from '../ganchos/ponte'
 import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { useEstado } from '../store'
@@ -61,51 +61,46 @@ export function useReuniaoNoApp() {
   useDepois(() => setEscrevendo(null), escrevendo ? 3 * 60_000 : null, [escrevendo])
 
   // o estado de agora, a cada mudança (as barrinhas mudam umas 8 vezes por segundo)
-  useSincroniza(() => {
-    const p = ponte()
-    if (!p) return
-    const reuniao = g
+  const reuniao = g
+    ? {
+        estado: g.terminando ? 'terminando' : 'gravando',
+        titulo: g.titulo,
+        decorrido: Math.min(86_400, Math.floor(g.decorrido / 1000)),
+        nivel: Math.round(Math.max(g.niveis.eu, g.niveis.outros) * 10),
+        chamada: g.fontes.outros === 'ouvindo',
+        falas: g.falas,
+      }
+    : escrevendo
       ? {
-          estado: g.terminando ? 'terminando' : 'gravando',
-          titulo: g.titulo,
-          decorrido: Math.min(86_400, Math.floor(g.decorrido / 1000)),
-          nivel: Math.round(Math.max(g.niveis.eu, g.niveis.outros) * 10),
-          chamada: g.fontes.outros === 'ouvindo',
-          falas: g.falas,
+          estado: 'escrevendo',
+          titulo: escrevendo.titulo,
+          decorrido: Math.min(86_400, Math.floor(escrevendo.decorrido / 1000)),
+          nivel: 0,
+          chamada: false,
+          falas: [],
         }
-      : escrevendo
-        ? {
-            estado: 'escrevendo',
-            titulo: escrevendo.titulo,
-            decorrido: Math.min(86_400, Math.floor(escrevendo.decorrido / 1000)),
-            nivel: 0,
-            chamada: false,
-            falas: [],
-          }
-        : null
-    p.estado({ reuniao, microfone: mic })
-  }, [g, escrevendo, mic])
+      : null
+  useMandaParaOApp({ reuniao, microfone: mic }, (v) => ponte()?.estado(v))
 
   // o que o notch pede
-  useSincroniza(() => {
-    if (!ponte() || !ws) return
-    window.__brotoReuniao = {
-      gravar: async (o) => {
-        try {
-          const r = await comecaReuniao(ws, o?.titulo || tituloDeAgora(), o?.eventoId)
-          vai(`/w/${ws}/reunioes/${r.id}`)
-        } catch (e) {
-          avisa((e as Error).message, { erro: true })
+  useAcoesNaJanela(
+    '__brotoReuniao',
+    ponte() && ws
+      ? {
+          gravar: async (o?: { eventoId?: string; titulo?: string }) => {
+            try {
+              const r = await comecaReuniao(ws, o?.titulo || tituloDeAgora(), o?.eventoId)
+              vai(`/w/${ws}/reunioes/${r.id}`)
+            } catch (e) {
+              avisa((e as Error).message, { erro: true })
+            }
+          },
+          terminar: () => terminaReuniao(),
+          abrir: () => {
+            const id = antes.current?.reuniaoId ?? escrevendo?.id
+            vai(id ? `/w/${ws}/reunioes/${id}` : `/w/${ws}/reunioes`)
+          },
         }
-      },
-      terminar: () => terminaReuniao(),
-      abrir: () => {
-        const id = antes.current?.reuniaoId ?? escrevendo?.id
-        vai(id ? `/w/${ws}/reunioes/${id}` : `/w/${ws}/reunioes`)
-      },
-    }
-    return () => {
-      delete window.__brotoReuniao
-    }
-  }, [ws, escrevendo])
+      : null,
+  )
 }

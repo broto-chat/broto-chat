@@ -1,5 +1,5 @@
 import { acentoDoTema } from '@broto/tokens'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useEstiloNaPagina } from '../ganchos/estilo'
 
 /**
  * A cor do workspace como CSS (ADR 0066): troca só o acento e o texto sobre ele, nos mesmos
@@ -20,13 +20,5 @@ export function cssDoAcento(hex: string | null | undefined): string {
 
 /** Enquanto o workspace está aberto, a interface usa a cor dele; ao sair, volta ao azul. */
 export function useAcentoDoWorkspace(hex: string | null | undefined) {
-  useSincroniza(() => {
-    const css = cssDoAcento(hex)
-    if (!css) return
-    const el = document.createElement('style')
-    el.id = 'acento-workspace'
-    el.textContent = css
-    document.head.appendChild(el)
-    return () => el.remove()
-  }, [hex])
+  useEstiloNaPagina('acento-workspace', cssDoAcento(hex) || null)
 }

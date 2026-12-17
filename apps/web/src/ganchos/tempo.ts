@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
+import { useAoDesmontar } from './interno'
 
 export function comecaIntervalo(f: () => void, ms: number | null, imediato = false) {
   if (ms === null) return () => {}
@@ -30,4 +31,18 @@ export function useDepois(f: () => void, ms: number | null, chaves: readonly unk
 export function useAte(f: () => void, quando: number | null) {
   const dispara = useEffectEvent(f)
   useEffect(() => comecaAte(() => dispara(), quando), [quando])
+}
+
+export function useRelogio() {
+  const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const cancela = useCallback(() => clearTimeout(t.current), [])
+  const agenda = useCallback(
+    (f: () => void, ms: number) => {
+      cancela()
+      t.current = setTimeout(f, ms)
+    },
+    [cancela],
+  )
+  useAoDesmontar(cancela)
+  return { agenda, cancela }
 }

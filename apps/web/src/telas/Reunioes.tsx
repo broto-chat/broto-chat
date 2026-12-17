@@ -13,8 +13,8 @@ import { type ReactNode, useRef, useState } from 'react'
 import { api } from '../api'
 import { useAvisos } from '../ganchos/avisos'
 import { useCarrega } from '../ganchos/carga'
-import { useAlturaDoTexto, useRolaAte } from '../ganchos/dom'
-import { useSincroniza, useSincronizaAntesDePintar } from '../ganchos/sincroniza'
+import { useAlturaDoTexto, useRolaAte, useSegueOFim } from '../ganchos/dom'
+import { useVoltaNoEndereco } from '../ganchos/endereco'
 import { useAte, useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { useEstado } from '../store'
@@ -416,12 +416,12 @@ function Agenda({
     [ws],
     { aCada: 60_000 },
   )
-  useSincroniza(() => {
-    const q = new URLSearchParams(location.search)
-    if (q.get('agenda') === 'ligada') avisa('Google Agenda ligado. O broto avisa na hora de cada reunião.')
-    if (q.get('agenda') === 'erro') avisa(q.get('motivo') ?? 'A agenda não ligou.', { erro: true })
-    if (q.has('agenda')) history.replaceState(null, '', location.pathname)
-  }, [ws])
+  useVoltaNoEndereco(({ busca }) => {
+    if (busca.get('agenda') === 'ligada')
+      avisa('Google Agenda ligado. O broto avisa na hora de cada reunião.')
+    if (busca.get('agenda') === 'erro') avisa(busca.get('motivo') ?? 'A agenda não ligou.', { erro: true })
+    return busca.has('agenda')
+  })
   if (!a?.disponivel) return null
   if (!a.conectada)
     return (
@@ -640,11 +640,7 @@ function PainelTranscricao({
     },
   )
   // ao vivo, acompanha a última fala, a não ser que a pessoa tenha subido para reler
-  useSincronizaAntesDePintar(() => {
-    const el = lista.current
-    if (!el || !total) return
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight
-  }, [total])
+  useSegueOFim(lista, total)
   return (
     <aside className="painel-transcricao" aria-label="Transcrição">
       <header>

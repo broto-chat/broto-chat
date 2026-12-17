@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { api } from '../api'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useTelaVnc } from '../ganchos/telaRemota'
 import { useEstado } from '../store'
 
 const DEMO = import.meta.env.VITE_ROTA === 'memoria'
@@ -23,45 +23,12 @@ export function TelaAoVivo({
 }) {
   const ws = useEstado((e) => e.ws) as string
   const caixa = useRef<HTMLDivElement>(null)
-  const [estado, setEstado] = useState<'ligando' | 'ao-vivo' | 'caiu'>('ligando')
-  const cair = useRef(aoCair)
-  cair.current = aoCair
-
-  useSincroniza(() => {
-    if (DEMO) {
-      setEstado('ao-vivo')
-      return
-    }
-    const alvo = caixa.current
-    if (!alvo) return
-    let rfb: import('@novnc/novnc').default | null = null
-    let vivo = true
-    setEstado('ligando')
-    import('@novnc/novnc')
-      .then(({ default: RFB }) => {
-        if (!vivo) return
-        rfb = new RFB(alvo, api.urlTelaAoVivo(ws, maquinaId, agenteId, assumir), { shared: true })
-        rfb.viewOnly = !assumir
-        rfb.scaleViewport = true
-        rfb.resizeSession = false
-        rfb.focusOnClick = assumir
-        rfb.background = 'transparent'
-        rfb.addEventListener('connect', () => {
-          setEstado('ao-vivo')
-          if (assumir) rfb?.focus()
-        })
-        rfb.addEventListener('disconnect', () => {
-          if (!vivo) return
-          setEstado('caiu')
-          cair.current?.('A conexão com a tela caiu.')
-        })
-      })
-      .catch(() => setEstado('caiu'))
-    return () => {
-      vivo = false
-      rfb?.disconnect()
-    }
-  }, [ws, maquinaId, agenteId, assumir])
+  const estado = useTelaVnc(caixa, {
+    url: api.urlTelaAoVivo(ws, maquinaId, agenteId, assumir),
+    assumir,
+    demo: DEMO,
+    ...(aoCair ? { aoCair } : {}),
+  })
 
   return (
     <div className={`tela-ao-vivo ${assumir ? 'assumida' : ''}`}>

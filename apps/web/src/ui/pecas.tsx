@@ -3,9 +3,8 @@ import { contaEnquete } from '@broto/tipos'
 import type { CSSProperties } from 'react'
 import { type KeyboardEvent, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
+import { useAvisoDeDigitacao } from '../ganchos/digitacao'
 import { useAlturaDoTexto } from '../ganchos/dom'
-import { useSincroniza } from '../ganchos/sincroniza'
-import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { recarrega, useEstado } from '../store'
 import { FormAjudaTela } from './AjudaNaTela'
@@ -764,9 +763,7 @@ export function Composer({
       : []
 
   // escrevendo: liga na hora, desliga depois de 1,5 s sem tecla ou com o campo vazio
-  const escrevendo = Boolean(texto.trim())
-  useSincroniza(() => onDigitando?.(escrevendo), [texto])
-  useDepois(() => onDigitando?.(false), escrevendo ? 1500 : null, [texto])
+  useAvisoDeDigitacao(texto, onDigitando)
 
   useAlturaDoTexto(ref, texto, 220)
 

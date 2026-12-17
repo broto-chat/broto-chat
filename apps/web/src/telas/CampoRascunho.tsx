@@ -1,7 +1,7 @@
 import { type ComponentProps, useId, useRef, useState } from 'react'
-import { useAoDesmontar } from '../ganchos/ciclo'
+import { useAtributo } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
-import { useSincroniza } from '../ganchos/sincroniza'
+import { useGuardaRascunhoAoSair, useTrocaDeRascunho } from '../ganchos/rascunho'
 import { useDepois } from '../ganchos/tempo'
 import { CampoMensagem } from '../ui/Chat'
 import { type ChaveRascunho, chaveDe, ESPERA_MS, quandoFoi } from './rascunho'
@@ -67,7 +67,7 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
   }
 
   // abrir outra conversa ou thread: guarda o que ficou e traz o rascunho de lá
-  useSincroniza(() => {
+  useTrocaDeRascunho(k, () => {
     clearTimeout(relogio.current)
     const r = rascunhos.troca(pendente.current ? anterior.current : null, ultimo.current, atual.current)
     pendente.current = false
@@ -80,10 +80,10 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
       poe(r.texto)
       fala.current('Rascunho recuperado')
     }
-  }, [k])
+  })
 
   // saindo da tela: o que ainda não foi guardado, guarda agora
-  useAoDesmontar(() => {
+  useGuardaRascunhoAoSair(() => {
     clearTimeout(relogio.current)
     if (pendente.current && anterior.current) rascunhos.guarda(anterior.current, ultimo.current)
   })
@@ -91,12 +91,7 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
   useDepois(() => setApagado(null), apagado === null ? null : DESFAZER_MS, [apagado])
 
   const temLinha = falhou || apagado !== null || linha !== null
-  useSincroniza(() => {
-    const el = campo()
-    if (!el) return
-    if (temLinha) el.setAttribute('aria-describedby', idLinha)
-    else el.removeAttribute('aria-describedby')
-  }, [temLinha, idLinha, k])
+  useAtributo(campo, 'aria-describedby', temLinha ? idLinha : null, [k])
 
   const mudou = (v: string) => {
     if (quieto.current || v === ultimo.current) return
