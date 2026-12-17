@@ -2,6 +2,7 @@ import type { Area } from '../http/contexto'
 import { rotas as auditoria } from './auditoria'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
+import { rotas as conexoes } from './conexoes'
 import { rotas as convites } from './convites'
 import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
@@ -9,6 +10,8 @@ import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
 import { rotas as gravacoes } from './gravacoes'
 import { rotas as habilidades } from './habilidades'
+import { rotas as integracoes } from './integracoes'
+import { rotas as maquinas } from './maquinas'
 import { rotas as memorias } from './memorias'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
@@ -28,6 +31,7 @@ export const AREAS: Area[] = [
   auditoria,
   claudeCode,
   cofre,
+  conexoes,
   convites,
   disco,
   entregas,
@@ -35,6 +39,8 @@ export const AREAS: Area[] = [
   erros,
   gravacoes,
   habilidades,
+  integracoes,
+  maquinas,
   memorias,
   mudancas,
   notas,

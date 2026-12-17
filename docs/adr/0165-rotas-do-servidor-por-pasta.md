@@ -210,6 +210,38 @@ para `rotas/` com o tempo.
 - `rotas/time.ts` (`/time/*`): trazer e levar o time lê o arquivo de novo no servidor, nunca só no
   navegador. O time do Claude Code de um repositório do GitHub (`.claude/agents`, skills, commands e
   o `CLAUDE.md`) vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time.
+- `rotas/integracoes.ts` (`/integracoes`, ADR 0057): o token da integração aparece só na resposta
+  de quando ela é criada.
+- `rotas/maquinas.ts` (`/maquinas/*` e `/nuvens/*`): o preço de cada tamanho vem do provedor, com
+  a chave do cofre, guardado por uma hora; sem preço, a tela segue sem ele. Criar na nuvem espera a
+  VPS ganhar um IP público e anota na máquina; com IP, a VPS ainda instala e se conecta, e sem
+  sinal em 10 minutos a tela diz o que houve. A VPS que não chega ao fim sai de "criando" e mostra
+  o porquê. A máquina conectada recebe o token uma vez só, no comando para instalar. Apagar apaga
+  a VPS primeiro: se o provedor recusar, a máquina continua aqui para tentar de novo. Quando a
+  máquina do time sai, os agentes sem máquina própria ficam só com a pasta (ADR 0059). A foto da
+  tela serve à miniatura (quem quer ao vivo abre o VNC); a miniatura nunca liga a tela e, com a
+  tela desligada ou a máquina fora, responde 204. O título da conversa de quem usa a tela só vai
+  para quem participa dela.
+- `rotas/conexoes.ts` (`/conexoes/*` e `/catalogo-apps`): os usos de uma conexão trazem o último
+  uso e as chamadas e falhas dos últimos 7 dias, e as chamadas dos agentes da mais nova para a mais
+  antiga. O catálogo deixa de fora os apps stdio quando o servidor não tem comando local (#691);
+  comando local roda no processo do servidor, só quando ele deixa (ADR 0044). Os cabeçalhos extras
+  são conferidos um a um, sem nome repetido; os valores vão para o cofre e os nomes ficam na
+  conexão, e lista vazia apaga os que havia. App por HTTP só com https://, ou localhost para testes
+  e servidores locais. Os segredos de uma conexão valem para o destino em que foram colados (por
+  HTTP, a origem do endereço; num comando local, o comando e os argumentos): se o destino muda,
+  nada do que foi colado segue para o novo (#678), e o destino fica na trilha sem segredo. App do
+  catálogo aceita só a autenticação dele ou um dos modos de token que ele aceita; um modo que pede
+  e-mail (Atlassian) vira `Basic base64(email:token)`. `automatico` entra aberto e, se o servidor
+  recusar sem conta (401/403 ou pedido de entrar), passa para OAuth. Servidor próprio sem nome fica
+  com o endereço até dizer o próprio nome. Quem usa começa seguro: o principal lê e escreve
+  (escrever pede ok), os outros só leem, e quem cuida dos apps abre mais em "Quem usa".
+  Reconectar entra de novo na mesma conta, ou troca token, cabeçalhos ou app OAuth, sem perder quem
+  usa nem a marcação das ferramentas; em OAuth esquece a entrada de antes, e um token colado não
+  substitui a entrada. O token do app do GitHub só vai para o servidor MCP do próprio GitHub. A
+  pessoa decide que uma ferramenta de app só lê; a anotação do servidor não decide (ADR 0047).
+  `liga` ficou em `app.ts` e entra no `Contexto`, porque a volta do OAuth e o app do GitHub também
+  ligam conexões.
 
 ## Consequências
 
