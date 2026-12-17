@@ -177,6 +177,20 @@
       }
     },
     {
+      "id": "sem-useeffect",
+      "padrao": "use(Layout)?Effect\\(",
+      "arquivos": [
+        "apps/web/src/*.ts",
+        "apps/web/src/*.tsx",
+        "apps/mobile/src/*.ts",
+        "apps/mobile/src/*.tsx",
+        ":!apps/web/src/ganchos/*",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "Efeito só nos ganchos de apps/web/src/ganchos. Evento do DOM: useEvento. Avisos do workspace: useAvisos. Dado da API: useCarrega (com aviso, aCada e espera). Tempo: useIntervalo ou useDepois. Montar e desmontar: useAoMontar e useAoDesmontar. Foco, rolagem, altura e tamanho: useFoco, useRolaAte, useAlturaDoTexto, useAoRedimensionar, useVisivel, useMidia. Estado que copia prop: useQuandoMuda, ou calcule no render, ou use key. Sistema de fora do React: useSincroniza. Falta gancho? Ele entra em ganchos/ com teste, nunca solto na tela."
+    },
+    {
       "id": "todo-sem-dono",
       "padrao": "(TODO|FIXME|XXX)([^A-Za-z]|$)",
       "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts"],
