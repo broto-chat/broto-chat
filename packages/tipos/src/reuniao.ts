@@ -87,7 +87,7 @@ export interface SituacaoAgenda {
 }
 
 /** Quanto antes do começo o broto avisa que a reunião vai começar. */
-export const AVISO_REUNIAO_ANTES_MS = 60_000
+export const AVISO_REUNIAO_ANTES_MS = 5 * 60_000
 
 /** O formato do resumo: cada modelo pede seções diferentes à IA. */
 export type ModeloReuniao = 'geral' | 'daily' | 'um-a-um' | 'cliente' | 'entrevista' | 'planejamento'

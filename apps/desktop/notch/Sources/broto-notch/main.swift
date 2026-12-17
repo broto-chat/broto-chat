@@ -103,6 +103,7 @@ func age(_ tela: Int, _ pedido: PedidoDaPagina) {
   case .terminar: a = .terminar
   case .abrirReuniao: a = .abrirReuniao
   case .dispensar(let id): a = .dispensar(id)
+  case .ignorar(let id): a = .ignorar(id)
   case .fechar:
     // o × do cabeçalho: recolhe; o mouse só reabre ao sair da ilha e voltar
     fichaAberto += 1
@@ -189,7 +190,7 @@ fila.sync {
 }
 sistema.comeca()
 // o microfone em uso por outro app pode ser uma chamada: o app decide se convida para gravar
-let microfone = Microfone(fila: fila) { emUso in manda(escreve(.microfone(emUso: emUso))) }
+let microfone = Microfone(fila: fila) { emUso, apps in manda(escreve(.microfone(emUso: emUso, apps: apps))) }
 microfone.comeca()
 
 // o stdin é lido numa thread própria: a principal fica com o laço de eventos do AppKit

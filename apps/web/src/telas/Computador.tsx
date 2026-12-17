@@ -291,11 +291,40 @@ function Geral({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
             </Linha>
           )}
           {(mac || e.plataforma === 'win32') && e.notch?.disponivel && e.notch.ligado && (
-            <TelasDoNotch notch={e.notch} pc={pc} />
+            <>
+              <TelasDoNotch notch={e.notch} pc={pc} />
+              <AppsSemChamada lista={e.notch.semChamada ?? []} pc={pc} />
+            </>
           )}
         </div>
       </section>
     </>
+  )
+}
+
+/** Os apps pelos quais o notch não convida mais para gravar; dá para voltar a perguntar. */
+function AppsSemChamada({ lista, pc }: { lista: string[]; pc: Ponte }) {
+  if (!lista.length) return null
+  return (
+    <Linha
+      titulo="Não perguntar por estes apps"
+      texto="Quando eles usam o microfone, o notch não convida para gravar."
+    >
+      <ul className="apps-sem-chamada">
+        {lista.map((id) => (
+          <li key={id}>
+            <code>{id}</code>
+            <button
+              type="button"
+              className="link-botao"
+              onClick={() => pc.muda({ appsSemChamada: lista.filter((x) => x !== id) })}
+            >
+              Voltar a perguntar
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Linha>
   )
 }
 

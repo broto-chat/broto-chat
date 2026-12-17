@@ -157,7 +157,7 @@ export interface ReuniaoNotch {
  * Um convite para gravar: uma reunião da agenda que vai começar, ou uma chamada que o Mac notou
  * (o microfone em uso por outro app). Fica no notch até a pessoa gravar ou dispensar.
  */
-export type MotivoConviteNotch = 'agenda' | 'chamada'
+export type MotivoConviteNotch = 'agenda' | 'chamada' | 'fim'
 
 export interface ConviteNotch {
   id: string
@@ -167,6 +167,14 @@ export interface ConviteNotch {
   detalhe?: string
   /** se dá para entrar na chamada daqui (o evento tem link) */
   link: boolean
+  /** o app da chamada notada (Zoom, Google Chrome): dá para não perguntar mais por ele */
+  app?: string
+}
+
+/** Um app usando o microfone agora: o id do pacote (us.zoom.xos) e o nome que a pessoa vê. */
+export interface AppNoMicrofone {
+  id: string
+  nome: string
 }
 
 /** Electron → ajudante. */
@@ -206,8 +214,13 @@ export type SaidaNotch =
   /** abrir no app a reunião gravando */
   | { v: 1; tipo: 'abrirReuniao' }
   | { v: 1; tipo: 'dispensar'; id: string }
-  /** o microfone deste Mac está em uso (por qualquer app): o app decide se é uma chamada */
-  | { v: 1; tipo: 'microfone'; emUso: boolean }
+  /**
+   * o microfone deste Mac está em uso: o app decide se é uma chamada. `apps` diz quais (sem o
+   * próprio broto); sem ela, só se está ou não.
+   */
+  | { v: 1; tipo: 'microfone'; emUso: boolean; apps?: AppNoMicrofone[] }
+  /** não perguntar mais pelo app da chamada deste convite */
+  | { v: 1; tipo: 'ignorar'; id: string }
   | { v: 1; tipo: 'erro'; motivo: MotivoErroNotch; recebida?: number }
 
 export type MotivoErroNotch = 'versao_desconhecida' | 'invalida' | 'longa'
@@ -225,7 +238,7 @@ const RESULTADOS: readonly string[] = ['feita', 'mudou', 'erro']
 const TIPOS_PEDIDO: readonly string[] = ['aprovacao', 'pergunta', 'abrir']
 const ESTADOS_FALA: readonly string[] = ['enviando', 'respondeu', 'recusada', 'erro']
 const ESTADOS_REUNIAO: readonly string[] = ['gravando', 'terminando', 'escrevendo']
-const MOTIVOS_CONVITE: readonly string[] = ['agenda', 'chamada']
+const MOTIVOS_CONVITE: readonly string[] = ['agenda', 'chamada', 'fim']
 
 type Obj = Record<string, unknown>
 
@@ -332,15 +345,19 @@ function ehReuniao(x: unknown): x is ReuniaoNotch {
 function ehConvite(x: unknown): x is ConviteNotch {
   return (
     ehObj(x) &&
-    soCampos(x, ['id', 'motivo', 'titulo', 'detalhe', 'link']) &&
+    soCampos(x, ['id', 'motivo', 'titulo', 'detalhe', 'link', 'app']) &&
     ehId(x.id) &&
     typeof x.motivo === 'string' &&
     MOTIVOS_CONVITE.includes(x.motivo) &&
     ehTexto(x.titulo, LIMITES_NOTCH.nome) &&
     (x.detalhe === undefined || ehTexto(x.detalhe, LIMITES_NOTCH.nome)) &&
+    (x.app === undefined || ehTexto(x.app, LIMITES_NOTCH.nome)) &&
     typeof x.link === 'boolean'
   )
 }
+
+const ehAppNoMicrofone = (x: unknown): x is AppNoMicrofone =>
+  ehObj(x) && soCampos(x, ['id', 'nome']) && ehId(x.id) && ehTexto(x.nome, LIMITES_NOTCH.nome)
 
 /** Lê o envelope: tamanho, JSON, objeto e versão. A versão é conferida antes de qualquer campo. */
 function envelope(linha: string): LeituraNotch<Obj> {
@@ -481,7 +498,14 @@ export function leSaidaNotch(linha: string): LeituraNotch<SaidaNotch> {
       case 'dispensar':
         return soCampos(m, ['v', 'tipo', 'id']) && ehId(m.id)
       case 'microfone':
-        return soCampos(m, ['v', 'tipo', 'emUso']) && typeof m.emUso === 'boolean'
+        return (
+          soCampos(m, ['v', 'tipo', 'emUso', 'apps']) &&
+          typeof m.emUso === 'boolean' &&
+          (m.apps === undefined ||
+            (Array.isArray(m.apps) && m.apps.length <= 8 && m.apps.every(ehAppNoMicrofone)))
+        )
+      case 'ignorar':
+        return soCampos(m, ['v', 'tipo', 'id']) && ehId(m.id)
       case 'erro':
         return (
           soCampos(m, ['v', 'tipo', 'motivo', 'recebida']) &&

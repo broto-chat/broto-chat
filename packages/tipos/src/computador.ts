@@ -56,6 +56,8 @@ export interface EstadoComputador {
     ligado: boolean
     telas: { id: number; nome: string; principal: boolean }[]
     escolhidas: number[] | null
+    /** apps pelos quais o notch não convida para gravar (a pessoa pediu) */
+    semChamada?: string[]
   }
   maquinas: {
     servidor: string
@@ -84,6 +86,8 @@ export interface AjustesApp {
   notch?: boolean
   /** em quais telas o notch aparece; null: em todas */
   notchTelas?: number[] | null
+  /** a lista nova dos apps sem convite: só tira (voltar a perguntar), nunca põe */
+  appsSemChamada?: string[]
   copias?: { ligadas?: boolean; hora?: number }
   /** `desfeitaAvisada`: a página já contou a volta ao servidor do workspace (#686) */
   atualizacao?: { automatica?: boolean; desfeitaAvisada?: boolean }

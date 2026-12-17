@@ -680,6 +680,7 @@ async function estado(): Promise<EstadoComputador> {
       ligado: notchAgora(),
       telas: telasDoNotch(),
       escolhidas: c.notchTelas,
+      semChamada: c.appsSemChamada ?? [],
     },
     maquinas: c.maquinas
       .filter((m) => m.servidor === origem())
@@ -711,6 +712,10 @@ trata('muda', (a: AjustesApp) => {
     ...(typeof a.naoDormir === 'boolean' ? { naoDormir: a.naoDormir } : {}),
     ...(typeof a.notch === 'boolean' && temAjudante ? { notch: a.notch } : {}),
     ...(a.notchTelas !== undefined ? { notchTelas: telasValidas(a.notchTelas) } : {}),
+    // da página só sai tirar um app da lista; pôr é pelo "Não perguntar" do notch
+    ...(Array.isArray(a.appsSemChamada)
+      ? { appsSemChamada: (c.appsSemChamada ?? []).filter((id) => a.appsSemChamada?.includes(id)) }
+      : {}),
     ...(a.copias
       ? {
           copias: {
@@ -926,6 +931,11 @@ const reuniaoNotch = new ReuniaoNoNotch({
   },
   abreJanela: () => abreJanela(),
   registra: (texto) => console.warn(`[notch] ${texto}`),
+  ignorados: () => config().appsSemChamada ?? [],
+  ignora: (a) => {
+    const atuais = config().appsSemChamada ?? []
+    if (!atuais.includes(a.id)) salva({ appsSemChamada: [...atuais, a.id].slice(-50) })
+  },
 })
 const notchAgora = () =>
   notchLigado({ plataforma: process.platform, temAjudante, escolha: config().notch, temNotch: temNotch() })

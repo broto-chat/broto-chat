@@ -4,6 +4,8 @@ import {
   type AcaoNaPagina,
   CHAMADA_APOS_MS,
   CONVITE_ATE_DEPOIS_MS,
+  FIM_APOS_MS,
+  PARA_SOZINHO_MS,
   ReuniaoNoNotch,
   SILENCIO_CHAMADA_MS,
 } from './reuniaoNoNotch'
@@ -172,5 +174,108 @@ describe('reunião no notch', () => {
     m.r.saida({ v: 1, tipo: 'abrirReuniao' })
     expect(m.janelas()).toBe(1)
     expect(m.pagina.at(-1)).toEqual({ tipo: 'abrir' })
+  })
+})
+
+describe('a chamada pelo app que usa o microfone', () => {
+  const zoom = { id: 'us.zoom.xos', nome: 'zoom.us' }
+  const ditado = { id: 'com.superwhisper.macos', nome: 'superwhisper' }
+
+  test('convida com o nome do app; ditado não é chamada; o mesmo app só de novo depois de 10 min', () => {
+    const { r, anda, convite } = monta()
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [ditado] })
+    anda(CHAMADA_APOS_MS + 1)
+    expect(convite()).toBeUndefined()
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    anda(CHAMADA_APOS_MS + 1)
+    const c = convite()
+    expect(c?.tipo === 'convite' && c.convite).toMatchObject({
+      motivo: 'chamada',
+      titulo: 'Parece uma chamada no zoom.us',
+      app: 'zoom.us',
+    })
+    // a pessoa dispensa; o Zoom solta e pega o microfone de novo logo depois: não pergunta
+    if (c?.tipo === 'convite' && c.convite) r.saida({ v: 1, tipo: 'dispensar', id: c.convite.id })
+    r.saida({ v: 1, tipo: 'microfone', emUso: false, apps: [] })
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    anda(CHAMADA_APOS_MS + 1)
+    const d = convite()
+    expect(d?.tipo === 'convite' && d.convite).toBeNull()
+  })
+
+  test('não perguntar mais por um app guarda a escolha', () => {
+    const ignorados: string[] = []
+    const t = { agora: 5_000_000 }
+    const fila: { em: number; fn: () => void; vivo: boolean }[] = []
+    const enviadas: EntradaNotch[] = []
+    const r2 = new ReuniaoNoNotch({
+      envia: (m) => enviadas.push(m),
+      pagina: () => {},
+      abreLink: () => {},
+      abreJanela: () => {},
+      registra: () => {},
+      ignorados: () => ignorados,
+      ignora: (a) => ignorados.push(a.id),
+      agora: () => t.agora,
+      espera: (ms, fn) => {
+        const x = { em: t.agora + ms, fn, vivo: true }
+        fila.push(x)
+        return () => {
+          x.vivo = false
+        }
+      },
+    })
+    const anda2 = (ms: number) => {
+      t.agora += ms
+      for (const x of fila.filter((y) => y.vivo && y.em <= t.agora)) {
+        x.vivo = false
+        x.fn()
+      }
+    }
+    r2.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    anda2(CHAMADA_APOS_MS + 1)
+    const c = [...enviadas].reverse().find((m) => m.tipo === 'convite')
+    if (c?.tipo !== 'convite' || !c.convite) throw new Error('sem convite')
+    r2.saida({ v: 1, tipo: 'ignorar', id: c.convite.id })
+    expect(ignorados).toEqual(['us.zoom.xos'])
+    // nem depois dos 10 min
+    anda2(SILENCIO_CHAMADA_MS + 1)
+    r2.saida({ v: 1, tipo: 'microfone', emUso: false, apps: [] })
+    r2.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    anda2(CHAMADA_APOS_MS + 1)
+    const d = [...enviadas].reverse().find((m) => m.tipo === 'convite')
+    expect(d?.tipo === 'convite' && d.convite).toBeNull()
+  })
+
+  test('gravando, o app da chamada solta o microfone: pergunta se acabou e para sozinho em 30 s', () => {
+    const { r, anda, convite, pagina } = monta()
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    r.estadoDaPagina({ reuniao: gravando, microfone: true })
+    // o Zoom solta e volta em 3 s (troca de fone): nada acontece
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [] })
+    anda(3000)
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    anda(FIM_APOS_MS)
+    expect(convite()).toBeUndefined()
+    // agora sai de vez
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [] })
+    anda(FIM_APOS_MS + 1)
+    const c = convite()
+    expect(c?.tipo === 'convite' && c.convite?.motivo).toBe('fim')
+    anda(PARA_SOZINHO_MS + 1)
+    expect(pagina).toEqual([{ tipo: 'terminar' }])
+  })
+
+  test('"continuar gravando" não pergunta de novo nesta gravação', () => {
+    const { r, anda, convite, pagina } = monta()
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [zoom] })
+    r.estadoDaPagina({ reuniao: gravando, microfone: true })
+    r.saida({ v: 1, tipo: 'microfone', emUso: true, apps: [] })
+    anda(FIM_APOS_MS + 1)
+    const c = convite()
+    if (c?.tipo !== 'convite' || !c.convite) throw new Error('sem pergunta')
+    r.saida({ v: 1, tipo: 'dispensar', id: c.convite.id })
+    anda(PARA_SOZINHO_MS + 1)
+    expect(pagina).toEqual([])
   })
 })

@@ -41,6 +41,7 @@ enum PedidoDaPagina {
   case terminar
   case abrirReuniao
   case dispensar(String)
+  case ignorar(String)
 
   init?(_ corpo: Any) {
     guard let o = corpo as? [String: Any], let tipo = o["tipo"] as? String else { return nil }
@@ -72,6 +73,7 @@ enum PedidoDaPagina {
     case ("terminar", _): self = .terminar
     case ("abrirReuniao", _): self = .abrirReuniao
     case ("dispensar", let id?): self = .dispensar(id)
+    case ("ignorar", let id?): self = .ignorar(id)
     default: return nil
     }
   }

@@ -71,6 +71,7 @@ export type PedidoDaPagina =
   | { tipo: 'terminar' }
   | { tipo: 'abrirReuniao' }
   | { tipo: 'dispensar'; id: string }
+  | { tipo: 'ignorar'; id: string }
 
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/
 
@@ -110,6 +111,8 @@ export function lePedidoDaPagina(x: unknown): PedidoDaPagina | null {
       return { tipo: 'abrirReuniao' }
     case 'dispensar':
       return id ? { tipo: 'dispensar', id } : null
+    case 'ignorar':
+      return id ? { tipo: 'ignorar', id } : null
     case 'foco':
       return typeof o.sim === 'boolean' ? { tipo: 'foco', sim: o.sim } : null
     case 'texto':
@@ -352,6 +355,11 @@ export class AjudanteNotch {
         this.convite = null
         this.muda()
         return this.manda({ v: 1, tipo: 'dispensar', id: p.id })
+      case 'ignorar':
+        if (this.convite?.id !== p.id || !this.convite.app) return
+        this.convite = null
+        this.muda()
+        return this.manda({ v: 1, tipo: 'ignorar', id: p.id })
       case 'abrir':
         if (p.id !== null && !this.pedidos.some((x) => x.id === p.id)) return
         return this.manda({ v: 1, tipo: 'abrir', id: p.id })
