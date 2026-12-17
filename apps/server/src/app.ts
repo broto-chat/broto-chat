@@ -89,9 +89,6 @@ import {
   HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
-  INICIADORES,
-  INICIADORES_SEM_OLHAR,
-  type IniciadorEvento,
   type Integracao,
   inicioDoMes,
   instrucaoDosPassos,
@@ -118,7 +115,6 @@ import {
   type Provedor,
   pacoteDoClaudeCode,
   paraSkillMd,
-  pareceTexto,
   permissoesDe,
   podeAprovar,
   podeReduzir,
@@ -141,7 +137,6 @@ import {
   TODAS_PERMISSOES,
   type TrechoReuniao,
   urlSemSegredo,
-  VERSAO_PRECOS,
   VERSAO_PROTOCOLO,
   type Workspace,
 } from '@broto/tipos'
@@ -155,7 +150,6 @@ import { z } from 'zod'
 import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
 import { apagaAudios, guardaAudio, leAudio } from './audiosDeReuniao'
-import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
   abreSessao,
   abreSessaoDoApp,
@@ -191,6 +185,7 @@ import {
 import { Central } from './eventos'
 import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
+import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
@@ -218,7 +213,7 @@ import {
   VALIDADE_PAREAMENTO_MS,
 } from './pareamento'
 import { PreviasDeLink } from './previaLink'
-import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
+import { ehDoApp, enviaPushApp } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
 import {
@@ -260,7 +255,7 @@ import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
 import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
 import { lePcm, VozLocal } from './vozLocal'
-import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
+import { type AvisoPush, chavesVapid, enviaPush, type Inscricao } from './webpush'
 
 export interface Dependencias {
   config: Config
@@ -328,43 +323,6 @@ const SEGREDOS = [
   'BRAVE_API_KEY',
   'SEARXNG_URL',
 ] as const
-
-/** Nome de arquivo seguro para guardar e mostrar: sem pasta, sem controle, até 120 caracteres. */
-export function nomeDeAnexo(bruto: string) {
-  const base = bruto.split(/[\\/]/).pop() ?? ''
-  // caracteres de controle (abaixo de espaço, e o DEL) e os que o Windows não aceita saem
-  const limpo = [...base]
-    .filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127 && !'<>:"|?*'.includes(ch))
-    .join('')
-    .replace(/^\.+/, '')
-    .trim()
-  if (!limpo) return ''
-  if (limpo.length <= 120) return limpo
-  const ext = limpo.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? ''
-  return limpo.slice(0, 120 - ext.length) + ext
-}
-
-/** O tipo que fica gravado: o do navegador se parecer um tipo, senão pela extensão. */
-export function tipoDeAnexo(dito: string, nome: string) {
-  const t = dito.trim().toLowerCase()
-  if (/^[a-z]+\/[a-z0-9.+-]+$/.test(t)) return t
-  const ext = nome.split('.').pop()?.toLowerCase() ?? ''
-  const porExt: Record<string, string> = {
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    pdf: 'application/pdf',
-    txt: 'text/plain',
-    md: 'text/markdown',
-    csv: 'text/csv',
-    json: 'application/json',
-    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  }
-  return porExt[ext] ?? 'application/octet-stream'
-}
 
 const nome = z.string().trim().min(1).max(80)
 
@@ -1549,51 +1507,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
-  // ---- Web Push (#478): a chave pública é do servidor; a inscrição é de cada aparelho da pessoa
-  app.get('/api/push/chave', async (c) => {
-    eu(c)
-    return c.json({ chave: (await chavesVapid(db, cifra)).publica })
-  })
-  app.post('/api/push/inscricoes', async (c) => {
-    const p = eu(c)
-    const b = await corpo(
-      c,
-      z.object({
-        endpoint: z.string().max(2048),
-        keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
-      }),
-    )
-    if (!endpointValido(b.endpoint))
-      return c.json({ erro: 'Esse endereço de aviso não é de um navegador conhecido.' }, 400)
-    try {
-      cifraCorpo({ endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth }, Buffer.from('x'))
-    } catch {
-      return c.json({ erro: 'As chaves do aparelho não estão certas.' }, 400)
-    }
-    db.guardaPush(p.id, { endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth })
-    return c.json({ ok: true })
-  })
-  // o app de celular nativo: o token do Expo do aparelho, guardado com o prefixo expo:
-  app.post('/api/push/app', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ token: z.string().trim().max(300) }))
-    if (!tokenDoAppValido(b.token)) return c.json({ erro: 'Esse não é um token de aviso do app.' }, 400)
-    db.guardaPush(p.id, { endpoint: `${PREFIXO_APP}${b.token}`, p256dh: '', auth: '' })
-    return c.json({ ok: true })
-  })
-  app.delete('/api/push/app', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ token: z.string().trim().max(300) }))
-    db.apagaPush(`${PREFIXO_APP}${b.token}`, p.id)
-    return c.json({ ok: true })
-  })
-  app.delete('/api/push/inscricoes', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ endpoint: z.string().max(2048) }))
-    db.apagaPush(b.endpoint, p.id)
-    return c.json({ ok: true })
-  })
-
   app.post('/api/conta/tokens', async (c) => {
     const p = eu(c)
     const b = await corpo(c, z.object({ nome: z.string().trim().min(1).max(80) }))
@@ -2154,7 +2067,6 @@ export function criaApp(d: Dependencias) {
     visao,
     doEscopo,
     notasDoEscopo,
-    eventoNoEscopo,
     registraMudancaDaTela,
     exige,
     exigeGerencia,
@@ -5640,100 +5552,6 @@ export function criaApp(d: Dependencias) {
     return c.json(feita)
   })
 
-  // ---- tarefas
-
-  w.get('/tarefas', (c) => c.json(doEscopo(c, db.tarefas(c.get('workspace').id), (t) => t.agenteId)))
-
-  w.post('/tarefas', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'rotinas.criar')
-    const b = await corpo(
-      c,
-      z.object({
-        titulo: z.string().trim().min(1).max(200),
-        descricao: z.string().max(10_000).default(''),
-        agenteId: z.string().nullable().default(null),
-        prazo: z.number().int().positive().nullable().default(null),
-        prioridade: z.enum(['baixa', 'normal', 'alta']).default('normal'),
-      }),
-    )
-    if (b.agenteId) doWs(db.agente(b.agenteId), ws)
-    const t = db.criaTarefa({ workspaceId: ws.id, ...b, criadaPor: c.get('pessoa').id })
-    avisa(ws.id, { tipo: 'tarefa', tarefa: t })
-    return c.json(t, 201)
-  })
-
-  w.patch('/tarefas/:id', async (c) => {
-    const ws = c.get('workspace')
-    const t = doWs(db.tarefa(c.req.param('id')), ws)
-    const b = await corpo(
-      c,
-      z.object({
-        titulo: z.string().trim().min(1).max(200).optional(),
-        descricao: z.string().max(10_000).optional(),
-        estado: z.enum(['a_fazer', 'fazendo', 'revisao', 'feita']).optional(),
-        agenteId: z.string().nullable().optional(),
-        prazo: z.number().int().positive().nullable().optional(),
-        prioridade: z.enum(['baixa', 'normal', 'alta']).optional(),
-        arquivada: z.boolean().optional(),
-        continuar: z.boolean().optional(),
-      }),
-    )
-    if (b.agenteId) doWs(db.agente(b.agenteId), ws)
-    const nova = db.atualizaTarefa(t.id, b)
-    if (nova) avisa(ws.id, { tipo: 'tarefa', tarefa: nova })
-    return c.json(nova)
-  })
-
-  w.post('/tarefas/:id/comentarios', async (c) => {
-    const ws = c.get('workspace')
-    const t = doWs(db.tarefa(c.req.param('id')), ws)
-    const b = await corpo(c, z.object({ texto: z.string().trim().min(1).max(5000) }))
-    const nova = db.comentaTarefa(t.id, { autorTipo: 'pessoa', autorId: c.get('pessoa').id, texto: b.texto })
-    if (nova) avisa(ws.id, { tipo: 'tarefa', tarefa: nova })
-    return c.json(nova, 201)
-  })
-
-  /** Arquiva de uma vez as tarefas feitas. */
-  w.post('/tarefas/arquivar-feitas', (c) => {
-    const ws = c.get('workspace')
-    // só as do escopo da pessoa, como a lista de tarefas (#700)
-    const feitas = db.tarefas(ws.id).filter((x) => x.estado === 'feita' && !x.arquivada)
-    for (const t of doEscopo(c, feitas, (x) => x.agenteId)) {
-      const x = db.atualizaTarefa(t.id, { arquivada: true })
-      if (x) avisa(ws.id, { tipo: 'tarefa', tarefa: x })
-    }
-    return c.json({ ok: true })
-  })
-
-  w.delete('/tarefas/:id', (c) => {
-    const t = doWs(db.tarefa(c.req.param('id')), c.get('workspace'))
-    db.apagaTarefa(t.id)
-    return c.json({ ok: true })
-  })
-
-  w.post('/tarefas/:id/comecar', (c) => {
-    const ws = c.get('workspace')
-    const t = doWs(db.tarefa(c.req.param('id')), ws)
-    if (!t.agenteId) throw new ErroPedido(400, 'Escolha um agente para a tarefa.')
-    const a = doWs(db.agente(t.agenteId), ws)
-    const conv = t.conversaId ? db.conversa(t.conversaId) : motor.direta(ws.id, c.get('pessoa').id, a)
-    const e = db.criaExecucao({
-      workspaceId: ws.id,
-      agenteId: a.id,
-      conversaId: conv?.id ?? null,
-      tarefaId: t.id,
-      pessoaId: c.get('pessoa').id,
-      pedido: `Tarefa #${t.numero}: ${t.titulo}${t.descricao ? `\n\n${t.descricao}` : ''}`,
-      titulo: t.titulo,
-    })
-    // começar de novo zera as voltas sozinho: a pessoa olhou e mandou seguir
-    const nova = db.atualizaTarefa(t.id, { estado: 'fazendo', voltas: 0 })
-    if (nova) avisa(ws.id, { tipo: 'tarefa', tarefa: nova })
-    motor.enfileira(e)
-    return c.json(e, 201)
-  })
-
   // ---- rotinas
 
   w.get('/rotinas', (c) => {
@@ -7019,35 +6837,6 @@ export function criaApp(d: Dependencias) {
     avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
     return c.json(volta)
   })
-
-  // ---- entregas
-
-  w.get('/entregas', (c) => c.json(db.entregas(c.get('workspace').id, 100).filter(entregasPara(c))))
-
-  /** A entrega do pedido, ou 404 para quem não a vê (#675). */
-  const entregaDoPedido = (c: Context<{ Variables: Vars }>) => {
-    const e = doWs(db.entrega(c.req.param('id') ?? ''), c.get('workspace'))
-    if (!entregasPara(c)(e)) throw new ErroPedido(404, 'Não encontrado.')
-    return e
-  }
-
-  w.post('/entregas/:id/fixar', async (c) => {
-    const ws = c.get('workspace')
-    const e = entregaDoPedido(c)
-    const b = await corpo(c, z.object({ fixada: z.boolean() }))
-    const nova = db.fixaEntrega(e.id, b.fixada)
-    if (nova) avisa(ws.id, { tipo: 'entrega', entrega: nova })
-    return c.json(nova)
-  })
-
-  w.get('/entregas/:id/arquivo', async (c) => {
-    const e = entregaDoPedido(c)
-    const alvo = dentro(pastaDoAgente(cfg.DATA_DIR, e.agenteId), e.caminho)
-    const conteudo = await readFile(alvo).catch(() => null)
-    if (!conteudo) throw new ErroPedido(404, 'O arquivo não está mais no computador do agente.')
-    return new Response(conteudo, { headers: cabecalhosDeArquivo(e.caminho, conteudo, e.titulo) })
-  })
-
   // ---- conexões com apps (MCP)
 
   w.get('/integracoes', (c) => {
@@ -8084,128 +7873,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ desde, todos, pessoas, agora })
   })
 
-  // ---- uso e auditoria
-
-  w.get('/uso', (c) => {
-    exige(c, 'custos.ver')
-    const dias = Math.min(90, Number(c.req.query('dias') ?? 7) || 7)
-    return c.json(db.uso(c.get('workspace').id, Date.now() - dias * 86_400_000))
-  })
-
-  /**
-   * Uso por modelo, agente e conta de IA no período, com o custo estimado pela tabela de preço
-   * (e a versão dela). A conta aparece só pelo apelido: nunca e-mail, chave ou final da chave.
-   */
-  w.get('/uso/agregado', (c) => {
-    exige(c, 'custos.ver')
-    const ws = c.get('workspace')
-    const dias = Math.min(90, Number(c.req.query('dias') ?? 30) || 30)
-    const linhas = db.usoAgregado(ws.id, Date.now() - dias * 86_400_000).map((l) => {
-      let conta: { id: Id; apelido: string } | null = null
-      if (l.contaId) {
-        const x = db.contaIa(l.contaId)
-        if (x && x.workspaceId === ws.id) {
-          conta = { id: x.id, apelido: x.apelido }
-        }
-      }
-      return {
-        provedor: l.provedor,
-        modelo: l.modelo,
-        agenteId: l.agenteId,
-        conta,
-        execucoes: l.execucoes,
-        entrada: l.entrada,
-        saida: l.saida,
-        // sem cérebro guardado ou sem preço conhecido: só tokens
-        custo:
-          l.provedor && l.modelo ? custo(l.provedor, l.modelo, l.entrada, l.saida, ws.ajustes.precos) : null,
-      }
-    })
-    return c.json({ versaoPrecos: VERSAO_PRECOS, dias, linhas })
-  })
-
-  w.get('/uso/diario', (c) => {
-    exige(c, 'custos.ver')
-    const dias = Math.min(90, Number(c.req.query('dias') ?? 30) || 30)
-    return c.json(db.usoDiario(c.get('workspace').id, Date.now() - dias * 86_400_000))
-  })
-
-  w.get('/auditoria', (c) => {
-    exige(c, 'auditoria.ver')
-    const q = (k: string) => c.req.query(k)
-    const num = (k: string) => (q(k) ? Number(q(k)) || undefined : undefined)
-    const limite = Math.min(2000, num('limite') ?? 300)
-    const noEscopo = eventoNoEscopo(c)
-    const ini = q('iniciador')
-    let iniciadores: IniciadorEvento[] | undefined
-    if (ini === 'sem_ninguem_olhando') iniciadores = [...INICIADORES_SEM_OLHAR]
-    else if (ini) {
-      const lista = ini.split(',')
-      if (!lista.every((i) => INICIADORES.includes(i as IniciadorEvento)))
-        throw new ErroPedido(400, 'Iniciador inválido.')
-      iniciadores = lista as IniciadorEvento[]
-    }
-    // lê mais do que mostra: no escopo restrito, parte dos eventos fica de fora
-    const lidos = db.eventos(c.get('workspace').id, visao(c).escopo === 'tudo' ? limite : limite * 4, {
-      ...(num('desde') ? { desde: num('desde') } : {}),
-      ...(num('ate') ? { ate: num('ate') } : {}),
-      ...(q('ator') ? { atorId: q('ator') } : {}),
-      ...(iniciadores ? { iniciadores } : {}),
-    })
-    return c.json(lidos.filter(noEscopo).slice(0, limite))
-  })
-
-  const LIMITE_EXPORTACAO = 100_000
-
-  /** Eventos do período pedido, no escopo de quem pede, sem segredos. */
-  const eventosParaExportar = (c: Context<{ Variables: Vars }>) => {
-    const f = periodoDaAuditoria(c.req.query('desde'), c.req.query('ate'))
-    if (typeof f === 'string') throw new ErroPedido(400, f)
-    const noEscopo = eventoNoEscopo(c)
-    const lidos = db.eventos(c.get('workspace').id, LIMITE_EXPORTACAO, f)
-    return {
-      lista: lidos.filter(noEscopo).reverse().map(eventoExportado),
-      cortado: lidos.length >= LIMITE_EXPORTACAO,
-    }
-  }
-
-  const registraExportacao = (
-    c: Context<{ Variables: Vars }>,
-    destino: 'download' | 'webhook',
-    total: number,
-  ) =>
-    db.registra({
-      workspaceId: c.get('workspace').id,
-      tipo: 'auditoria.exportada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Exportou ${total} eventos da auditoria (${destino})`,
-      dados: { destino, total, desde: c.req.query('desde') ?? null, ate: c.req.query('ate') ?? null },
-    })
-
-  w.get('/auditoria/exportar', (c) => {
-    exige(c, 'auditoria.ver')
-    const { lista, cortado } = eventosParaExportar(c)
-    registraExportacao(c, 'download', lista.length)
-    return c.body(emJsonLines(lista), 200, {
-      'content-type': 'application/x-ndjson; charset=utf-8',
-      'content-disposition': 'attachment; filename="auditoria.jsonl"',
-      'x-content-type-options': 'nosniff',
-      'cache-control': 'no-store',
-      ...(cortado ? { 'x-auditoria-cortada': 'true' } : {}),
-    })
-  })
-
-  w.post('/auditoria/exportar/webhook', async (c) => {
-    exige(c, 'auditoria.ver')
-    if (!cfg.AUDITORIA_WEBHOOK_URL) throw new ErroPedido(400, 'Nenhum webhook de auditoria configurado.')
-    const { lista, cortado } = eventosParaExportar(c)
-    const r = await enviaAuditoria(cfg.AUDITORIA_WEBHOOK_URL, lista, d.fetch ?? fetch)
-    if (!r.ok) return c.json({ erro: r.erro, enviados: 0 }, 502)
-    registraExportacao(c, 'webhook', lista.length)
-    return c.json({ enviados: lista.length, cortado })
-  })
-
   // ---- tempo real
 
   w.get('/eventos', (c) => {
@@ -8392,7 +8059,20 @@ export function criaApp(d: Dependencias) {
     void liga(conexao).catch(() => {})
   }
 
-  registraRotas({ app, w, cfg, db, cifra, log, erros, avisa, ...permissoesDoPedido })
+  registraRotas({
+    app,
+    w,
+    cfg,
+    db,
+    cifra,
+    log,
+    erros,
+    avisa,
+    motor,
+    eu,
+    buscaAuditoria: d.fetch ?? fetch,
+    ...permissoesDoPedido,
+  })
 
   app.route('/api/w/:ws', w)
 
@@ -8502,57 +8182,5 @@ export function criaApp(d: Dependencias) {
     avisa,
     reverificaDominiosSso,
     telegram,
-  }
-}
-
-/** Os tipos que abrem na própria aba; HTML e SVG vão como texto para não rodarem nada. */
-const TIPOS_DE_ARQUIVO: Record<string, string> = {
-  md: 'text/markdown; charset=utf-8',
-  txt: 'text/plain; charset=utf-8',
-  log: 'text/plain; charset=utf-8',
-  csv: 'text/csv; charset=utf-8',
-  json: 'application/json',
-  html: 'text/plain; charset=utf-8',
-  svg: 'text/plain; charset=utf-8',
-  pdf: 'application/pdf',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  webm: 'video/webm',
-  mp4: 'video/mp4',
-  m4v: 'video/mp4',
-  mov: 'video/quicktime',
-  mp3: 'audio/mpeg',
-  wav: 'audio/wav',
-  ogg: 'audio/ogg',
-  m4a: 'audio/mp4',
-  zip: 'application/zip',
-  gz: 'application/gzip',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-}
-
-/**
- * Tipo e nome de um arquivo do agente para o navegador: pela extensão; sem extensão conhecida,
- * texto só se o conteúdo for texto, senão binário para baixar. O nome vai junto, com a extensão,
- * para o arquivo baixado não virar "arquivo" sem tipo.
- */
-function cabecalhosDeArquivo(caminho: string, conteudo: Uint8Array, titulo?: string) {
-  const base = caminho.split(/[\\/]/).pop() ?? 'arquivo'
-  const ext = base.includes('.') ? (base.split('.').pop()?.toLowerCase() ?? '') : ''
-  const tipo =
-    TIPOS_DE_ARQUIVO[ext] ??
-    (pareceTexto(conteudo) ? 'text/plain; charset=utf-8' : 'application/octet-stream')
-  const dado = titulo ? nomeDeAnexo(titulo) : ''
-  const nome = !dado ? base : ext && !dado.toLowerCase().endsWith(`.${ext}`) ? `${dado}.${ext}` : dado
-  const abre =
-    /^(text|image|video|audio)\//.test(tipo) || tipo === 'application/pdf' || tipo === 'application/json'
-  return {
-    'content-type': tipo,
-    'content-disposition': `${abre ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(nome)}`,
-    'x-content-type-options': 'nosniff',
   }
 }

@@ -8,8 +8,9 @@ import { Banco } from '@broto/db'
 import { pastaDoAgente } from '@broto/motor'
 import { caminhoRecebido } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
-import { criaApp, nomeDeAnexo, tipoDeAnexo } from './app'
+import { criaApp } from './app'
 import { criaCifra } from './cifra'
+import { nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 
 setDefaultTimeout(30_000)
 

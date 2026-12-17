@@ -97,6 +97,12 @@ comentário:
   todo). `notasDoEscopo` dá as notas de setor só a quem vê o setor. `eventoNoEscopo` mostra na
   auditoria o que a pessoa fez e o que envolve um agente que ela vê.
 - `registraMudancaDaTela` põe a mudança feita na tela no mesmo histórico das do braço direito.
+- `http/arquivo.ts` (`nomeDeAnexo`, `tipoDeAnexo`, `cabecalhosDeArquivo`): o nome guardado perde a
+  pasta, os caracteres de controle e os que o Windows não aceita, e fica em até 120 caracteres. O
+  tipo gravado é o do navegador quando parece um tipo, senão o da extensão. Na volta, HTML e SVG
+  vão como texto para não rodarem nada; sem extensão conhecida, vai como texto só se o conteúdo for
+  texto, senão como binário para baixar; o nome vai com a extensão, para o arquivo baixado não
+  virar "arquivo" sem tipo.
 
 ### Como o registro acha os arquivos
 
@@ -149,6 +155,18 @@ para `rotas/` com o tempo.
   revisão aceita ou descarta o que um agente sugeriu; "ainda vale" confirma sem mudar o texto e zera
   o aviso de revisão. Exportar dá Markdown com frontmatter (abre no Obsidian); importar cria ou
   atualiza pelo endereço da nota.
+- `rotas/tarefas.ts`: arquivar as feitas mexe só nas tarefas do escopo da pessoa, como a lista
+  (#700). Começar de novo zera as voltas sozinho: a pessoa olhou e mandou seguir.
+- `rotas/entregas.ts`: a entrega de quem não a vê dá 404, no arquivo e no fixar (#675).
+- `rotas/push.ts` (`/api/push/*`, #478): a chave pública é do servidor; a inscrição é de cada
+  aparelho da pessoa. O app de celular nativo guarda o token do Expo do aparelho com o prefixo
+  `expo:`.
+- `rotas/uso.ts`: o agregado soma por modelo, agente e conta de IA, com o custo estimado pela
+  tabela de preço e a versão dela. A conta aparece só pelo apelido, nunca e-mail, chave ou final da
+  chave. Sem cérebro guardado ou sem preço conhecido, só os tokens.
+- `rotas/auditoria.ts`: a lista lê mais do que mostra, porque no escopo restrito parte dos eventos
+  fica de fora. A exportação leva os eventos do período pedido, no escopo de quem pede, sem
+  segredos.
 
 ## Consequências
 
