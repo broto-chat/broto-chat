@@ -50,6 +50,8 @@ export interface ConfigApp {
   notch: boolean | null
   /** em quais telas o notch aparece (o número de cada tela no sistema); null: em todas */
   notchTelas: number[] | null
+  /** apps que usam o microfone e não são chamada: o notch não convida por eles (ids dos pacotes) */
+  appsSemChamada: string[]
   maquinas: MaquinaDoApp[]
 }
 
@@ -69,6 +71,7 @@ const PADRAO: ConfigApp = {
   naoDormir: true,
   notch: null,
   notchTelas: null,
+  appsSemChamada: [],
   maquinas: [],
 }
 

@@ -8,6 +8,7 @@
  */
 
 import {
+  type AppNoMicrofone,
   type ConviteNotch,
   type EntradaNotch,
   type EventoAgenda,
@@ -39,14 +40,54 @@ export interface DepsReuniaoNotch {
   abreLink: (url: string) => void
   abreJanela: () => void
   registra: (texto: string) => void
+  /** os apps que a pessoa pediu para não perguntar (ids) */
+  ignorados?: () => string[]
+  /** a pessoa pediu para não perguntar mais por este app */
+  ignora?: (app: AppNoMicrofone) => void
   agora?: () => number
   espera?: (ms: number, fn: () => void) => () => void
 }
 
 /** Microfone em uso por outro app há este tempo: parece uma chamada. */
-export const CHAMADA_APOS_MS = 20_000
-/** Dispensou o convite de uma chamada: o broto não pergunta de novo por este tempo. */
-export const SILENCIO_CHAMADA_MS = 30 * 60_000
+export const CHAMADA_APOS_MS = 15_000
+/** Depois de convidar por um app, não pergunta de novo por ele neste tempo. */
+export const SILENCIO_CHAMADA_MS = 10 * 60_000
+/** O app da chamada soltou o microfone e não voltou neste tempo: a reunião parece ter acabado. */
+export const FIM_APOS_MS = 5000
+/** Sem resposta, para de gravar este tempo depois de perguntar se a reunião acabou. */
+export const PARA_SOZINHO_MS = 30_000
+/** Um evento da agenda que começa até este tempo antes ou depois dá nome à chamada notada. */
+const EVENTO_PERTO_MS = 15 * 60_000
+
+/**
+ * Apps que usam o microfone sem ser chamada: ditado, assistentes, gravadores de tela, editores
+ * de áudio. Pelo id do pacote ou pelo nome, sem diferenciar maiúsculas.
+ */
+export const NAO_SAO_CHAMADA = [
+  'com.apple.siri',
+  'corespeechd',
+  'com.apple.voicememos',
+  'com.apple.garageband',
+  'superwhisper',
+  'wispr',
+  'macwhisper',
+  'voiceink',
+  'whisper',
+  'loom',
+  'obs',
+  'cleanshot',
+  'screen studio',
+  'screenstudio',
+  'com.microsoft.vscode',
+  'com.openai.chat',
+  'com.anthropic.claude',
+  'raycast',
+  'audacity',
+]
+const naoEChamada = (a: AppNoMicrofone) => {
+  const x = `${a.id} ${a.nome}`.toLowerCase()
+  return NAO_SAO_CHAMADA.some((p) => x.includes(p))
+}
 /** O convite da agenda some este tempo depois do começo da reunião. */
 export const CONVITE_ATE_DEPOIS_MS = 10 * 60_000
 
@@ -69,7 +110,21 @@ export class ReuniaoNoNotch {
   private gravando = false
   private microfoneDaPagina = false
   private microfoneEmUso = false
+  /** os apps de chamada no microfone agora (sem o broto, sem ditado nem gravador) */
+  private appsNoMic: AppNoMicrofone[] = []
+  /** se o ajudante diz quais apps (macOS 14 ou mais novo); sem isso, só "em uso" */
+  private sabeApps = false
   private silencioAte = 0
+  private readonly silencioDoApp = new Map<string, number>()
+  /** o app do convite de chamada que está no notch */
+  private appDoConvite: AppNoMicrofone | null = null
+  /** gravando: os apps da chamada que está sendo gravada; soltar todos parece o fim dela */
+  private appsDaGravacao = new Set<string>()
+  private naoPerguntaFim = false
+  private cancelaFim: (() => void) | null = null
+  private cancelaParada: (() => void) | null = null
+  /** eventos da agenda recentes, para dar nome à chamada notada */
+  private readonly eventos = new Map<string, EventoAgenda>()
   private readonly dispensados = new Set<string>()
   private cancelaChamada: (() => void) | null = null
   private cancelaConvite: (() => void) | null = null
@@ -110,9 +165,22 @@ export class ReuniaoNoNotch {
     }
     this.microfoneDaPagina = e.microfone
     const comecou = !this.gravando && r !== null
+    const parou = this.gravando && r === null
     this.gravando = r !== null
-    // gravando, o convite já foi atendido
-    if (comecou) this.tiraConvite()
+    // gravando, o convite já foi atendido; os apps no microfone agora são os da chamada
+    if (comecou) {
+      this.tiraConvite()
+      this.appsDaGravacao = new Set(this.appsNoMic.map((a) => a.id))
+      this.naoPerguntaFim = false
+    }
+    if (parou) {
+      this.appsDaGravacao.clear()
+      this.cancelaFim?.()
+      this.cancelaFim = null
+      this.cancelaParada?.()
+      this.cancelaParada = null
+      if (this.convite?.c.motivo === 'fim') this.tiraConvite()
+    }
     this.d.envia(m)
     if (e.pronta)
       this.d.envia({
@@ -126,7 +194,10 @@ export class ReuniaoNoNotch {
 
   /** O servidor avisou que uma reunião da agenda vai começar. */
   eventoComecando(e: EventoAgenda) {
-    if (this.gravando || this.dispensados.has(e.id)) return
+    this.eventos.set(`${e.id}:${e.inicio}`, e)
+    for (const [k, ev] of this.eventos) if (ev.fim < this.agora() - EVENTO_PERTO_MS) this.eventos.delete(k)
+    // remarcado, avisa de novo: a chave é o evento e a hora
+    if (this.gravando || this.dispensados.has(`${e.id}:${e.inicio}`)) return
     const id = ID.test(e.id) ? e.id : `evt-${Math.abs(hash(e.id))}`
     const pessoas = e.participantes.length > 1 ? ` · ${e.participantes.length} pessoas` : ''
     this.poeConvite(
@@ -172,37 +243,129 @@ export class ReuniaoNoNotch {
       case 'dispensar': {
         const c = this.convite
         if (c?.c.id !== m.id) return
-        this.dispensados.add(c.evento?.id ?? m.id)
+        this.dispensados.add(c.evento ? `${c.evento.id}:${c.evento.inicio}` : m.id)
         if (c.c.motivo === 'chamada') this.silencioAte = this.agora() + SILENCIO_CHAMADA_MS
+        // "continuar gravando": não pergunta de novo nesta gravação
+        if (c.c.motivo === 'fim') {
+          this.naoPerguntaFim = true
+          this.cancelaParada?.()
+          this.cancelaParada = null
+        }
+        this.tiraConvite()
+        return
+      }
+      case 'ignorar': {
+        const app = this.appDoConvite
+        if (this.convite?.c.id !== m.id || !app) return
+        this.d.ignora?.(app)
+        this.d.registra(`Notch: não perguntar mais por ${app.nome}`)
         this.tiraConvite()
         return
       }
       case 'microfone':
-        return this.microfone(m.emUso)
+        return this.microfone(m.emUso, m.apps)
     }
   }
 
   /**
-   * O microfone do Mac ligou ou desligou (qualquer app). Ligado por um tempo, sem o broto
-   * gravando nem usando o microfone, parece uma chamada: o notch convida para gravar.
+   * O microfone do Mac mudou: em uso ou não, e por quais apps. Um app de chamada no microfone por
+   * um tempo, sem o broto gravando, parece uma chamada: o notch convida para gravar (uma vez a cada
+   * 10 min por app; nunca pelos que a pessoa pediu para não perguntar nem por ditado e gravador).
+   * Gravando, o app da chamada soltar o microfone e não voltar em 5 s parece o fim: o notch
+   * pergunta, e para sozinho em 30 s se ninguém responder.
    */
-  private microfone(emUso: boolean) {
+  private microfone(emUso: boolean, apps?: AppNoMicrofone[]) {
     this.microfoneEmUso = emUso
+    if (apps !== undefined) this.sabeApps = true
+    const ignorados = new Set(this.d.ignorados?.() ?? [])
+    this.appsNoMic = emUso ? (apps ?? []).filter((a) => !ignorados.has(a.id) && !naoEChamada(a)) : []
+    if (this.gravando) return this.confereFim()
     this.cancelaChamada?.()
     this.cancelaChamada = null
-    if (!emUso) {
+    const candidato = () =>
+      this.sabeApps
+        ? this.appsNoMic.find((a) => (this.silencioDoApp.get(a.id) ?? 0) <= this.agora())
+        : this.microfoneEmUso && !this.microfoneDaPagina
+          ? null
+          : undefined
+    if (!this.microfoneEmUso || candidato() === undefined) {
       if (this.convite?.c.motivo === 'chamada') this.tiraConvite()
       return
     }
     this.cancelaChamada = this.espera(CHAMADA_APOS_MS, () => {
       this.cancelaChamada = null
-      if (!this.microfoneEmUso || this.gravando || this.microfoneDaPagina || this.convite) return
+      const app = candidato()
+      if (app === undefined || this.gravando || this.convite) return
       if (this.agora() < this.silencioAte) return
+      if (app) this.silencioDoApp.set(app.id, this.agora() + SILENCIO_CHAMADA_MS)
+      const evento = this.eventoPerto()
+      const titulo = evento
+        ? `Você está em ${evento.titulo}?`
+        : app
+          ? `Parece uma chamada no ${app.nome}`
+          : 'Parece uma chamada'
       this.poeConvite(
-        { id: `chamada-${this.agora()}`, motivo: 'chamada', titulo: 'Parece uma chamada', link: false },
+        {
+          id: `chamada-${this.agora()}`,
+          motivo: 'chamada',
+          titulo: curto(titulo, LIMITES_NOTCH.nome),
+          link: false,
+          ...(app ? { app: curto(app.nome, LIMITES_NOTCH.nome) } : {}),
+        },
+        evento,
+        null,
+      )
+      this.appDoConvite = app ?? null
+    })
+  }
+
+  /** O evento da agenda que começa perto de agora (até 15 min antes ou depois). */
+  private eventoPerto(): EventoAgenda | null {
+    const agora = this.agora()
+    let melhor: EventoAgenda | null = null
+    for (const e of this.eventos.values())
+      if (
+        Math.abs(e.inicio - agora) <= EVENTO_PERTO_MS &&
+        (!melhor || Math.abs(e.inicio - agora) < Math.abs(melhor.inicio - agora))
+      )
+        melhor = e
+    return melhor
+  }
+
+  /** Gravando: o app da chamada ainda está no microfone? Se saiu, pergunta se acabou. */
+  private confereFim() {
+    // a gravação começou antes do app da chamada abrir: o primeiro que aparecer é o dela
+    if (!this.appsDaGravacao.size) for (const a of this.appsNoMic) this.appsDaGravacao.add(a.id)
+    if (!this.sabeApps || !this.appsDaGravacao.size || this.naoPerguntaFim) return
+    const ainda = this.appsNoMic.some((a) => this.appsDaGravacao.has(a.id))
+    if (ainda) {
+      // voltou: nada acabou
+      this.cancelaFim?.()
+      this.cancelaFim = null
+      if (this.convite?.c.motivo === 'fim') {
+        this.cancelaParada?.()
+        this.cancelaParada = null
+        this.tiraConvite()
+      }
+      return
+    }
+    if (this.cancelaFim || this.convite?.c.motivo === 'fim') return
+    this.cancelaFim = this.espera(FIM_APOS_MS, () => {
+      this.cancelaFim = null
+      if (!this.gravando || this.appsNoMic.some((a) => this.appsDaGravacao.has(a.id))) return
+      const id = `fim-${this.agora()}`
+      this.poeConvite(
+        { id, motivo: 'fim', titulo: 'A reunião acabou?', detalhe: 'paro de gravar em 30 s', link: false },
         null,
         null,
       )
+      this.cancelaParada = this.espera(PARA_SOZINHO_MS, () => {
+        this.cancelaParada = null
+        if (!this.gravando || this.convite?.c.id !== id) return
+        this.tiraConvite()
+        this.d.registra('Notch: a chamada acabou, a gravação parou sozinha')
+        this.d.pagina({ tipo: 'terminar' })
+      })
     })
   }
 
@@ -221,6 +384,7 @@ export class ReuniaoNoNotch {
   private tiraConvite() {
     this.cancelaConvite?.()
     this.cancelaConvite = null
+    this.appDoConvite = null
     if (!this.convite) return
     this.convite = null
     this.d.envia({ v: 1, tipo: 'convite', convite: null })

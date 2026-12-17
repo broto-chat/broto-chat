@@ -598,7 +598,11 @@
       barras(ondas, r.nivel)
       texto(
         reuniaoNota,
-        r.estado === 'gravando' && !r.chamada ? 'Sem o som da chamada: só a sua voz entra.' : '',
+        c?.motivo === 'fim'
+          ? 'A chamada parece ter acabado. Paro de gravar em 30 s.'
+          : r.estado === 'gravando' && !r.chamada
+            ? 'Sem o som da chamada: só a sua voz entra.'
+            : '',
       )
     } else if (c) {
       texto(reuniaoEstado, c.motivo === 'agenda' ? 'Na sua agenda' : 'Chamada identificada')
@@ -617,7 +621,7 @@
     reuniaoNota.hidden = !reuniaoNota.textContent
     // as falas e os botões só mudam quando o que mostram muda
     const falasAgora = r ? r.falas.map((f) => `${f.eu ? 1 : 0}${f.texto}`).join('|') : ''
-    const assinatura = `${modo}|${r?.estado || ''}|${c?.id || ''}|${c?.link || ''}|${falasAgora}`
+    const assinatura = `${modo}|${r?.estado || ''}|${c?.id || ''}|${c?.link || ''}|${c?.app || ''}|${falasAgora}`
     if (assinatura === assinaturaReuniao) return
     assinaturaReuniao = assinatura
     reuniaoFalas.replaceChildren(
@@ -629,13 +633,18 @@
     )
     const acoes = r
       ? [
-          { rotulo: 'Abrir notas', faz: () => manda({ tipo: 'abrirReuniao' }) },
+          ...(c?.motivo === 'fim'
+            ? [{ rotulo: 'Continuar gravando', faz: () => manda({ tipo: 'dispensar', id: c.id }) }]
+            : [{ rotulo: 'Abrir notas', faz: () => manda({ tipo: 'abrirReuniao' }) }]),
           ...(r.estado === 'gravando'
             ? [{ rotulo: 'Terminar', principal: true, faz: () => manda({ tipo: 'terminar' }) }]
             : []),
         ]
       : c
         ? [
+            ...(c.app
+              ? [{ rotulo: `Não perguntar para ${c.app}`, faz: () => manda({ tipo: 'ignorar', id: c.id }) }]
+              : []),
             { rotulo: 'Agora não', faz: () => manda({ tipo: 'dispensar', id: c.id }) },
             ...(c.link
               ? [
@@ -757,7 +766,9 @@
         avisoNome,
         c.motivo === 'agenda'
           ? 'Na sua agenda · passe o mouse para gravar'
-          : 'Chamada identificada · gravar?',
+          : c.motivo === 'fim'
+            ? 'A reunião acabou? · paro em 30 s'
+            : 'Chamada identificada · gravar?',
       )
       const t = c.detalhe ? `${c.titulo} · ${c.detalhe}` : c.titulo
       texto(avisoTexto, t)

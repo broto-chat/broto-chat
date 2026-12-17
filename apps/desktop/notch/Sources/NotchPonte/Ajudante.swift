@@ -16,6 +16,8 @@ public enum AcaoPessoa: Equatable {
   case terminar
   case abrirReuniao
   case dispensar(String)
+  /// não perguntar mais pelo app da chamada deste convite
+  case ignorar(String)
 }
 
 /// A aba do notch aberto: o que pede a pessoa, a conversa com o braço direito ou a reunião.
@@ -330,6 +332,11 @@ public final class Ajudante {
       convite = nil
       atualizaVista()
       return escreve(.dispensar(id: id))
+    case .ignorar(let id):
+      guard convite?.id == id, convite?.app != nil else { return nil }
+      convite = nil
+      atualizaVista()
+      return escreve(.ignorar(id: id))
     }
   }
 

@@ -63,7 +63,18 @@ public struct Reuniao: Equatable {
 }
 
 /// Um convite para gravar: reunião da agenda que vai começar, ou chamada que o Mac notou.
-public enum MotivoConvite: String, Equatable { case agenda, chamada }
+/// `fim`: gravando, a chamada parece ter acabado; o notch pergunta se para.
+public enum MotivoConvite: String, Equatable { case agenda, chamada, fim }
+
+/// Um app usando o microfone agora (sem o próprio broto).
+public struct AppMicrofone: Equatable {
+  public let id: String
+  public let nome: String
+  public init(id: String, nome: String) {
+    self.id = id
+    self.nome = nome
+  }
+}
 
 public struct Convite: Equatable {
   public let id: String
@@ -71,12 +82,15 @@ public struct Convite: Equatable {
   public let titulo: String
   public let detalhe: String?
   public let link: Bool
-  public init(id: String, motivo: MotivoConvite, titulo: String, detalhe: String?, link: Bool) {
+  /// o app da chamada notada: dá para não perguntar mais por ele
+  public let app: String?
+  public init(id: String, motivo: MotivoConvite, titulo: String, detalhe: String?, link: Bool, app: String? = nil) {
     self.id = id
     self.motivo = motivo
     self.titulo = titulo
     self.detalhe = detalhe
     self.link = link
+    self.app = app
   }
 }
 
@@ -181,8 +195,10 @@ public enum Saida: Equatable {
   case terminar
   case abrirReuniao
   case dispensar(id: String)
-  /// o microfone deste Mac está em uso por algum app
-  case microfone(emUso: Bool)
+  /// o microfone deste Mac está em uso, e por quais apps (sem o broto)
+  case microfone(emUso: Bool, apps: [AppMicrofone])
+  /// não perguntar mais pelo app da chamada deste convite
+  case ignorar(id: String)
   case erro(motivo: MotivoErro, recebida: Int?)
 }
 
@@ -278,7 +294,7 @@ private func reuniao(_ x: Any?) -> Reuniao? {
 }
 
 private func convite(_ x: Any?) -> Convite? {
-  guard let o = x as? Obj, soCampos(o, ["id", "motivo", "titulo", "detalhe", "link"]), let id = ehId(o["id"]),
+  guard let o = x as? Obj, soCampos(o, ["id", "motivo", "titulo", "detalhe", "link", "app"]), let id = ehId(o["id"]),
     let m = o["motivo"] as? String, let motivo = MotivoConvite(rawValue: m),
     let titulo = texto(o["titulo"], max: LimitesNotch.nome), let link = booleano(o["link"])
   else { return nil }
@@ -287,7 +303,12 @@ private func convite(_ x: Any?) -> Convite? {
     guard let t = texto(d, max: LimitesNotch.nome) else { return nil }
     detalhe = t
   }
-  return Convite(id: id, motivo: motivo, titulo: titulo, detalhe: detalhe, link: link)
+  var app: String? = nil
+  if let a = o["app"] {
+    guard let t = texto(a, max: LimitesNotch.nome) else { return nil }
+    app = t
+  }
+  return Convite(id: id, motivo: motivo, titulo: titulo, detalhe: detalhe, link: link, app: app)
 }
 
 private func agente(_ x: Any) -> Agente? {
@@ -517,7 +538,21 @@ public func leSaida(_ linha: String) -> Leitura<Saida> {
   case "dispensar":
     if soCampos(o, ["v", "tipo", "id"]), let id = ehId(o["id"]) { m = .dispensar(id: id) } else { m = nil }
   case "microfone":
-    if soCampos(o, ["v", "tipo", "emUso"]), let b = booleano(o["emUso"]) { m = .microfone(emUso: b) } else { m = nil }
+    if soCampos(o, ["v", "tipo", "emUso", "apps"]), let b = booleano(o["emUso"]) {
+      if let lista = o["apps"] {
+        if let arr = lista as? [Any], arr.count <= 8 {
+          let apps = arr.compactMap { item -> AppMicrofone? in
+            guard let a = item as? Obj, soCampos(a, ["id", "nome"]), let id = ehId(a["id"]),
+              let nome = texto(a["nome"], max: LimitesNotch.nome)
+            else { return nil }
+            return AppMicrofone(id: id, nome: nome)
+          }
+          m = apps.count == arr.count ? .microfone(emUso: b, apps: apps) : nil
+        } else { m = nil }
+      } else { m = .microfone(emUso: b, apps: []) }
+    } else { m = nil }
+  case "ignorar":
+    if soCampos(o, ["v", "tipo", "id"]), let id = ehId(o["id"]) { m = .ignorar(id: id) } else { m = nil }
   case "erro":
     let recebida = o["recebida"]
     if soCampos(o, ["v", "tipo", "motivo", "recebida"]), let s = o["motivo"] as? String,
@@ -565,8 +600,11 @@ public func escreve(_ s: Saida) -> String {
     corpo = "\"tipo\":\"abrirReuniao\""
   case .dispensar(let id):
     corpo = "\"tipo\":\"dispensar\",\"id\":\(json(id))"
-  case .microfone(let emUso):
-    corpo = "\"tipo\":\"microfone\",\"emUso\":\(emUso)"
+  case .microfone(let emUso, let apps):
+    let lista = apps.map { "{\"id\":\(json($0.id)),\"nome\":\(json($0.nome))}" }.joined(separator: ",")
+    corpo = "\"tipo\":\"microfone\",\"emUso\":\(emUso)" + (apps.isEmpty ? "" : ",\"apps\":[\(lista)]")
+  case .ignorar(let id):
+    corpo = "\"tipo\":\"ignorar\",\"id\":\(json(id))"
   case .erro(let motivo, let recebida):
     corpo = "\"tipo\":\"erro\",\"motivo\":\"\(motivo.rawValue)\"" + (recebida.map { ",\"recebida\":\($0)" } ?? "")
   }

@@ -281,6 +281,7 @@ export class PonteNotch {
       case 'terminar':
       case 'abrirReuniao':
       case 'dispensar':
+      case 'ignorar':
       case 'microfone':
         this.deps.aoReuniao?.(m)
         return
