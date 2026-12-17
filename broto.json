@@ -328,6 +328,7 @@
     }
   ],
   "mapa": "docs/mapa-de-funcoes.json",
+  "desempenho": "broto.desempenho.json",
   "provas": {
     "construir": "bun run --filter @broto/web demo",
     "endereco": "apps/web/dist-demo/demo.html#{rota}",

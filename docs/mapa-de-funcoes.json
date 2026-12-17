@@ -5,25 +5,140 @@
       "id": "inicio",
       "nome": "Início",
       "rota": "/",
-      "oQue": "Resumo do time: quem trabalha, o que pede você e o que chegou."
+      "oQue": "Resumo do time: quem trabalha, o que pede você e o que chegou.",
+      "pilotagem": {
+        "comoChegar": ["Início na barra da esquerda"],
+        "partida": "/caixa",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Início e caixa de entrada"
+            }
+          },
+          {
+            "retrato": "inicio"
+          }
+        ],
+        "efeito": {
+          "oQue": "O resumo do time abre, com o que pede você em cima.",
+          "rota": "/",
+          "ver": [
+            {
+              "papel": "button",
+              "nome": "Pede você"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "caixa",
       "nome": "Caixa de entrada",
       "rota": "/caixa",
-      "oQue": "O que espera você em cima, com a ação na linha; menções, diretas e threads por dia."
+      "oQue": "O que espera você em cima, com a ação na linha; menções, diretas e threads por dia.",
+      "pilotagem": {
+        "comoChegar": ["Caixa na barra da esquerda"],
+        "partida": "/",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Caixa de entrada"
+            }
+          },
+          {
+            "retrato": "caixa"
+          }
+        ],
+        "efeito": {
+          "oQue": "A caixa de entrada abre com o que espera você.",
+          "rota": "/caixa",
+          "ver": [
+            {
+              "texto": "Esperando você"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "conversa-direta",
       "nome": "Conversa direta com um agente",
       "rota": "/c/cv-dm-ag-seiva",
-      "oQue": "Falar com um agente, ver o trabalho dele e responder o que ele pede."
+      "oQue": "Falar com um agente, ver o trabalho dele e responder o que ele pede.",
+      "pilotagem": {
+        "comoChegar": ["Lista de conversas", "Seiva", "Campo de mensagem"],
+        "partida": "/",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Seiva Braço direito"
+            }
+          },
+          {
+            "esperar": {
+              "rotulo": "Mensagem para Seiva"
+            }
+          },
+          {
+            "digitar": "Pode me mandar o resumo do dia?",
+            "em": {
+              "rotulo": "Mensagem para Seiva"
+            }
+          },
+          {
+            "retrato": "escrito"
+          },
+          {
+            "tecla": "Enter"
+          },
+          {
+            "retrato": "enviado"
+          }
+        ],
+        "efeito": {
+          "oQue": "A mensagem aparece na conversa com a Seiva.",
+          "rota": "/c/cv-dm-ag-seiva",
+          "ver": [
+            {
+              "texto": "Pode me mandar o resumo do dia?"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "canal",
       "nome": "Canal",
       "rota": "/c/cv-produto",
-      "oQue": "Pessoas e agentes no mesmo canal, com menções, threads e enquetes."
+      "oQue": "Pessoas e agentes no mesmo canal, com menções, threads e enquetes.",
+      "pilotagem": {
+        "comoChegar": ["Lista de conversas", "#produto"],
+        "partida": "/",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "#produto"
+            }
+          },
+          {
+            "retrato": "canal"
+          }
+        ],
+        "efeito": {
+          "oQue": "O canal #produto abre, com pessoas e agentes na mesma conversa.",
+          "rota": "/c/cv-produto",
+          "ver": [
+            {
+              "papel": "heading",
+              "nome": "#produto"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "novo-agente",
@@ -35,7 +150,37 @@
       "id": "equipe-lista",
       "nome": "Equipe em lista",
       "rota": "/equipe/lista",
-      "oQue": "Todos os agentes e pessoas, com estado e função."
+      "oQue": "Todos os agentes e pessoas, com estado e função.",
+      "pilotagem": {
+        "comoChegar": ["Equipe na barra da esquerda", "Lista"],
+        "partida": "/",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Equipe"
+            }
+          },
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Lista"
+            }
+          },
+          {
+            "retrato": "lista"
+          }
+        ],
+        "efeito": {
+          "oQue": "Agentes e pessoas do time em lista, com estado e função.",
+          "rota": "/equipe/lista",
+          "ver": [
+            {
+              "texto": "@seiva"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "equipe-organograma",
@@ -53,7 +198,36 @@
       "id": "agente-visao",
       "nome": "Agente: visão geral",
       "rota": "/a/ag-seiva/visao",
-      "oQue": "O que o agente fez, gasto e trabalhos recentes."
+      "oQue": "O que o agente fez, gasto e trabalhos recentes.",
+      "pilotagem": {
+        "comoChegar": ["Equipe na barra da esquerda", "Lista", "Seiva", "Visão geral"],
+        "partida": "/equipe/lista",
+        "passos": [
+          {
+            "clicar": {
+              "texto": "@seiva"
+            }
+          },
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Visão geral"
+            }
+          },
+          {
+            "retrato": "agente"
+          }
+        ],
+        "efeito": {
+          "oQue": "A visão geral da Seiva abre, com o que ela faz e o trabalho recente.",
+          "rota": "/a/ag-seiva/visao",
+          "ver": [
+            {
+              "texto": "Trabalho recente"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "agente-instrucoes",
@@ -101,7 +275,38 @@
       "id": "trabalho-tarefas",
       "nome": "Tarefas",
       "rota": "/trabalho/tarefas",
-      "oQue": "Quadro de tarefas do time, com dono e estado."
+      "oQue": "Quadro de tarefas do time, com dono e estado.",
+      "pilotagem": {
+        "comoChegar": ["Trabalho na barra da esquerda", "Tarefas"],
+        "partida": "/",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Tarefas e rotinas"
+            }
+          },
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Tarefas"
+            }
+          },
+          {
+            "retrato": "quadro"
+          }
+        ],
+        "efeito": {
+          "oQue": "O quadro de tarefas abre, com as colunas por estado.",
+          "rota": "/trabalho/tarefas",
+          "ver": [
+            {
+              "papel": "heading",
+              "nome": "A fazer"
+            }
+          ]
+        }
+      }
     },
     {
       "id": "trabalho-rotinas",
@@ -179,7 +384,32 @@
       "id": "ajustes-geral",
       "nome": "Identidade",
       "rota": "/ajustes/geral",
-      "oQue": "Nome, logo, símbolo, cor e fuso do workspace, com desfazer em cada mudança."
+      "oQue": "Nome, logo, símbolo, cor e fuso do workspace, com desfazer em cada mudança.",
+      "pilotagem": {
+        "comoChegar": ["Ajustes na barra da esquerda", "Identidade"],
+        "partida": "/",
+        "passos": [
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Configurações"
+            }
+          },
+          {
+            "clicar": {
+              "papel": "button",
+              "nome": "Identidade"
+            }
+          },
+          {
+            "retrato": "identidade"
+          }
+        ],
+        "efeito": {
+          "oQue": "A identidade do workspace abre, com nome, logo e fuso.",
+          "rota": "/ajustes/geral"
+        }
+      }
     },
     {
       "id": "ajustes-autonomia",

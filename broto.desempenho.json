@@ -1,0 +1,44 @@
+{
+  "versao": 1,
+  "rodadas": 5,
+  "abertura": {
+    "rota": "/",
+    "pronta": {
+      "papel": "button",
+      "nome": "Pede você"
+    }
+  },
+  "conversaLonga": {
+    "rota": "/c/cv-geral",
+    "campo": {
+      "rotulo": "Mensagem para"
+    },
+    "teclas": 40
+  },
+  "bundle": {
+    "construir": "bun run --filter @broto/web build",
+    "pasta": "apps/web/dist/assets"
+  },
+  "medidas": {
+    "abertura-ms": {
+      "referencia": 996.6,
+      "folga": 0.35
+    },
+    "digitacao-ms": {
+      "referencia": 14.6,
+      "folga": 0.3
+    },
+    "memoria-js-bytes": {
+      "referencia": 13945016,
+      "folga": 0.15
+    },
+    "bundle-bytes": {
+      "referencia": 1542250,
+      "folga": 0.02
+    },
+    "bundle-gzip-bytes": {
+      "referencia": 444781,
+      "folga": 0.02
+    }
+  }
+}

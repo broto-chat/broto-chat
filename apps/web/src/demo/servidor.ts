@@ -85,6 +85,7 @@ import {
   type Workspace,
 } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
+import { falasAntigasDoGeral } from './conversaLonga'
 
 /** A voz da demonstração: o Parakeet já baixado e em uso. */
 const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando' | 'local'> = {
@@ -119,8 +120,6 @@ function situacaoVozDemo(): SituacaoVoz {
  * retornos), para a página funcionar inteira sem rede.
  */
 
-// ---- tempo e ids
-
 const MIN = 60_000
 const HORA = 60 * MIN
 const DIA = 24 * HORA
@@ -147,8 +146,6 @@ function codigoDemo(codigo: unknown) {
   if (!/^\d{6}$/.test(c))
     throw new ErroPedido(401, 'Esse código não confere. Use o mais recente.', { precisaCodigo: true })
 }
-
-// ---- estado
 
 interface PessoaD {
   id: string
@@ -3326,6 +3323,9 @@ function semeia() {
   const dMax = direta(max)
   m(dMax.id, max, 'Oi! Sou o Max, de vendas. Preparo propostas e acompanho contatos.', 6 * DIA)
   dMax.lidaEm = t0
+
+  for (const f of falasAntigasDoGeral<PessoaD | Agente>([marina, caio, seiva, rui, eu], DIA, HORA))
+    m(geral.id, f.autor, f.texto, f.atras)
 
   for (const c of [geral, produto, lancamento]) c.lidaEm = t0 - 6 * HORA
   geral.lidaEm = t0 - 4 * HORA

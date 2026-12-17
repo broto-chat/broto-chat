@@ -1,0 +1,81 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  type CatracaDesempenho,
+  comparaDesempenho,
+  desceDesempenho,
+  mediana,
+  validaCatracaDesempenho,
+  variacao,
+} from './desempenho'
+
+const catraca = (): CatracaDesempenho => ({
+  versao: 1,
+  rodadas: 5,
+  abertura: { rota: '/', pronta: { papel: 'button', nome: 'Pede você' } },
+  conversaLonga: { rota: '/c/cv-geral', campo: { rotulo: 'Mensagem para' }, teclas: 40 },
+  bundle: { construir: 'bun run build', pasta: 'dist/assets' },
+  medidas: {
+    'abertura-ms': { referencia: 1000, folga: 0.35 },
+    'digitacao-ms': { referencia: 14, folga: 0.3 },
+    'memoria-js-bytes': { referencia: 14_000_000, folga: 0.15 },
+    'bundle-bytes': { referencia: 1_500_000, folga: 0.02 },
+    'bundle-gzip-bytes': { referencia: 440_000, folga: 0.02 },
+  },
+})
+
+describe('desempenho', () => {
+  test('mediana e variação ignoram o que não é número', () => {
+    expect(mediana([3, 1, 2])).toBe(2)
+    expect(mediana([4, 1, 3, 2])).toBe(2.5)
+    expect(mediana([Number.NaN, 5])).toBe(5)
+    expect(Number.isNaN(mediana([]))).toBe(true)
+    expect(variacao([90, 100, 110])).toEqual({ min: 90, max: 110, espalhamento: 0.2 })
+  })
+
+  test('a catraca válida passa e a quebrada diz o que falta', () => {
+    expect(validaCatracaDesempenho(catraca()).ok).toBe(true)
+    const ruim = {
+      ...catraca(),
+      rodadas: 0,
+      medidas: { 'abertura-ms': { referencia: -1, folga: 2 }, outra: {} },
+    }
+    const v = validaCatracaDesempenho(ruim)
+    expect(v.ok).toBe(false)
+    const erros = v.ok ? [] : v.erros
+    expect(erros).toContain('rodadas é um inteiro de 1 para cima')
+    expect(erros).toContain('medidas.abertura-ms.referencia precisa ser um número positivo')
+    expect(erros).toContain('medidas.abertura-ms.folga é uma fração de 0 a 1')
+    expect(erros).toContain('medidas.digitacao-ms.referencia precisa ser um número positivo')
+    expect(erros).toContain('medidas.outra: medida desconhecida')
+    const semAlvo = validaCatracaDesempenho({
+      ...catraca(),
+      abertura: { rota: '/', pronta: { papel: 'botao' } },
+    })
+    expect(semAlvo.ok ? [] : semAlvo.erros.join('\n')).toContain('abertura.pronta.papel')
+  })
+
+  test('piora só além da folga; o que não foi medido fica de fora', () => {
+    const c = comparaDesempenho(catraca(), {
+      'abertura-ms': 1349,
+      'digitacao-ms': 18.3,
+      'bundle-bytes': 1_500_000,
+    })
+    expect(c.map((x) => [x.medida, x.piorou, x.melhorou])).toEqual([
+      ['abertura-ms', false, false],
+      ['digitacao-ms', true, false],
+      ['bundle-bytes', false, false],
+    ])
+  })
+
+  test('descer grava só o que melhorou, arredondado', () => {
+    const nova = desceDesempenho(catraca(), {
+      'abertura-ms': 950.456,
+      'digitacao-ms': 15,
+      'memoria-js-bytes': 13_500_000.7,
+    })
+    expect(nova.medidas['abertura-ms']).toEqual({ referencia: 950.46, folga: 0.35 })
+    expect(nova.medidas['digitacao-ms'].referencia).toBe(14)
+    expect(nova.medidas['memoria-js-bytes'].referencia).toBe(13_500_001)
+    expect(nova.medidas['bundle-bytes'].referencia).toBe(1_500_000)
+  })
+})

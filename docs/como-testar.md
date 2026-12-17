@@ -32,6 +32,13 @@ se testam sem servidor.
 servidor estático. Com `?app=1` no endereço a demo finge a ponte do app de computador e mostra
 Ajustes › Este computador.
 
+Sobre a mesma demonstração, num Chrome sem tela:
+
+- `bun run prova --funcao canal --pilotar` segue os passos da função no mapa (como chegar, clicar,
+  digitar, conferir o efeito) e grava retratos e resultado em `prova/pilotagem/`.
+- `bun run prova --desempenho` mede abertura, digitação no #geral, memória e bundle, compara com
+  `broto.desempenho.json` e falha se piorou além da folga; `--descer` grava o que melhorou.
+
 ## 3. Servidor de dev
 
 `bun run dev` sobe o servidor em `:3000` e o front em `:5173`. Crie a conta na primeira tela: vem
