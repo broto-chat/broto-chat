@@ -1,5 +1,6 @@
 import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
+import type { Motor } from '@broto/motor'
 import type { Aviso, Id } from '@broto/tipos'
 import type { Hono } from 'hono'
 import type { Cifra } from '../cifra'
@@ -20,6 +21,7 @@ export interface Contexto extends Permissoes {
   log: Log
   erros: RegistroErros
   avisa: (ws: Id, a: Aviso) => void
+  motor: Motor
 }
 
 export type Area = (ctx: Contexto) => void

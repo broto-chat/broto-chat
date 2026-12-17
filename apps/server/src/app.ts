@@ -8392,7 +8392,7 @@ export function criaApp(d: Dependencias) {
     void liga(conexao).catch(() => {})
   }
 
-  registraRotas({ app, w, cfg, db, cifra, log, erros, avisa, ...permissoesDoPedido })
+  registraRotas({ app, w, cfg, db, cifra, log, erros, avisa, motor, ...permissoesDoPedido })
 
   app.route('/api/w/:ws', w)
 
