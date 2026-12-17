@@ -26,6 +26,9 @@ export interface Contexto extends Permissoes {
   eu: (c: Context) => Pessoa
   buscaAuditoria: typeof fetch
   enviador: Enviador | null
+  chaves: Map<string, string>
+  carregaChaves: (ws: Id) => Promise<void>
+  ambiente: Record<string, string | undefined>
 }
 
 export type Area = (ctx: Contexto) => void

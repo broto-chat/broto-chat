@@ -166,6 +166,7 @@ import {
   pessoaDoPedido,
 } from './auth'
 import { avisoVisivel, entregaVisivel, MUDA_VISAO, type VisaoDoAviso } from './avisoVisivel'
+import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
@@ -308,20 +309,6 @@ const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::
 
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
-
-const SEGREDOS = [
-  'ANTHROPIC_API_KEY',
-  'OPENAI_API_KEY',
-  'OPENAI_BASE_URL',
-  'OLLAMA_URL',
-  // transcrição das mensagens de voz (ADR 0077): sem estes, usa a conta OpenAI ou Groq acima
-  'VOZ_URL',
-  'VOZ_API_KEY',
-  'VOZ_MODELO',
-  // busca na web dos agentes (ADR 0074): sem nenhum dos dois, vai pelo DuckDuckGo
-  'BRAVE_API_KEY',
-  'SEARXNG_URL',
-] as const
 
 const nome = z.string().trim().min(1).max(80)
 
@@ -7838,6 +7825,9 @@ export function criaApp(d: Dependencias) {
     eu,
     buscaAuditoria: d.fetch ?? fetch,
     enviador,
+    chaves,
+    carregaChaves,
+    ambiente,
     ...permissoesDoPedido,
   })
 
