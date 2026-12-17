@@ -26,6 +26,7 @@ import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
 import type { PreviasDeLink } from '../previaLink'
+import type { PedidosDeSenha } from '../recuperaSenha'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
@@ -103,6 +104,7 @@ export interface Contexto extends Permissoes {
   porConta: Limitador
   porVerPareamento: Limitador
   totp: BloqueioTotp
+  pedidosDeSenha: PedidosDeSenha
 }
 
 export type Area = (ctx: Contexto) => unknown
