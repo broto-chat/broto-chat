@@ -1,6 +1,6 @@
 # Conectores (apps)
 
-Como um app entra no broto, o que cada um precisa ter e o que evitar. A decisão está no ADR 0171;
+Como um app entra no broto, o que cada um precisa ter e o que evitar. A decisão está no ADR 0172;
 este guia é a lista de conferência.
 
 ## O que é cada coisa

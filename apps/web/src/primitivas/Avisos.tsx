@@ -6,6 +6,7 @@ interface Aviso {
   id: number
   texto: string
   tipo: 'ok' | 'erro'
+  saindo?: boolean
   desfazer?: () => void | Promise<void>
 }
 
@@ -31,6 +32,11 @@ export function avisa(texto: string, o: { desfazer?: Aviso['desfazer']; erro?: b
 export const avisaErro = (e: unknown) => avisa((e as Error).message || 'Não deu certo.', { erro: true })
 
 function fecha(id: number) {
+  lista = lista.map((a) => (a.id === id ? { ...a, saindo: true } : a))
+  emite()
+}
+
+function tira(id: number) {
   lista = lista.filter((a) => a.id !== id)
   emite()
 }
@@ -47,7 +53,7 @@ export function Avisos() {
     'janela',
     'keydown',
     (e) => {
-      const ultimo = atuais.at(-1)
+      const ultimo = atuais.filter((a) => !a.saindo).at(-1)
       if (e.key === 'Escape' && ultimo && !document.querySelector('.fundo-modal, .balao')) fecha(ultimo.id)
     },
     { ligado: atuais.length > 0 },
@@ -57,8 +63,9 @@ export function Avisos() {
       {atuais.map((a) => (
         <div
           key={a.id}
-          className={`aviso-tela aviso-${a.tipo}`}
+          className={`aviso-tela aviso-${a.tipo}${a.saindo ? ' saindo' : ''}`}
           role={a.tipo === 'erro' ? 'alert' : 'status'}
+          onAnimationEnd={(e) => a.saindo && e.target === e.currentTarget && tira(a.id)}
         >
           <Icone nome={a.tipo === 'erro' ? 'aviso' : 'ok'} tamanho={15} />
           <span>{a.texto}</span>

@@ -69,6 +69,25 @@
       }
     },
     {
+      "id": "movimento-so-por-token",
+      "padrao": "(^|[[:space:](,:])[0-9]*\\.?[0-9]+m?s([[:space:],;)]|$)|cubic-bezier\\(",
+      "arquivos": ["apps/web/src/*.css"],
+      "mensagem": "Movimento só por token: use var(--duracao-...) e var(--curva-...) de packages/tokens. Falta uma duração ou curva? Ela entra nos tokens, e o movimento reduzido já vem junto.",
+      "exemplos": {
+        "casa": [
+          "transition: opacity 0.12s ease-out;",
+          "  border-color 0.12s,",
+          "animation: gira 900ms linear infinite;",
+          "transition: transform var(--duracao-sai) cubic-bezier(0.2, 0.8, 0.2, 1);"
+        ],
+        "naoCasa": [
+          "transition: opacity var(--duracao-rapido) var(--curva-sai);",
+          "animation: gira var(--duracao-giro) linear infinite;",
+          "width: 12px;"
+        ]
+      }
+    },
+    {
       "id": "controle-nativo",
       "padrao": "<select|type=\"(checkbox|radio|date|time|range|color)\"",
       "arquivos": ["apps/web/src/*.tsx"],

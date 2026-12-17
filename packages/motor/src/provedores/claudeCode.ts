@@ -1,5 +1,6 @@
 import { classificaSaidaDeCli } from '../erroDeConta'
 import type { Pedido, Provedor, Resposta } from '../historico'
+import { entradaDe } from './anthropic'
 
 /**
  * Claude Code CLI na máquina de quem usa. O CLI tem as próprias ferramentas (arquivos, terminal)
@@ -13,6 +14,8 @@ const LOGIN_DE_FORA = [
   'CLAUDE_CODE_OAUTH_TOKEN',
   'CLAUDE_CONFIG_DIR',
 ]
+
+export const COMPACTA_AO_CHEGAR_EM_TOKENS = '200000'
 
 /** Nível de raciocínio do broto para o `--effort` do Claude Code. */
 const ESFORCO: Record<string, string> = { baixo: 'low', medio: 'medium', alto: 'high' }
@@ -46,6 +49,7 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
         stderr: 'pipe',
         // uma aprovação pode levar minutos: a chamada da ferramenta espera até 30
         env: {
+          CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACTA_AO_CHEGAR_EM_TOKENS,
           ...(o.pasta
             ? Object.fromEntries(Object.entries(process.env).filter(([k]) => !LOGIN_DE_FORA.includes(k)))
             : process.env),
@@ -67,12 +71,20 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
       try {
         const d = JSON.parse(saida) as {
           result?: string
-          usage?: { input_tokens?: number; output_tokens?: number }
+          usage?: {
+            input_tokens?: number
+            output_tokens?: number
+            cache_creation_input_tokens?: number
+            cache_read_input_tokens?: number
+          }
         }
         return {
           texto: (d.result ?? '').trim(),
           chamadas: [],
-          uso: { entrada: d.usage?.input_tokens ?? 0, saida: d.usage?.output_tokens ?? 0 },
+          uso: {
+            entrada: entradaDe(d.usage && { ...d.usage, input_tokens: d.usage.input_tokens ?? 0 }),
+            saida: d.usage?.output_tokens ?? 0,
+          },
         }
       } catch {
         return { texto: saida.trim(), chamadas: [], uso: { entrada: 0, saida: 0 } }

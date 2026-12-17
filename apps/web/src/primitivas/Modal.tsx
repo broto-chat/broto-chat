@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useEvento } from '../ganchos/evento'
 import { useFocoDaJanela } from '../ganchos/janela'
 import { BotaoIcone } from './base'
@@ -19,11 +19,13 @@ export function Modal({
   largura?: 'estreito' | 'medio' | 'largo'
 }) {
   const caixa = useRef<HTMLDialogElement>(null)
+  const [saindo, setSaindo] = useState(false)
+  const sai = () => setSaindo(true)
   useFocoDaJanela(caixa)
   useEvento('janela', 'keydown', (e) => {
     if (e.key !== 'Escape' || document.querySelector('.balao')) return
     e.stopPropagation()
-    fecha()
+    sai()
   })
   useEvento('janela', 'keydown', (e) => {
     if (e.key !== 'Tab' || !caixa.current) return
@@ -47,14 +49,18 @@ export function Modal({
   })
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicar fora fecha; o teclado fecha com Esc
-    <div className="fundo-modal" onMouseDown={(e) => e.target === e.currentTarget && fecha()}>
+    <div
+      className={`fundo-modal${saindo ? ' saindo' : ''}`}
+      onMouseDown={(e) => e.target === e.currentTarget && sai()}
+      onAnimationEnd={(e) => saindo && e.target === e.currentTarget && fecha()}
+    >
       <dialog open ref={caixa} className={`modal modal-${largura}`} aria-label={titulo} aria-modal="true">
         <header className="modal-topo">
           <div>
             <h2>{titulo}</h2>
             {texto && <p className="discreto pequeno">{texto}</p>}
           </div>
-          <BotaoIcone icone="x" rotulo="Fechar" onClick={fecha} />
+          <BotaoIcone icone="x" rotulo="Fechar" onClick={sai} />
         </header>
         {children && <div className="modal-corpo">{children}</div>}
         {rodape && <footer className="modal-rodape">{rodape}</footer>}

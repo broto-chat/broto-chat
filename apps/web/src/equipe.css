@@ -30,7 +30,11 @@
   box-shadow: 0 14px 40px rgb(0 0 0 / 0.35);
   font-size: 13.5px;
   max-width: 100%;
-  animation: aviso-entra 0.18s ease-out;
+  animation: aviso-entra var(--duracao-entra) var(--curva-sai) both;
+}
+.aviso-tela.saindo {
+  animation: aviso-sai var(--duracao-sai) var(--curva-ida-e-volta) both;
+  pointer-events: none;
 }
 .aviso-tela > span {
   flex: 1;
@@ -80,12 +84,13 @@
 @keyframes aviso-entra {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--desloca-entra)) scale(var(--escala-entra));
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .aviso-tela {
-    animation: none;
+@keyframes aviso-sai {
+  to {
+    opacity: 0;
+    transform: scale(var(--escala-entra));
   }
 }
 
@@ -644,7 +649,7 @@ button.chip-agente:hover {
   background: var(--elevada);
   border: 1px solid var(--linha);
   box-shadow: 0 16px 44px rgb(0 0 0 / 0.38);
-  animation: aviso-entra 0.18s ease-out;
+  animation: aviso-entra var(--duracao-entra) var(--curva-sai) both;
 }
 .barra-lote > strong {
   margin-right: 6px;

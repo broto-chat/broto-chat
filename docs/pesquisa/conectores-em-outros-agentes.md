@@ -39,7 +39,7 @@ experiência, nunca fonte de código (ver AGENTS.md).
 
 ## O que levamos
 
-- O guia por app, que nenhum dos dois tem para o catálogo (ADR 0171).
+- O guia por app, que nenhum dos dois tem para o catálogo (ADR 0172).
 - O teto por app para adiar (o broto usa 60 ferramentas no laço próprio, ADR 0041).
 - As duas formas de adiar na ponte do Claude Code: busca nativa com `alwaysLoad` nas nossas, ou
   despachante nosso.
