@@ -24,6 +24,7 @@ import type { Esforco, PrecosDoWorkspace, Provedor } from './provedores'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
 import type { MotorVoz } from './voz'
+import type { AjustesZeladoria } from './zeladoria'
 
 export interface Pessoa {
   id: Id
@@ -108,10 +109,8 @@ export interface AjustesWorkspace {
   fuso: string
   /** o agente principal: responde no Início e resume o que os outros fizeram */
   principalId: Id | null
-  /**
-   * a máquina de quem não escolheu uma (ADR 0059): sem valor, numa VPS o servidor liga "Este
-   * servidor" sozinho; null: os agentes sem máquina ficam só com a pasta
-   */
+  zeladoria?: AjustesZeladoria
+  /** a máquina de quem não escolheu uma (ADR 0059); null: sem máquina, só a pasta */
   maquinaPadraoId?: Id | null
   /** o cérebro que um agente novo já traz; null: o melhor disponível */
   cerebroPadrao: { provedor: Provedor; modelo: string } | null
@@ -1235,3 +1234,4 @@ export interface Vigia {
 }
 export * from './time'
 export * from './timeClaudeCode'
+export * from './zeladoria'

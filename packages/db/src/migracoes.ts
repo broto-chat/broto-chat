@@ -1,3 +1,4 @@
+import { MIGRACAO_ZELADORIA } from './zeladoria'
 /**
  * Migrações em SQL puro, aplicadas em ordem na subida. Nunca edite uma que já saiu: crie a
  * próxima. A versão aplicada fica em `PRAGMA user_version`.
@@ -1006,7 +1007,6 @@ export const MIGRACOES: string[] = [
   );
   CREATE INDEX reuniao_trechos_reuniao ON reuniao_trechos (reuniao_id, inicio_ms);
   `,
-  // o que os agentes fizeram por cada conexão de app: o último uso e o registro
   `
   CREATE TABLE conexao_usos (
     id TEXT PRIMARY KEY,
@@ -1043,8 +1043,7 @@ export const MIGRACOES: string[] = [
   CREATE INDEX reuniao_audios_reuniao ON reuniao_audios (reuniao_id, inicio_ms);
   CREATE INDEX reuniao_audios_pendentes ON reuniao_audios (estado) WHERE estado = 'pendente';
   `,
-  // notas e agentes nas reuniões: notas de antes, série da agenda, tarefas, versões das notas e
-  // o dicionário de nomes da voz
+  // notas, série, tarefas, versões das notas e dicionário de voz nas reuniões
   `
   ALTER TABLE reunioes ADD COLUMN notas_inicio TEXT NOT NULL DEFAULT '';
   ALTER TABLE reunioes ADD COLUMN serie TEXT;
@@ -1085,4 +1084,5 @@ export const MIGRACOES: string[] = [
     PRIMARY KEY (workspace_id, termo)
   );
   `,
+  MIGRACAO_ZELADORIA,
 ]

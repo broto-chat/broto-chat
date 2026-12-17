@@ -2,6 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { rodaNaPastaDoAgente, Zeladoria } from '@broto/motor'
 import { descreveErro } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra, segredoMestre } from './cifra'
@@ -122,6 +123,16 @@ process.on('unhandledRejection', (e) => {
   console.error('promessa rejeitada sem tratamento:', descreveErro(e))
 })
 motor.inicia(c.AGENDADOR_MS)
+const zeladoria = new Zeladoria({
+  db,
+  recebe: (d) => motor.recebe(d),
+  direta: (workspaceId, pessoaId, agente) => motor.direta(workspaceId, pessoaId, agente),
+  roda: rodaNaPastaDoAgente({ db, dataDir: c.DATA_DIR, maquinas }),
+})
+const relogioDaZeladoria = setInterval(
+  () => zeladoria.volta().catch((e) => console.error('zeladoria:', descreveErro(e))),
+  c.AGENDADOR_MS,
+)
 
 // as máquinas e quem assiste uma tela chegam por WebSocket; o resto é a API
 const servidor = Bun.serve({
@@ -144,6 +155,7 @@ telegram.religa().catch((e) => console.error('bots do Telegram:', descreveErro(e
 console.log(`broto.chat em http://localhost:${servidor.port} · dados em ${c.DATA_DIR}`)
 
 const encerra = async () => {
+  clearInterval(relogioDaZeladoria)
   await encerraApp()
   db.fecha()
   process.exit(0)
