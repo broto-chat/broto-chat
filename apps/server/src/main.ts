@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
-import { rodaNaPastaDoAgente, Zeladoria } from '@broto/motor'
+import { pastaDoAgente, rodaNaPastaDoAgente, Zeladoria } from '@broto/motor'
 import { descreveErro } from '@broto/tipos'
 import { criaApp } from './app'
 import { criaCifra, segredoMestre } from './cifra'
@@ -134,6 +134,17 @@ const zeladoria = new Zeladoria({
   posta: (conversaId, agente, texto) => {
     const mensagem = db.criaMensagem({ conversaId, autorTipo: 'agente', autorId: agente.id, texto })
     avisa(agente.workspaceId, { tipo: 'mensagem', conversaId, mensagem })
+  },
+  julga: async (agente, sistema, texto) => {
+    const r = await motor.provedor(agente).responde({
+      sistema,
+      turnos: [{ papel: 'usuario', texto }],
+      ferramentas: [],
+      modelo: agente.modelo,
+      esforco: 'baixo',
+      pasta: pastaDoAgente(c.DATA_DIR, agente.id),
+    })
+    return r.texto
   },
 })
 const relogioDaZeladoria = setInterval(
