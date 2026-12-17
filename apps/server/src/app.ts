@@ -8058,6 +8058,7 @@ export function criaApp(d: Dependencias) {
     motor,
     eu,
     buscaAuditoria: d.fetch ?? fetch,
+    enviador,
     ...permissoesDoPedido,
   })
 
