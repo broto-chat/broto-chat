@@ -10,9 +10,13 @@ import {
   comRegra,
   contaAchados,
   desceCatraca,
+  falhasDaProva,
+  MARCA_DE_ERRO_DA_PROVA,
+  MARCA_DO_FIM_DA_PROVA,
   pedidoDeRegra,
   prontidao,
   type RegraContrato,
+  type RegraDeLinhas,
   relatorioDasRegras,
   totalDaCatraca,
   validaContrato,
@@ -113,6 +117,93 @@ describe('comando e saída', () => {
 
   test('saída vazia é zero achados', () => {
     expect(achadosDaSaida(cor, '')).toEqual([])
+  })
+})
+
+describe('exemplos que provam a regra', () => {
+  const comExemplos = { ...cor, exemplos: { casa: ['color: #ffffff'], naoCasa: ['color: var(--x)'] } }
+
+  test('são opcionais por padrão e obrigatórios quando o projeto exige', () => {
+    expect(validaContrato({ versao: 1, portoes: [], regras: [cor] }).ok).toBe(true)
+    const exigido = validaContrato({ versao: 1, portoes: [], regras: [cor] }, { exigeExemplos: true })
+    expect(exigido.ok).toBe(false)
+    if (!exigido.ok) expect(exigido.erros[0]).toContain('faltam os exemplos')
+    expect(
+      validaContrato({ versao: 1, portoes: [], regras: [comExemplos] }, { exigeExemplos: true }).ok,
+    ).toBe(true)
+  })
+
+  test('apontam exemplo vazio, de várias linhas ou caminho que sai da pasta', () => {
+    const erros = (regra: object) => {
+      const v = validaContrato({ versao: 1, portoes: [], regras: [regra] })
+      return v.ok ? [] : v.erros
+    }
+    expect(erros({ ...cor, exemplos: { casa: [], naoCasa: ['x'] } })).toEqual([
+      'regras[0]: exemplos.casa precisa de ao menos um exemplo',
+    ])
+    expect(erros({ ...cor, exemplos: { casa: ['a\nb'], naoCasa: ['x'] } })[0]).toContain('uma linha')
+    expect(erros({ ...cor, exemplos: ['x'] })[0]).toContain('casa e naoCasa')
+    expect(erros({ ...md, exemplos: { casa: ['../fora.md'], naoCasa: ['/raiz.md'] } })).toHaveLength(2)
+    expect(erros({ ...md, exemplos: { casa: ['a.md'], naoCasa: ['a.md'] } })[0]).toContain('repete')
+  })
+
+  test('a prova lê o que o git pegou e diz qual exemplo não se comporta', () => {
+    const fim = `\n${MARCA_DO_FIM_DA_PROVA}\n`
+    expect(falhasDaProva(comExemplos, `casa/0:1:color: #ffffff${fim}`)).toEqual([])
+    expect(falhasDaProva(comExemplos, fim)).toEqual([
+      'regra cor-so-por-token: o exemplo "color: #ffffff" deveria ser pego e não é',
+    ])
+    expect(falhasDaProva(comExemplos, `casa/0:1:x\nnao-casa/0:1:y${fim}`)).toEqual([
+      'regra cor-so-por-token: o exemplo "color: var(--x)" não deveria ser pego e é',
+    ])
+    expect(falhasDaProva(comExemplos, `${MARCA_DE_ERRO_DA_PROVA} 128 fatal: x${fim}`)[0]).toContain(
+      'o git recusou o padrão',
+    )
+    expect(falhasDaProva(comExemplos, '')[0]).toContain('não rodou')
+  })
+})
+
+describe('regra de tamanho de arquivo', () => {
+  const grande: RegraDeLinhas = {
+    id: 'arquivo-grande',
+    tipo: 'linhas',
+    limite: 800,
+    arquivos: ['src/*.ts'],
+    mensagem: 'Quebre o arquivo.',
+    exemplos: { casa: [801], naoCasa: [800] },
+  }
+
+  test('precisa de limite, não de padrão, e os exemplos são números de linhas', () => {
+    const erros = (regra: object) => {
+      const v = validaContrato({ versao: 1, portoes: [], regras: [regra] }, { exigeExemplos: true })
+      return v.ok ? [] : v.erros
+    }
+    expect(erros(grande)).toEqual([])
+    expect(erros({ ...grande, limite: 0 })).toEqual([
+      'regras[0]: limite precisa ser um número inteiro de linhas',
+    ])
+    expect(erros({ ...grande, exemplos: { casa: ['801'], naoCasa: [0] } })).toHaveLength(2)
+    expect(erros({ ...grande, tipo: 'tamanho' })[0]).toContain('"linhas"')
+  })
+
+  test('conta as linhas pelo git e só acha o arquivo acima do limite, com as linhas como ocorrências', () => {
+    expect(comandoDaRegra(grande)).toBe(`'git' 'grep' '--untracked' '-cI' '-e' '' '--' 'src/*.ts'`)
+    const achados = achadosDaSaida(grande, 'src/a.ts:801\nsrc/b.ts:800\nsrc/c:d.ts:1200\n')
+    expect(achados.map((a) => [a.arquivo, a.ocorrencias, a.trecho])).toEqual([
+      ['src/a.ts', 801, '801 linhas (limite 800)'],
+      ['src/c:d.ts', 1200, '1200 linhas (limite 800)'],
+    ])
+    expect(contaAchados([grande], achados)).toEqual({
+      'arquivo-grande': { 'src/a.ts': 801, 'src/c:d.ts': 1200 },
+    })
+  })
+
+  test('arquivo grande que cresce piora; o que diminui pede para descer a catraca', () => {
+    const guardada: Catraca = { 'arquivo-grande': { 'src/a.ts': 900 } }
+    const conta = (n: number) => contaAchados([grande], achadosDaSaida(grande, `src/a.ts:${n}`))
+    expect(comparaCatraca(guardada, conta(901)).piorou).toHaveLength(1)
+    expect(comparaCatraca(guardada, conta(850)).melhorou).toHaveLength(1)
+    expect(desceCatraca(guardada, conta(700), [grande])).toEqual({ 'arquivo-grande': {} })
   })
 })
 
@@ -242,4 +333,13 @@ describe('arquivoDeConfianca', () => {
     expect(arquivoDeConfianca('ci/catraca.json', { catraca: 'ci/catraca.json' })).toBe(true)
     expect(arquivoDeConfianca('src/a.ts')).toBe(false)
   })
+})
+
+test('contar achados com arquivo chamado __proto__ não mexe no protótipo', () => {
+  const c = contaAchados(
+    [{ id: 'x', padrao: 'a', arquivos: ['*'], mensagem: 'm' }],
+    [{ regra: 'x', arquivo: '__proto__', linha: 1, trecho: 'a' }],
+  )
+  expect(Object.getOwnPropertyNames(c.x ?? {})).toEqual(['__proto__'])
+  expect(Object.getPrototypeOf(c.x)).toBe(Object.prototype)
 })

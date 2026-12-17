@@ -50,9 +50,12 @@ import {
   aspas,
   CATRACA_PADRAO,
   type Catraca,
+  comandoDaProva,
   comandoDaRegra,
   comRegra,
   contaAchados,
+  type ExemplosDaRegra,
+  falhasDaProva,
   NOMES_DOS_NIVEIS,
   prontidao,
   type RegraContrato,
@@ -178,6 +181,11 @@ export interface Ferramenta extends DefinicaoFerramenta {
 }
 
 const texto = (v: unknown, padrao = '') => (typeof v === 'string' ? v : padrao)
+const listaDeTextos = (v: unknown) => (Array.isArray(v) ? v.map(String) : [])
+const exemplosDoPedido = (v: unknown): ExemplosDaRegra => {
+  const b = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  return { casa: listaDeTextos(b.casa), naoCasa: listaDeTextos(b.naoCasa) }
+}
 const LIMITE = 20_000
 
 /** Caminho dentro da pasta do agente; nunca fora dela. */
@@ -1076,6 +1084,7 @@ export const FERRAMENTAS: Ferramenta[] = [
       'Transforma uma correção numa regra do contrato do projeto (broto.json): um padrão proibido, conferido com git grep -E, com a mensagem de como corrigir. ' +
       'Os casos que já existem entram na catraca e só podem cair; arquivo novo começa do zero. Sem broto.json, cria um. ' +
       'Use quando a pessoa corrigir algo que dá para conferir sempre (uma API proibida, um padrão que se espalha, um arquivo fora do lugar). ' +
+      'A regra precisa provar que funciona: exemplos.casa (linhas, ou caminhos no tipo arquivo, que ela pega) e exemplos.naoCasa (o que ela deixa passar), conferidos com o mesmo git antes de gravar. ' +
       'Só para o que vale sempre: uma correção de um caso só não vira regra. Depois rode verificar_projeto e mande o broto.json e a catraca no PR.',
     parametros: obj(
       {
@@ -1093,8 +1102,17 @@ export const FERRAMENTAS: Ferramenta[] = [
           enum: ['conteudo', 'arquivo'],
           description: 'arquivo: o padrão confere o caminho',
         },
+        exemplos: {
+          type: 'object',
+          description: 'a prova da regra: casa é o que ela pega, naoCasa o que ela deixa passar',
+          properties: {
+            casa: { type: 'array', items: { type: 'string' } },
+            naoCasa: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['casa', 'naoCasa'],
+        },
       },
-      ['id', 'padrao', 'arquivos', 'mensagem'],
+      ['id', 'padrao', 'arquivos', 'mensagem', 'exemplos'],
     ),
     risco: () => 'alto',
     titulo: (a) => `Adicionar a regra ${texto(a.id).slice(0, 40)} ao contrato`,
@@ -1106,6 +1124,7 @@ export const FERRAMENTAS: Ferramenta[] = [
         arquivos: Array.isArray(a.arquivos) ? a.arquivos.map(String) : [],
         mensagem: texto(a.mensagem).trim(),
         ...(a.tipo === 'arquivo' ? { tipo: 'arquivo' as const } : {}),
+        exemplos: exemplosDoPedido(a.exemplos),
       }
       const raizR = await rodaNoAgente(ctx, `cd ${aspas(pasta)} && git rev-parse --show-toplevel`)
       if (raizR.codigo !== 0) throw new Error(`${pasta} não é um repositório git`)
@@ -1124,6 +1143,9 @@ export const FERRAMENTAS: Ferramenta[] = [
       const v = validaContrato(comRegra(antes?.ok ? antes.contrato : null, regra))
       if (!v.ok) throw new Error(v.erros.join('; '))
       const contrato = v.contrato
+      const prova = await rodaNoAgente(ctx, comandoDaProva(regra), { segundos: 60 })
+      const falhas = falhasDaProva(regra, prova.saida)
+      if (falhas.length) throw new Error(`a regra não prova o que diz: ${falhas.join('; ')}`)
       const busca = await rodaNoAgente(ctx, `${naRaiz}${comandoDaRegra(regra)} || true`, { segundos: 120 })
       const achados = achadosDaSaida(regra, busca.saida)
       const porArquivo = contaAchados([regra], achados)[regra.id] ?? {}

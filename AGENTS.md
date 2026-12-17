@@ -16,7 +16,7 @@ O `broto.json` na raiz é o contrato: portões que definem "pronto" e regras que
 - **Limpou um caso antigo?** Rode `bun run verificar --descer` e mande o `broto.catraca.json` no mesmo PR.
 - **Regra nova num código que já tem casos:** `bun run verificar --adotar <id>`. A catraca dela aparece no diff.
 - **Tela mexida leva prova.** `bun run prova --funcao <id>` tira os prints (claro e escuro, computador e celular) e acusa erro no console. Tela nova entra em `docs/mapa-de-funcoes.json`, o vocabulário comum: chame cada tela pelo nome de lá.
-- **Nada de markdown, comentário ou nota que ninguém pediu.** O porquê vai no ADR; o código não cita ADR para se justificar.
+- **Nada de markdown ou nota que ninguém pediu, e nada de comentário no código** (regra `sem-comentario`). O porquê vai no ADR; o código não cita ADR para se justificar.
 - **Não contorne a causa** (setTimeout com 0, desligar o lint ou o typecheck, any). O agente seguinte copia o contorno.
 
 ## Regras
