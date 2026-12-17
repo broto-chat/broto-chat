@@ -225,6 +225,8 @@ describe('autoria e vereditos', () => {
       piorou: [],
       melhorou: [],
       relatorioRegras: '',
+      falhasDosExemplos: [],
+      semExemplos: [],
       portoes: [],
       ok: true,
       patchId: 'p1',
