@@ -1,0 +1,52 @@
+import type { Id } from './index'
+
+/**
+ * Uma reunião transcrita: o app de computador ouve o microfone (a pessoa) e o som do sistema (os
+ * outros), cada pausa vira um trecho de texto e, no fim, a IA do workspace escreve o resumo a
+ * partir das notas da pessoa e da transcrição. É só de quem gravou.
+ */
+export type EstadoReuniao = 'gravando' | 'resumindo' | 'pronta' | 'falhou'
+
+/** Quem falou num trecho: o microfone é a pessoa; o som do sistema, os outros da chamada. */
+export type LadoDaFala = 'eu' | 'outros'
+
+/** O evento da agenda de onde a reunião veio, quando veio de um. */
+export interface EventoDaReuniao {
+  id: string
+  provedor: 'google'
+  /** endereço da chamada (Meet, Zoom, Teams), quando o evento tem */
+  link: string | null
+  participantes: { nome: string | null; email: string }[]
+}
+
+export interface Reuniao {
+  id: Id
+  workspaceId: Id
+  pessoaId: Id
+  titulo: string
+  inicio: number
+  fim: number | null
+  estado: EstadoReuniao
+  /** o que a pessoa escreveu durante a reunião, em markdown */
+  notas: string
+  /** o resumo da IA, em markdown; a pessoa pode editar */
+  resumo: string | null
+  erro: string | null
+  evento: EventoDaReuniao | null
+  criadaEm: number
+}
+
+export interface TrechoReuniao {
+  id: Id
+  reuniaoId: Id
+  quem: LadoDaFala
+  /** contados desde o começo da gravação */
+  inicioMs: number
+  fimMs: number
+  texto: string
+}
+
+/** Trechos de até 15 s: curtos o bastante para a transcrição andar junto com a conversa. */
+export const TRECHO_REUNIAO_MAXIMO_MS = 15_000
+/** Reunião mais longa que isso para de gravar sozinha. */
+export const REUNIAO_MAXIMA_MS = 4 * 60 * 60_000

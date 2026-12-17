@@ -25,6 +25,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  desktopCapturer,
   dialog,
   type IpcMainInvokeEvent,
   ipcMain,
@@ -961,6 +962,20 @@ app.whenReady().then(async () => {
       daOrigem(wc.getURL()) &&
         ['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permissao),
     )
+  })
+  // reunião: o som do sistema (os outros da chamada) vai para a página do broto, sem escolher
+  // tela. O Chromium exige um vídeo junto; a página descarta e fica só com o áudio.
+  session.defaultSession.setDisplayMediaRequestHandler(async (pedido, responde) => {
+    if (!daOrigem(pedido.frame?.url ?? '') || !pedido.audioRequested) return responde({})
+    try {
+      const [tela] = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 0, height: 0 },
+      })
+      responde(tela ? { video: tela, audio: 'loopback' } : {})
+    } catch {
+      responde({})
+    }
   })
   montaMenu()
   atualizaBandeja()

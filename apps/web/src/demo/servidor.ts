@@ -63,6 +63,7 @@ import {
   quandoGithub,
   REGRAS_CEREBRO_PADRAO,
   type Reacao,
+  type Reuniao,
   type Risco,
   type Rotina,
   type Sessao,
@@ -73,6 +74,7 @@ import {
   somaUsoPorPessoa,
   type Tarefa,
   TODAS_PERMISSOES,
+  type TrechoReuniao,
   trechoDe,
   verificaPorRegras,
   type Workspace,
@@ -509,6 +511,55 @@ const discos = new Map<string, Map<string, string>>()
 const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
 const agendadas: MensagemAgendada[] = []
+
+/** Reuniões da demonstração: uma de ontem, pronta, para a tela ter o que mostrar. */
+const reunioesDemo: Reuniao[] = []
+const trechosDemo: TrechoReuniao[] = []
+{
+  const inicio = agora() - DIA - 3 * HORA
+  const r: Reuniao = {
+    id: 'reuniao-1',
+    workspaceId: ws.id,
+    pessoaId: eu.id,
+    titulo: 'Planejamento do lançamento',
+    inicio,
+    fim: inicio + 32 * 60_000,
+    estado: 'pronta',
+    notas: '- data do lançamento\n- quem escreve o anúncio',
+    resumo:
+      'Alinhamento da data e das tarefas do lançamento da nova versão.\n\n### Data\n- Lançamento na quinta-feira, 10h, depois da revisão de quarta.\n- Se a revisão atrasar, passa para a segunda seguinte.\n\n### Anúncio\n- Texto curto no blog e no canal #geral; a Seiva rascunha a partir das notas da versão.\n\n### Decisões\n- O lançamento não espera o app de celular.\n\n### Próximos passos\n- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)',
+    erro: null,
+    evento: null,
+    criadaEm: inicio,
+  }
+  reunioesDemo.push(r)
+  const falas: [TrechoReuniao['quem'], number, string][] = [
+    ['eu', 4, 'Bom dia, pessoal. Hoje a ideia é fechar a data do lançamento e quem escreve o anúncio.'],
+    ['outros', 11, 'Pela revisão, quinta-feira às dez funciona, se a gente revisar na quarta.'],
+    ['outros', 19, 'E se a revisão atrasar, passa para a segunda seguinte.'],
+    ['eu', 27, 'Fechado. O app de celular entra junto?'],
+    ['outros', 33, 'Não, o lançamento não espera o celular, ele vem depois.'],
+    [
+      'eu',
+      41,
+      'Combinado. A Seiva rascunha o anúncio a partir das notas da versão e eu aprovo na quinta cedo.',
+    ],
+  ]
+  for (const [quem, s, texto] of falas)
+    trechosDemo.push({
+      id: `t-${s}`,
+      reuniaoId: r.id,
+      quem,
+      inicioMs: s * 1000,
+      fimMs: s * 1000 + 6000,
+      texto,
+    })
+}
+const FRASES_DEMO = [
+  'Então fica combinado assim para a próxima semana.',
+  'Eu posso cuidar dessa parte até sexta.',
+  'Vale a gente olhar os números antes de decidir.',
+]
 const segredos = new Set(['ANTHROPIC_API_KEY'])
 const integracoesDemo: import('@broto/tipos').Integracao[] = [
   {
@@ -5406,6 +5457,70 @@ function trata(p: Pedido): [number, unknown] {
           .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
           .slice(0, 100),
       ]
+
+    case 'reunioes': {
+      if (!r3) {
+        if (m === 'POST') {
+          const r: Reuniao = {
+            id: `reuniao-${reunioesDemo.length + 1}`,
+            workspaceId: ws.id,
+            pessoaId: eu.id,
+            titulo: String(b.titulo ?? 'Reunião'),
+            inicio: agora(),
+            fim: null,
+            estado: 'gravando',
+            notas: '',
+            resumo: null,
+            erro: null,
+            evento: null,
+            criadaEm: agora(),
+          }
+          reunioesDemo.unshift(r)
+          avisa({ tipo: 'reuniao', reuniao: r })
+          return [201, r]
+        }
+        return [200, reunioesDemo]
+      }
+      const r = exige(reunioesDemo.find((x) => x.id === r3))
+      if (!r4) {
+        if (m === 'DELETE') {
+          reunioesDemo.splice(reunioesDemo.indexOf(r), 1)
+          avisa({ tipo: 'reuniao', reuniao: r, removida: true })
+          return [204, null]
+        }
+        if (m === 'PATCH') {
+          for (const k of ['titulo', 'notas', 'resumo'] as const) if (typeof b[k] === 'string') r[k] = b[k]
+          avisa({ tipo: 'reuniao', reuniao: r })
+        }
+        return [
+          200,
+          m === 'PATCH' ? r : { reuniao: r, trechos: trechosDemo.filter((t) => t.reuniaoId === r.id) },
+        ]
+      }
+      if (r4 === 'trechos') {
+        if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
+        const n = trechosDemo.filter((t) => t.reuniaoId === r.id).length
+        const t: TrechoReuniao = {
+          id: `t-${r.id}-${n}`,
+          reuniaoId: r.id,
+          quem: p.busca.get('quem') === 'outros' ? 'outros' : 'eu',
+          inicioMs: Number(p.busca.get('inicio') ?? 0),
+          fimMs: Number(p.busca.get('fim') ?? 0),
+          texto: FRASES_DEMO[n % FRASES_DEMO.length] as string,
+        }
+        trechosDemo.push(t)
+        avisa({ tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho: t })
+        return [201, { trecho: t }]
+      }
+      if (r4 === 'termina' || r4 === 'resume') {
+        if (r4 === 'termina') r.fim = agora()
+        r.estado = 'pronta'
+        r.resumo = `${r.notas.trim() ? `### Suas notas\n${r.notas.trim()}\n\n` : ''}_Resumo da demonstração: ligue um provedor em Ajustes › IA e uso para as decisões e os próximos passos._`
+        avisa({ tipo: 'reuniao', reuniao: r })
+        return [200, r]
+      }
+      break
+    }
 
     case 'voz': {
       if (!r3 && m === 'PUT') {

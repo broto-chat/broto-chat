@@ -133,6 +133,7 @@ import {
   quemRespondeSemMarca,
   type RespostaLaco,
   type RespostaSaude,
+  type Reuniao,
   type Rotina,
   redige,
   type Setor,
@@ -224,6 +225,7 @@ import {
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import { ehEco, pedidoDeResumo, resumoSemIa, SISTEMA_RESUMO_REUNIAO, separaTitulo } from './reunioes'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
   type EstadoVersao,
@@ -4202,6 +4204,178 @@ export function criaApp(d: Dependencias) {
       log.warn('ditado falhou', { erro: String(e) })
       throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
     }
+  })
+
+  // ---- reuniões: gravadas pelo app de computador, transcritas aos trechos e resumidas no fim
+
+  /** A reunião, se é de quem pede: a dos outros nem aparece. */
+  const minhaReuniao = (c: Context<{ Variables: Vars }>) => {
+    const r = db.reuniao(c.req.param('id') ?? '')
+    if (!r || r.workspaceId !== c.get('workspace').id || r.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Reunião não encontrada.')
+    return r
+  }
+  const resumindoReuniao = new Set<Id>()
+  /** Escreve o resumo com o agente principal do workspace; sem IA, junta as notas e as falas. */
+  const resumeReuniao = async (wsId: Id, id: Id) => {
+    if (resumindoReuniao.has(id)) return
+    resumindoReuniao.add(id)
+    try {
+      const r = db.reuniao(id)
+      const ws = db.workspace(wsId)
+      if (!r || !ws) return
+      const nome = db.pessoa(r.pessoaId)?.nome ?? 'Eu'
+      const trechos = db.trechosDa(id)
+      const muda = (d: Parameters<typeof db.mudaReuniao>[1]) => {
+        const nova = db.mudaReuniao(id, d)
+        if (nova) avisa(wsId, { tipo: 'reuniao', reuniao: nova })
+      }
+      if (!trechos.length && !r.notas.trim())
+        return muda({ estado: 'falhou', erro: 'Nada foi dito nem anotado nesta reunião.' })
+      const agente = ws.ajustes.principalId ? db.agente(ws.ajustes.principalId) : null
+      if (!agente || agente.provedor === 'demo')
+        return muda({ estado: 'pronta', erro: null, resumo: resumoSemIa(r, trechos, nome) })
+      try {
+        const resposta = await motor.provedor(agente).responde({
+          sistema: SISTEMA_RESUMO_REUNIAO,
+          turnos: [{ papel: 'usuario', texto: pedidoDeResumo(r, trechos, nome) }],
+          ferramentas: [],
+          modelo: agente.modelo,
+          esforco: 'baixo',
+          pasta: pastaDoAgente(cfg.DATA_DIR, agente.id),
+        })
+        const { resumo, titulo } = separaTitulo(resposta.texto)
+        if (!resumo) throw new Error('resumo vazio')
+        // o título que a IA sugere só entra no lugar do automático, nunca do que a pessoa escreveu
+        const automatico = /^Reunião de \d{2}\/\d{2}/.test(r.titulo)
+        muda({ estado: 'pronta', erro: null, resumo, ...(titulo && automatico ? { titulo } : {}) })
+      } catch (e) {
+        log.warn('resumo da reunião falhou', { erro: String(e) })
+        muda({ estado: 'falhou', erro: 'A IA não conseguiu escrever o resumo. Tente de novo.' })
+      }
+    } finally {
+      resumindoReuniao.delete(id)
+    }
+  }
+  // o servidor caiu no meio de um resumo: termina agora
+  for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
+
+  w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
+
+  w.post('/reunioes', async (c) => {
+    const b = await corpo(c, z.object({ titulo: z.string().trim().min(1).max(200) }))
+    const ws = c.get('workspace')
+    const r = db.criaReuniao({
+      workspaceId: ws.id,
+      pessoaId: c.get('pessoa').id,
+      titulo: b.titulo,
+      inicio: Date.now(),
+      evento: null,
+    })
+    avisa(ws.id, { tipo: 'reuniao', reuniao: r })
+    return c.json(r, 201)
+  })
+
+  w.get('/reunioes/:id', (c) => {
+    const r = minhaReuniao(c)
+    return c.json({ reuniao: r, trechos: db.trechosDa(r.id) })
+  })
+
+  w.patch('/reunioes/:id', async (c) => {
+    const r = minhaReuniao(c)
+    const b = await corpo(
+      c,
+      z.object({
+        titulo: z.string().trim().min(1).max(200).optional(),
+        notas: z.string().max(100_000).optional(),
+        resumo: z.string().max(100_000).optional(),
+      }),
+    )
+    const nova = db.mudaReuniao(r.id, b) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    return c.json(nova)
+  })
+
+  w.delete('/reunioes/:id', (c) => {
+    const r = minhaReuniao(c)
+    db.apagaReuniao(r.id)
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: r, removida: true })
+    return c.body(null, 204)
+  })
+
+  // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros)
+  w.post('/reunioes/:id/trechos', async (c) => {
+    const r = minhaReuniao(c)
+    const ws = c.get('workspace')
+    if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
+    const q = z
+      .object({
+        quem: z.enum(['eu', 'outros']),
+        inicio: z.coerce.number().int().min(0),
+        fim: z.coerce.number().int().min(0),
+      })
+      .safeParse(c.req.query())
+    if (!q.success || q.data.fim < q.data.inicio) throw new ErroPedido(400, 'Diga quem falou e quando.')
+    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
+    const m = motorDoWs(ws)
+    if (!m)
+      throw new ErroPedido(
+        409,
+        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
+      )
+    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
+      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
+    const audio = new Uint8Array(await c.req.arrayBuffer())
+    if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
+    let texto: string
+    try {
+      texto = ((await transcreveNoWs(ws, audio, tipo)) ?? '').trim()
+    } catch (e) {
+      log.warn('trecho de reunião falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
+    }
+    const novo = { reuniaoId: r.id, quem: q.data.quem, inicioMs: q.data.inicio, fimMs: q.data.fim, texto }
+    if (!texto) return c.json({ trecho: null })
+    // sem fone, o microfone repete o que saiu do alto-falante: fica só o lado do sistema
+    const outros = db.trechosDa(r.id).filter((t) => t.quem !== novo.quem)
+    if (novo.quem === 'eu' && outros.some((t) => ehEco(novo, t))) return c.json({ trecho: null })
+    const trecho = db.criaTrecho(novo)
+    if (novo.quem === 'outros')
+      for (const t of outros)
+        if (ehEco(t, trecho)) {
+          db.apagaTrecho(t.id)
+          avisa(ws.id, {
+            tipo: 'reuniao-trecho',
+            reuniaoId: r.id,
+            pessoaId: r.pessoaId,
+            trecho: t,
+            removido: true,
+          })
+        }
+    avisa(ws.id, { tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho })
+    return c.json({ trecho }, 201)
+  })
+
+  // acabou: para de aceitar trechos e começa o resumo
+  w.post('/reunioes/:id/termina', (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado !== 'gravando') return c.json(r)
+    const nova = db.mudaReuniao(r.id, { estado: 'resumindo', fim: Date.now(), erro: null }) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    void resumeReuniao(r.workspaceId, r.id)
+    return c.json(nova)
+  })
+
+  // refaz o resumo (falhou, ou a pessoa mudou as notas)
+  w.post('/reunioes/:id/resume', (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado === 'gravando') throw new ErroPedido(409, 'Termine a reunião antes do resumo.')
+    if (resumindoReuniao.has(r.id)) return c.json(r)
+    const nova = db.mudaReuniao(r.id, { estado: 'resumindo', erro: null }) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    void resumeReuniao(r.workspaceId, r.id)
+    return c.json(nova)
   })
 
   /**

@@ -12,6 +12,7 @@ import { CaixaDeEntrada, entregasNovas, Inicio, naoVistos, pedeVoce } from './te
 import { Conversa } from './telas/Conversa'
 import { Equipe } from './telas/Equipe'
 import { NovoAgente } from './telas/NovoAgente'
+import { LembreteReuniao, Reunioes } from './telas/Reunioes'
 import { rascunhos } from './telas/rascunhoNoAparelho'
 import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
 import { Novidades } from './telas/servidor/Novidades'
@@ -184,6 +185,8 @@ export function Casca({ caminho }: { caminho: string }) {
     }
     p = casa('/trabalho', rota) ?? casa('/trabalho/:aba', rota)
     if (p) return <Trabalho aba={p.aba === 'rotinas' || p.aba === 'operacao' ? p.aba : 'tarefas'} />
+    p = casa('/reunioes', rota) ?? casa('/reunioes/:id', rota)
+    if (p) return <Reunioes id={p.id} />
     if (rota === '/caixa') return <CaixaDeEntrada />
     if (rota === '/uso') return <Ajustes secao="uso" />
     p =
@@ -207,11 +210,13 @@ export function Casca({ caminho }: { caminho: string }) {
             ? 'biblioteca'
             : rota.startsWith('/trabalho')
               ? 'trabalho'
-              : rota.startsWith('/ajustes') || rota === '/uso'
-                ? 'ajustes'
-                : rota === '/caixa'
-                  ? 'caixa'
-                  : 'inicio'
+              : rota.startsWith('/reunioes')
+                ? 'reunioes'
+                : rota.startsWith('/ajustes') || rota === '/uso'
+                  ? 'ajustes'
+                  : rota === '/caixa'
+                    ? 'caixa'
+                    : 'inicio'
   // a lista de conversas fica sempre ao lado, como num app de mensagens; só as Configurações têm
   // navegação própria no lugar dela
   const comLista = pagina !== 'ajustes' && pagina !== 'equipe'
@@ -406,6 +411,14 @@ export function Casca({ caminho }: { caminho: string }) {
           onClick={() => ir('/trabalho')}
         />
         <ItemTrilho
+          icone="mic"
+          rotulo="Reuniões"
+          titulo="Reuniões: grave, transcreva e resuma as suas chamadas"
+          ativo={pagina === 'reunioes' && !listaCelular}
+          onClick={() => ir('/reunioes')}
+          so="largo"
+        />
+        <ItemTrilho
           icone="pessoas"
           rotulo="Equipe"
           titulo="Equipe: agentes, pessoas, setores e governança"
@@ -501,6 +514,7 @@ export function Casca({ caminho }: { caminho: string }) {
           <nav className="menu-mais" aria-label="Mais páginas">
             {(
               [
+                ['mic', 'Reuniões', '/reunioes'],
                 ['biblioteca', 'Biblioteca', '/biblioteca'],
                 ['ajustes', 'Ajustes', '/ajustes'],
                 ['pessoas', 'Sua conta', '/ajustes/conta'],
@@ -539,6 +553,7 @@ export function Casca({ caminho }: { caminho: string }) {
         <main className="app-conteudo">
           <FaixaSemHttps />
           <FaixaAtualizacao />
+          <LembreteReuniao rota={rota} />
           {tela}
         </main>
       </div>

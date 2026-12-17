@@ -58,6 +58,29 @@ test('o fatiador fecha um trecho em cada pausa e ignora o silêncio', () => {
   expect(f.fecha()).toBeNull()
 })
 
+test('o fatiador diz onde cada trecho caiu na gravação', () => {
+  const f = new Fatiador()
+  const x = som([
+    ['quieto', 2000],
+    ['fala', 1500],
+    ['quieto', 1000],
+    ['fala', 800],
+    ['quieto', 3000],
+    ['fala', 500],
+  ])
+  const onde: number[] = []
+  for (let i = 0; i < x.length; i += 2048)
+    for (const t of f.empurraComPosicao(x.subarray(i, i + 2048))) onde.push((t.inicio / 16000) * 1000)
+  const fim = f.fechaComPosicao()
+  if (fim) onde.push((fim.inicio / 16000) * 1000)
+  // cada um começa um pouco antes da fala (os 300 ms de antes): aos 2 s, 4,5 s e 8,3 s
+  expect(onde).toHaveLength(3)
+  for (const [i, fala] of [2000, 4500, 8300].entries()) {
+    expect(onde[i]).toBeGreaterThanOrEqual(fala - 330)
+    expect(onde[i]).toBeLessThanOrEqual(fala)
+  }
+})
+
 test('o fatiador mostra o trecho em andamento e entrega o resto ao fechar', () => {
   const f = new Fatiador()
   expect(f.empurra(som([['quieto', 500]]))).toEqual([])

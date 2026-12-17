@@ -25,6 +25,7 @@ import type {
   ItemCofre,
   ItemDeFora,
   ItemDoPlano,
+  LadoDaFala,
   Maquina,
   Memoria,
   Mensagem,
@@ -46,12 +47,14 @@ import type {
   RegrasCerebro,
   RespostaLaco,
   RespostaSaude,
+  Reuniao,
   Rotina,
   SaudeServidor,
   Sessao,
   Setor,
   SituacaoVoz,
   Tarefa,
+  TrechoReuniao,
   Workspace,
 } from '@broto/tipos'
 import { rascunhos } from './telas/rascunhoNoAparelho'
@@ -583,6 +586,32 @@ export const api = {
     const d = (await r.json().catch(() => ({}))) as { texto?: string; erro?: string }
     if (!r.ok) throw new ErroApi(r.status, d.erro ?? 'Não deu para transcrever. Tente de novo.')
     return d.texto ?? ''
+  },
+  reunioes: (ws: string) => pede<Reuniao[]>('GET', w(ws, '/reunioes')),
+  reuniao: (ws: string, id: string) =>
+    pede<{ reuniao: Reuniao; trechos: TrechoReuniao[] }>('GET', w(ws, `/reunioes/${id}`)),
+  criaReuniao: (ws: string, titulo: string) => pede<Reuniao>('POST', w(ws, '/reunioes'), { titulo }),
+  mudaReuniao: (ws: string, id: string, d: { titulo?: string; notas?: string; resumo?: string }) =>
+    pede<Reuniao>('PATCH', w(ws, `/reunioes/${id}`), d),
+  apagaReuniao: (ws: string, id: string) => pede('DELETE', w(ws, `/reunioes/${id}`)),
+  terminaReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/termina`)),
+  resumeReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/resume`)),
+  /** um trecho do que foi dito, em WAV; null quando não deu texto (silêncio ou eco) */
+  trechoReuniao: async (
+    ws: string,
+    id: string,
+    t: { quem: LadoDaFala; inicio: number; fim: number; wav: Uint8Array<ArrayBuffer> },
+  ) => {
+    const q = `quem=${t.quem}&inicio=${Math.round(t.inicio)}&fim=${Math.round(t.fim)}`
+    const r = await fetch(`/api${w(ws, `/reunioes/${id}/trechos`)}?${q}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'audio/wav' },
+      body: new Blob([t.wav], { type: 'audio/wav' }),
+    })
+    const d = (await r.json().catch(() => ({}))) as { trecho?: TrechoReuniao | null; erro?: string }
+    if (!r.ok) throw new ErroApi(r.status, d.erro ?? 'Não deu para transcrever. Tente de novo.')
+    return d.trecho ?? null
   },
   lida: (ws: string, id: string) => pede('POST', w(ws, `/conversas/${id}/lida`)),
   mudaConversa: (

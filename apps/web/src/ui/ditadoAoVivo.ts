@@ -47,6 +47,17 @@ async function abreMicrofone(recebe: (x: Float32Array, taxa: number) => void): P
     .catch(() => {
       throw new Error('Sem acesso ao microfone. Libere nas permissões do navegador.')
     })
+  return ouveFluxo(stream, recebe)
+}
+
+/**
+ * Passa o som de um fluxo (microfone, ou o áudio da chamada) para `recebe`, cru e na taxa do
+ * aparelho, em pedaços de umas 2 mil amostras. Devolve como fechar: solta o fluxo junto.
+ */
+export async function ouveFluxo(
+  stream: MediaStream,
+  recebe: (x: Float32Array, taxa: number) => void,
+): Promise<() => void> {
   const ctx = new AudioContext()
   const fonte = ctx.createMediaStreamSource(stream)
   let no: AudioNode

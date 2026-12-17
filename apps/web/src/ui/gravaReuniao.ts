@@ -1,0 +1,222 @@
+import { type LadoDaFala, REUNIAO_MAXIMA_MS, type Reuniao, TRECHO_REUNIAO_MAXIMO_MS } from '@broto/tipos'
+import { useSyncExternalStore } from 'react'
+import { api, ErroApi } from '../api'
+import { codificaWav, Fatiador, Reamostrador, TAXA_DITADO } from './ditado'
+import { ouveFluxo, preparaDitado } from './ditadoAoVivo'
+
+/**
+ * Como anda cada lado da reunião: o microfone é a pessoa; o som da chamada, os outros.
+ * `sem-som` é a chamada compartilhada sem áudio; `recusado`, a permissão negada.
+ */
+export type SituacaoFonte = 'ouvindo' | 'sem-som' | 'recusado' | 'parou' | 'desligado'
+
+export interface GravacaoReuniao {
+  ws: string
+  reuniaoId: string
+  inicio: number
+  decorrido: number
+  fontes: Record<LadoDaFala, SituacaoFonte>
+  /** trechos já cortados esperando virar texto */
+  pendentes: number
+  terminando: boolean
+  /** o último problema ao mandar um trecho, para a tela mostrar */
+  aviso: string | null
+}
+
+interface Lado {
+  fecha: () => void
+  reamostrador: Reamostrador | null
+  fatiador: Fatiador
+  fila: { inicio: number; audio: Float32Array }[]
+  enviando: boolean
+}
+
+let atual: GravacaoReuniao | null = null
+const lados: Partial<Record<LadoDaFala, Lado>> = {}
+let relogio: ReturnType<typeof setInterval> | null = null
+const ouvintes = new Set<() => void>()
+
+const muda = (d: Partial<GravacaoReuniao> | null) => {
+  atual = d === null ? null : atual ? { ...atual, ...d } : null
+  for (const f of ouvintes) f()
+}
+const conta = () =>
+  Object.values(lados).reduce((n, l) => n + (l?.fila.length ?? 0) + (l?.enviando ? 1 : 0), 0)
+
+/** A gravação em andamento, para qualquer tela: a reunião segue gravando enquanto se navega. */
+export function useGravacaoReuniao(): GravacaoReuniao | null {
+  return useSyncExternalStore(
+    (f) => {
+      ouvintes.add(f)
+      return () => ouvintes.delete(f)
+    },
+    () => atual,
+  )
+}
+
+/** Se este é o app de computador: lá o som do sistema vem sem escolher tela. */
+export const noAppDoComputador = () => typeof window !== 'undefined' && 'brotoApp' in window
+
+/** Manda os trechos de um lado, um por vez e na ordem; falha de rede tenta de novo. */
+async function envia(quem: LadoDaFala) {
+  const l = lados[quem]
+  const g = atual
+  if (!l || !g || l.enviando) return
+  l.enviando = true
+  try {
+    while (l.fila.length) {
+      const t = l.fila[0] as Lado['fila'][number]
+      let tentativas = 0
+      for (;;) {
+        try {
+          await api.trechoReuniao(g.ws, g.reuniaoId, {
+            quem,
+            inicio: (t.inicio / TAXA_DITADO) * 1000,
+            fim: ((t.inicio + t.audio.length) / TAXA_DITADO) * 1000,
+            wav: codificaWav(t.audio, TAXA_DITADO),
+          })
+          if (atual?.aviso) muda({ aviso: null })
+          break
+        } catch (e) {
+          // a reunião terminou ou sumiu: o resto não tem para onde ir
+          if (e instanceof ErroApi && (e.status === 404 || e.status === 409 || e.status === 415)) {
+            muda({ aviso: e.message })
+            l.fila.length = 0
+            return
+          }
+          if (++tentativas >= 4) {
+            muda({ aviso: 'Um trecho não virou texto: o servidor não respondeu.' })
+            break
+          }
+          await new Promise((ok) => setTimeout(ok, 1000 * tentativas))
+        }
+      }
+      l.fila.shift()
+      muda({ pendentes: conta() })
+    }
+  } finally {
+    l.enviando = false
+    muda({ pendentes: conta() })
+  }
+}
+
+function ouve(quem: LadoDaFala, cru: Float32Array, taxa: number) {
+  const l = lados[quem]
+  if (!l || atual?.terminando) return
+  l.reamostrador ??= new Reamostrador(taxa)
+  for (const t of l.fatiador.empurraComPosicao(l.reamostrador.empurra(cru))) l.fila.push(t)
+  if (l.fila.length) {
+    muda({ pendentes: conta() })
+    void envia(quem)
+  }
+}
+
+async function liga(quem: LadoDaFala, stream: MediaStream) {
+  const l: Lado = {
+    fecha: () => {},
+    reamostrador: null,
+    fatiador: new Fatiador({ pausaMs: 600, maximoMs: TRECHO_REUNIAO_MAXIMO_MS }),
+    fila: [],
+    enviando: false,
+  }
+  lados[quem] = l
+  l.fecha = await ouveFluxo(stream, (x, taxa) => ouve(quem, x, taxa))
+}
+
+/** O som da chamada: no app, o do sistema; no navegador, a aba ou tela que a pessoa escolher. */
+async function abreSomDaChamada(): Promise<{ stream: MediaStream | null; situacao: SituacaoFonte }> {
+  if (!navigator.mediaDevices?.getDisplayMedia) return { stream: null, situacao: 'desligado' }
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+    const audio = s.getAudioTracks()
+    // o vídeo só veio porque o navegador exige; sem ele, sobra o áudio
+    for (const v of s.getVideoTracks()) v.stop()
+    if (!audio.length) return { stream: null, situacao: 'sem-som' }
+    return { stream: new MediaStream(audio), situacao: 'ouvindo' }
+  } catch {
+    return { stream: null, situacao: 'recusado' }
+  }
+}
+
+/** Começa uma reunião: cria no servidor, abre o microfone e o som da chamada. */
+export async function comecaReuniao(ws: string, titulo: string): Promise<Reuniao> {
+  if (atual) throw new Error('Já tem uma reunião gravando. Termine aquela antes.')
+  const { motivo } = await preparaDitado(ws)
+  if (motivo) throw new Error(motivo)
+  if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined')
+    throw new Error('Este navegador não grava áudio.')
+  const mic = await navigator.mediaDevices
+    .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    .catch(() => null)
+  const chamada = await abreSomDaChamada()
+  if (!mic && !chamada.stream) {
+    throw new Error('Sem acesso ao microfone nem ao som da chamada. Libere nas permissões.')
+  }
+  let r: Reuniao
+  try {
+    r = await api.criaReuniao(ws, titulo)
+  } catch (e) {
+    for (const t of [...(mic?.getTracks() ?? []), ...(chamada.stream?.getTracks() ?? [])]) t.stop()
+    throw e
+  }
+  atual = {
+    ws,
+    reuniaoId: r.id,
+    inicio: Date.now(),
+    decorrido: 0,
+    fontes: { eu: mic ? 'ouvindo' : 'recusado', outros: chamada.situacao },
+    pendentes: 0,
+    terminando: false,
+    aviso: null,
+  }
+  if (mic) await liga('eu', mic)
+  if (chamada.stream) {
+    await liga('outros', chamada.stream)
+    // a pessoa parou de compartilhar pelo navegador: segue só com o microfone
+    chamada.stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+      if (atual && !atual.terminando) muda({ fontes: { ...atual.fontes, outros: 'parou' } })
+    })
+  }
+  muda({})
+  relogio = setInterval(() => {
+    if (!atual) return
+    const decorrido = Date.now() - atual.inicio
+    muda({ decorrido })
+    if (decorrido >= REUNIAO_MAXIMA_MS) void terminaReuniao()
+  }, 1000)
+  addEventListener('beforeunload', segura)
+  return r
+}
+
+/** Fechar a página no meio perderia o fim da reunião: o navegador pergunta antes. */
+function segura(e: BeforeUnloadEvent) {
+  e.preventDefault()
+}
+
+/** Fecha o som, espera os últimos trechos virarem texto e pede o resumo. */
+export async function terminaReuniao(): Promise<void> {
+  const g = atual
+  if (!g || g.terminando) return
+  muda({ terminando: true })
+  if (relogio) clearInterval(relogio)
+  relogio = null
+  for (const quem of ['eu', 'outros'] as const) {
+    const l = lados[quem]
+    if (!l) continue
+    l.fecha()
+    const ultimo = l.fatiador.fechaComPosicao()
+    if (ultimo) l.fila.push(ultimo)
+  }
+  muda({ pendentes: conta() })
+  await Promise.all((['eu', 'outros'] as const).map((q) => envia(q)))
+  // um envio que já estava no ar termina por conta própria: espera ele também
+  while (conta() > 0) await new Promise((ok) => setTimeout(ok, 200))
+  removeEventListener('beforeunload', segura)
+  delete lados.eu
+  delete lados.outros
+  try {
+    await api.terminaReuniao(g.ws, g.reuniaoId)
+  } finally {
+    muda(null)
+  }
+}
