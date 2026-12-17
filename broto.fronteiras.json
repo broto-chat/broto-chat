@@ -25,7 +25,7 @@
     "apps/web/src/ui/Chat.tsx": 2,
     "apps/web/src/ui/Delegacao.tsx": 2,
     "apps/web/src/ui/DetalheExecucao.tsx": 2,
-    "apps/web/src/ui/DiscoCheio.tsx": 2,
+    "apps/web/src/ui/DiscoCheio.tsx": 1,
     "apps/web/src/ui/ditadoAoVivo.ts": 1,
     "apps/web/src/ui/ErroConta.tsx": 2,
     "apps/web/src/ui/Gente.tsx": 1,
