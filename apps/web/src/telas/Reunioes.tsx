@@ -17,8 +17,10 @@ import { Esqueleto, Falha } from '../ui/Estados'
 import { relogio } from '../ui/gravador'
 import {
   comecaReuniao,
+  continuaReuniao,
   type GravacaoReuniao,
   noAppDoComputador,
+  reenviaGuardados,
   religaSomDaChamada,
   type SituacaoFonte,
   terminaReuniao,
@@ -904,7 +906,26 @@ function PaginaReuniao({ id }: { id: string }) {
             {!aqui && (
               <div className="reuniao-parada">
                 <span>Esta reunião ficou aberta, mas não está gravando aqui.</span>
-                <Botao pequeno onClick={() => api.terminaReuniao(ws, r.id).then(setR)}>
+                <Botao
+                  pequeno
+                  icone="mic"
+                  disabled={Boolean(gravacao)}
+                  onClick={() =>
+                    continuaReuniao(ws, r).catch((e) => avisa((e as Error).message, { erro: true }))
+                  }
+                >
+                  Continuar gravando
+                </Botao>
+                <Botao
+                  pequeno
+                  onClick={async () => {
+                    // o que ficou guardado neste aparelho vai antes das notas
+                    await reenviaGuardados().catch(() => 0)
+                    api
+                      .terminaReuniao(ws, r.id)
+                      .then(setR, (e) => avisa((e as Error).message, { erro: true }))
+                  }}
+                >
                   Terminar e escrever as notas
                 </Botao>
               </div>

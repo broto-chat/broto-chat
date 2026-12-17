@@ -50,6 +50,7 @@ import {
   type Agente,
   type AjustesSso,
   type Aprovacao,
+  type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
   type Aviso,
   agentesVisiveis,
@@ -77,6 +78,7 @@ import {
   custo,
   DELEGACAO_ABERTA,
   DESFAZER_ESCOPO_MS,
+  DIAS_DO_AUDIO_DA_REUNIAO,
   deMarkdown,
   deSkillMd,
   descreveErro,
@@ -149,6 +151,7 @@ import {
   setoresVisiveis,
   simboloDeWorkspaceValido,
   somaUsoPorPessoa,
+  TENTATIVAS_DO_TRECHO,
   TIPOS_DE_PASSO,
   TODAS_PERMISSOES,
   urlSemSegredo,
@@ -165,6 +168,7 @@ import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
+import { apagaAudios, guardaAudio, leAudio } from './audiosDeReuniao'
 import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
   abreSessao,
@@ -4415,6 +4419,8 @@ export function criaApp(d: Dependencias) {
       const ws = db.workspace(wsId)
       if (!r || !ws) return
       const nome = db.pessoa(r.pessoaId)?.nome ?? 'Eu'
+      // o que o motor de voz ainda não transcreveu tem uma última chance antes das notas
+      await tentaPendentes(id).catch(() => {})
       const trechos = db.trechosDa(id)
       const muda = (d: Parameters<typeof db.mudaReuniao>[1]) => {
         const nova = db.mudaReuniao(id, d)
@@ -4439,8 +4445,6 @@ export function criaApp(d: Dependencias) {
       resumindoReuniao.delete(id)
     }
   }
-  // o servidor caiu no meio de um resumo: termina agora
-  for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
 
   /** Os eventos da agenda da pessoa, ou nenhum: agenda desligada ou fora do ar não trava a reunião. */
   const eventosDaPessoa = async (wsId: Id, pessoaId: Id): Promise<EventoAgenda[]> => {
@@ -4579,11 +4583,121 @@ export function criaApp(d: Dependencias) {
   w.delete('/reunioes/:id', (c) => {
     const r = minhaReuniao(c)
     db.apagaReuniao(r.id)
+    apagaAudios(cfg.DATA_DIR, r.id)
     avisa(r.workspaceId, { tipo: 'reuniao', reuniao: r, removida: true })
     return c.body(null, 204)
   })
 
-  // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros)
+  /**
+   * Um trecho que virou texto: entra na transcrição. Sem fone, o microfone repete o que saiu do
+   * alto-falante: fica só o lado do sistema.
+   */
+  const registraTexto = (r: Reuniao, a: AudioDeReuniao, texto: string) => {
+    if (!texto) {
+      db.mudaAudioDeReuniao(a.id, { estado: 'vazio' })
+      return null
+    }
+    const novo = { reuniaoId: r.id, quem: a.quem, inicioMs: a.inicioMs, fimMs: a.fimMs, texto }
+    const outros = db.trechosDa(r.id).filter((t) => t.quem !== novo.quem)
+    if (novo.quem === 'eu' && outros.some((t) => ehEco(novo, t))) {
+      db.mudaAudioDeReuniao(a.id, { estado: 'feito' })
+      return null
+    }
+    const trecho = db.criaTrecho(novo)
+    if (novo.quem === 'outros')
+      for (const t of outros)
+        if (ehEco(t, trecho)) {
+          db.apagaTrecho(t.id)
+          avisa(r.workspaceId, {
+            tipo: 'reuniao-trecho',
+            reuniaoId: r.id,
+            pessoaId: r.pessoaId,
+            trecho: t,
+            removido: true,
+          })
+        }
+    db.mudaAudioDeReuniao(a.id, { estado: 'feito' })
+    avisa(r.workspaceId, { tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho })
+    return trecho
+  }
+
+  /** O motor de voz do workspace pronto para transcrever, ou o motivo de não estar. */
+  const motorPronto = (ws: Workspace): string | null => {
+    const m = motorDoWs(ws)
+    if (!m) return 'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.'
+    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
+      return 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.'
+    return null
+  }
+
+  /**
+   * Transcreve um áudio guardado. Falhou: conta a tentativa e deixa pendente (ou desiste depois de
+   * TENTATIVAS_DO_TRECHO). Devolve o trecho criado, null (sem fala, eco) ou 'pendente'.
+   */
+  const emTranscricao = new Set<string>()
+  const transcreveAudio = async (r: Reuniao, a: AudioDeReuniao) => {
+    const ws = db.workspace(r.workspaceId)
+    if (!ws || emTranscricao.has(a.id)) return 'pendente' as const
+    const bytes = leAudio(cfg.DATA_DIR, r.id, a.id)
+    if (!bytes) {
+      db.mudaAudioDeReuniao(a.id, { estado: 'falhou', erro: 'o arquivo sumiu' })
+      return null
+    }
+    emTranscricao.add(a.id)
+    try {
+      const texto = ((await transcreveNoWs(ws, bytes, a.tipo)) ?? '').trim()
+      return registraTexto(r, a, texto)
+    } catch (e) {
+      const tentativas = a.tentativas + 1
+      log.warn('trecho de reunião falhou', { erro: String(e), tentativas })
+      db.mudaAudioDeReuniao(a.id, {
+        tentativas,
+        erro: String(e).slice(0, 300),
+        ...(tentativas >= TENTATIVAS_DO_TRECHO ? { estado: 'falhou' as const } : {}),
+      })
+      return 'pendente' as const
+    } finally {
+      emTranscricao.delete(a.id)
+    }
+  }
+
+  /** Os trechos que o motor de voz não transcreveu na hora: tenta de novo a cada minuto. */
+  const tentaPendentes = async (soDa?: Id) => {
+    const pendentes = soDa
+      ? db.audiosDaReuniao(soDa).filter((a) => a.estado === 'pendente')
+      : db.audiosPendentes()
+    for (const a of pendentes) {
+      const r = db.reuniao(a.reuniaoId)
+      const ws = r && db.workspace(r.workspaceId)
+      if (!r || !ws || motorPronto(ws)) continue
+      await transcreveAudio(r, a)
+    }
+  }
+  setInterval(
+    () => void tentaPendentes().catch((e) => log.warn('trechos pendentes falharam', { erro: String(e) })),
+    60_000,
+  ).unref()
+
+  // o servidor caiu no meio de um resumo: termina agora
+  for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
+
+  // o áudio das reuniões fica DIAS_DO_AUDIO_DA_REUNIAO dias depois que ela termina
+  const esqueceAudiosAntigos = () => {
+    for (const id of db.reunioesComAudioAntigo(Date.now() - DIAS_DO_AUDIO_DA_REUNIAO * 86_400_000)) {
+      apagaAudios(cfg.DATA_DIR, id)
+      db.esqueceAudiosDaReuniao(id)
+    }
+  }
+  setInterval(() => {
+    try {
+      esqueceAudiosAntigos()
+    } catch (e) {
+      log.warn('limpeza do áudio das reuniões falhou', { erro: String(e) })
+    }
+  }, 6 * 3_600_000).unref()
+
+  // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros). O áudio é
+  // guardado antes; se o motor de voz falhar agora, o trecho fica pendente e vira texto depois.
   w.post('/reunioes/:id/trechos', async (c) => {
     const r = minhaReuniao(c)
     const ws = c.get('workspace')
@@ -4598,43 +4712,21 @@ export function criaApp(d: Dependencias) {
     if (!q.success || q.data.fim < q.data.inicio) throw new ErroPedido(400, 'Diga quem falou e quando.')
     const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
     if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
-    const m = motorDoWs(ws)
-    if (!m)
-      throw new ErroPedido(
-        409,
-        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
-      )
-    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
-      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
+    const semMotor = motorPronto(ws)
+    if (semMotor) throw new ErroPedido(409, semMotor)
     const audio = new Uint8Array(await c.req.arrayBuffer())
     if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
-    let texto: string
-    try {
-      texto = ((await transcreveNoWs(ws, audio, tipo)) ?? '').trim()
-    } catch (e) {
-      log.warn('trecho de reunião falhou', { erro: String(e) })
-      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
-    }
-    const novo = { reuniaoId: r.id, quem: q.data.quem, inicioMs: q.data.inicio, fimMs: q.data.fim, texto }
-    if (!texto) return c.json({ trecho: null })
-    // sem fone, o microfone repete o que saiu do alto-falante: fica só o lado do sistema
-    const outros = db.trechosDa(r.id).filter((t) => t.quem !== novo.quem)
-    if (novo.quem === 'eu' && outros.some((t) => ehEco(novo, t))) return c.json({ trecho: null })
-    const trecho = db.criaTrecho(novo)
-    if (novo.quem === 'outros')
-      for (const t of outros)
-        if (ehEco(t, trecho)) {
-          db.apagaTrecho(t.id)
-          avisa(ws.id, {
-            tipo: 'reuniao-trecho',
-            reuniaoId: r.id,
-            pessoaId: r.pessoaId,
-            trecho: t,
-            removido: true,
-          })
-        }
-    avisa(ws.id, { tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho })
-    return c.json({ trecho }, 201)
+    const a = db.criaAudioDeReuniao({
+      reuniaoId: r.id,
+      quem: q.data.quem,
+      inicioMs: q.data.inicio,
+      fimMs: q.data.fim,
+      tipo,
+    })
+    guardaAudio(cfg.DATA_DIR, r.id, a.id, audio)
+    const trecho = await transcreveAudio(r, a)
+    if (trecho === 'pendente') return c.json({ trecho: null, pendente: true }, 202)
+    return c.json({ trecho }, trecho ? 201 : 200)
   })
 
   // acabou: para de aceitar trechos e começa o resumo
