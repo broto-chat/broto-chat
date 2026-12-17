@@ -4,7 +4,7 @@ Data: 17/12/2026 · Estado: aceito (continua o ADR 0160)
 
 ## Contexto
 
-Todo passo de um agente reenvia o texto do sistema e as definições das ferramentas. Medido hoje, um agente com acesso a tudo leva cerca de 7 KB de sistema e 42 KB de ferramentas (71) em cada passo; as de gestão (11,5 KB) e de tarefas (8,7 KB) são as maiores. Nada impedia isso de crescer: cada ferramenta nova ou frase a mais no sistema entrava em toda execução, sem ninguém ver.
+Todo passo de um agente reenvia o texto do sistema e as definições das ferramentas. Medido hoje, um agente com acesso a tudo leva cerca de 7,3 KB de sistema e 45,8 KB de ferramentas (75) em cada passo; as de gestão (11,5 KB) e de tarefas (8,7 KB) são as maiores. Nada impedia isso de crescer: cada ferramenta nova ou frase a mais no sistema entrava em toda execução, sem ninguém ver.
 
 A próxima economia seria deixar ferramentas nativas pouco usadas atrás da busca, como as dos apps (ADR 0041). Mas o broto não sabia quais ferramentas os agentes usam: os passos guardavam só o título, e os eventos, só comandos. Esconder a ferramenta errada tira uma capacidade do agente, e o próprio Claude Code do broto já não acha ferramenta escondida atrás da busca.
 

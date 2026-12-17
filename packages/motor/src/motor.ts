@@ -2282,10 +2282,7 @@ export class Motor {
             if (f.impressao) this.impressaoDoPedido.set(ap.id, f.impressao)
             novas.push({ tipo: 'aprovacao', aprovacaoId: ap.id })
             this.avisa(ws.id, { tipo: 'aprovacao', aprovacao: ap })
-            passos = [
-              ...passos,
-              { texto: f.titulo(c.argumentos), estado: 'esperando', em: agora(), ferramenta: f.nome },
-            ]
+            passos = [...passos, { texto: f.titulo(c.argumentos), estado: 'esperando', em: agora() }]
           }
           const texto =
             r.texto ||
