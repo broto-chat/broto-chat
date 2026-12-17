@@ -3,6 +3,7 @@ import type { Banco } from '@broto/db'
 import type { Apps, GanchosGestao, Motor } from '@broto/motor'
 import type { Agente, Aviso, Conexao, Id, Pessoa, Rotina, SituacaoVoz, Workspace } from '@broto/tipos'
 import type { Context, Hono } from 'hono'
+import type { AgendaGoogle } from '../agendaGoogle'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
@@ -14,6 +15,8 @@ import type { Log, RegistroErros } from '../observabilidade'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
+import type { TravaDeDisco } from '../travaDeDisco'
+import type { MotorEscolhido } from '../voz'
 import type { VozLocal } from '../vozLocal'
 import type { Vars } from './pedido'
 import type { criaPermissoes } from './permissoes'
@@ -38,7 +41,12 @@ export interface Contexto extends Permissoes {
   chaves: Map<string, string>
   carregaChaves: (ws: Id) => Promise<void>
   ambiente: Record<string, string | undefined>
-  voz: { local: VozLocal; situacao: (ws: Workspace) => SituacaoVoz }
+  voz: {
+    local: VozLocal
+    situacao: (ws: Workspace) => SituacaoVoz
+    motorDoWs: (ws: Workspace) => MotorEscolhido | null
+    transcreve: (ws: Workspace, audio: Uint8Array, mime: string, contexto?: string) => Promise<string | null>
+  }
   telegram: PonteTelegram
   ganchosGestao: GanchosGestao
   precoDe: (ws: Workspace) => (agenteId: Id, entrada: number, saida: number) => number
@@ -58,6 +66,9 @@ export interface Contexto extends Permissoes {
   central: Central
   avisoRotinaGithub: (r: Rotina, repo: string) => string
   disco: typeof lerDisco | undefined
+  travaDeDisco: TravaDeDisco
+  agendaGoogle: AgendaGoogle | undefined
+  seguro: boolean
 }
 
 export type Area = (ctx: Contexto) => unknown

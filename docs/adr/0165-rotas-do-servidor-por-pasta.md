@@ -335,6 +335,59 @@ para `rotas/` com o tempo.
   páginas até 10 mil. Os anexos (ADR 0068) sobem antes, crus, e vão na mensagem pelo id; o corpo
   cru impede um formulário de outro site de mandar sem pré-voo; imagem abre na tela e o resto só
   baixa.
+- `rotas/voz.ts` recebeu `/voz`, `/voz/transcreve` e `/voz/dicionario/*`: a situação diz se a fala
+  vira texto neste workspace, com que motor e como andam os modelos locais. Escolher o motor é de
+  quem cuida das chaves de IA, como em `VOZ_URL`; só no modo chave o texto troca a chave guardada,
+  null apaga e sem o campo fica a que há. O ditado manda WAV, que vira texto e volta para o campo,
+  sem nada gravado; o corpo cru de áudio impede um formulário de outro site de mandar sem pré-voo.
+  O dicionário dá ao motor os nomes que ele ouve e que as notas escrevem certo. O motor de voz e a
+  transcrição continuam em `app.ts` (reuniões e mensagens também usam) e chegam pelo `voz` do
+  `Contexto`; o modelo local só lê WAV PCM.
+- `rotas/mensagens.ts` (`POST /conversas/:id/mensagens`, `/conversas/:id/agendadas` e
+  `/agendadas/*`): a mensagem de pessoa confere permissões, grava, avisa e acorda quem responde;
+  a rota usa o pedido e as agendadas usam a pessoa e o cargo lidos do banco. O id volta logo depois
+  de gravar, antes do resto, para quem chama guardar o id mesmo que o resto falhe. Se a tela já
+  transcreveu pelo ditado, vale o texto dela; senão o servidor tenta. Quem vai responder é
+  conferido antes de gravar. O rastro guarda só o fato e os ids, nunca o texto. `/habilidade` no
+  começo faz o pedido levar os passos salvos, e os anexos vão numa linha no fim. Na conversa direta
+  responde o agente; no canal, quem foi chamado com @ ou pelo nome ("Max, refina isso"), ajustado
+  pelo modo de cada agente: a mensagem que chama alguém acorda só os chamados, e "sempre" vale para
+  a mensagem sem chamado (antes, uma mensagem para dois acordava os 13 do canal). Sem ninguém
+  chamado, responde quem já está na conversa (a thread, ou o canal nas últimas horas). Mensagens
+  seguidas viram uma execução só na caixa de cada agente. A origem (ADR 0049, hoje só o notch) vai
+  ao rastro; os arquivos são os já enviados por esta pessoa nesta conversa (ADR 0068); na mensagem
+  de voz (ADR 0077) o áudio é um dos anexos e o texto vem da transcrição. As agendadas passam
+  pelas mesmas conferências ao agendar e de novo ao enviar, como a pessoa e com as permissões dela
+  de agora; tentar de novo põe de volta na fila para daqui a 1 minuto; com o disco quase cheio a
+  agendada espera em vez de sair pela metade; ela é marcada antes de enviar, para só um servidor
+  enviar, e a que já saiu continua enviada mesmo que o resto do envio falhe. A área devolve
+  `enviaAgendadas`.
+- `rotas/reunioes.ts` (`/reunioes/*`, `/agenda/*` e `/api/agenda/google/volta`): a agenda do
+  Google de cada pessoa é só leitura, com a chave cifrada por pessoa; a volta do Google é pública
+  (quem volta é o navegador) e o state vale uma vez e só no mesmo navegador. Agenda desligada ou
+  fora do ar não trava a reunião. As reuniões são gravadas pelo app de computador, transcritas aos
+  trechos e resumidas no fim. A reunião dos outros nem aparece. O resumo de antes de um evento
+  (das reuniões anteriores da mesma série, com o mesmo título ou com alguém em comum, últimos 90
+  dias, até 5) fica guardado por 1 hora e vira o começo das notas se a pessoa abriu. A pergunta
+  avulsa vai ao agente principal sem ferramentas e dá null sem IA de verdade; sem IA, o resumo
+  junta as notas e as falas. O que o motor de voz ainda não transcreveu tem uma última chance
+  antes das notas. O título sugerido pela IA só substitui o automático, nunca o da pessoa. Cada
+  formato guarda a sua versão, os próximos passos viram ações (e tarefas, se a pessoa quiser), e o
+  formato usado da última vez na série vale de novo. Na hora da reunião, quem tem a agenda ligada é
+  avisado e o app oferece gravar com um toque (a área devolve `avisaReunioesComecando`); gravando
+  um evento, a reunião leva o nome, o link e os participantes dele. Marcar uma ação feita também
+  marca no texto das notas; a ação vira tarefa do quadro, que os agentes veem. Pedir uma mudança
+  nas notas devolve a proposta sem salvar, para a pessoa ver a diferença e aplicar; trocar um nome
+  que a transcrição errou troca na transcrição e nas notas e põe no dicionário; notas editadas
+  levam os próximos passos junto. Cada trecho é WAV do microfone (eu) ou do som da chamada
+  (outros), guardado antes de transcrever; se o motor falhar, fica pendente e é tentado de novo a
+  cada minuto, até `TENTATIVAS_DO_TRECHO`. O que o motor inventa no silêncio sai antes de tudo; sem
+  fone, o microfone repete o alto-falante, e sai só o eco, palavra por palavra, contra o som da
+  chamada da mesma hora. O fim do que cada lado disse dá contexto e língua ao motor. Refazer a
+  transcrição roda em segundo plano, em ordem e com a mesma limpeza, e só troca a antiga se a nova
+  não perder demais. O servidor que caiu no meio de um resumo termina na subida. O áudio fica
+  `DIAS_DO_AUDIO_DA_REUNIAO` dias depois do fim. Acabar para de aceitar trechos e começa o resumo.
+  As `/reunioes/acoes` vêm antes de `/reunioes/:id` dentro da área.
 
 ## Consequências
 
