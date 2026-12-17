@@ -261,6 +261,9 @@ para `rotas/` com o tempo.
   que nós mesmos paramos. O login de cada conta Claude é conferido no máximo a cada 10 minutos,
   porque a conferência roda o `claude`. O login é o do próprio `claude`, na página da Anthropic.
   A área devolve `confereEnderecosContasIa`, que `criaApp` roda na subida.
+- `rotas/scim.ts` (`/scim` e `/scim/token` do workspace): o token do SCIM aparece uma vez só;
+  guardamos o hash. As rotas `/scim/v2` de `scim.ts` entram nesta área quando o módulo antigo
+  mudar.
 
 ## Consequências
 

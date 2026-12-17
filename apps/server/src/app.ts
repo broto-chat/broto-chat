@@ -213,7 +213,7 @@ import {
   registraVersao,
   type UltimaCopia,
 } from './saude'
-import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
+import { rotasScim } from './scim'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { contextoDoLado, limpaTranscricao, tiraEco, valeTrocar } from './transcricaoDaReuniao'
@@ -4518,48 +4518,6 @@ export function criaApp(d: Dependencias) {
   })
 
   // ---- SSO: o segredo do cliente fica cifrado; o teste confere a descoberta do emissor
-
-  // ---- SCIM: o token aparece uma vez só; guardamos o hash
-  w.get('/scim', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const t = db.tokenScim(ws.id)
-    return c.json({
-      url: `${cfg.PUBLIC_URL}/scim/v2/${ws.id}`,
-      token: t ? { criadoEm: t.criadoEm, usadoEm: t.usadoEm } : null,
-    })
-  })
-
-  w.post('/scim/token', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const token = novoTokenScim()
-    db.defineTokenScim(ws.id, hashTokenScim(token))
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'scim.token',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Gerou um novo token SCIM (o anterior parou de valer)',
-      dados: {},
-    })
-    return c.json({ token, url: `${cfg.PUBLIC_URL}/scim/v2/${ws.id}` }, 201)
-  })
-
-  w.delete('/scim/token', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    db.defineTokenScim(ws.id, null)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'scim.token',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Revogou o token SCIM',
-      dados: {},
-    })
-    return c.json({ ok: true })
-  })
 
   w.get('/sso', (c) => {
     exige(c, 'workspace.ajustes')
