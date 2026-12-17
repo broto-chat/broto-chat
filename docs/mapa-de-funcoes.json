@@ -206,6 +206,12 @@
       "oQue": "Loja de apps e servidores MCP: conectar várias contas, reconectar, cabeçalhos e quem usa cada um."
     },
     {
+      "id": "ajustes-app-detalhe",
+      "nome": "Um app conectado",
+      "rota": "/ajustes/apps/c/cx-github",
+      "oQue": "Quem usa o app, as ferramentas e o que os agentes fizeram por ele: cada chamada, quem fez, quando e se deu certo."
+    },
+    {
       "id": "ajustes-maquinas",
       "nome": "Máquinas",
       "rota": "/ajustes/maquinas",

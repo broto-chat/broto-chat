@@ -50,6 +50,7 @@ import type {
   RegrasCerebro,
   RespostaLaco,
   RespostaSaude,
+  ResumoDeUsos,
   Reuniao,
   Rotina,
   SaudeServidor,
@@ -59,6 +60,7 @@ import type {
   SituacaoVoz,
   Tarefa,
   TrechoReuniao,
+  UsoDeConexao,
   Workspace,
 } from '@broto/tipos'
 import { rascunhos } from './telas/rascunhoNoAparelho'
@@ -983,6 +985,10 @@ export const api = {
     },
   ) => pede<Conexao>('PATCH', w(ws, `/conexoes/${id}`), d),
   testaConexao: (ws: string, id: string) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/testar`)),
+  /** por conexão: o último uso e quantas chamadas e falhas nos últimos 7 dias */
+  usosDasConexoes: (ws: string) => pede<Record<string, ResumoDeUsos>>('GET', w(ws, '/conexoes/usos')),
+  /** as últimas chamadas que os agentes fizeram por esta conexão */
+  usosDaConexao: (ws: string, id: string) => pede<UsoDeConexao[]>('GET', w(ws, `/conexoes/${id}/usos`)),
   /** marca se uma ferramenta conta como leitura (vale para quem tem acesso Ler) */
   marcaLeitura: (ws: string, id: string, nome: string, soLeitura: boolean, impressao: string) =>
     pede<Conexao>('PUT', w(ws, `/conexoes/${id}/ferramentas/${encodeURIComponent(nome)}/leitura`), {

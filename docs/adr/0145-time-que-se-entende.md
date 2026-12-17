@@ -1,4 +1,4 @@
-# 0144. Time que se entende: quadro legível, status só quando muda, regras do PR no CI e navegador sem tela
+# 0145. Time que se entende: quadro legível, status só quando muda, regras do PR no CI e navegador sem tela
 
 Data: 17/12/2026 · Estado: aceito
 

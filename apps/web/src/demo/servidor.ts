@@ -64,6 +64,7 @@ import {
   quandoGithub,
   REGRAS_CEREBRO_PADRAO,
   type Reacao,
+  type ResumoDeUsos,
   type Reuniao,
   type Risco,
   type Rotina,
@@ -78,6 +79,7 @@ import {
   TODAS_PERMISSOES,
   type TrechoReuniao,
   trechoDe,
+  type UsoDeConexao,
   verificaPorRegras,
   type Workspace,
 } from '@broto/tipos'
@@ -734,6 +736,32 @@ function criaConexao(app: string, d: Partial<Conexao> = {}): Conexao {
   }
   conexoes.push(c)
   return c
+}
+
+/** O registro de uso de uma conexão na demonstração: as chamadas dos agentes com acesso. */
+function usosDemo(c: Conexao): UsoDeConexao[] {
+  const quem = agentes.filter((a) => (a.acessos[`app:${c.id}`] ?? 'nenhum') !== 'nenhum')
+  if (!quem.length || !c.ferramentas.length || c.estado !== 'ligada') return []
+  const n = conexoes.indexOf(c)
+  return Array.from({ length: 6 + ((n * 5) % 9) }, (_, i) => {
+    const t = c.ferramentas[i % c.ferramentas.length] as Conexao['ferramentas'][number]
+    const a = quem[i % quem.length] as Agente
+    const falhou = i === 2 + n
+    return {
+      id: `${c.id}-uso-${i}`,
+      conexaoId: c.id,
+      ferramenta: t.nome,
+      titulo: `${c.nome}: ${t.titulo}`,
+      agenteId: a.id,
+      execucaoId: `demo-${i}`,
+      conversaId: null,
+      nivel: t.soLeitura ? 'ler' : 'escrever',
+      ok: !falhou,
+      erro: falhou ? 'O app demorou demais para responder (120 s).' : null,
+      duracaoMs: falhou ? 120_000 : 300 + ((i * 731) % 2400),
+      em: agora() - (i * i * 47 + 12 + n * 95) * 60_000,
+    }
+  })
 }
 
 const conexaoDoApp = (a: Agente, app: string) =>
@@ -2656,7 +2684,7 @@ function semeia() {
   })
 
   // apps conectados: GitHub para o Teo e a Bia, Slack e Notion para todos
-  const github = criaConexao('github', { criadoEm: t0 - 25 * DIA })
+  const github = criaConexao('github', { id: 'cx-github', criadoEm: t0 - 25 * DIA })
   const slack = criaConexao('slack', { criadoEm: t0 - 20 * DIA })
   const notion = criaConexao('notion', { criadoEm: t0 - 8 * DIA })
   criaConexao('linear', {
@@ -5162,7 +5190,21 @@ function trata(p: Pedido): [number, unknown] {
         }
         return [200, conexoes]
       }
+      if (r3 === 'usos' && !r4) {
+        const resumo: Record<string, ResumoDeUsos> = {}
+        for (const cx of conexoes) {
+          const u = usosDemo(cx)
+          const semana = u.filter((x) => x.em > agora() - 7 * 86_400_000)
+          resumo[cx.id] = {
+            ultimo: u[0]?.em ?? null,
+            usos: semana.length,
+            falhas: semana.filter((x) => !x.ok).length,
+          }
+        }
+        return [200, resumo]
+      }
       const c = exige(conexoes.find((x) => x.id === r3))
+      if (r4 === 'usos') return [200, usosDemo(c)]
       // marcar se uma ferramenta conta como leitura (vale para quem tem acesso Ler)
       if (r4 === 'ferramentas' && r6 === 'leitura' && m === 'PUT') {
         c.ferramentas = c.ferramentas.map((x) =>

@@ -76,6 +76,7 @@ import {
   type ReducoesConversa,
   type RegistroProgresso,
   type ResultadoAcaoCartao,
+  type ResumoDeUsos,
   type Reuniao,
   type Rotina,
   type RuntimeLocal,
@@ -86,6 +87,7 @@ import {
   simboloAleatorio,
   type Tarefa,
   type TrechoReuniao,
+  type UsoDeConexao,
   type Vigia,
   type Workspace,
 } from '@broto/tipos'
@@ -446,6 +448,23 @@ const paraEfeito = (l: Linha): Efeito => ({
   resultado: s(l.resultado),
   criadoEm: n(l.criado_em),
   atualizadoEm: n(l.atualizado_em),
+})
+
+const DIA_MS = 86_400_000
+
+const paraUsoDeConexao = (l: Linha): UsoDeConexao => ({
+  id: s(l.id),
+  conexaoId: s(l.conexao_id),
+  ferramenta: s(l.ferramenta),
+  titulo: s(l.titulo),
+  agenteId: s(l.agente_id),
+  execucaoId: s(l.execucao_id),
+  conversaId: l.conversa_id == null ? null : s(l.conversa_id),
+  nivel: s(l.nivel) === 'escrever' ? 'escrever' : 'ler',
+  ok: n(l.ok) === 1,
+  erro: l.erro == null ? null : s(l.erro),
+  duracaoMs: n(l.duracao_ms),
+  em: n(l.em),
 })
 
 const paraTarefa = (l: Linha): Tarefa => ({
@@ -2991,6 +3010,55 @@ export class Banco {
         id,
       ).changes > 0
     )
+  }
+
+  // ---- usos das conexões: o que os agentes fizeram por cada app
+
+  /** Anota uma chamada a uma ferramenta de app. Guarda 90 dias. */
+  anotaUsoDeConexao(d: Omit<UsoDeConexao, 'id' | 'em'> & { workspaceId: Id; em?: number }) {
+    const em = d.em ?? Date.now()
+    this.roda(
+      `INSERT INTO conexao_usos (id, workspace_id, conexao_id, ferramenta, titulo, agente_id, execucao_id,
+        conversa_id, nivel, ok, erro, duracao_ms, em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      novoId(),
+      d.workspaceId,
+      d.conexaoId,
+      d.ferramenta.slice(0, 200),
+      d.titulo.slice(0, 300),
+      d.agenteId,
+      d.execucaoId,
+      d.conversaId,
+      d.nivel,
+      d.ok ? 1 : 0,
+      d.erro ? d.erro.slice(0, 500) : null,
+      Math.max(0, Math.round(d.duracaoMs)),
+      em,
+    )
+    this.roda('DELETE FROM conexao_usos WHERE conexao_id = ? AND em < ?', d.conexaoId, em - 90 * DIA_MS)
+  }
+
+  /** As últimas chamadas a uma conexão, da mais nova para a mais antiga. */
+  usosDaConexao(conexaoId: Id, limite = 50): UsoDeConexao[] {
+    return this.todos(
+      'SELECT * FROM conexao_usos WHERE conexao_id = ? ORDER BY em DESC LIMIT ?',
+      conexaoId,
+      Math.min(Math.max(1, limite), 200),
+    ).map(paraUsoDeConexao)
+  }
+
+  /** Por conexão do workspace: o último uso de sempre, e usos e falhas desde `desde`. */
+  resumoDeUsos(workspaceId: Id, desde: number): Record<Id, ResumoDeUsos> {
+    const saida: Record<Id, ResumoDeUsos> = {}
+    for (const l of this.todos(
+      `SELECT conexao_id, MAX(em) AS ultimo, SUM(CASE WHEN em >= ? THEN 1 ELSE 0 END) AS usos,
+        SUM(CASE WHEN em >= ? AND ok = 0 THEN 1 ELSE 0 END) AS falhas
+        FROM conexao_usos WHERE workspace_id = ? GROUP BY conexao_id`,
+      desde,
+      desde,
+      workspaceId,
+    ))
+      saida[s(l.conexao_id)] = { ultimo: n(l.ultimo), usos: n(l.usos ?? 0), falhas: n(l.falhas ?? 0) }
+    return saida
   }
 
   // ---- efeitos: o que as ferramentas que escrevem já fizeram

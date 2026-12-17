@@ -117,6 +117,12 @@ const NOTAS: Record<string, string[]> = {
     'Pergunte sobre as suas reuniões, escolha o modelo das notas e siga o Google Agenda, com aviso na hora de cada reunião.',
     'No notch: a gravação em andamento, o lembrete da agenda, a chamada identificada e as notas prontas.',
   ],
+  '0.2.23': [
+    'Configurações organizadas em Você, Workspace e Agentes, com Visão geral, busca por ajuste e desfazer.',
+    'Onde o broto roda: servidor, este computador, máquinas e celular numa página só.',
+    'Em cada app, o que os agentes fizeram: o último uso, as falhas da semana e cada chamada.',
+    'VPS nova mostra o preço, e o app pergunta o que fazer quando o servidor local não liga.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
