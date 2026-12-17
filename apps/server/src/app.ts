@@ -170,6 +170,7 @@ import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 import {
   comDescricao,
   esquemaAgente,
+  esquemaHabilidade,
   esquemaPolitica,
   esquemaPoliticaWs,
   esquemaSso,
@@ -298,10 +299,10 @@ export interface Dependencias {
 
 const hashDe = (x: string) => createHash('sha256').update(x).digest()
 
-const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
-
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
+
+const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
 
 /**
  * O servidor do broto.chat: API em /api, tempo real em /api/w/:ws/eventos (SSE) e, em
@@ -5135,20 +5136,6 @@ export function criaApp(d: Dependencias) {
   })
 
   // ---- habilidades
-
-  const esquemaHabilidade = z.object({
-    nome: z
-      .string()
-      .trim()
-      .min(1)
-      .max(60)
-      .transform((n) => nomeDeHabilidade(n))
-      .refine((n) => n.length > 0, 'nome inválido'),
-    titulo: z.string().trim().min(1).max(120),
-    descricao: z.string().trim().max(300).default(''),
-    instrucao: z.string().trim().min(1).max(20_000),
-    agenteId: z.string().nullable().default(null),
-  })
 
   w.get('/habilidades', (c) => c.json(db.habilidades(c.get('workspace').id, true)))
 
