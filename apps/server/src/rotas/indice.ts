@@ -3,6 +3,7 @@ import { rotas as auditoria } from './auditoria'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as convites } from './convites'
+import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
 import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
@@ -25,6 +26,7 @@ export const AREAS: Area[] = [
   claudeCode,
   cofre,
   convites,
+  disco,
   entregas,
   equipe,
   erros,
