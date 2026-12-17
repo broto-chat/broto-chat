@@ -1026,4 +1026,21 @@ export const MIGRACOES: string[] = [
   CREATE INDEX conexao_usos_conexao ON conexao_usos (conexao_id, em DESC);
   CREATE INDEX conexao_usos_ws ON conexao_usos (workspace_id, em);
   `,
+  // o áudio de cada trecho de reunião, guardado antes de virar texto: o que falhar tenta de novo
+  `
+  CREATE TABLE reuniao_audios (
+    id TEXT PRIMARY KEY,
+    reuniao_id TEXT NOT NULL REFERENCES reunioes(id) ON DELETE CASCADE,
+    quem TEXT NOT NULL,
+    inicio_ms INTEGER NOT NULL,
+    fim_ms INTEGER NOT NULL,
+    tipo TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'pendente',
+    tentativas INTEGER NOT NULL DEFAULT 0,
+    erro TEXT,
+    criado_em INTEGER NOT NULL
+  );
+  CREATE INDEX reuniao_audios_reuniao ON reuniao_audios (reuniao_id, inicio_ms);
+  CREATE INDEX reuniao_audios_pendentes ON reuniao_audios (estado) WHERE estado = 'pendente';
+  `,
 ]

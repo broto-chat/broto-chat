@@ -4,6 +4,7 @@ import { api, ErroApi } from '../api'
 import { ouveAvisos } from '../store'
 import { codificaWav, Fatiador, Reamostrador, TAXA_DITADO } from './ditado'
 import { ouveFluxo, preparaDitado } from './ditadoAoVivo'
+import { esqueceTrecho, guardaTrecho, trechosGuardados } from './trechosGuardados'
 
 /**
  * Como anda cada lado da reunião: o microfone é a pessoa; o som da chamada, os outros.
@@ -33,11 +34,39 @@ interface Lado {
   fecha: () => void
   reamostrador: Reamostrador | null
   fatiador: Fatiador
-  fila: { inicio: number; audio: Float32Array }[]
+  /** trechos cortados esperando o servidor; cada um também fica guardado no navegador */
+  fila: ItemDaFila[]
   enviando: boolean
   /** amostras desde o começo da reunião em que este fluxo começou (o som religado começa depois) */
   deslocamento: number
 }
+
+interface ItemDaFila {
+  id: string
+  /** ms desde o começo da reunião */
+  inicio: number
+  fim: number
+  wav: Uint8Array<ArrayBuffer>
+}
+
+/** Corta um trecho para a fila: vira WAV, ganha id e fica guardado no navegador até chegar. */
+function poeNaFila(quem: LadoDaFala, l: Lado, t: { inicio: number; audio: Float32Array }) {
+  const g = atual
+  if (!g) return
+  const inicio = ((t.inicio + l.deslocamento) / TAXA_DITADO) * 1000
+  const item: ItemDaFila = {
+    id: novoIdDeTrecho(),
+    inicio,
+    fim: inicio + (t.audio.length / TAXA_DITADO) * 1000,
+    wav: codificaWav(t.audio, TAXA_DITADO) as Uint8Array<ArrayBuffer>,
+  }
+  l.fila.push(item)
+  void guardaTrecho({ ...item, ws: g.ws, reuniaoId: g.reuniaoId, quem, em: Date.now() })
+}
+const novoIdDeTrecho = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 let atual: GravacaoReuniao | null = null
 const lados: Partial<Record<LadoDaFala, Lado>> = {}
@@ -77,23 +106,21 @@ async function envia(quem: LadoDaFala) {
       let tentativas = 0
       for (;;) {
         try {
-          await api.trechoReuniao(g.ws, g.reuniaoId, {
-            quem,
-            inicio: (t.inicio / TAXA_DITADO) * 1000,
-            fim: ((t.inicio + t.audio.length) / TAXA_DITADO) * 1000,
-            wav: codificaWav(t.audio, TAXA_DITADO),
-          })
+          await api.trechoReuniao(g.ws, g.reuniaoId, { quem, inicio: t.inicio, fim: t.fim, wav: t.wav })
+          void esqueceTrecho(t.id)
           if (atual?.aviso) muda({ aviso: null })
           break
         } catch (e) {
           // a reunião terminou ou sumiu: o resto não tem para onde ir
           if (e instanceof ErroApi && (e.status === 404 || e.status === 409 || e.status === 415)) {
             muda({ aviso: e.message })
+            for (const x of l.fila) void esqueceTrecho(x.id)
             l.fila.length = 0
             return
           }
+          // sem servidor agora: o trecho fica guardado no navegador e vai depois
           if (++tentativas >= 4) {
-            muda({ aviso: 'Um trecho não virou texto: o servidor não respondeu.' })
+            muda({ aviso: 'Sem conexão com o servidor: os trechos ficam guardados e vão quando ela voltar.' })
             break
           }
           await new Promise((ok) => setTimeout(ok, 1000 * tentativas))
@@ -123,8 +150,7 @@ function ouve(quem: LadoDaFala, cru: Float32Array, taxa: number) {
     muda({ niveis: { ...niveis } })
   }
   l.reamostrador ??= new Reamostrador(taxa)
-  for (const t of l.fatiador.empurraComPosicao(l.reamostrador.empurra(cru)))
-    l.fila.push({ ...t, inicio: t.inicio + l.deslocamento })
+  for (const t of l.fatiador.empurraComPosicao(l.reamostrador.empurra(cru))) poeNaFila(quem, l, t)
   if (l.fila.length) {
     muda({ pendentes: conta() })
     void envia(quem)
@@ -140,7 +166,8 @@ async function liga(quem: LadoDaFala, stream: MediaStream) {
     // o que ainda não foi enviado do fluxo anterior continua na fila
     fila: antes?.fila ?? [],
     enviando: antes?.enviando ?? false,
-    deslocamento: antes && atual ? Math.round(((Date.now() - atual.inicio) / 1000) * TAXA_DITADO) : 0,
+    // o fluxo começa agora: os tempos contam do começo da reunião (religado ou retomado, depois)
+    deslocamento: atual ? Math.max(0, Math.round(((Date.now() - atual.inicio) / 1000) * TAXA_DITADO)) : 0,
   }
   lados[quem] = l
   l.fecha = await ouveFluxo(stream, (x, taxa) => ouve(quem, x, taxa))
@@ -190,6 +217,8 @@ export function silencioAntes(recebidas: number, ms: number, taxa = TAXA_DITADO)
 }
 
 let somNativo: { solta: () => void; fone: boolean } | null = null
+/** quando o ajudante começou a captar (o ms 0 dos blocos dele) */
+let inicioNativo = 0
 
 /**
  * Liga o ajudante de som do Mac. Espera o primeiro estado (até 3 s): ouvindo, religando ou sem
@@ -204,6 +233,7 @@ async function abreSomNativo(): Promise<{ situacao: SituacaoFonte; fone: boolean
     primeiro = ok
   })
   const tira = ponte.aoEstado((e) => primeiro(leEstadoNativo(e)))
+  inicioNativo = Date.now()
   const ligou = await ponte.comeca().catch(() => false)
   const estado = ligou
     ? await Promise.race([chegou, new Promise<null>((ok) => setTimeout(() => ok(null), 3000))])
@@ -226,7 +256,8 @@ function ligaNativo(fone: boolean) {
     fatiador: new Fatiador({ pausaMs: 600, maximoMs: TRECHO_REUNIAO_MAXIMO_MS }),
     fila: lados.outros?.fila ?? [],
     enviando: lados.outros?.enviando ?? false,
-    deslocamento: 0,
+    // os ms do ajudante contam de quando ele começou; a reunião pode ter começado antes
+    deslocamento: atual ? Math.max(0, Math.round(((inicioNativo - atual.inicio) / 1000) * TAXA_DITADO)) : 0,
   }
   lados.outros = l
   let recebidas = 0
@@ -325,7 +356,7 @@ export async function religaSomDaChamada(daPessoa = true): Promise<boolean> {
     if (l) {
       l.fecha()
       const aberto = l.fatiador.fechaComPosicao()
-      if (aberto) l.fila.push({ ...aberto, inicio: aberto.inicio + l.deslocamento })
+      if (aberto) poeNaFila('outros', l, aberto)
       if (l.fila.length) void envia('outros')
     }
     const chamada = await abreSomDaChamada()
@@ -381,7 +412,22 @@ export function situacaoDoSom(
 }
 
 /** Começa uma reunião: cria no servidor, abre o microfone e o som da chamada. */
-export async function comecaReuniao(ws: string, titulo: string, eventoId?: string): Promise<Reuniao> {
+export function comecaReuniao(ws: string, titulo: string, eventoId?: string): Promise<Reuniao> {
+  return grava(ws, { titulo, ...(eventoId ? { eventoId } : {}) })
+}
+
+/**
+ * Continua uma reunião que ficou gravando (o app fechou ou a página recarregou no meio): o que já
+ * foi dito fica, e o que vier entra no tempo certo depois.
+ */
+export function continuaReuniao(ws: string, reuniao: Reuniao): Promise<Reuniao> {
+  return grava(ws, { existente: reuniao })
+}
+
+async function grava(
+  ws: string,
+  o: { titulo: string; eventoId?: string } | { existente: Reuniao },
+): Promise<Reuniao> {
   if (atual) throw new Error('Já tem uma reunião gravando. Termine aquela antes.')
   if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined')
     throw new Error('Este navegador não grava áudio.')
@@ -408,7 +454,7 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
     throw new Error('Sem acesso ao microfone nem ao som da chamada. Libere nas permissões.')
   let r: Reuniao
   try {
-    r = await api.criaReuniao(ws, titulo, eventoId)
+    r = 'existente' in o ? o.existente : await api.criaReuniao(ws, o.titulo, o.eventoId)
   } catch (e) {
     for (const t of [...(mic?.getTracks() ?? []), ...(chamada.stream?.getTracks() ?? [])]) t.stop()
     if (nativo) void ponteSom()?.para()
@@ -419,7 +465,8 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
     reuniaoId: r.id,
     titulo: r.titulo,
     falas: [],
-    inicio: Date.now(),
+    // retomada: conta do começo de verdade; nova: de quando o som começou a ser captado
+    inicio: 'existente' in o ? o.existente.inicio : nativo ? inicioNativo : Date.now(),
     decorrido: 0,
     fontes: { eu: mic ? 'ouvindo' : 'recusado', outros: chamada.situacao },
     pendentes: 0,
@@ -477,7 +524,7 @@ export async function terminaReuniao(): Promise<void> {
     if (!l) continue
     l.fecha()
     const ultimo = l.fatiador.fechaComPosicao()
-    if (ultimo) l.fila.push({ ...ultimo, inicio: ultimo.inicio + l.deslocamento })
+    if (ultimo) poeNaFila(quem, l, ultimo)
   }
   muda({ pendentes: conta() })
   await Promise.all((['eu', 'outros'] as const).map((q) => envia(q)))
@@ -493,4 +540,35 @@ export async function terminaReuniao(): Promise<void> {
   } finally {
     muda(null)
   }
+}
+
+/**
+ * Manda os trechos que ficaram guardados no navegador (a página fechou, o app caiu ou a rede
+ * sumiu). Os da gravação de agora seguem pela fila dela. O servidor recusou de vez (reunião
+ * apagada ou terminada): esquece.
+ */
+let reenviando = false
+export async function reenviaGuardados(): Promise<number> {
+  if (reenviando) return 0
+  reenviando = true
+  let mandados = 0
+  try {
+    const naFila = new Set(Object.values(lados).flatMap((l) => l?.fila.map((x) => x.id) ?? []))
+    const guardados = (await trechosGuardados()).filter((t) => !naFila.has(t.id)).sort((a, b) => a.em - b.em)
+    for (const t of guardados) {
+      try {
+        await api.trechoReuniao(t.ws, t.reuniaoId, { quem: t.quem, inicio: t.inicio, fim: t.fim, wav: t.wav })
+        await esqueceTrecho(t.id)
+        mandados++
+      } catch (e) {
+        if (e instanceof ErroApi && [400, 403, 404, 409, 413, 415].includes(e.status))
+          await esqueceTrecho(t.id)
+        // sem servidor agora: tenta na próxima
+        else break
+      }
+    }
+  } finally {
+    reenviando = false
+  }
+  return mandados
 }

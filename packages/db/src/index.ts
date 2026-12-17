@@ -9,6 +9,7 @@ import {
   type AjustesWorkspace,
   type Anexo,
   type Aprovacao,
+  type AudioDeReuniao,
   type Cargo,
   type CargoTime,
   type Cartao,
@@ -465,6 +466,19 @@ const paraUsoDeConexao = (l: Linha): UsoDeConexao => ({
   erro: l.erro == null ? null : s(l.erro),
   duracaoMs: n(l.duracao_ms),
   em: n(l.em),
+})
+
+const paraAudioDeReuniao = (l: Linha): AudioDeReuniao => ({
+  id: s(l.id),
+  reuniaoId: s(l.reuniao_id),
+  quem: s(l.quem) === 'eu' ? 'eu' : 'outros',
+  inicioMs: n(l.inicio_ms),
+  fimMs: n(l.fim_ms),
+  tipo: s(l.tipo),
+  estado: s(l.estado) as AudioDeReuniao['estado'],
+  tentativas: n(l.tentativas),
+  erro: l.erro == null ? null : s(l.erro),
+  criadoEm: n(l.criado_em),
 })
 
 const paraTarefa = (l: Linha): Tarefa => ({
@@ -2191,6 +2205,71 @@ export class Banco {
 
   apagaTrecho(id: Id) {
     this.roda('DELETE FROM reuniao_trechos WHERE id = ?', id)
+  }
+
+  // ---- o áudio dos trechos de reunião
+
+  criaAudioDeReuniao(
+    d: Pick<AudioDeReuniao, 'reuniaoId' | 'quem' | 'inicioMs' | 'fimMs' | 'tipo'>,
+  ): AudioDeReuniao {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO reuniao_audios (id, reuniao_id, quem, inicio_ms, fim_ms, tipo, criado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.reuniaoId,
+      d.quem,
+      d.inicioMs,
+      d.fimMs,
+      d.tipo,
+      Date.now(),
+    )
+    return this.audioDeReuniao(id) as AudioDeReuniao
+  }
+
+  audioDeReuniao(id: Id): AudioDeReuniao | null {
+    const l = this.um('SELECT * FROM reuniao_audios WHERE id = ?', id)
+    return l ? paraAudioDeReuniao(l) : null
+  }
+
+  audiosDaReuniao(reuniaoId: Id): AudioDeReuniao[] {
+    return this.todos(
+      'SELECT * FROM reuniao_audios WHERE reuniao_id = ? ORDER BY inicio_ms, quem',
+      reuniaoId,
+    ).map(paraAudioDeReuniao)
+  }
+
+  /** Os trechos que ainda não viraram texto, de todas as reuniões, do mais velho ao mais novo. */
+  audiosPendentes(limite = 50): AudioDeReuniao[] {
+    return this.todos(
+      "SELECT * FROM reuniao_audios WHERE estado = 'pendente' ORDER BY criado_em LIMIT ?",
+      limite,
+    ).map(paraAudioDeReuniao)
+  }
+
+  mudaAudioDeReuniao(id: Id, d: Partial<Pick<AudioDeReuniao, 'estado' | 'tentativas' | 'erro'>>) {
+    const atual = this.audioDeReuniao(id)
+    if (!atual) return
+    this.roda(
+      'UPDATE reuniao_audios SET estado = ?, tentativas = ?, erro = ? WHERE id = ?',
+      d.estado ?? atual.estado,
+      d.tentativas ?? atual.tentativas,
+      d.erro === undefined ? atual.erro : d.erro,
+      id,
+    )
+  }
+
+  /** Reuniões terminadas antes de `antes` que ainda têm áudio guardado. */
+  reunioesComAudioAntigo(antes: number): Id[] {
+    return this.todos(
+      `SELECT DISTINCT a.reuniao_id AS id FROM reuniao_audios a JOIN reunioes r ON r.id = a.reuniao_id
+       WHERE r.fim IS NOT NULL AND r.fim < ?`,
+      antes,
+    ).map((l) => s(l.id))
+  }
+
+  esqueceAudiosDaReuniao(reuniaoId: Id) {
+    this.roda('DELETE FROM reuniao_audios WHERE reuniao_id = ?', reuniaoId)
   }
 
   // ---- mensagens agendadas

@@ -1,6 +1,6 @@
 /** Reuniões transcritas. Sem rede: o motor de voz e a IA são falsos. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { config } from '@broto/config'
@@ -93,6 +93,8 @@ let cookieBeto = ''
 let ws = ''
 /** o que o motor de voz falso "ouve" em cada pedido, em ordem */
 const ouvidos: string[] = []
+/** quantas próximas chamadas ao motor de voz falham */
+let vozFora = 0
 
 const cadastra = async (nome: string, email: string) => {
   const r = await app.app.request('http://localhost/api/conta/cadastro', {
@@ -113,7 +115,13 @@ beforeAll(async () => {
     LIMITE_TENTATIVAS: '1000',
     VOZ_URL: 'http://whisper.teste/v1',
   })
-  const buscaVoz = (async () => Response.json({ text: ouvidos.shift() ?? '' })) as unknown as typeof fetch
+  const buscaVoz = (async () => {
+    if (vozFora > 0) {
+      vozFora--
+      return new Response('fora do ar', { status: 503 })
+    }
+    return Response.json({ text: ouvidos.shift() ?? '' })
+  }) as unknown as typeof fetch
   app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)), buscaVoz })
   const ana = await cadastra('Ana', 'ana@reuniao.test')
   cookie = ana.cookie
@@ -183,6 +191,30 @@ describe('uma reunião do começo ao resumo', () => {
     expect(pronta.resumo).toContain('- relatório: sexta')
     expect(pronta.resumo).toContain('Ana: Combinado, eu reviso antes.')
     expect(pronta.fim).toBeGreaterThanOrEqual(pronta.inicio)
+  })
+
+  test('o motor de voz fora do ar não perde o trecho: fica guardado e vira texto antes das notas', async () => {
+    const r = (await (await pede('POST', '', { titulo: 'Reunião de 16/12, 15:00' })).json()) as Reuniao
+    vozFora = 1
+    ouvidos.length = 0
+    const caiu = await app.app.request(
+      `http://localhost/api/w/${ws}/reunioes/${r.id}/trechos?quem=outros&inicio=0&fim=3000`,
+      { method: 'POST', headers: { cookie, 'content-type': 'audio/wav' }, body: new Uint8Array(64) },
+    )
+    expect(caiu.status).toBe(202)
+    expect(await caiu.json()).toEqual({ trecho: null, pendente: true })
+    expect(banco.audiosDaReuniao(r.id).map((a) => [a.estado, a.tentativas])).toEqual([['pendente', 1]])
+    expect(banco.trechosDa(r.id)).toHaveLength(0)
+    // o motor voltou: ao terminar, o trecho guardado vira texto e entra nas notas
+    ouvidos.push('Fechamos o orçamento em março.')
+    await pede('POST', `/${r.id}/termina`)
+    const pronta = await espera(r.id, 'pronta')
+    expect(banco.trechosDa(r.id).map((t) => t.texto)).toEqual(['Fechamos o orçamento em março.'])
+    expect(banco.audiosDaReuniao(r.id).map((a) => a.estado)).toEqual(['feito'])
+    expect(pronta.resumo).toContain('Fechamos o orçamento em março.')
+    // apagar a reunião leva o áudio junto
+    await pede('DELETE', `/${r.id}`)
+    expect(existsSync(join(dir, 'reunioes', r.id))).toBe(false)
   })
 
   test('com IA, o resumo vem do agente principal e o título automático é trocado', async () => {

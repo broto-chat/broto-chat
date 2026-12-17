@@ -1028,14 +1028,43 @@ function aplicaNotch() {
 
 // o Mac acordou: a conexão do notch com o servidor costuma ter morrido, então refaz na hora
 powerMonitor.on('resume', () => assinanteNotch?.acordou())
+// o Mac vai dormir no meio de uma gravação: termina a reunião limpa (o que não chegou ao servidor
+// fica guardado na página e vai quando ela voltar)
+powerMonitor.on('suspend', () => {
+  if (reuniaoNotch.gravandoAgora) void naPagina({ tipo: 'terminar' })
+})
 
 app.on('second-instance', () => abreJanela())
 app.on('activate', () => abreJanela())
 app.on('window-all-closed', () => {
   // o broto continua na barra de menu (ou na bandeja)
 })
+// Sair no meio de uma gravação pergunta antes. Parar e sair termina a reunião na página (os
+// últimos trechos viram texto e as notas começam) e espera até 15 s antes de fechar.
+let saiDaReuniao = false
 app.on('before-quit', (e) => {
   if (saindo) return
+  if (!saiDaReuniao && reuniaoNotch.gravandoAgora && janela) {
+    e.preventDefault()
+    void dialog
+      .showMessageBox(janela, {
+        type: 'question',
+        buttons: ['Parar e sair', 'Continuar gravando'],
+        defaultId: 1,
+        cancelId: 1,
+        message: 'Parar a gravação e sair?',
+        detail: 'O que foi gravado fica salvo e vira notas.',
+      })
+      .then(async ({ response }) => {
+        if (response !== 0) return
+        saiDaReuniao = true
+        void naPagina({ tipo: 'terminar' })
+        const ate = Date.now() + 15_000
+        while (reuniaoNotch.gravandoAgora && Date.now() < ate) await new Promise((ok) => setTimeout(ok, 300))
+        app.quit()
+      })
+    return
+  }
   saindo = true
   e.preventDefault()
   encerraConectores()
@@ -1045,7 +1074,6 @@ app.on('before-quit', (e) => {
   paraServidor().then(() => app.quit())
 })
 
-// a página conta a reunião que grava (e se usa o microfone): só a página do broto, na janela principal
 // ---- o som do sistema das reuniões no Mac: o ajudante broto-som, ligado só durante a reunião
 
 const ajudanteSom = join(recursos, 'broto-som')
@@ -1061,6 +1089,7 @@ ipcMain.handle('broto:som:para', (e) => {
   if (daJanelaDoBroto(e)) somDoSistema.para()
 })
 
+// a página conta a reunião que grava (e se usa o microfone): só a página do broto, na janela principal
 ipcMain.on('broto:reuniao:estado', (e, estado: unknown) => {
   if (!janela || e.sender !== janela.webContents || !daOrigem(e.senderFrame?.url ?? '')) return
   if (typeof estado !== 'object' || estado === null) return

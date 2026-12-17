@@ -87,6 +87,11 @@ export class ReuniaoNoNotch {
   }
 
   /** O que a página contou. Só passa ao notch o que o protocolo aceita. */
+  /** A página está gravando uma reunião agora (para perguntar antes de sair). */
+  get gravandoAgora() {
+    return this.gravando
+  }
+
   estadoDaPagina(e: EstadoDaPagina) {
     const r = e.reuniao
       ? {

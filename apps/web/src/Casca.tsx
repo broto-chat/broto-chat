@@ -21,6 +21,7 @@ import { useAcentoDoWorkspace } from './ui/acentoWorkspace'
 import { Broto } from './ui/Broto'
 import { iniciais } from './ui/base'
 import { DiscoCheio } from './ui/DiscoCheio'
+import { reenviaGuardados } from './ui/gravaReuniao'
 import { Icone } from './ui/Icone'
 import { IconePerfil, lePerfil, PERFIL_PADRAO } from './ui/IconePerfil'
 import { ListaLateral } from './ui/Lista'
@@ -157,6 +158,14 @@ export function Casca({ caminho }: { caminho: string }) {
 
   // no app de computador, a gravação de reunião aparece no notch e responde a ele
   useReuniaoNoApp()
+  // trechos de reunião que ficaram guardados neste aparelho (o app caiu, a rede sumiu) vão agora,
+  // e de novo a cada 2 min enquanto houver
+  useEffect(() => {
+    const manda = () => void reenviaGuardados().catch(() => 0)
+    manda()
+    const t = setInterval(manda, 120_000)
+    return () => clearInterval(t)
+  }, [])
   if (!painel || !conta?.pessoa) return null
   const ws = painel.workspace.id
   const ir = (c: string) => {

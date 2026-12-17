@@ -130,3 +130,24 @@ export interface PerguntaReuniao {
   pergunta: string
   resposta: string
 }
+
+/** O áudio de um trecho, guardado antes de virar texto (o arquivo fica na pasta de dados). */
+export interface AudioDeReuniao {
+  id: Id
+  reuniaoId: Id
+  quem: LadoDaFala
+  inicioMs: number
+  fimMs: number
+  /** o tipo do arquivo (audio/wav) */
+  tipo: string
+  /** pendente: ainda não virou texto; feito: virou; vazio: não tinha fala; falhou: desistiu */
+  estado: 'pendente' | 'feito' | 'vazio' | 'falhou'
+  tentativas: number
+  erro: string | null
+  criadoEm: number
+}
+
+/** Tentativas de transcrever um trecho antes de desistir dele. */
+export const TENTATIVAS_DO_TRECHO = 6
+/** Quantos dias o áudio de uma reunião fica guardado depois que ela termina. */
+export const DIAS_DO_AUDIO_DA_REUNIAO = 30
