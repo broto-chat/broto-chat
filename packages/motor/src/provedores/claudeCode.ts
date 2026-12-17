@@ -15,11 +15,7 @@ const LOGIN_DE_FORA = [
   'CLAUDE_CONFIG_DIR',
 ]
 
-/**
- * Até quanto contexto uma execução lê antes de o Claude Code compactar: sem teto, cada passo de um
- * trabalho longo relia até a janela inteira do modelo (1M). Quem já define a variável fica com a sua.
- */
-export const TETO_DE_CONTEXTO = '200000'
+export const COMPACTA_AO_CHEGAR_EM_TOKENS = '200000'
 
 /** Nível de raciocínio do broto para o `--effort` do Claude Code. */
 const ESFORCO: Record<string, string> = { baixo: 'low', medio: 'medium', alto: 'high' }
@@ -53,7 +49,7 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
         stderr: 'pipe',
         // uma aprovação pode levar minutos: a chamada da ferramenta espera até 30
         env: {
-          CLAUDE_CODE_AUTO_COMPACT_WINDOW: TETO_DE_CONTEXTO,
+          CLAUDE_CODE_AUTO_COMPACT_WINDOW: COMPACTA_AO_CHEGAR_EM_TOKENS,
           ...(o.pasta
             ? Object.fromEntries(Object.entries(process.env).filter(([k]) => !LOGIN_DE_FORA.includes(k)))
             : process.env),
@@ -85,7 +81,6 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
         return {
           texto: (d.result ?? '').trim(),
           chamadas: [],
-          // o cache conta: numa execução longa, quase toda a entrada é releitura do cache
           uso: {
             entrada: entradaDe(d.usage && { ...d.usage, input_tokens: d.usage.input_tokens ?? 0 }),
             saida: d.usage?.output_tokens ?? 0,
