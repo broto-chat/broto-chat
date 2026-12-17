@@ -341,7 +341,7 @@
     "packages/motor/src/erroDeConta.ts": 15,
     "packages/motor/src/escopo.ts": 5,
     "packages/motor/src/explorador.ts": 11,
-    "packages/motor/src/ferramentas.ts": 122,
+    "packages/motor/src/ferramentas.ts": 120,
     "packages/motor/src/ferramentasGestao.ts": 21,
     "packages/motor/src/freio.ts": 14,
     "packages/motor/src/freios.ts": 12,
