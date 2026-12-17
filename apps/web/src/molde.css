@@ -3970,6 +3970,8 @@ button.painel-linha {
   white-space: nowrap;
 }
 .busca-topo {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -4278,7 +4280,7 @@ button.painel-linha {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0 0 22px;
+  margin-bottom: 22px;
   padding: 6px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--texto) 3%, transparent);
