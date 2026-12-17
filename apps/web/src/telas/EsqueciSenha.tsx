@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { api, ErroApi } from '../api'
+import { api, ErroApi } from '../cliente/api'
 import { Botao, Campo } from '../ui/base'
 import { CartaoEntrada, TrioEntrada } from '../ui/CartaoEntrada'
 import { SEM_EMAIL, textoDaEspera } from './senhaEsquecida'

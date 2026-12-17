@@ -12,10 +12,10 @@ import {
   tamanhoLegivel,
 } from '@broto/tipos'
 import { type FormEvent, useCallback, useState } from 'react'
-import { api } from '../../api'
+import { api } from '../../cliente/api'
+import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
 import { useIntervalo } from '../../ganchos/tempo'
-import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
 import { Botao, Campo, Etiqueta, Segmentado } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'

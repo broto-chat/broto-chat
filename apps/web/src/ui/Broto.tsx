@@ -8,6 +8,7 @@ import {
 } from '@broto/tipos'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
+import { useEstado } from '../cliente/store'
 import { useVisivel } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
 import {
@@ -18,7 +19,6 @@ import {
   useVagaDoMascote,
 } from '../ganchos/mascote'
 import { useDepois } from '../ganchos/tempo'
-import { useEstado } from '../store'
 import { criarOrcamento } from './orcamentoBroto'
 
 /**

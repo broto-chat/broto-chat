@@ -1,12 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-/**
- * Roteador mínimo. No navegador usa o history; na demonstração (VITE_ROTA=memoria), onde a
- * página roda num quadro isolado, guarda o caminho em memória.
- */
 const memoria = import.meta.env.VITE_ROTA === 'memoria'
 
-/** Na demonstração, o endereço depois do # abre uma tela do workspace: demo.html#/caixa. */
 export const rotaPeloHash = memoria
 let atual = '/'
 const ouvintes = new Set<() => void>()
@@ -37,7 +32,6 @@ export function useCaminho() {
   }, caminhoAtual)
 }
 
-/** Confere um caminho contra um padrão como /w/:ws/c/:id. */
 export function casa(padrao: string, caminho: string): Record<string, string> | null {
   const p = padrao.split('/').filter(Boolean)
   const c = caminho.split('/').filter(Boolean)

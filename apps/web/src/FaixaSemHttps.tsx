@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { Conta } from './api'
-import { useEstado } from './store'
+import type { Conta } from './cliente/api'
+import { useEstado } from './cliente/store'
 
 /** O comando que põe HTTPS no servidor (instalar.sh, README). */
 export const COMANDO_HTTPS =

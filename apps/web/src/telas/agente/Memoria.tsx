@@ -1,8 +1,8 @@
 import type { Agente as Ag, Memoria } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../../api'
+import { api } from '../../cliente/api'
+import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { useEstado } from '../../store'
 import { Botao, quando } from '../../ui/base'
 import { Icone } from '../../ui/Icone'
 

@@ -1,5 +1,5 @@
-import { vai } from '../rota'
-import { useEstado, usePode } from '../store'
+import { vai } from '../cliente/rota'
+import { useEstado, usePode } from '../cliente/store'
 import { Botao } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { DicaTitulo } from '../ui/Pagina'

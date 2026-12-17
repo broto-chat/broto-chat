@@ -1,6 +1,6 @@
 import { LIMITE_DITADO_MS } from '@broto/tipos'
 import { useRef, useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
 import { useSoltaMicrofoneAoSair } from '../ganchos/microfone'
 import { codificaWav, Fatiador, juntaDitos, Reamostrador, TAXA_DITADO } from './ditado'
 import { marcaMicrofone } from './microfoneEmUso'

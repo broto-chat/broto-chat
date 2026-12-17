@@ -131,8 +131,11 @@ describe('fronteiras entre pastas de um app', () => {
 
   test('a catraca conta por arquivo e só desce', () => {
     const violacoes = [
-      ...verificarPastas('apps/web/src/ui/A.tsx', "import { a } from '../api'\nimport { s } from '../store'"),
-      ...verificarPastas('apps/web/src/ui/B.tsx', "import { a } from '../api'"),
+      ...verificarPastas(
+        'apps/web/src/ui/A.tsx',
+        "import { a } from '../cliente/api'\nimport { s } from '../cliente/store'",
+      ),
+      ...verificarPastas('apps/web/src/ui/B.tsx', "import { a } from '../cliente/api'"),
     ]
     const atual = contaPastas(REGRAS_DE_PASTA, violacoes)
     expect(atual['ui-nao-importa-cliente']).toEqual({

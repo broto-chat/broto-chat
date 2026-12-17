@@ -1,7 +1,7 @@
 import type { Aprovacao } from '@broto/tipos'
 import { useRef } from 'react'
+import { useEstado } from '../cliente/store'
 import { useFoco } from '../ganchos/dom'
-import { useEstado } from '../store'
 import { horaMensagem } from './base'
 import { Icone } from './Icone'
 

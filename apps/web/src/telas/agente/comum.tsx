@@ -1,7 +1,7 @@
 import type { Agente as Ag } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../../api'
-import { useEstado } from '../../store'
+import { api } from '../../cliente/api'
+import { useEstado } from '../../cliente/store'
 
 export function Salvar({ salvando, salvo, erro }: { salvando: boolean; salvo: boolean; erro: string }) {
   if (erro) return <span className="erro-texto">{erro}</span>

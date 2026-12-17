@@ -1,5 +1,5 @@
 import { leEstados, type ProvaTarefa } from '@broto/tipos'
-import { api } from '../api'
+import { api } from '../cliente/api'
 import { Icone } from './Icone'
 
 /** As provas de uma tarefa: a revisão olha a tela rodando antes do código. */

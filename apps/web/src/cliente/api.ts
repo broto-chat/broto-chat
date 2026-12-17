@@ -66,35 +66,27 @@ import type {
   UsoDeConexao,
   Workspace,
 } from '@broto/tipos'
-import { rascunhos } from './telas/rascunhoNoAparelho'
+import { rascunhos } from './rascunhoNoAparelho'
 
 export class ErroApi extends Error {
   constructor(
     readonly status: number,
     msg: string,
-    /** o corpo da resposta (ex.: precisaCodigo na entrada com dois fatores) */
     readonly dados?: Record<string, unknown>,
-    /** segundos do Retry-After, quando o servidor pede para esperar (429) */
     readonly espera?: number,
   ) {
     super(msg)
   }
 }
 
-/** O que a troca de senha devolve: quantos tokens pessoais saíram e quantos continuam valendo. */
 export interface SenhaTrocada {
   ok: true
   tokensApagados?: number
   tokensMantidos?: number
 }
 
-/** O que a pessoa lê quando uma decisão de aprovação falha. */
 export const FALHA_DECISAO = 'Não deu para registrar sua decisão. Tente de novo.'
 
-/**
- * Erro ao decidir uma aprovação. No 409 o pedido mudou ou já foi decidido: recarrega o cartão
- * (o painel) para a pessoa ver a versão nova e mostra o texto do servidor (#557).
- */
 export function erroDaDecisao(e: unknown, recarregar: () => unknown, padrao = FALHA_DECISAO) {
   if (e instanceof ErroApi && e.status === 409) {
     recarregar()
@@ -103,7 +95,6 @@ export function erroDaDecisao(e: unknown, recarregar: () => unknown, padrao = FA
   return padrao
 }
 
-/** O app do GitHub do workspace (ADR 0037, 0054). */
 export type EstadoGithubApp = {
   estado: 'nao_criado' | 'criado' | 'instalado' | 'erro'
   podeConectar: boolean
@@ -113,13 +104,10 @@ export type EstadoGithubApp = {
   erro: string | null
 }
 
-// ---- disco do servidor cheio (507): a tela de bloqueio (ui/DiscoCheio) escuta este evento
-
 export const EVENTO_DISCO_CHEIO = 'broto:disco-cheio'
 
 export type EstadoDisco = { travado: boolean; livre: number | null; destravaCom?: number }
 
-/** O servidor recusou por disco cheio (507): a tela abre na hora, sem esperar o aviso. */
 export function avisaDiscoCheio(disco: unknown) {
   const d = (disco ?? {}) as Partial<EstadoDisco>
   window.dispatchEvent(
@@ -142,7 +130,6 @@ async function pede<T>(metodo: string, caminho: string, corpo?: unknown): Promis
   })
   const dados = r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text()
   if (!r.ok) {
-    // disco do servidor cheio: a tela de bloqueio abre na hora
     if (r.status === 507) avisaDiscoCheio((dados as { disco?: unknown })?.disco)
     const espera = Number(r.headers.get('retry-after'))
     throw new ErroApi(
@@ -160,7 +147,6 @@ export interface Conta {
   pessoa: Pessoa | null
   workspaces?: WsComCargo[]
   primeiroAcesso?: boolean
-  /** o servidor está em http fora da máquina e esta pessoa é dona (#460) */
   semHttps?: boolean
 }
 export interface Membro {
@@ -168,11 +154,8 @@ export interface Membro {
   nome: string
   email: string
   cargo: Cargo
-  /** cargos do time */
   cargos: string[]
-  /** setores de que faz parte */
   setores: string[]
-  /** o que vê; null: o padrão do workspace */
   escopo: Escopo | null
 }
 export interface MeuUso {
@@ -218,7 +201,6 @@ export interface Caixa {
   itens: ItemCaixa[]
   vistaEm: number
 }
-/** Um item do resumo de volta: só o que basta para listar; o resto mora na Caixa. */
 export interface ItemResumo {
   chave: string
   tipo: ItemCaixa['tipo']
@@ -228,7 +210,6 @@ export interface ItemResumo {
 }
 export interface ResumoDeVolta {
   mostrar: boolean
-  /** quanto tempo a pessoa ficou fora (ms) */
   fora: number
   grupos: { esperando: ItemResumo[]; falhou: ItemResumo[]; feito: ItemResumo[] }
   total: number
@@ -238,7 +219,6 @@ export interface Painel {
   cargo: Cargo
   membros: Membro[]
   permissoes: Permissao[]
-  /** o que esta pessoa vê (tudo, os setores dela ou só os seus agentes) */
   escopo: Escopo
   setores: Setor[]
   cargosTime: CargoTime[]
@@ -246,18 +226,14 @@ export interface Painel {
   agentes: Agente[]
   conversas: Conversa[]
   aprovacoes: Aprovacao[]
-  /** propostas do braço direito esperando uma pessoa */
   propostas: Proposta[]
   habilidades: Habilidade[]
   conexoes: Conexao[]
-  /** apps de fora que escrevem nos canais (só o nome, para as mensagens) */
   integracoes?: { id: string; nome: string }[]
   maquinas: Maquina[]
   provedores: typeof PROVEDORES
   grupos: typeof GRUPOS_FERRAMENTAS
 }
-/** a rotina como a lista mostra; `aviso`: por que a rotina do GitHub não está lendo os eventos */
-/** a mensagem agendada como a tela vê: com onde ela vai sair */
 export type Agendada = MensagemAgendada & { onde: string }
 export type RotinaD = Rotina & { descricao: string; aviso?: string }
 export interface PreviaTime {
@@ -285,19 +261,15 @@ export interface NovaConexao {
   transporte?: Conexao['transporte']
   url?: string
   args?: string[]
-  /** `automatico`: entra aberto e, se o servidor pedir conta, passa para OAuth */
   autenticacao?: Conexao['autenticacao'] | 'automatico'
-  /** cabeçalhos extras (os valores vão para o cofre) */
   cabecalhos?: CabecalhoConexao[]
   token?: string
-  /** modo de token do app do catálogo (ex.: Atlassian `pessoal` ou `servico`) */
   modoToken?: string
   email?: string
   clienteId?: string
   clienteSegredo?: string
   agentes?: string[]
 }
-/** O que ocupa a pasta de dados do servidor, e o disco dele. */
 export interface OcupacaoServidor {
   partes: { id: string; nome: string; bytes: number }[]
   copiasAntigas: number
@@ -306,7 +278,6 @@ export interface OcupacaoServidor {
 }
 export interface Ligacao {
   conexao: Conexao
-  /** OAuth: endereço para a pessoa entrar na conta */
   entrar: string | null
 }
 export interface UsoDia {
@@ -325,9 +296,7 @@ export interface Arquivo {
 
 const w = (ws: string, resto = '') => `/w/${ws}${resto}`
 
-/** Os provedores de nuvem onde dá para criar uma máquina, e se a chave deles já está no cofre. */
 export interface Nuvens {
-  /** este servidor tem endereço público (a VPS precisa chegar nele) */
   publico: boolean
   provedores: {
     id: string
@@ -339,7 +308,6 @@ export interface Nuvens {
   }[]
 }
 
-/** Uma mensagem achada na busca do workspace (ADR 0067). */
 export interface AchadoMensagem {
   id: string
   conversaId: string
@@ -350,7 +318,6 @@ export interface AchadoMensagem {
   trecho: string
 }
 
-/** Prévia de um link nas mensagens (ADR 0063). */
 export interface PreviaLink {
   url: string
   site: string
@@ -359,53 +326,40 @@ export interface PreviaLink {
 }
 
 export const api = {
-  /** pública: o painel da tela de login mostra com que servidor a pessoa está falando */
   infoServidor: () =>
     pede<{ ok: boolean; app: string; versao: string; publico: string | null }>('GET', '/health'),
   conta: () => pede<Conta>('GET', '/conta'),
-  /** ADR 0058: versão nova do servidor, só para quem é dono do servidor (403 para os outros) */
   atualizacao: () => pede<EstadoAtualizacao>('GET', '/servidor/atualizacao'),
   procuraAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/procurar'),
   aplicaAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/aplicar'),
-  /** #483: saúde do servidor (cópia, HTTPS, disco, máquinas); 403 para quem não administra */
   saudeServidor: (ws: string) => pede<SaudeServidor>('GET', w(ws, '/servidor/saude')),
-  /** cópia do banco agora, na pasta de cópias do servidor (só o dono do servidor) */
   copiaServidor: () => pede<{ destino: string }>('POST', '/servidor/copia'),
   discoServidor: () => pede<OcupacaoServidor>('GET', '/servidor/disco'),
   apagaCopiasAntigas: () =>
     pede<{ apagadas: number; bytes: number }>('POST', '/servidor/disco/copias-antigas'),
-  /** #480: o que há de novo na versão em uso e se esta pessoa já viu */
   notasVersao: () => pede<{ versao: string; notas: string[]; visto: boolean }>('GET', '/conta/notas-versao'),
   vistoNotasVersao: () => pede<{ ok: boolean }>('POST', '/conta/notas-versao/visto'),
   mudaAtualizacao: (automatica: boolean) =>
     pede<EstadoAtualizacao>('PATCH', '/servidor/atualizacao', { automatica }),
-  /** #537: o app conta um erro seu ao workspace (sem dado pessoal) */
   relataErro: (ws: string, d: { tipo: string; mensagem: string; onde?: string }) =>
     pede<{ ok: boolean }>('POST', w(ws, '/erros'), d),
   cadastro: (d: { nome: string; email: string; senha: string; workspace?: string; convite?: string }) =>
     pede<Conta>('POST', '/conta/cadastro', d),
   entrar: (d: { email: string; senha: string; codigo?: string }) => pede<Conta>('POST', '/conta/entrar', d),
   sair: () => pede('POST', '/conta/sair'),
-  /** #717: pede o link de senha nova; a resposta é a mesma para qualquer e-mail (`email: false` = servidor sem e-mail) */
   esqueciSenha: (email: string) =>
     pede<{ ok: boolean; texto: string; email: boolean }>('POST', '/conta/esqueci', { email }),
-  /** #717: gasta o link de uso único; não abre sessão */
   redefineSenha: (token: string, senha: string) =>
     pede<{ ok: boolean }>('POST', '/conta/redefinir', { token, senha }),
-  /** #356: entrada sem senha no próprio computador; desligada por padrão no servidor */
   entradaLocalDisponivel: () => pede<{ disponivel: boolean }>('GET', '/conta/entrar-neste-computador'),
   entraNesteComputador: (bilhete: string) =>
     pede<Conta>('POST', '/conta/entrar-neste-computador', { bilhete }),
   mudaConta: (d: { nome?: string; foto?: string | null; idioma?: Pessoa['idioma'] }) =>
     pede<Pessoa>('PATCH', '/conta', d),
-  /** com 2FA ligado o servidor pede `codigo`; `apagarTokens` apaga os tokens pessoais junto (#597) */
   mudaSenha: (atual: string, nova: string, extra: { codigo?: string; apagarTokens?: boolean } = {}) =>
     pede<SenhaTrocada>('POST', '/conta/senha', { atual, nova, ...extra }),
-  /** #481: bilhete de 2 min e uso único para parear o celular por QR (só sessão de navegador) */
   emiteParearCelular: () =>
     pede<{ bilhete: string; url: string; validadeS: number }>('POST', '/conta/parear-celular'),
-  /** #481: o celular gasta o bilhete e abre a própria sessão */
-  /** #1049: quem vai entrar com este QR, sem gastar o bilhete */
   veParearCelular: (bilhete: string) =>
     pede<{ nome: string; dispositivo: string; restaS: number }>('POST', '/conta/parear-celular/ver', {
       bilhete,
@@ -455,12 +409,9 @@ export const api = {
   tiraDoTime: (ws: string, pessoa: string) => pede('DELETE', w(ws, `/membros/${pessoa}`)),
   preferencias: (ws: string) => pede<Preferencias>('GET', w(ws, '/preferencias')),
   salvaPreferencias: (ws: string, p: Preferencias) => pede<Preferencias>('PUT', w(ws, '/preferencias'), p),
-  /** O Broto da pessoa (#789, ADR 0048): vale em todos os workspaces, app e notch */
   urlExportar: (ws: string) => `/api${w(ws, '/exportar')}`,
-  /** a conversa (ou uma thread) em Markdown, para baixar */
   urlExportaConversa: (ws: string, conversaId: string, threadId?: string) =>
     `/api${w(ws, `/conversas/${conversaId}/exportar`)}${threadId ? `?thread=${encodeURIComponent(threadId)}` : ''}`,
-  /** baixa o Markdown da conversa; erro do servidor vira ErroApi, para a tela dizer o que houve */
   baixaConversa: async (ws: string, conversaId: string, threadId?: string) => {
     const r = await fetch(api.urlExportaConversa(ws, conversaId, threadId), { credentials: 'same-origin' })
     if (!r.ok) throw new ErroApi(r.status, 'Não deu para baixar. Tente de novo.')
@@ -533,7 +484,6 @@ export const api = {
     pede<Conversa>('POST', w(ws, '/conversas'), d),
   participante: (ws: string, id: string, d: Participante & { remover?: boolean }) =>
     pede<Participante[]>('POST', w(ws, `/conversas/${id}/participantes`), d),
-  /** busca nas mensagens que a pessoa vê (ADR 0067) */
   buscaMensagens: (ws: string, q: string, f: { de?: string; em?: string } = {}) =>
     pede<AchadoMensagem[]>(
       'GET',
@@ -544,10 +494,8 @@ export const api = {
     ),
   previa: (ws: string, url: string) =>
     pede<{ previa: PreviaLink | null }>('GET', w(ws, `/previa?url=${encodeURIComponent(url)}`)),
-  /** põe ou tira a sua reação a uma mensagem */
   reage: (ws: string, mensagemId: string, emoji: string) =>
     pede<Mensagem>('POST', w(ws, `/mensagens/${mensagemId}/reacao`), { emoji }),
-  /** enviar depois: o servidor manda no horário, como a pessoa */
   agendaMensagem: (
     ws: string,
     conversaId: string,
@@ -559,15 +507,12 @@ export const api = {
   cancelaAgendada: (ws: string, id: string) => pede<Agendada>('DELETE', w(ws, `/agendadas/${id}`)),
   tentaAgendadaDeNovo: (ws: string, id: string) =>
     pede<Agendada>('POST', w(ws, `/agendadas/${id}/tentar-de-novo`)),
-  /** vota numa enquete; lista vazia tira o voto (ADR 0078) */
   vota: (ws: string, mensagemId: string, opcoes: number[]) =>
     pede<Mensagem>('POST', w(ws, `/mensagens/${mensagemId}/voto`), { opcoes }),
-  /** responde um cartão de opções (ADR 0064) */
   escolhe: (ws: string, mensagemId: string, opcao: number) =>
     pede<{ mensagem: Mensagem; resposta: Mensagem }>('POST', w(ws, `/mensagens/${mensagemId}/escolha`), {
       opcao,
     }),
-  // Telegram (ADR 0071)
   telegram: (ws: string) =>
     pede<{ bot: { usuario: string } | null; podeConfigurar: boolean; chats: ChatTelegram[] }>(
       'GET',
@@ -595,7 +540,6 @@ export const api = {
       ...(anexos.length ? { anexos } : {}),
       ...(voz ? { voz } : {}),
     }),
-  /** sobe um arquivo para a conversa; vai numa mensagem pelo id (ADR 0068) */
   anexa: async (ws: string, conversaId: string, f: File) => {
     const r = await fetch(`/api${w(ws, `/conversas/${conversaId}/anexos`)}`, {
       method: 'POST',
@@ -612,13 +556,11 @@ export const api = {
     return d as { id: string }
   },
   urlAnexo: (ws: string, id: string) => `/api${w(ws, `/anexos/${id}`)}`,
-  /** se a fala vira texto neste espaço, com que motor, e os modelos locais */
   voz: (ws: string) => pede<SituacaoVoz>('GET', w(ws, '/voz')),
   escolheVoz: (ws: string, corpo: { motor: MotorVoz | null; chave?: string | null }) =>
     pede<SituacaoVoz>('PUT', w(ws, '/voz'), corpo),
   baixaVoz: (ws: string, id: ModeloVozLocal) => pede<SituacaoVoz>('POST', w(ws, `/voz/local/${id}`)),
   apagaVoz: (ws: string, id: ModeloVozLocal) => pede<SituacaoVoz>('DELETE', w(ws, `/voz/local/${id}`)),
-  /** ditado: o WAV vira texto; nada fica gravado */
   dita: async (ws: string, wav: Uint8Array<ArrayBuffer>) => {
     const r = await fetch(`/api${w(ws, '/voz/transcreve')}`, {
       method: 'POST',
@@ -641,14 +583,11 @@ export const api = {
       acoes?: AcaoDeReuniao[]
       resumos?: ResumoDeReuniao[]
     }>('GET', w(ws, `/reunioes/${id}`)),
-  /** os próximos passos em aberto de todas as reuniões da pessoa */
   acoesReunioes: (ws: string) =>
     pede<(AcaoDeReuniao & { titulo: string })[]>('GET', w(ws, '/reunioes/acoes')),
   marcaAcaoReuniao: (ws: string, id: string, feita: boolean) =>
     pede<AcaoDeReuniao>('PATCH', w(ws, `/reunioes/acoes/${id}`), { feita }),
-  /** o próximo passo vira uma tarefa do quadro (os agentes veem) */
   acaoViraTarefa: (ws: string, id: string) => pede<Tarefa>('POST', w(ws, `/reunioes/acoes/${id}/tarefa`)),
-  /** a IA propõe uma mudança nas notas; nada é salvo */
   propostaNotas: (ws: string, id: string, pedido: string) =>
     pede<{ texto: string }>('POST', w(ws, `/reunioes/${id}/proposta`), { pedido }),
   corrigeNomeReuniao: (ws: string, id: string, de: string, para: string) =>
@@ -660,7 +599,6 @@ export const api = {
         para,
       },
     ),
-  /** o resumo de antes de uma reunião da agenda; null sem reuniões anteriores */
   resumoAntes: (ws: string, eventoId: string) =>
     pede<ResumoAntes | null>('GET', w(ws, `/agenda/${encodeURIComponent(eventoId)}/antes`)),
   dicionarioVoz: (ws: string) => pede<string[]>('GET', w(ws, '/voz/dicionario')),
@@ -673,12 +611,10 @@ export const api = {
     pede<Reuniao>('PATCH', w(ws, `/reunioes/${id}`), d),
   apagaReuniao: (ws: string, id: string) => pede('DELETE', w(ws, `/reunioes/${id}`)),
   terminaReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/termina`)),
-  /** refaz a transcrição com o áudio guardado; o resultado chega pelo aviso reuniao-transcricao */
   retranscreveReuniao: (ws: string, id: string) =>
     pede<{ ok: true }>('POST', w(ws, `/reunioes/${id}/retranscreve`)),
   resumeReuniao: (ws: string, id: string, modelo?: ModeloReuniao) =>
     pede<Reuniao>('POST', w(ws, `/reunioes/${id}/resume`), modelo ? { modelo } : {}),
-  /** pergunta sobre uma reunião, ou sobre as recentes sem o id */
   perguntaReuniao: (ws: string, reuniaoId: string | null, pergunta: string, historico: PerguntaReuniao[]) =>
     pede<PerguntaReuniao>(
       'POST',
@@ -688,7 +624,6 @@ export const api = {
         historico,
       },
     ),
-  /** um trecho do que foi dito, em WAV; null quando não deu texto (silêncio ou eco) */
   trechoReuniao: async (
     ws: string,
     id: string,
@@ -713,7 +648,6 @@ export const api = {
   ) => pede<Conversa>('PATCH', w(ws, `/conversas/${id}`), d),
   apagaConversa: async (ws: string, id: string) => {
     const r = await pede('DELETE', w(ws, `/conversas/${id}`))
-    // a conversa se foi: o rascunho dela (e das threads) some deste aparelho (#683)
     rascunhos.apagaDaConversa(ws, id)
     return r
   },
@@ -730,7 +664,6 @@ export const api = {
   cancelaDelegacao: (ws: string, id: string) => pede<Delegacao>('POST', w(ws, `/delegacoes/${id}/cancelar`)),
   aprovacoes: (ws: string, estado?: string) =>
     pede<Aprovacao[]>('GET', w(ws, `/aprovacoes${estado ? `?estado=${estado}` : ''}`)),
-  /** Responde a uma pergunta do agente (ferramenta perguntar). */
   responde: (ws: string, id: string, resposta: string, versao?: string) =>
     pede<Aprovacao>('POST', w(ws, `/aprovacoes/${id}`), {
       decisao: 'aprovada',
@@ -743,9 +676,7 @@ export const api = {
     decisao: 'aprovada' | 'recusada',
     sempre = false,
     como?: { metodo: 'toque' | 'segurar' | 'segurar_teclado'; segurouMs?: number },
-    /** versão do pedido que a pessoa viu: se ele mudou, o servidor recusa com 409 (#533, #560) */
     versao?: string,
-    /** aprovar este e o resto deste trabalho */
     trabalho = false,
   ) =>
     pede<Aprovacao>('POST', w(ws, `/aprovacoes/${id}`), {
@@ -755,7 +686,6 @@ export const api = {
       ...(como ?? {}),
       ...(versao ? { versao } : {}),
     }),
-  /** responde a um cofre_pedir: o valor vai direto para o cofre e o agente continua */
   guardaSegredo: (ws: string, id: string, valor: string, usuario?: string, versao?: string) =>
     pede<Aprovacao>('POST', w(ws, `/aprovacoes/${id}`), {
       decisao: 'aprovada',
@@ -808,15 +738,13 @@ export const api = {
   entregas: (ws: string) => pede<Entrega[]>('GET', w(ws, '/entregas')),
   urlEntrega: (ws: string, id: string) => `/api${w(ws, `/entregas/${id}/arquivo`)}`,
 
-  /** Rotas da #254: só leem 127.0.0.1 quando a tela abre. */
   modelosLocais: (ws: string) =>
-    pede<import('./telas/ModelosLocais').ResultadoModelosLocais>('GET', w(ws, '/contas-ia/locais')),
+    pede<import('./respostas').ResultadoModelosLocais>('GET', w(ws, '/contas-ia/locais')),
   testaModeloLocal: (ws: string, base: string, modelo: string) =>
-    pede<{ capacidade: import('./telas/ModelosLocais').CapacidadeLocal }>(
-      'POST',
-      w(ws, '/contas-ia/locais/testar'),
-      { base, modelo },
-    ).then((r) => r.capacidade),
+    pede<{ capacidade: import('./respostas').CapacidadeLocal }>('POST', w(ws, '/contas-ia/locais/testar'), {
+      base,
+      modelo,
+    }).then((r) => r.capacidade),
   contasIa: (ws: string) => pede<ContaIa[]>('GET', w(ws, '/contas-ia')),
   mudaContaIa: (
     ws: string,
@@ -903,7 +831,7 @@ export const api = {
       w(ws, `/agentes/${agenteId}/memoria/organizar`),
     ),
   detalheExecucao: (ws: string, id: string) =>
-    pede<import('./ui/DetalheExecucao').DetalheDaExecucao>('GET', w(ws, `/execucoes/${id}/detalhe`)),
+    pede<import('./respostas').DetalheDaExecucao>('GET', w(ws, `/execucoes/${id}/detalhe`)),
   memorias: (ws: string, agenteId: string) => pede<Memoria[]>('GET', w(ws, `/agentes/${agenteId}/memorias`)),
   criaMemoria: (ws: string, agenteId: string, texto: string) =>
     pede<Memoria>('POST', w(ws, `/agentes/${agenteId}/memorias`), { texto }),
@@ -936,7 +864,6 @@ export const api = {
     ),
   maquinas: (ws: string) => pede<Maquina[]>('GET', w(ws, '/maquinas')),
   nuvens: (ws: string) => pede<Nuvens>('GET', w(ws, '/nuvens')),
-  /** quanto custa por mês cada tamanho, em dólares, pelo provedor (vazio: sem chave ou sem resposta) */
   precosNuvem: (ws: string, provedor: string) =>
     pede<Record<string, number>>('GET', w(ws, `/nuvens/${provedor}/precos`)),
   criaMaquina: (
@@ -962,7 +889,6 @@ export const api = {
     pede<EstadoTela>('GET', w(ws, `/maquinas/${maquina}/tela/${agente}`)),
   usoTela: (ws: string, maquina: string, agente: string) =>
     pede<UsoTela>('GET', w(ws, `/maquinas/${maquina}/tela/${agente}/uso`)),
-  /** foto da tela (miniatura); o ao vivo vai por WebSocket */
   urlFotoTela: (ws: string, maquina: string, agente: string) =>
     `/api/w/${ws}/maquinas/${maquina}/tela/${agente}/foto?t=${Date.now()}`,
   urlMiniaturaTela: (ws: string, maquina: string, agente: string, largura = 480) =>
@@ -1033,7 +959,6 @@ export const api = {
   fixaEntrega: (ws: string, id: string, fixada: boolean) =>
     pede<Entrega>('POST', w(ws, `/entregas/${id}/fixar`), { fixada }),
   conexoes: (ws: string) => pede<Conexao[]>('GET', w(ws, '/conexoes')),
-  /** o catálogo que este servidor roda (sem os de comando local quando ele não permite) */
   catalogoApps: (ws: string) => pede<{ stdio: boolean; apps: AppCatalogo[] }>('GET', w(ws, '/catalogo-apps')),
   criaConexao: (ws: string, d: NovaConexao) => pede<Ligacao>('POST', w(ws, '/conexoes'), d),
   mudaConexao: (
@@ -1044,17 +969,13 @@ export const api = {
     },
   ) => pede<Conexao>('PATCH', w(ws, `/conexoes/${id}`), d),
   testaConexao: (ws: string, id: string) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/testar`)),
-  /** por conexão: o último uso e quantas chamadas e falhas nos últimos 7 dias */
   usosDasConexoes: (ws: string) => pede<Record<string, ResumoDeUsos>>('GET', w(ws, '/conexoes/usos')),
-  /** as últimas chamadas que os agentes fizeram por esta conexão */
   usosDaConexao: (ws: string, id: string) => pede<UsoDeConexao[]>('GET', w(ws, `/conexoes/${id}/usos`)),
-  /** marca se uma ferramenta conta como leitura (vale para quem tem acesso Ler) */
   marcaLeitura: (ws: string, id: string, nome: string, soLeitura: boolean, impressao: string) =>
     pede<Conexao>('PUT', w(ws, `/conexoes/${id}/ferramentas/${encodeURIComponent(nome)}/leitura`), {
       soLeitura,
       impressao,
     }),
-  /** entra de novo na conexão (OAuth do zero, token novo, outro app OAuth ou cabeçalhos novos) */
   reconectaConexao: (
     ws: string,
     id: string,
@@ -1062,7 +983,6 @@ export const api = {
   ) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/reconectar`), d),
   apagaConexao: (ws: string, id: string) => pede('DELETE', w(ws, `/conexoes/${id}`)),
 
-  // equipe
   criaSetor: (
     ws: string,
     d: Pick<Setor, 'nome'> & Partial<Pick<Setor, 'cor' | 'responsavelId'>> & { agentes?: string[] },
@@ -1097,7 +1017,6 @@ export const api = {
     pede<UsoEquipe>('GET', w(ws, `/equipe/uso${dias ? `?dias=${dias}` : ''}`)),
 }
 
-/** Quem usou a tela do agente nos últimos instantes (a conversa só vem para quem participa dela). */
 export type UsoDeTela = {
   conversaId: string | null
   conversaTitulo?: string

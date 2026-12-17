@@ -1,6 +1,6 @@
-import { api, type Conta } from '../api'
-import { vai } from '../rota'
-import { abreWorkspace, fechaWorkspace, muda } from '../store'
+import { api, type Conta } from '../cliente/api'
+import { vai } from '../cliente/rota'
+import { abreWorkspace, fechaWorkspace, muda } from '../cliente/store'
 import type { ConviteAberto } from '../telas/Entrar'
 import { useSincroniza } from './interno'
 

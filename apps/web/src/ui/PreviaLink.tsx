@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { api, type PreviaLink } from '../api'
+import { api, type PreviaLink } from '../cliente/api'
+import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { useEstado } from '../store'
 
 // uma busca por endereço enquanto a página está aberta; o servidor também guarda
 const vistas = new Map<string, Promise<PreviaLink | null>>()

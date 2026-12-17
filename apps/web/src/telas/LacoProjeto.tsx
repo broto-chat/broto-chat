@@ -1,6 +1,6 @@
 import type { LacoDoProjeto } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
 import { useCarrega } from '../ganchos/carga'
 import { Etiqueta } from '../ui/base'
 

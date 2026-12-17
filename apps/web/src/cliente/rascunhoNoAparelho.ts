@@ -1,11 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import * as r from './rascunho'
 
-/**
- * Os rascunhos no localStorage deste aparelho (#683). Quem muda avisa a lista lateral; o texto
- * nunca vai para o servidor nem para o console.
- */
-
 const ouvintes = new Set<() => void>()
 let versao = 0
 const avisa = () => {
@@ -42,7 +37,6 @@ export const rascunhos = {
     com((a) => r.podaSemAcesso(a, pessoa, ws, visiveis, Date.now()), true),
 }
 
-/** O rascunho do topo de cada conversa (id → texto), para a prévia da lista lateral. */
 export function useRascunhosDaLista(pessoa: string | undefined, ws: string | undefined) {
   const v = useSyncExternalStore(
     (f) => {

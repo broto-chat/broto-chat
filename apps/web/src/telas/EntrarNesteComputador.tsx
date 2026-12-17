@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
 import { useCarrega } from '../ganchos/carga'
 import { Botao } from '../ui/base'
 

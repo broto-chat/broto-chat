@@ -1,5 +1,5 @@
-import { api } from '../api'
-import { vai } from '../rota'
+import { api } from '../cliente/api'
+import { vai } from '../cliente/rota'
 import { arquivoDeAgente, arquivoDeEntrega, FonteDemo, responde } from './servidor'
 
 /**
