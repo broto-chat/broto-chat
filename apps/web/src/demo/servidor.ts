@@ -2539,7 +2539,6 @@ function semeia() {
   criaMemoria(ana, 'Separar fato de opinião em seções diferentes', 'agente', t0 - 12 * DIA)
   criaMemoria(rui, 'Custos em reais, com duas casas', 'pessoa', t0 - 19 * DIA)
 
-  // cérebro do time: os dois modelos, notas com tipo, uma sugestão, uma mudança proposta e uma vencida
   ws.ajustes.cerebro = {
     ...aplicaModelo(REGRAS_CEREBRO_PADRAO, 'desenvolvimento'),
     nuncaGuardar: ['salário'],
@@ -2550,6 +2549,7 @@ function semeia() {
     { tipo: 'pessoa', id: eu.id },
     {
       fixada: true,
+      sempre: true,
       tipo: 'empresa',
       resumo: 'Quem faz o quê entre pessoas e agentes, e os combinados do time',
       tags: ['time'],
