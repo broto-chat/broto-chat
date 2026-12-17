@@ -1,39 +1,28 @@
 import { useState } from 'react'
 import { DiscoCheio } from './casca/DiscoCheio'
 import { ListaLateral } from './casca/Lista'
+import { achaRota, paginaDe, rotasEmOrdem } from './casca/rotas'
 import { api } from './cliente/api'
 import { rascunhos } from './cliente/rascunhoNoAparelho'
 import { casa, rotaPeloHash, vai } from './cliente/rota'
 import { fechaWorkspace, muda, useEstado } from './cliente/store'
 import { ModeloAgente } from './comum/Modelo'
 import { FaixaSemHttps } from './FaixaSemHttps'
-import { reenviaGuardados } from './funcoes/reunioes/gravaReuniao'
-import { useReuniaoNoApp } from './funcoes/reunioes/reuniaoNoApp'
+import { FUNCOES } from './funcoes/indice'
 import { useMidia } from './ganchos/dom'
 import { useRotaPelaHash } from './ganchos/endereco'
 import { useEvento } from './ganchos/evento'
 import { useMandaParaOApp } from './ganchos/ponte'
 import { usePreferencia } from './ganchos/preferencia'
 import { useQuandoMuda } from './ganchos/quandoMuda'
-import { useIntervalo } from './ganchos/tempo'
 import { useAcentoDoWorkspace } from './primitivas/acentoWorkspace'
 import { Broto } from './primitivas/Broto'
 import { iniciais } from './primitivas/base'
 import { Icone } from './primitivas/Icone'
 import { IconePerfil, lePerfil, PERFIL_PADRAO } from './primitivas/IconePerfil'
-import { Agente } from './telas/Agente'
-import { Ajustes } from './telas/Ajustes'
 import { Atalhos } from './telas/Atalhos'
-import { Biblioteca } from './telas/Biblioteca'
 import { Busca } from './telas/Busca'
-import { CaixaDeEntrada, entregasNovas, Inicio, naoVistos, pedeVoce } from './telas/Caixa'
-import { Conversa } from './telas/Conversa'
-import { Equipe } from './telas/Equipe'
-import { NovoAgente } from './telas/NovoAgente'
-import { AvisoReuniaoComecando, LembreteReuniao, Reunioes } from './telas/Reunioes'
-import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
-import { Novidades } from './telas/servidor/Novidades'
-import { Trabalho } from './telas/Trabalho'
+import { entregasNovas, naoVistos, pedeVoce } from './telas/Caixa'
 
 /**
  * A casca: moldura escura com a barra de abas em cima e o trilho de páginas à esquerda; dentro,
@@ -41,6 +30,11 @@ import { Trabalho } from './telas/Trabalho'
  * coluna com barra inferior.
  */
 /** O app de computador (Mac), quando a página roda dentro dele. */
+const ROTAS = rotasEmOrdem(FUNCOES)
+const FAIXAS = FUNCOES.flatMap((f) => f.faixas ?? []).map((Faixa, i) => ({ chave: `faixa-${i}`, Faixa }))
+const FUNDO = FUNCOES.flatMap((f) => f.fundo ?? []).map((Fundo, i) => ({ chave: `fundo-${i}`, Fundo }))
+const NA_CASCA = FUNCOES.flatMap((f) => (f.useNaCasca ? [f.useNaCasca] : []))
+
 const appDoComputador = () => (window as unknown as { brotoApp?: { marca(n: number): void } }).brotoApp
 
 export function Casca({ caminho }: { caminho: string }) {
@@ -111,10 +105,7 @@ export function Casca({ caminho }: { caminho: string }) {
   })
 
   // no app de computador, a gravação de reunião aparece no notch e responde a ele
-  useReuniaoNoApp()
-  // trechos de reunião que ficaram guardados neste aparelho (o app caiu, a rede sumiu) vão agora,
-  // e de novo a cada 2 min enquanto houver
-  useIntervalo(() => void reenviaGuardados().catch(() => 0), 120_000, true)
+  for (const usa of NA_CASCA) usa()
   if (!painel || !conta?.pessoa) return null
   const ws = painel.workspace.id
   const ir = (c: string) => {
@@ -124,61 +115,18 @@ export function Casca({ caminho }: { caminho: string }) {
   const novoAgente = (modelo?: string) => ir(modelo ? `/novo/${modelo}` : '/novo')
 
   const tela = (() => {
-    let p = casa('/c/:id', rota) ?? casa('/c/:id/t/:thread', rota)
-    if (p) return <Conversa key={p.id} id={p.id as string} thread={p.thread ?? null} painel={painelAberto} />
-    p = casa('/novo', rota) ?? casa('/novo/:modelo', rota)
-    if (p) return <NovoAgente key={p.modelo ?? ''} modeloInicial={p.modelo} />
-    p = casa('/a/:id', rota) ?? casa('/a/:id/:aba', rota)
-    if (p) return <Agente key={p.id} id={p.id as string} aba={p.aba ?? 'visao'} />
-    if (rota === '/agentes' || rota === '/trabalho/agentes')
-      return <Equipe vista="lista" novoAgente={() => novoAgente()} />
-    p = casa('/equipe', rota) ?? casa('/equipe/:vista', rota)
-    if (p) return <Equipe vista={p.vista ?? 'lista'} novoAgente={() => novoAgente()} />
-    if (rota === '/trabalho/entregas') return <Biblioteca aba="arquivos" />
-    p = casa('/biblioteca', rota) ?? casa('/biblioteca/:aba', rota) ?? casa('/biblioteca/:aba/:id', rota)
-    if (p) return <Biblioteca aba={p.aba ?? 'arquivos'} id={p.id} />
-    // a antiga Loja: cada catálogo mora agora onde se usa
-    p = casa('/loja', rota) ?? casa('/loja/:aba', rota)
+    const p = casa('/loja', rota) ?? casa('/loja/:aba', rota)
     if (p) {
       const destino =
         p.aba === 'habilidades' ? '/biblioteca/habilidades' : p.aba === 'apps' ? '/ajustes/apps' : '/novo'
       setTimeout(() => vai(base + destino, true))
       return null
     }
-    p = casa('/trabalho', rota) ?? casa('/trabalho/:aba', rota)
-    if (p) return <Trabalho aba={p.aba === 'rotinas' || p.aba === 'operacao' ? p.aba : 'tarefas'} />
-    p = casa('/reunioes', rota) ?? casa('/reunioes/:id', rota)
-    if (p) return <Reunioes id={p.id} />
-    if (rota === '/caixa') return <CaixaDeEntrada />
-    if (rota === '/uso') return <Ajustes secao="uso" />
-    p =
-      casa('/ajustes', rota) ??
-      casa('/ajustes/:secao', rota) ??
-      casa('/ajustes/:secao/:sub', rota) ??
-      casa('/ajustes/:secao/:sub/:id', rota)
-    if (p) return <Ajustes secao={p.secao ?? 'inicio'} raiz={!p.secao} sub={p.sub} id={p.id} />
-    return <Inicio />
+    const achada = achaRota(ROTAS, rota, casa)
+    return achada ? achada.rota.tela(achada.p, { painelAberto, novoAgente: () => novoAgente() }) : null
   })()
 
-  const pagina = rota.startsWith('/c/')
-    ? 'conversa'
-    : rota.startsWith('/novo')
-      ? 'novo'
-      : rota.startsWith('/equipe') || rota === '/agentes' || rota === '/trabalho/agentes'
-        ? 'equipe'
-        : rota.startsWith('/a/')
-          ? 'agentes'
-          : rota.startsWith('/biblioteca') || rota === '/trabalho/entregas'
-            ? 'biblioteca'
-            : rota.startsWith('/trabalho')
-              ? 'trabalho'
-              : rota.startsWith('/reunioes')
-                ? 'reunioes'
-                : rota.startsWith('/ajustes') || rota === '/uso'
-                  ? 'ajustes'
-                  : rota === '/caixa'
-                    ? 'caixa'
-                    : 'inicio'
+  const pagina = paginaDe(FUNCOES, rota)
   // a lista de conversas fica sempre ao lado, como num app de mensagens; só as Configurações têm
   // navegação própria no lugar dela
   const comLista = pagina !== 'ajustes' && pagina !== 'equipe'
@@ -514,14 +462,16 @@ export function Casca({ caminho }: { caminho: string }) {
         )}
         <main className="app-conteudo">
           <FaixaSemHttps />
-          <FaixaAtualizacao />
-          <AvisoReuniaoComecando />
-          <LembreteReuniao rota={rota} />
+          {FAIXAS.map(({ chave, Faixa }) => (
+            <Faixa key={chave} rota={rota} />
+          ))}
           {tela}
         </main>
       </div>
 
-      <Novidades />
+      {FUNDO.map(({ chave, Fundo }) => (
+        <Fundo key={chave} />
+      ))}
       <DiscoCheio />
       {busca && <Busca fecha={() => setBusca(false)} />}
       {atalhos && <Atalhos fecha={() => setAtalhos(false)} />}

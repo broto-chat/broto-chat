@@ -241,17 +241,22 @@ const padraoDePasta = (p: string) =>
 
 const comecoDe = (padrao: string, caminho: string) => padraoDePasta(padrao).exec(caminho)?.[0]
 
-function quebraDePasta(r: RegraDePasta, origem: string, alvo: string): boolean {
+function quebraDePasta(r: RegraDePasta, origem: string, alvo: string, ehArquivo: boolean): boolean {
   return r.naoImporta.some((p) => {
     if (!p.endsWith('/')) return alvo === p || `${alvo}/index` === p
-    const destino = comecoDe(p, `${alvo}/`)
+    const destino = comecoDe(p, ehArquivo ? alvo : `${alvo}/`)
     return destino !== undefined && destino !== origem
   })
 }
 
 export type ViolacaoDePasta = { regra: string; arquivo: string; linha: number; importa: string }
 
-export function verificarPastas(arquivo: string, texto: string, regras = REGRAS_DE_PASTA): ViolacaoDePasta[] {
+export function verificarPastas(
+  arquivo: string,
+  texto: string,
+  regras = REGRAS_DE_PASTA,
+  modulos?: Set<string>,
+): ViolacaoDePasta[] {
   if (/\.test\.tsx?$/.test(arquivo)) return []
   const aplicaveis = regras.flatMap((r) => {
     const origem = comecoDe(r.de, arquivo)
@@ -264,8 +269,9 @@ export function verificarPastas(arquivo: string, texto: string, regras = REGRAS_
     const especificador = m?.[1] ?? m?.[2] ?? m?.[3]
     if (!especificador?.startsWith('.')) return
     const alvo = normalize(join(dirname(arquivo), especificador)).replace(/\.(tsx?|m?js)$/, '')
+    const ehArquivo = modulos?.has(alvo) ?? false
     for (const { r, origem } of aplicaveis)
-      if (quebraDePasta(r, origem, alvo))
+      if (quebraDePasta(r, origem, alvo, ehArquivo))
         violacoes.push({ regra: r.id, arquivo, linha: i + 1, importa: especificador })
   })
   return violacoes
@@ -315,6 +321,7 @@ if (import.meta.main) {
     .stdout.toString()
     .split('\0')
     .filter((f) => /\.(ts|tsx|mts|js|mjs)$/.test(f) && existsSync(f))
+  const modulos = new Set(lista.map((f) => f.replace(/\.(tsx?|mts|m?js)$/, '')))
   const desconhecidos = new Set<string>()
   const violacoes: Violacao[] = []
   const dePasta: ViolacaoDePasta[] = []
@@ -323,7 +330,7 @@ if (import.meta.main) {
     if (ws && !(ws in PERMITIDO)) desconhecidos.add(ws)
     const texto = readFileSync(f, 'utf8')
     violacoes.push(...verificar(f, texto))
-    dePasta.push(...verificarPastas(f, texto))
+    dePasta.push(...verificarPastas(f, texto, REGRAS_DE_PASTA, modulos))
   }
   const caminhoDaCatraca = join(import.meta.dir, '..', ARQUIVO_CATRACA_DE_PASTAS)
   const guardada: Catraca = existsSync(caminhoDaCatraca)

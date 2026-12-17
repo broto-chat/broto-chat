@@ -90,6 +90,14 @@ describe('fronteiras entre pastas de um app', () => {
     expect(pegos('apps/web/src/funcoes/conversa/partes/Topo.tsx', "import { x } from '../linha'")).toEqual([])
   })
 
+  test('arquivo solto em funcoes/ (o contrato e a lista gerada) não é outra função', () => {
+    const rota = 'apps/web/src/funcoes/conversa/rota.tsx'
+    const linha = "import type { Funcao } from '../funcao'"
+    const modulos = new Set(['apps/web/src/funcoes/funcao'])
+    expect(verificarPastas(rota, linha, REGRAS_DE_PASTA, modulos)).toEqual([])
+    expect(verificarPastas(rota, "import { x } from '../caixa'", REGRAS_DE_PASTA, modulos).length).toBe(1)
+  })
+
   test('primitiva não importa cliente nem função; gancho e cliente não importam tela', () => {
     const botao = 'apps/web/src/primitivas/Botao.tsx'
     expect(pegos(botao, "import { api } from '../cliente/api'")).toEqual([

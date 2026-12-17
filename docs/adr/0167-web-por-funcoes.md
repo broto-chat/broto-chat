@@ -95,6 +95,40 @@ saíram neste PR (o porquê está abaixo), e os dois ficaram menores do que eram
 o `comum` da equipe se chama `time.tsx`: com `equipe`, o import de `Lista.tsx` passava de 110
 colunas.
 
+### 3. A casca acha as funções por uma lista gerada
+
+Função nova não edita a casca. Como no servidor (ADR 0165), cada pasta de função com tela tem um
+`rota.tsx` que exporta `funcao: Funcao`, e `apps/web/src/funcoes/indice.ts` é a lista gerada
+(`bun run funcoes`, `scripts/gera-funcoes.ts`), conferida no teste. Glob do Vite não serve: os
+testes rodam no Bun, e a lista à mão volta a ser o arquivo comum que todo PR edita.
+
+O contrato (`funcoes/funcao.ts`) diz, por função:
+
+- `ids`: as funções do mapa que a pasta atende. A pasta é uma tela da casca, e os ids são as vistas
+  dela (`ajustes` atende `ajustes-*` e `uso`; `caixa` atende `inicio` e `caixa`, que dividem o
+  arquivo). Um teste confere que cada id do mapa tem exatamente uma pasta;
+- `rotas`: padrão e tela, que recebe os parâmetros e o que a casca dá (`painelAberto`,
+  `novoAgente`);
+- `paginas`: o nome que a casca usa para marcar o trilho e a classe da página, por rota exata ou
+  prefixo;
+- `faixas`, `fundo` e `useNaCasca`: o que a função põe na casca fora da tela dela (a faixa de
+  atualização e as novidades vêm de `ajustes`; o aviso de reunião, a reunião no app de computador e
+  o reenvio dos trechos guardados vêm de `reunioes`).
+
+A casca (`casca/rotas.ts`) junta as rotas e tenta primeiro as sem parâmetro: `/trabalho/agentes`
+(equipe) vence `/trabalho/:aba` (trabalho) sem depender da ordem das pastas. O que nenhuma rota
+pega abre a rota `/`, o Início, como antes. A página vem da rota exata, senão do prefixo mais
+longo, senão é `inicio`: o mesmo resultado da cadeia de `startsWith` que havia. Faixas, fundo e
+ganchos entram na ordem das pastas, que é a ordem em que já apareciam. O redirecionamento da antiga
+Loja continua na casca: é dela, não de uma função.
+
+Os `rota.tsx` apontam por enquanto para as telas em `telas/`; cada uma vem para a pasta da função
+no PR dela. A fronteira das pastas passou a saber que um arquivo solto em `funcoes/` (o contrato e a
+lista) não é outra função: o script passa os módulos que existem, e só o import sem arquivo é lido
+como pasta.
+
+Fica para depois: o trilho da casca (os botões da esquerda) ainda é fixo na casca.
+
 ## Consequências
 
 - Ramos abertos que mexem em `api.ts`, `store.ts` ou `rota.ts` terão conflito de renome; o git acha
