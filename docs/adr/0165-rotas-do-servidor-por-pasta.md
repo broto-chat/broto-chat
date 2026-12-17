@@ -107,6 +107,12 @@ comentário:
   workspace que o cofre de chaves aceita. Sem `VOZ_*`, a transcrição das mensagens de voz usa a
   conta OpenAI ou Groq (ADR 0077); sem `BRAVE_API_KEY` nem `SEARXNG_URL`, a busca na web dos
   agentes vai pelo DuckDuckGo (ADR 0074). As chaves decifradas ficam só em memória.
+- `http/esquemas.ts`: os esquemas e validações que mais de uma área usa (agente, política, SSO,
+  rotina). A rotina como a tela vê vai sem o segredo do endereço, que só sai em `url`, uma vez; o
+  segredo de um webhook são 24 bytes aleatórios em base64url. Do SSO, quem não cuida dos ajustes vê
+  só se está ligado. `contaIaId` null no agente volta para a conta automática (ADR 0029). Agente
+  "somente local" nunca usa a nuvem, nem como cérebro nem como reserva. As reservas vão em ordem
+  de tentativa, sem repetir o mesmo modelo na mesma conta.
 
 ### Como o registro acha os arquivos
 
@@ -175,6 +181,26 @@ para `rotas/` com o tempo.
   quem é; aceitar pede conta. O limite por IP de `/api/convite/*` continua global, em `app.ts`.
 - `rotas/pessoas.ts` (`/pessoas` e `/membros`): sair do time é sempre possível; tirar outra pessoa
   é para donos e admins.
+- `rotas/telegram.ts` (ADR 0071): quando ligar o bot falha, a mensagem bruta não volta, porque pode
+  trazer a URL com o token.
+- `rotas/memorias.ts` (`/memorias/*` e `/agentes/:id/memoria*`): organizar agora roda a mesma
+  curadoria que roda sozinha uma vez por dia. Nenhum caminho dela casa com as outras rotas de
+  `/agentes/:id/...`.
+- `rotas/mudancas.ts` (`/mudancas` e `/propostas`, o histórico e as propostas do braço direito):
+  quem vê a auditoria vê todas as mudanças; os outros, as dos agentes que veem, as das rotinas e as
+  feitas nela mesma. Desfazer pede a mesma permissão que fazer. Uma proposta é conferida inteira,
+  com as permissões de quem aplica, e só então aplicada numa transação: se um item falha no meio,
+  nada fica pela metade. Cada item é conferido de novo na hora, porque pode depender de um
+  anterior (criar o setor e pôr alguém nele). O que sai do banco (e-mail, app, máquina) só
+  acontece depois que tudo foi gravado.
+- `rotas/equipe.ts` (`/setores`, `/cargos`, `/equipe/*` e `/agentes/lote`): o supervisor do setor
+  faz todos os agentes do setor responderem a ele. A mudança em lote (setor, responsável, cérebro,
+  pausa) deixa como está cada agente que a pessoa não gerencia e o devolve na lista de recusados,
+  com o motivo. O mapa mostra cada canal com os agentes dele e quem pediu ajuda a quem nas últimas
+  24 horas; arrastar no mapa põe o agente num canal e o tira do outro, se veio de lá. O uso por
+  pessoa traz pedidos, gasto, agentes mais usados, de quantos cuida e quantos criou, com o limite
+  de cada um; sem "ver gastos de todos", só a própria linha. `/agentes/lote` não casa com nenhuma
+  rota de `/agentes/:id` (não há POST de dois segmentos).
 
 ## Consequências
 

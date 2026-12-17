@@ -16,15 +16,10 @@ import {
 import type { Banco } from '@broto/db'
 import {
   Apps,
-  aplicaItem,
   type CodigoErroConta,
   caminhoDoAnexo,
-  confereDesfazer,
-  confereItem,
   dentro,
   descobreRuntimes,
-  descreve,
-  desfaz,
   type ErroDeConta,
   ErroDecisao,
   ErroHabilidade,
@@ -36,7 +31,6 @@ import {
   Motor,
   nomeDeHabilidade,
   pastaDoAgente,
-  permissaoParaDesfazer,
   proxima,
   STDIO_DESLIGADO,
   segredosDaConexao,
@@ -45,7 +39,6 @@ import {
 } from '@broto/motor'
 import {
   type Agente,
-  type AjustesSso,
   type Aprovacao,
   type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
@@ -55,10 +48,6 @@ import {
   argsSemSegredo,
   CATALOGO_APPS,
   type CabecalhoConexao,
-  type CargoTime,
-  type CategoriaAcao,
-  CHAPEUS_BROTO,
-  CORES_BROTO,
   type Conexao,
   type ContaIa,
   type Conversa,
@@ -75,17 +64,14 @@ import {
   DIAS_DO_AUDIO_DA_REUNIAO,
   deSkillMd,
   descreveErro,
-  descreveQuandoGithub,
   destinoDoPedido,
   EMOJIS_DE_REACAO,
   type EventoAgenda,
   type EventoGithub,
-  EXPRESSOES_BROTO,
   type Execucao,
   expressaoAutomatica,
   filtraPassos,
   GRUPOS_FERRAMENTAS,
-  gerenciaAgente,
   HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
@@ -105,12 +91,10 @@ import {
   montaCaixa,
   montaLaco,
   montaOperacao,
-  PERMISSOES,
   type Permissao,
   type Pessoa,
   PROVEDORES,
   type Preferencias,
-  type Proposta,
   type Provedor,
   pacoteDoClaudeCode,
   paraSkillMd,
@@ -125,12 +109,9 @@ import {
   type Reuniao,
   type Rotina,
   redige,
-  type Setor,
   type SituacaoAgenda,
   type SituacaoVoz,
-  SSO_PADRAO,
   simboloDeWorkspaceValido,
-  somaUsoPorPessoa,
   TENTATIVAS_DO_TRECHO,
   TIPOS_DE_PASSO,
   TODAS_PERMISSOES,
@@ -186,6 +167,19 @@ import { Central } from './eventos'
 import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
 import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
+import {
+  comDescricao,
+  esquemaAgente,
+  esquemaPolitica,
+  esquemaPoliticaWs,
+  esquemaSso,
+  nome,
+  semSegredo,
+  ssoPublico,
+  tokenDeGatilho,
+  validaModeloReserva,
+  validaSomenteLocal,
+} from './http/esquemas'
 import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
@@ -309,189 +303,10 @@ const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
 
-const nome = z.string().trim().min(1).max(80)
-
-/** Rotina como a tela vê: sem o segredo do endereço (ele só vai em `url`, uma vez). */
-const semSegredo = (r: Rotina) => ({ ...r, token: null })
-
-const comDescricao = <T extends { quando: string; gatilho?: string }>(r: T) => ({
-  ...r,
-  descricao:
-    r.gatilho === 'webhook'
-      ? 'quando chamarem o endereço'
-      : r.gatilho === 'github'
-        ? descreveQuandoGithub(r.quando)
-        : r.quando === 'uma vez'
-          ? 'uma vez'
-          : descreve(r.quando),
-})
-
-/** Segredo do endereço de um webhook: 24 bytes aleatórios em base64url. */
-const tokenDeGatilho = () => Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url')
-const MODO = z.enum(['tudo', 'escrita', 'arriscado', 'automatico', 'autonomo'])
-const esquemaPolitica = z.object({
-  modo: MODO.nullable(),
-  regras: z
-    .array(
-      z.object({
-        alvo: z
-          .string()
-          .max(140)
-          .regex(/^(cat:[a-z]+|ferramenta:[\w.:-]+)$/) as z.ZodType<
-          `cat:${CategoriaAcao}` | `ferramenta:${string}`
-        >,
-        decisao: z.enum(['permitir', 'perguntar', 'negar']),
-      }),
-    )
-    .max(100),
-  temporario: z.object({ modo: MODO, ate: z.number().int().positive() }).nullable(),
-})
-const esquemaPoliticaWs = esquemaPolitica.extend({
-  modo: MODO,
-  teto: MODO,
-  expiraEm: z
-    .number()
-    .int()
-    .min(5)
-    .max(60 * 24 * 30)
-    .nullable(),
-  verificador: z.enum(['regras', 'modelo']).optional(),
-})
-
-const esquemaSso = z.object({
-  ativo: z.boolean(),
-  emissor: z.union([z.literal(''), z.url().max(300)]),
-  clienteId: z.string().trim().max(300),
-  dominios: z
-    .array(
-      z
-        .string()
-        .trim()
-        .toLowerCase()
-        .regex(/^[a-z0-9.-]+\.[a-z]{2,}$/),
-    )
-    .max(20),
-  exigir: z.boolean(),
-  provisionar: z.boolean(),
-  cargoPadrao: z.enum(['admin', 'membro']),
-  grupos: z
-    .array(
-      z.object({
-        grupo: z.string().trim().min(1).max(200),
-        cargoTimeId: z.string().nullable(),
-        setorId: z.string().nullable(),
-      }),
-    )
-    .max(100),
-  protocolo: z.enum(['oidc', 'saml']).default('oidc'),
-  saml: z
-    .object({
-      entrada: z.union([z.literal(''), z.url().max(500)]),
-      emissor: z.string().trim().max(300),
-      certificado: z.string().trim().max(10_000),
-    })
-    .default({ entrada: '', emissor: '', certificado: '' }),
-  scim: z.boolean().default(false),
-})
-
-/** O que de SSO aparece no painel: quem não cuida dos ajustes vê só se está ligado. */
-function ssoPublico(s: AjustesSso, perms: Set<Permissao>): AjustesSso {
-  if (perms.has('workspace.ajustes')) return s
-  return { ...SSO_PADRAO, ativo: s.ativo, dominios: s.dominios, exigir: s.exigir, protocolo: s.protocolo }
-}
-
-const esquemaAgente = z.object({
-  nome,
-  funcao: z.string().trim().max(120).default(''),
-  cor: z.enum(CORES_BROTO).default('ouro'),
-  expressao: z.enum(EXPRESSOES_BROTO).optional(),
-  chapeu: z.enum(CHAPEUS_BROTO).optional(),
-  instrucoes: z.string().max(40_000).default(''),
-  provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']).default('demo'),
-  modelo: z.string().trim().min(1).max(120).default('demo'),
-  esforco: z.enum(['baixo', 'medio', 'alto']).default('medio'),
-  acessos: z.record(z.string(), z.enum(['nenhum', 'ler', 'escrever'])).optional(),
-  reserva: z
-    .object({
-      provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
-      modelo: z.string().trim().min(1).max(120),
-    })
-    .nullable()
-    .optional(),
-  maquinaId: z.string().nullable().optional(),
-  setorId: z.string().nullable().optional(),
-  respondeA: z.string().nullable().optional(),
-  responsavelId: z.string().nullable().optional(),
-  quemFala: z
-    .object({
-      todos: z.boolean(),
-      cargos: z.array(z.string().max(60)).max(100),
-      pessoas: z.array(z.string().max(60)).max(500),
-    })
-    .optional(),
-  pausado: z.boolean().optional(),
-  modeloReserva: z
-    .array(
-      z.object({
-        provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
-        modelo: z.string().trim().min(1).max(120),
-        contaId: z.string().max(80).nullable().optional(),
-      }),
-    )
-    .max(3)
-    .optional(),
-  politicaTroca: z.enum(['perguntar', 'automatico', 'nunca']).optional(),
-  /** conta de IA fixa (ADR 0029); null volta para automática */
-  contaIaId: z.string().max(80).nullable().optional(),
-  somenteLocal: z.boolean().optional(),
-  limiteMensal: z.number().positive().max(1_000_000).nullable().optional(),
-  limiteExecucoes: z.number().int().positive().max(10_000_000).nullable().optional(),
-  sitesLiberados: z
-    .array(
-      z
-        .string()
-        .trim()
-        .min(1)
-        .max(253)
-        .regex(/^(\*\.)?[a-z0-9.-]+$/i, 'use só o domínio, como github.com'),
-    )
-    .max(200)
-    .nullable()
-    .optional(),
-})
-
 /**
  * O servidor do broto.chat: API em /api, tempo real em /api/w/:ws/eventos (SSE) e, em
  * produção, o front compilado. Um processo só.
  */
-const PROVEDORES_LOCAIS = ['ollama', 'demo']
-/** Agente "somente local" nunca usa a nuvem: nem como cérebro nem como reserva. */
-function validaSomenteLocal(
-  provedor: string,
-  reserva: { provedor: string } | null | undefined,
-  modeloReserva: { provedor: string }[] = [],
-) {
-  if (
-    !PROVEDORES_LOCAIS.includes(provedor) ||
-    (reserva && !PROVEDORES_LOCAIS.includes(reserva.provedor)) ||
-    modeloReserva.some((m) => !PROVEDORES_LOCAIS.includes(m.provedor))
-  ) {
-    throw new ErroPedido(400, 'Agente somente local só pode usar provedor local, também na reserva.')
-  }
-}
-
-/** Reservas em ordem de tentativa: sem repetir o mesmo modelo na mesma conta. */
-function validaModeloReserva(
-  lista: { provedor: string; modelo: string; contaId?: string | null }[] | undefined,
-) {
-  const vistos = new Set<string>()
-  for (const m of lista ?? []) {
-    const k = `${m.contaId ?? ''}|${m.provedor}|${m.modelo}`
-    if (vistos.has(k)) throw new ErroPedido(400, 'Reserva repetida: cada modelo entra uma vez só.')
-    vistos.add(k)
-  }
-}
-
 export function criaApp(d: Dependencias) {
   const { config: cfg, db, cifra } = d
   const central = new Central()
@@ -2896,83 +2711,6 @@ export function criaApp(d: Dependencias) {
     })
     avisa(ws.id, { tipo: 'agente', agente: novo })
     return c.json(novo)
-  })
-
-  // ---- Telegram (ADR 0071)
-
-  w.get('/telegram', (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    return c.json({
-      bot: telegram.estado(ws.id),
-      podeConfigurar: permissoes(c).has('workspace.ajustes'),
-      chats: db
-        .chatsTelegram(ws.id)
-        .filter((x) => x.pessoaId === p.id)
-        .map(({ tokenCifrado: _, tokenHash: __, ...x }) => x),
-    })
-  })
-
-  w.put('/telegram', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'workspace.ajustes')
-    const b = await corpo(
-      c,
-      z.object({
-        token: z
-          .string()
-          .trim()
-          .regex(/^\d{5,15}:[\w-]{30,60}$/, 'Token do @BotFather inválido.'),
-      }),
-    )
-    try {
-      const r = await telegram.configura(ws.id, b.token)
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'telegram.bot',
-        atorTipo: 'pessoa',
-        atorId: c.get('pessoa').id,
-        resumo: `Ligou o bot @${r.usuario} do Telegram`,
-        dados: { usuario: r.usuario },
-      })
-      return c.json(r)
-    } catch {
-      // a mensagem bruta pode trazer a URL com o token: não devolve
-      throw new ErroPedido(400, 'O Telegram recusou o token. Confira se copiou inteiro do @BotFather.')
-    }
-  })
-
-  w.delete('/telegram', (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'workspace.ajustes')
-    telegram.remove(ws.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'telegram.bot',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Tirou o bot do Telegram',
-      dados: {},
-    })
-    return c.json({ ok: true })
-  })
-
-  w.post('/telegram/link', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(c, z.object({ agenteId: z.string().min(1) }))
-    const a = doWs(db.agente(b.agenteId), ws)
-    exigeFalar(c, a)
-    const r = telegram.codigo(ws.id, c.get('pessoa').id, a.id)
-    if (!r) throw new ErroPedido(409, 'O workspace ainda não tem um bot do Telegram.')
-    return c.json(r)
-  })
-
-  w.delete('/telegram/chats/:id', (c) => {
-    const ws = c.get('workspace')
-    const chat = db.chatsTelegram(ws.id).find((x) => x.id === c.req.param('id'))
-    if (!chat || chat.pessoaId !== c.get('pessoa').id) throw new ErroPedido(404, 'Chat não encontrado.')
-    telegram.desliga(chat)
-    return c.json({ ok: true })
   })
 
   w.post('/agentes/:id/conversa', (c) => {
@@ -5396,187 +5134,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
-  // ---- memória dos agentes
-
-  // ---- histórico de mudanças e propostas do braço direito
-
-  /** Mudanças de configuração: quem vê a auditoria vê todas; os outros, as dos agentes que veem. */
-  w.get('/mudancas', (c) => {
-    const ws = c.get('workspace')
-    const alvo = c.req.query('alvo')
-    const lista = db.mudancas(ws.id, {
-      ...(alvo ? { alvoId: alvo } : {}),
-      limite: Number(c.req.query('limite')) || 150,
-    })
-    if (permissoes(c).has('auditoria.ver')) return c.json(lista)
-    const v = visao(c)
-    // sem a auditoria: os agentes que a pessoa vê, as rotinas e o que mudou nela mesma
-    const eu = c.get('pessoa').id
-    return c.json(
-      lista.filter(
-        (m) =>
-          (m.alvoTipo === 'agente' && v.ve(m.alvoId)) ||
-          m.alvoTipo === 'rotina' ||
-          (m.alvoTipo === 'pessoa' && m.alvoId === eu),
-      ),
-    )
-  })
-
-  w.post('/mudancas/:id/desfazer', (c) => {
-    const ws = c.get('workspace')
-    const m = db.mudanca(c.req.param('id'))
-    if (!m || m.workspaceId !== ws.id) throw new ErroPedido(404, 'Mudança não encontrada.')
-    // desfazer pede o mesmo que fazer
-    const precisa = permissaoParaDesfazer(m)
-    const cuida = m.alvoTipo === 'agente' && db.agente(m.alvoId)?.responsavelId === c.get('pessoa').id
-    if (!permissoes(c).has(precisa) && !cuida) exige(c, precisa)
-    if (m.antes && 'autonomia' in m.antes) exige(c, 'autonomia.gerenciar')
-    try {
-      confereDesfazer(db, ws, m, c.get('pessoa').id)
-    } catch (erro) {
-      throw new ErroPedido(403, `${(erro as Error).message}.`)
-    }
-    try {
-      return c.json(desfaz(db, m.id, c.get('pessoa').id, (a) => avisa(ws.id, a), ganchosGestao))
-    } catch (erro) {
-      throw new ErroPedido(409, `${(erro as Error).message}.`)
-    }
-  })
-
-  w.get('/propostas', (c) => {
-    const ws = c.get('workspace')
-    const estado = c.req.query('estado') as Proposta['estado'] | undefined
-    return c.json(doEscopo(c, db.propostas(ws.id, estado), (p) => p.agenteId))
-  })
-
-  /**
-   * Aplica uma proposta inteira: confere todos os itens com as permissões de quem aplica e só
-   * então aplica, numa transação. Se um item falhar no meio, nada fica pela metade.
-   */
-  w.post('/propostas/:id/aplicar', (c) => {
-    const ws = c.get('workspace')
-    const p = db.proposta(c.req.param('id'))
-    if (!p || p.workspaceId !== ws.id) throw new ErroPedido(404, 'Proposta não encontrada.')
-    if (p.estado !== 'aberta') throw new ErroPedido(409, 'Esta proposta já foi decidida.')
-    const pessoa = c.get('pessoa')
-    try {
-      for (const item of p.itens) confereItem(db, ws, item, pessoa.id)
-    } catch (erro) {
-      throw new ErroPedido(403, `Não dá para aplicar: ${(erro as Error).message}.`)
-    }
-    const avisos: Aviso[] = []
-    // o que sai do banco (e-mail, app, máquina) só acontece depois que tudo foi gravado
-    const depois: (() => void)[] = []
-    const adiados: GanchosGestao = {
-      convidou: (...x) => depois.push(() => ganchosGestao.convidou?.(...x)),
-      conexaoMudou: (...x) => depois.push(() => ganchosGestao.conexaoMudou?.(...x)),
-      conexaoApagada: (...x) => depois.push(() => ganchosGestao.conexaoApagada?.(...x)),
-      maquinaApagada: (...x) => depois.push(() => ganchosGestao.maquinaApagada?.(...x)),
-    }
-    try {
-      db.transacao(() => {
-        if (!db.decideProposta(p.id, 'aplicada', pessoa.id)) throw new Error('esta proposta já foi decidida')
-        for (const item of p.itens) {
-          const atual = db.workspace(ws.id) as Workspace
-          // o item pode depender de um anterior (criar o setor e pôr alguém nele): confere de novo
-          confereItem(db, atual, item, pessoa.id)
-          aplicaItem(
-            db,
-            atual,
-            item,
-            { tipo: 'pessoa', id: pessoa.id, emNomeDe: pessoa.id, propostaId: p.id, motivo: p.titulo },
-            (a) => avisos.push(a),
-            adiados,
-          )
-        }
-      })
-    } catch (erro) {
-      throw new ErroPedido(409, `Não deu para aplicar: ${(erro as Error).message}.`)
-    }
-    for (const f of depois) f()
-    for (const a of avisos) avisa(ws.id, a)
-    const x = db.proposta(p.id) as Proposta
-    avisa(ws.id, { tipo: 'proposta', proposta: x })
-    return c.json(x)
-  })
-
-  w.post('/propostas/:id/recusar', (c) => {
-    const ws = c.get('workspace')
-    const p = db.proposta(c.req.param('id'))
-    if (!p || p.workspaceId !== ws.id) throw new ErroPedido(404, 'Proposta não encontrada.')
-    if (!db.decideProposta(p.id, 'recusada', c.get('pessoa').id))
-      throw new ErroPedido(409, 'Esta proposta já foi decidida.')
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'gestao.proposta_recusada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Recusou a proposta: ${p.titulo}`,
-      dados: { propostaId: p.id },
-    })
-    const x = db.proposta(p.id) as Proposta
-    avisa(ws.id, { tipo: 'proposta', proposta: x })
-    return c.json(x)
-  })
-
-  /** Organiza a memória agora (a mesma curadoria que roda sozinha uma vez por dia). */
-  w.post('/agentes/:id/memoria/organizar', async (c) => {
-    const a = doWs(db.agente(c.req.param('id')), c.get('workspace'))
-    exige(c, 'agentes.editar')
-    const r = await motor.curaMemoria(a.id, true)
-    if (!r) throw new ErroPedido(400, `A memória de ${a.nome} está desligada em Acesso.`)
-    return c.json(r)
-  })
-
-  w.get('/agentes/:id/memorias', (c) => {
-    const a = doWs(db.agente(c.req.param('id')), c.get('workspace'))
-    if (!visao(c).ve(a.id)) throw new ErroPedido(404, 'Não encontrado.')
-    return c.json(db.memorias(a.id))
-  })
-
-  w.post('/agentes/:id/memorias', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'memoria.revisar')
-    const a = doWs(db.agente(c.req.param('id')), ws)
-    const b = await corpo(c, z.object({ texto: z.string().trim().min(1).max(500) }))
-    const m = db.criaMemoria({ workspaceId: ws.id, agenteId: a.id, texto: b.texto, origem: 'pessoa' })
-    avisa(ws.id, { tipo: 'memoria', memoria: m })
-    return c.json(m, 201)
-  })
-
-  w.patch('/memorias/:id', async (c) => {
-    exige(c, 'memoria.revisar')
-    const ws = c.get('workspace')
-    const m = doWs(db.memoria(c.req.param('id')), ws)
-    const b = await corpo(
-      c,
-      z.object({
-        texto: z.string().trim().min(1).max(500).optional(),
-        estado: z.enum(['ativa', 'sugerida']).optional(),
-      }),
-    )
-    const nova = db.atualizaMemoria(m.id, b)
-    if (nova) avisa(ws.id, { tipo: 'memoria', memoria: nova })
-    return c.json(nova)
-  })
-
-  w.delete('/memorias/:id', (c) => {
-    exige(c, 'memoria.revisar')
-    const ws = c.get('workspace')
-    const m = doWs(db.memoria(c.req.param('id')), ws)
-    db.apagaMemoria(m.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'memoria.apagada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Apagou uma memória de ${db.agente(m.agenteId)?.nome ?? 'agente'}`,
-      dados: { texto: m.texto },
-    })
-    avisa(ws.id, { tipo: 'memoria', memoria: m, removida: true })
-    return c.json({ ok: true })
-  })
-
   // ---- habilidades
 
   const esquemaHabilidade = z.object({
@@ -7097,449 +6654,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
-  // ---- equipe: setores, cargos do time, mudanças em lote, mapa e uso por pessoa
-
-  const esquemaSetor = z.object({
-    nome: z.string().trim().min(1).max(40),
-    cor: z.enum(CORES_BROTO).default('violet'),
-    responsavelId: z.string().nullable().optional(),
-    substitutoId: z.string().nullable().optional(),
-    supervisorId: z.string().nullable().optional(),
-    autonomia: esquemaPolitica.optional(),
-  })
-
-  const exigeSetor = (c: Context<{ Variables: Vars }>, s: Setor | null) => {
-    if (permissoes(c).has('equipe.organizar')) return
-    if (s && (s.responsavelId === c.get('pessoa').id || s.substitutoId === c.get('pessoa').id)) return
-    exige(c, 'equipe.organizar')
-  }
-
-  /** O supervisor do setor: todos os agentes do setor passam a responder a ele. */
-  const aplicaSupervisor = (ws: Workspace, s: Setor, antes: Id | null) => {
-    for (const a of db.agentes(ws.id)) {
-      if (a.setorId !== s.id) continue
-      let respondeA = a.respondeA
-      if (antes && respondeA === antes) respondeA = null
-      if (s.supervisorId && a.id !== s.supervisorId && !criaCiclo(a.id, s.supervisorId, db.agentes(ws.id)))
-        respondeA = s.supervisorId
-      if (respondeA !== a.respondeA) {
-        const novo = db.atualizaAgente(a.id, { respondeA })
-        if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
-      }
-    }
-  }
-
-  w.post('/setores', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'equipe.organizar')
-    const b = await corpo(c, esquemaSetor.extend({ agentes: z.array(z.string()).max(500).default([]) }))
-    if (db.setores(ws.id).some((s) => s.nome.toLowerCase() === b.nome.toLowerCase()))
-      throw new ErroPedido(409, `Já existe o setor ${b.nome}.`)
-    const s = db.criaSetor(ws.id, {
-      nome: b.nome,
-      cor: b.cor,
-      responsavelId: b.responsavelId ?? c.get('pessoa').id,
-    })
-    registraMudancaDaTela(c, {
-      alvoTipo: 'setor',
-      alvoId: s.id,
-      alvoNome: s.nome,
-      acao: 'criar',
-      antes: null,
-      depois: { nome: s.nome, cor: s.cor },
-    })
-    for (const id of b.agentes) {
-      const a = db.agente(id)
-      if (a?.workspaceId !== ws.id) continue
-      const novo = db.atualizaAgente(a.id, { setorId: s.id })
-      if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
-    }
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'setor.criado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Criou o setor ${s.nome}`,
-      dados: { setorId: s.id },
-    })
-    avisa(ws.id, { tipo: 'setor', setor: s })
-    return c.json(s, 201)
-  })
-
-  w.patch('/setores/:id', async (c) => {
-    const ws = c.get('workspace')
-    const s = doWs(db.setor(c.req.param('id')), ws)
-    exigeSetor(c, s)
-    const b = await corpo(c, esquemaSetor.partial())
-    if (b.autonomia) exige(c, 'autonomia.gerenciar')
-    if (
-      b.nome &&
-      b.nome.toLowerCase() !== s.nome.toLowerCase() &&
-      db.setores(ws.id).some((x) => x.nome.toLowerCase() === b.nome?.toLowerCase())
-    )
-      throw new ErroPedido(409, `Já existe o setor ${b.nome}.`)
-    for (const k of ['responsavelId', 'substitutoId'] as const) {
-      const id = b[k]
-      if (id && !db.membro(ws.id, id)) throw new ErroPedido(400, 'Essa pessoa não está no time.')
-    }
-    if (b.supervisorId) doWs(db.agente(b.supervisorId), ws)
-    const novo = db.atualizaSetor(s.id, b) as Setor
-    registraMudancaDaTela(c, {
-      alvoTipo: 'setor',
-      alvoId: s.id,
-      alvoNome: s.nome,
-      acao: 'alterar',
-      antes: Object.fromEntries(Object.keys(b).map((k) => [k, s[k as keyof typeof b]])),
-      depois: { ...b },
-    })
-    if (b.supervisorId !== undefined && b.supervisorId !== s.supervisorId)
-      aplicaSupervisor(ws, novo, s.supervisorId)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'setor.alterado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Mudou ${Object.keys(b).join(', ')} do setor ${novo.nome}`,
-      dados: { setorId: s.id, antes: s },
-    })
-    avisa(ws.id, { tipo: 'setor', setor: novo })
-    return c.json(novo)
-  })
-
-  w.post('/setores/ordem', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'equipe.organizar')
-    const b = await corpo(c, z.object({ ids: z.array(z.string()).max(200) }))
-    b.ids.forEach((id, i) => {
-      const s = db.setor(id)
-      if (s?.workspaceId !== ws.id) return
-      const novo = db.atualizaSetor(id, { ordem: i })
-      if (novo) avisa(ws.id, { tipo: 'setor', setor: novo })
-    })
-    return c.json(db.setores(ws.id))
-  })
-
-  w.delete('/setores/:id', (c) => {
-    const ws = c.get('workspace')
-    const s = doWs(db.setor(c.req.param('id')), ws)
-    exige(c, 'equipe.organizar')
-    const dele = db.agentes(ws.id).filter((a) => a.setorId === s.id)
-    const membrosDele = db
-      .membros(ws.id)
-      .filter((x) => x.setores.includes(s.id))
-      .map((x) => x.id)
-    db.apagaSetor(s.id)
-    registraMudancaDaTela(c, {
-      alvoTipo: 'setor',
-      alvoId: s.id,
-      alvoNome: s.nome,
-      acao: 'apagar',
-      antes: { setor: s, agentes: dele.map((a) => a.id), membros: membrosDele },
-      depois: { apagado: true },
-    })
-    for (const a of dele) {
-      const novo = db.agente(a.id)
-      if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
-    }
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'setor.apagado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Apagou o setor ${s.nome}`,
-      dados: { setor: s, agentes: dele.map((a) => a.id) },
-    })
-    avisa(ws.id, { tipo: 'setor', setor: s, removido: true })
-    return c.json({ ok: true })
-  })
-
-  /**
-   * Mudanças em lote nos agentes (setor, responsável, cérebro, pausa). Cada agente que a pessoa
-   * não gerencia fica como está e volta na lista de recusados, com o motivo.
-   */
-  w.post('/agentes/lote', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(
-      c,
-      z.object({
-        itens: z
-          .array(
-            z.object({
-              id: z.string(),
-              setorId: z.string().nullable().optional(),
-              responsavelId: z.string().nullable().optional(),
-              respondeA: z.string().nullable().optional(),
-              provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']).optional(),
-              modelo: z.string().trim().min(1).max(120).optional(),
-              pausado: z.boolean().optional(),
-            }),
-          )
-          .min(1)
-          .max(500),
-      }),
-    )
-    const feitos: Agente[] = []
-    const recusados: { id: Id; nome: string; motivo: string }[] = []
-    const perms = permissoes(c)
-    for (const { id, ...m } of b.itens) {
-      const a = db.agente(id)
-      if (a?.workspaceId !== ws.id) continue
-      if (!gerenciaAgente(c.get('pessoa').id, a, perms)) {
-        recusados.push({ id, nome: a.nome, motivo: 'só quem cuida dele muda' })
-        continue
-      }
-      try {
-        validaOrganizacao(ws, a, m)
-        if (a.somenteLocal) validaSomenteLocal(m.provedor ?? a.provedor, a.reserva)
-      } catch (e) {
-        recusados.push({ id, nome: a.nome, motivo: (e as Error).message })
-        continue
-      }
-      const novo = db.atualizaAgente(a.id, m) as Agente
-      feitos.push(novo)
-      avisa(ws.id, { tipo: 'agente', agente: novo })
-    }
-    if (feitos.length)
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'agente.lote',
-        atorTipo: 'pessoa',
-        atorId: c.get('pessoa').id,
-        resumo: `Mudou ${feitos.length === 1 ? feitos[0]?.nome : `${feitos.length} agentes`} de uma vez`,
-        dados: {
-          agentes: feitos.map((a) => a.id),
-          campos: [...new Set(b.itens.flatMap((i) => Object.keys(i)))],
-        },
-      })
-    return c.json({ feitos, recusados })
-  })
-
-  // cargos criados pelo time
-  const esquemaCargo = z.object({
-    nome: z.string().trim().min(1).max(40),
-    cor: z.enum(CORES_BROTO).default('bleu'),
-    descricao: z.string().max(200).default(''),
-    permissoes: z.array(z.enum(TODAS_PERMISSOES as [Permissao, ...Permissao[]])).default([]),
-  })
-  const exigeDarPermissoes = (
-    c: Context<{ Variables: Vars }>,
-    novas: Permissao[],
-    antes: Permissao[] = [],
-  ) => {
-    const meus = permissoes(c)
-    const falta = novas.filter((p) => !antes.includes(p) && !meus.has(p))
-    if (falta.length) {
-      const nomes = falta.map((p) => PERMISSOES.find((x) => x.id === p)?.titulo.toLowerCase()).join(', ')
-      throw new ErroPedido(403, `Você não pode dar o que não tem: ${nomes}.`)
-    }
-  }
-
-  w.post('/cargos', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'cargos.gerenciar')
-    const b = await corpo(c, esquemaCargo)
-    if (
-      ['dono', 'admin', 'membro', 'todos'].includes(b.nome.toLowerCase()) ||
-      db.cargosTime(ws.id).some((x) => x.nome.toLowerCase() === b.nome.toLowerCase())
-    )
-      throw new ErroPedido(409, `Já existe o cargo ${b.nome}.`)
-    exigeDarPermissoes(c, b.permissoes)
-    const ct = db.criaCargoTime(ws.id, b)
-    registraMudancaDaTela(c, {
-      alvoTipo: 'cargo',
-      alvoId: ct.id,
-      alvoNome: ct.nome,
-      acao: 'criar',
-      antes: null,
-      depois: { ...b },
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cargo.criado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Criou o cargo ${ct.nome}`,
-      dados: { cargoId: ct.id },
-    })
-    avisa(ws.id, { tipo: 'cargoTime', cargo: ct })
-    return c.json(ct, 201)
-  })
-
-  w.patch('/cargos/:id', async (c) => {
-    const ws = c.get('workspace')
-    const ct = doWs(db.cargoTime(c.req.param('id')), ws)
-    exige(c, 'cargos.gerenciar')
-    const b = await corpo(c, esquemaCargo.partial())
-    if (
-      b.nome &&
-      b.nome.toLowerCase() !== ct.nome.toLowerCase() &&
-      db.cargosTime(ws.id).some((x) => x.nome.toLowerCase() === b.nome?.toLowerCase())
-    )
-      throw new ErroPedido(409, `Já existe o cargo ${b.nome}.`)
-    if (b.permissoes) exigeDarPermissoes(c, b.permissoes, ct.permissoes)
-    const novo = db.atualizaCargoTime(ct.id, b) as CargoTime
-    registraMudancaDaTela(c, {
-      alvoTipo: 'cargo',
-      alvoId: ct.id,
-      alvoNome: ct.nome,
-      acao: 'alterar',
-      antes: Object.fromEntries(Object.keys(b).map((k) => [k, ct[k as keyof typeof b]])),
-      depois: { ...b },
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cargo.alterado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Mudou o cargo ${novo.nome}`,
-      dados: { cargoId: ct.id, antes: ct },
-    })
-    avisa(ws.id, { tipo: 'cargoTime', cargo: novo })
-    return c.json(novo)
-  })
-
-  w.delete('/cargos/:id', (c) => {
-    const ws = c.get('workspace')
-    const ct = doWs(db.cargoTime(c.req.param('id')), ws)
-    exige(c, 'cargos.gerenciar')
-    const tinham = db
-      .membros(ws.id)
-      .filter((x) => x.cargos.includes(ct.id))
-      .map((x) => x.id)
-    db.apagaCargoTime(ws.id, ct.id)
-    registraMudancaDaTela(c, {
-      alvoTipo: 'cargo',
-      alvoId: ct.id,
-      alvoNome: ct.nome,
-      acao: 'apagar',
-      antes: { cargo: ct, membros: tinham },
-      depois: { apagado: true },
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cargo.apagado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Apagou o cargo ${ct.nome}`,
-      dados: { cargo: ct },
-    })
-    avisa(ws.id, { tipo: 'cargoTime', cargo: ct, removido: true })
-    avisa(ws.id, { tipo: 'membros' })
-    return c.json({ ok: true })
-  })
-
-  /** O mapa: cada canal com os agentes dele, e quem pediu ajuda a quem nas últimas 24 horas. */
-  w.get('/equipe/mapa', (c) => {
-    const ws = c.get('workspace')
-    const canais = db
-      .conversasDe(ws.id, c.get('pessoa').id)
-      .filter((x) => x.tipo === 'canal')
-      .map((x) => ({
-        id: x.id,
-        nome: x.nome,
-        agentes: db
-          .participantes(x.id)
-          .filter((p) => p.tipo === 'agente')
-          .map((p) => p.id),
-      }))
-    const ajudas = new Map<string, { de: Id; para: Id; vezes: number }>()
-    for (const e of db.eventos(ws.id, 500, { tipo: 'agente.chamou', desde: Date.now() - 86_400_000 })) {
-      const de = e.atorId
-      const para = typeof e.dados.para === 'string' ? e.dados.para : null
-      if (!de || !para) continue
-      const k = `${de}>${para}`
-      const atual = ajudas.get(k) ?? { de, para, vezes: 0 }
-      atual.vezes++
-      ajudas.set(k, atual)
-    }
-    return c.json({ canais, ajudas: [...ajudas.values()] })
-  })
-
-  /** Arrastar no mapa: põe o agente num canal (e tira de outro, se veio de lá). */
-  w.post('/equipe/mapa/mover', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(
-      c,
-      z.object({
-        agenteId: z.string(),
-        de: z.string().nullable().default(null),
-        para: z.string().nullable(),
-      }),
-    )
-    const a = doWs(db.agente(b.agenteId), ws)
-    const perms = permissoes(c)
-    if (!gerenciaAgente(c.get('pessoa').id, a, perms) && !perms.has('canais.gerenciar'))
-      throw new ErroPedido(403, `Só quem cuida de ${a.nome} muda os canais dele.`)
-    const de = b.de ? doWs(db.conversa(b.de), ws) : null
-    const para = b.para ? doWs(db.conversa(b.para), ws) : null
-    if (para) {
-      exigeNoCanal(c, para, 'chamar')
-      db.adicionaParticipante(para.id, { tipo: 'agente', id: a.id })
-    }
-    if (de && de.id !== para?.id) db.removeParticipante(de.id, { tipo: 'agente', id: a.id })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'agente.canal',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: para
-        ? de
-          ? `Levou ${a.nome} de #${de.nome} para #${para.nome}`
-          : `Colocou ${a.nome} em #${para.nome}`
-        : `Tirou ${a.nome} de #${de?.nome ?? '?'}`,
-      dados: { agenteId: a.id, de: de?.id ?? null, para: para?.id ?? null },
-    })
-    for (const x of [de, para])
-      if (x) avisa(ws.id, { tipo: 'conversa', conversa: db.conversa(x.id) as Conversa })
-    return c.json({ ok: true })
-  })
-
-  /**
-   * Uso por pessoa no período: pedidos, gasto, agentes mais usados, de quantos cuida e quantos
-   * criou, com o limite de cada um. Sem "ver gastos de todos", só a própria linha.
-   */
-  w.get('/equipe/uso', (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const dias = Number(c.req.query('dias') ?? 0)
-    const desde = dias > 0 ? Date.now() - Math.min(365, dias) * 86_400_000 : inicioDoMes()
-    const todos = permissoes(c).has('custos.ver')
-    const membros = db.membros(ws.id)
-    const agentes = db.agentes(ws.id, true)
-    const somados = somaUsoPorPessoa(db.execucoesDesde(ws.id, desde), precoDe(ws), donoDe)
-    const mesAtual = somaUsoPorPessoa(db.execucoesDesde(ws.id, inicioDoMes()), precoDe(ws), donoDe)
-    const pessoas = membros
-      .filter((m) => todos || m.id === p.id)
-      .map((m) => {
-        const u = somados.find((x) => x.pessoaId === m.id)
-        const lim = limiteDe(m, ws.ajustes.limites)
-        return {
-          pessoaId: m.id,
-          pedidos: u?.pedidos ?? 0,
-          gasto: u?.gasto ?? 0,
-          gastoMes: mesAtual.find((x) => x.pessoaId === m.id)?.gasto ?? 0,
-          agentes: u?.agentes.slice(0, 5) ?? [],
-          limite: lim.valor,
-          origem: lim.origem,
-          cuidaDe: agentes.filter((a) => !a.arquivado && a.responsavelId === m.id).map((a) => a.id),
-          criou: agentes.filter((a) => a.criadoPor === m.id).length,
-        }
-      })
-    const agora = db
-      .execucoes(ws.id, { estados: ['rodando', 'esperando', 'na_fila'], limite: 50 })
-      .filter((e) => todos || e.pessoaId === p.id)
-      .map((e) => ({
-        id: e.id,
-        agenteId: e.agenteId,
-        pessoaId: e.pessoaId,
-        titulo: e.titulo,
-        estado: e.estado,
-        conversaId: e.conversaId,
-        desde: e.criadoEm,
-      }))
-    return c.json({ desde, todos, pessoas, agora })
-  })
-
   // ---- tempo real
 
   w.get('/eventos', (c) => {
@@ -7743,6 +6857,11 @@ export function criaApp(d: Dependencias) {
     carregaChaves,
     ambiente,
     voz: { local: vozLocal, situacao: situacaoVoz },
+    telegram,
+    ganchosGestao,
+    precoDe,
+    donoDe,
+    validaOrganizacao,
     ...permissoesDoPedido,
   })
 

@@ -4,13 +4,17 @@ import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as convites } from './convites'
 import { rotas as entregas } from './entregas'
+import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
+import { rotas as memorias } from './memorias'
+import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
 import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
 import { rotas as tarefas } from './tarefas'
+import { rotas as telegram } from './telegram'
 import { rotas as uso } from './uso'
 import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
@@ -22,13 +26,17 @@ export const AREAS: Area[] = [
   cofre,
   convites,
   entregas,
+  equipe,
   erros,
+  memorias,
+  mudancas,
   notas,
   pessoas,
   preferencias,
   provedores,
   push,
   tarefas,
+  telegram,
   uso,
   voz,
   wiki,
