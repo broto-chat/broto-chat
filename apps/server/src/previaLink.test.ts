@@ -1,10 +1,10 @@
 /** ADR 0063: prévia de link nas mensagens. Sem rede: o fetch e o resolvedor são trocados. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { extraiPrevia, PreviasDeLink } from './previaLink'
@@ -95,7 +95,7 @@ describe('PreviasDeLink', () => {
 })
 
 describe('rota /previa', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-previa-'))
+  const dir = pastaTemporaria('broto-previa-')
   let app: ReturnType<typeof criaApp>
   let cookie = ''
   let ws = ''

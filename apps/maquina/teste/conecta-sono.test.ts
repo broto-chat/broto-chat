@@ -1,10 +1,9 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { conectaMaquina } from '../src/conecta'
 
-const raiz = mkdtempSync(join(tmpdir(), 'maquina-sono-'))
+const raiz = pastaTemporaria('maquina-sono-')
 afterAll(() => rmSync(raiz, { recursive: true, force: true }))
 
 /** Servidor falso que conta as conexões e, se `pong`, responde ao ping. */

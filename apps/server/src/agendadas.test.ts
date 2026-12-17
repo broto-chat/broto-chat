@@ -1,17 +1,17 @@
 /** Mensagens agendadas: agendar, cancelar, enviar no horário como a pessoa, e falhar com motivo. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import type { MensagemAgendada } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-agendadas-'))
+const dir = pastaTemporaria('broto-agendadas-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let cookie = ''

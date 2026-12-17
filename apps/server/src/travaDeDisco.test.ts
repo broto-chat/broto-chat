@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { DISCO_DESTRAVA, DISCO_TRAVA, deveTravar, passaTravado, TravaDeDisco } from './travaDeDisco'
@@ -64,7 +63,7 @@ describe('quando travar', () => {
 })
 
 describe('o servidor com o disco quase cheio', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-disco-'))
+  const dir = pastaTemporaria('broto-disco-')
   const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
   let livre = 50 * GB
   let app: ReturnType<typeof criaApp>

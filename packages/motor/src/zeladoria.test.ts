@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import { TabelaZeladoria } from '@broto/db/zeladoria'
 import { type Agente, decisaoDaResposta, OPCOES_ZELADORIA, type Tarefa } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { type Contexto, disponiveis, FERRAMENTAS, pastaDoAgente } from './ferramentas'
 import {
   type CopiaNaPasta,
@@ -419,7 +419,7 @@ describe('decidir_zeladoria', () => {
     })
     x.tab.muda(a.id, { estado: 'perguntado', pergunta: 'A tarefa #1 parou. O que faço com ela?' })
     const execucao = x.db.criaExecucao({ workspaceId: x.w.id, agenteId: zeca.id, pedido: 'zeladoria' })
-    const pasta = mkdtempSync(join(tmpdir(), 'broto-zeladoria-'))
+    const pasta = pastaTemporaria('broto-zeladoria-')
     const ctx = (agente: Agente) =>
       ({
         db: x.db,
@@ -513,7 +513,7 @@ describe('roteiro na pasta de verdade', () => {
   }
 
   test('lista, remove a cópia limpa e guarda a suja num commit do ramo', async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'broto-zeladoria-git-'))
+    const dataDir = pastaTemporaria('broto-zeladoria-git-')
     try {
       const db = new Banco()
       const rita = db.criaPessoa('r@a.com', 'Rita', 'x')

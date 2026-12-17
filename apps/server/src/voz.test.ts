@@ -1,12 +1,13 @@
 /** ADR 0077: mensagens de voz. Sem rede: o motor de transcrição é falso. */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import type { ContaIa, SituacaoVoz } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { escolheMotorDeVoz, motorDeVoz, transcreve } from './voz'
@@ -133,7 +134,7 @@ describe('o motor escolhido em Ajustes', () => {
   })
 })
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-voz-'))
+const dir = pastaTemporaria('broto-voz-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let cookie = ''

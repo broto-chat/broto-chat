@@ -1,10 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { GerenteDeProcessos, portasDaSaida } from './processos'
+import { pastaTemporaria } from './temporaria'
 
-const pasta = mkdtempSync(join(tmpdir(), 'broto-proc-'))
+const pasta = pastaTemporaria('broto-proc-')
 afterAll(() => rmSync(pasta, { recursive: true, force: true }))
 const espera = async (f: () => boolean, ms = 5000) => {
   for (let t = 0; t < ms && !f(); t += 50) await Bun.sleep(50)

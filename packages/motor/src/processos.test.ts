@@ -1,9 +1,10 @@
 /** ADR 0080: processos em segundo plano e a vigia que acorda o agente quando eles terminam. Sem rede. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { descreveProcesso, FERRAMENTAS, pastaDoAgente } from './ferramentas'
 import { Motor } from './motor'
 
@@ -18,7 +19,7 @@ afterEach(async () => {
 })
 
 function cena(cofre?: () => Promise<string | null>) {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-processos-'))
+  const dir = pastaTemporaria('broto-processos-')
   pastas.push(dir)
   const db = new Banco(join(dir, 'broto.db'))
   const motor = new Motor({

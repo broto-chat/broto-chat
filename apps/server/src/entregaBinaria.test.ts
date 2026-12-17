@@ -1,15 +1,16 @@
 /** Arquivo binário entregue por um agente: baixa com o tipo e o nome certos, nunca como texto. */
+
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { pastaDoAgente } from '@broto/motor'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-entrega-binaria-'))
+const dir = pastaTemporaria('broto-entrega-binaria-')
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>

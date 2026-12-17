@@ -1,16 +1,16 @@
 /** Agente "somente local" (#267): nunca nuvem, nem como cérebro nem como reserva. Sem rede. */
+
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-somente-local-'))
+const dir = pastaTemporaria('broto-somente-local-')
 const cfg = config({
   DATA_DIR: dir,
   OLLAMA_URL: 'http://127.0.0.1:1',

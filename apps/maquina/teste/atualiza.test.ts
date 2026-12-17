@@ -1,12 +1,12 @@
 import { afterAll, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { VERSAO_PROTOCOLO } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { atualizaPrograma, confirmaInicio, destinoSeguro, restauraSeTravou } from '../src/atualiza'
 
-const dir = mkdtempSync(join(tmpdir(), 'maquina-atualiza-'))
+const dir = pastaTemporaria('maquina-atualiza-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const sha = (t: string) => createHash('sha256').update(t).digest('hex')
 

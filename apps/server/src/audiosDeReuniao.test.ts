@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { apagaAudios, guardaAudio, leAudio } from './audiosDeReuniao'
 
 test('guarda, lê e apaga o áudio de uma reunião; id que sairia da pasta é recusado', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-audios-'))
+  const dir = pastaTemporaria('broto-audios-')
   try {
     guardaAudio(dir, 'r1', 'a1', new Uint8Array([1, 2, 3]))
     expect([...(leAudio(dir, 'r1', 'a1') ?? [])]).toEqual([1, 2, 3])

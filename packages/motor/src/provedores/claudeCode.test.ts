@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { claudeCode } from './claudeCode'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-cc-'))
+const dir = pastaTemporaria('broto-cc-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 /** Um "claude" de mentira: grava os argumentos e o ambiente que recebeu e responde em JSON. */

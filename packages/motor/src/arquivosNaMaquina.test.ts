@@ -1,8 +1,9 @@
 /** ADR 0083: as ferramentas de arquivo trabalham na máquina do agente, onde rodam os comandos. Sem rede. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { FERRAMENTAS } from './ferramentas'
 import { ligaCompartilhada } from './motor'
 
@@ -13,7 +14,7 @@ afterEach(() => {
 
 /** Uma máquina de mentira: um mapa de arquivos e as ordens que recebeu. */
 function cena(ligada = true) {
-  const pasta = mkdtempSync(join(tmpdir(), 'broto-am-'))
+  const pasta = pastaTemporaria('broto-am-')
   pastas.push(pasta)
   const naMaquina = new Map<string, Buffer>([['projeto/README.md', Buffer.from('# Projeto')]])
   const ordens: Record<string, unknown>[] = []
@@ -98,7 +99,7 @@ describe('ferramentas de arquivo com máquina', () => {
 })
 
 test('pasta compartilhada no servidor: o mesmo lugar para os agentes do time', () => {
-  const r = mkdtempSync(join(tmpdir(), 'broto-comp-'))
+  const r = pastaTemporaria('broto-comp-')
   pastas.push(r)
   const comum = join(r, 'compartilhadas', 'w1')
   const a = join(r, 'agentes', 'a1')

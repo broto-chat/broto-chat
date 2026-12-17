@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { patchId } from './patchId'
 
-const pasta = realpathSync(mkdtempSync(join(tmpdir(), 'broto-patch-')))
+const pasta = realpathSync(pastaTemporaria('broto-patch-'))
 process.on('exit', () => rmSync(pasta, { recursive: true, force: true }))
 const env = { PATH: process.env.PATH ?? '', HOME: pasta, GIT_CONFIG_NOSYSTEM: '1' }
 

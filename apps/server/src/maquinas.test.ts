@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { conectaMaquina } from '../../maquina/src/conecta'
 import { filtroSomenteVer, recursos } from '../../maquina/src/tela'
 import { criaApp } from './app'
 import { hashSenha } from './auth'
 import { criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-maq-'))
+const dir = pastaTemporaria('broto-maq-')
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>
 let srv: ReturnType<typeof Bun.serve>

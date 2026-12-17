@@ -1,9 +1,8 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { cadastroAberto, config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
@@ -15,7 +14,7 @@ afterAll(() => {
 })
 
 const sobe = async (env: Record<string, string>) => {
-  const dir = mkdtempSync(join(tmpdir(), 'broto-cadastro-'))
+  const dir = pastaTemporaria('broto-cadastro-')
   dirs.push(dir)
   const a = criaApp({
     config: config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', ...env }),

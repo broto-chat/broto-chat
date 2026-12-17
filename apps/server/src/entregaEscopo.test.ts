@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import { pastaDoAgente } from '@broto/motor'
 import type { Aviso } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { avisoVisivel, entregaVisivel, type VisaoDoAviso } from './avisoVisivel'
 import { criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-entrega-escopo-'))
+const dir = pastaTemporaria('broto-entrega-escopo-')
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', PUBLIC_URL: 'http://broto.test' })
 let app: ReturnType<typeof criaApp>
 const banco = new Banco()

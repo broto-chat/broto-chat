@@ -1,15 +1,15 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { appsDoMac, resultadoDaNotarizacao } from './notarizaMac'
 
-const raiz = mkdtempSync(join(tmpdir(), 'notariza-mac-'))
+const raiz = pastaTemporaria('notariza-mac-')
 afterAll(() => rmSync(raiz, { recursive: true, force: true }))
 
 /** Um build com os apps e zips pedidos, como o empacota.ts deixa. */
 function build(apps: string[], zips: string[]) {
-  const b = mkdtempSync(join(raiz, 'build-'))
+  const b = pastaTemporaria('build-')
   for (const arch of apps)
     mkdirSync(join(b, 'pacote', `broto.chat-darwin-${arch}`, 'broto.chat.app'), { recursive: true })
   mkdirSync(join(b, 'pacote', 'broto.chat-win32-x64'), { recursive: true })

@@ -2,17 +2,17 @@
  * Trazer e levar o time (ADR 0099): prévia sem gravar, importar, importar de novo sem duplicar,
  * nada do que já existia é mudado, e o time exportado volta igual em outro workspace.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
 import type { ItemDoPlano, PacoteDeTime } from '@broto/tipos'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-time-'))
+const dir = pastaTemporaria('broto-time-')
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
 let app: ReturnType<typeof criaApp>
 const banco = new Banco()

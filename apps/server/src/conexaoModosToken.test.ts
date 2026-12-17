@@ -2,16 +2,16 @@
  * Jira e Confluence por token (ADR 0055): token de API pessoal vira `Basic base64(email:token)`,
  * chave de conta de serviço vai como Bearer, e nada disso vale para um app que não aceita.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { type Cifra, criaCifra } from './cifra'
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-modos-token-'))
+const dir = pastaTemporaria('broto-modos-token-')
 const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
 const banco = new Banco()
 let app: ReturnType<typeof criaApp>

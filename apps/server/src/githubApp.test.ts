@@ -2,13 +2,13 @@
  * GitHub App do servidor (#435, ADR 0037): manifest, callback, instalação, token de instalação,
  * webhook assinado, co-author e segredo fora de log e resposta. GitHub mockado, sem rede.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHmac, createPublicKey, createVerify, generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import {
@@ -25,7 +25,7 @@ import {
 
 setDefaultTimeout(30_000)
 
-const dir = mkdtempSync(join(tmpdir(), 'broto-github-app-'))
+const dir = pastaTemporaria('broto-github-app-')
 const PUBLICA = 'https://broto.exemplo.com.br'
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,

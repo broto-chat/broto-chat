@@ -1,10 +1,8 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { pastaTemporaria } from '../../../packages/tipos/src/temporaria'
 import { diagnostico } from './doctor'
 
-const pasta = () => mkdtempSync(join(tmpdir(), 'broto-doctor-'))
+const pasta = () => pastaTemporaria('broto-doctor-')
 const falso = (rotas: Record<string, () => Response>) =>
   (async (url: string) => {
     const f = rotas[new URL(url).pathname]

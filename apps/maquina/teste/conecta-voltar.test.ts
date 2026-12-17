@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { conectaMaquina } from '../src/conecta'
 
-const raiz = mkdtempSync(join(tmpdir(), 'maquina-voltar-'))
+const raiz = pastaTemporaria('maquina-voltar-')
 afterAll(() => rmSync(raiz, { recursive: true, force: true }))
 
 type Resp = { ok: boolean; erro?: string; dados?: any }

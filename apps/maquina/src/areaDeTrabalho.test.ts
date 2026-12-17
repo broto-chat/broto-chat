@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { atalho, PACOTES_AREA, PACOTES_TELA, paginaInicial, preparaVisual } from './areaDeTrabalho'
 
 const pastas: string[] = []
@@ -10,7 +10,7 @@ afterEach(() => {
 })
 
 const home = () => {
-  const p = mkdtempSync(join(tmpdir(), 'broto-area-'))
+  const p = pastaTemporaria('broto-area-')
   pastas.push(p)
   return p
 }
