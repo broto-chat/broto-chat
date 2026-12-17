@@ -29,7 +29,7 @@ beforeAll(async () => {
   app = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)) })
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -485,7 +485,7 @@ describe('runtimes locais (#254)', () => {
       modelo: 'x',
     })
     expect(fora.status).toBe(400)
-    a.motor.encerra()
+    a.encerra()
     rmSync(dir2, { recursive: true, force: true })
   })
 })

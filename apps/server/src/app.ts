@@ -220,6 +220,7 @@ import {
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import { criaRelogios, encerraTudo } from './relogios'
 import {
   corrigeNome,
   cruzam,
@@ -551,6 +552,7 @@ function validaModeloReserva(
 export function criaApp(d: Dependencias) {
   const { config: cfg, db, cifra } = d
   const central = new Central()
+  const relogios = criaRelogios()
   registraVersao(db, VERSAO)
   const chaves = new Map<string, string>()
   const loginsClaude =
@@ -1087,7 +1089,7 @@ export function criaApp(d: Dependencias) {
     },
   })
   travaDeDisco.confere()
-  setInterval(() => travaDeDisco.confere(), 30_000).unref()
+  relogios.aCada(() => travaDeDisco.confere(), 30_000)
   // travado, o que grava é recusado (507) antes de chegar ao banco; ler, entrar, sair e apagar passam
   app.use('/api/*', async (c, next) => {
     if (!travaDeDisco.travado || passaTravado(c.req.method, c.req.path)) return next()
@@ -1825,8 +1827,8 @@ export function criaApp(d: Dependencias) {
     atualizador.limpaPedidoVelho()
     const tique = () =>
       void atualizador.tique().catch((e) => log.warn('atualização', { erro: (e as Error).message }))
-    setTimeout(tique, 2 * 60_000).unref()
-    setInterval(tique, 15 * 60_000).unref()
+    relogios.depois(tique, 2 * 60_000)
+    relogios.aCada(tique, 15 * 60_000)
   }
   const exigeDonoDoServidor = (c: Context) => {
     const p = pessoaDoPedido(c, db)
@@ -3740,8 +3742,7 @@ export function criaApp(d: Dependencias) {
     }
   }
   conferePrazosDeEnquete()
-  const relogioEnquetes = setInterval(conferePrazosDeEnquete, 60_000)
-  relogioEnquetes.unref?.()
+  relogios.aCada(conferePrazosDeEnquete, 60_000)
 
   w.post('/mensagens/:id/reacao', async (c) => {
     const p = c.get('pessoa')
@@ -4331,11 +4332,11 @@ export function criaApp(d: Dependencias) {
       }
     }
   }
-  setInterval(
+  relogios.aCada(
     () =>
       void avisaReunioesComecando().catch((e) => log.warn('aviso de reunião falhou', { erro: String(e) })),
     30_000,
-  ).unref()
+  )
 
   w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
 
@@ -4684,10 +4685,10 @@ export function criaApp(d: Dependencias) {
       await transcreveAudio(r, a)
     }
   }
-  setInterval(
+  relogios.aCada(
     () => void tentaPendentes().catch((e) => log.warn('trechos pendentes falharam', { erro: String(e) })),
     60_000,
-  ).unref()
+  )
 
   // o servidor caiu no meio de um resumo: termina agora
   for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
@@ -4699,13 +4700,13 @@ export function criaApp(d: Dependencias) {
       db.esqueceAudiosDaReuniao(id)
     }
   }
-  setInterval(() => {
+  relogios.aCada(() => {
     try {
       esqueceAudiosAntigos()
     } catch (e) {
       log.warn('limpeza do áudio das reuniões falhou', { erro: String(e) })
     }
-  }, 6 * 3_600_000).unref()
+  }, 6 * 3_600_000)
 
   // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros). O áudio é
   // guardado antes; se o motor de voz falhar agora, o trecho fica pendente e vira texto depois.
@@ -5201,7 +5202,7 @@ export function criaApp(d: Dependencias) {
       }
     }
   }
-  setInterval(() => void enviaAgendadas(), 20_000).unref()
+  relogios.aCada(() => void enviaAgendadas(), 20_000)
 
   // ---- execuções e aprovações
 
@@ -5380,7 +5381,7 @@ export function criaApp(d: Dependencias) {
       })
     }
   }
-  setInterval(() => void reverificaDominiosSso(), 6 * 60 * 60_000).unref()
+  relogios.aCada(() => void reverificaDominiosSso(), 6 * 60 * 60_000)
 
   w.get('/sso/dominios', (c) => {
     exige(c, 'workspace.ajustes')
@@ -6713,10 +6714,8 @@ export function criaApp(d: Dependencias) {
       })
     }
   }
-  // a credencial de uma conta removida não pode esperar alguém abrir a lista: o servidor limpa sozinho
-  setInterval(purgaContas, 60_000).unref()
-  // gravação vencida (24 horas, ADR 0031) some do disco mesmo que ninguém a leia
-  setInterval(() => db.expiraGravacoes(), 60_000).unref()
+  relogios.aCada(purgaContas, 60_000)
+  relogios.aCada(() => db.expiraGravacoes(), 60_000)
   /** só mostra os 4 últimos caracteres quando a chave é longa o bastante para não vazar demais */
   const ultimos4De = (credencial?: string) =>
     credencial && credencial.length >= 12 ? credencial.slice(-4) : ''
@@ -8327,9 +8326,9 @@ export function criaApp(d: Dependencias) {
     token: (ws) => apps.tokenGithubDoTime(ws),
     entrega: entregaGithub,
   })
-  setInterval(() => {
+  relogios.aCada(() => {
     if (!travaDeDisco.travado) void vigiaGithub.passo()
-  }, 15_000).unref()
+  }, 15_000)
   /** O motivo, em uma frase curta, de a rotina do GitHub não disparar ou de pedir cuidado. */
   const avisoRotinaGithub = (r: Rotina, repo: string): string => {
     if (!agenteLeGithub(r)) return 'o agente não tem acesso ao GitHub'
@@ -8487,6 +8486,7 @@ export function criaApp(d: Dependencias) {
 
   return {
     app,
+    encerra: () => encerraTudo(relogios, [motor, telegram, maquinas, apps]),
     motor,
     travaDeDisco,
     central,

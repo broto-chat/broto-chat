@@ -32,7 +32,7 @@ describe('laço do projeto', () => {
     ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
   })
   afterAll(() => {
-    app.motor.encerra()
+    app.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
   const pede = (repo: string) =>

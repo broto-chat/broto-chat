@@ -56,7 +56,7 @@ const ligados: Servidor[] = []
 afterAll(async () => {
   for (const s of ligados) {
     await s.app.apps.encerra()
-    s.app.motor.encerra()
+    s.app.encerra()
   }
   for (const p of pastas) rmSync(p, { recursive: true, force: true })
 })

@@ -157,7 +157,7 @@ describe('rota /servidor/saude', () => {
     const token = ((await cv.json()) as { link: string }).link.split('/convite/')[1]
     const membro = await s.cadastra('m@x.com', token)
     expect((await s.pede(`/api/w/${dona.ws}/servidor/saude`, { cookie: membro.cookie })).status).toBe(403)
-    s.motor.encerra()
+    s.encerra()
   }, 30_000)
 
   test('problema (HTTP público) cai na caixa de entrada da dona e o health traz a máquina', async () => {
@@ -171,6 +171,6 @@ describe('rota /servidor/saude', () => {
     expect(item?.alvo).toEqual({ tela: 'servidor' })
     const h = (await (await s.pede('/api/health')).json()) as { maquina: { so: string } }
     expect(typeof h.maquina.so).toBe('string')
-    s.motor.encerra()
+    s.encerra()
   }, 30_000)
 })

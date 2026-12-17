@@ -68,7 +68,7 @@ beforeAll(async () => {
 afterAll(() => {
   maquina?.para()
   app.maquinas.encerra()
-  app.motor.encerra()
+  app.encerra()
   srv.stop(true)
   rmSync(dir, { recursive: true, force: true })
 })

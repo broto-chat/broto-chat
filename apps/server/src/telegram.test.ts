@@ -70,7 +70,7 @@ beforeAll(async () => {
 })
 afterAll(() => {
   criado.telegram.encerra()
-  criado.motor.encerra()
+  criado.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

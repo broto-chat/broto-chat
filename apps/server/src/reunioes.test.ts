@@ -143,7 +143,7 @@ beforeAll(async () => {
   banco.adicionaMembro(ws, idBeto, 'membro')
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

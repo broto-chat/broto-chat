@@ -5,12 +5,12 @@ import { criaApp } from './app'
 import { criaCifra } from './cifra'
 import { notasDaVersao } from './notasVersao'
 
-const { app, motor } = criaApp({
+const { app, encerra } = criaApp({
   config: config({ DATA_DIR: '/tmp/broto-notas', OLLAMA_URL: 'http://127.0.0.1:1', CADASTRO_ABERTO: 'true' }),
   db: new Banco(),
   cifra: await criaCifra('n'.repeat(32)),
 })
-afterAll(() => motor.encerra())
+afterAll(() => encerra())
 
 const pede = (caminho: string, cookie = '', metodo = 'GET', corpo?: unknown) =>
   app.request(caminho, {

@@ -176,7 +176,7 @@ describe('contas Claude por login', () => {
     ).dados.workspaces[0].id
   })
   afterAll(() => {
-    app.motor.encerra()
+    app.encerra()
     rmSync(dir, { recursive: true, force: true })
   })
 

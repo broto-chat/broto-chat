@@ -26,7 +26,7 @@ beforeAll(async () => {
 })
 afterAll(() => {
   setSystemTime()
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 

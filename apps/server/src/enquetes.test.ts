@@ -46,7 +46,7 @@ beforeAll(async () => {
   ws = ((await r.json()) as { workspaces: { id: string }[] }).workspaces[0]?.id ?? ''
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -106,7 +106,7 @@ test('enquete vencida fecha na subida do servidor', async () => {
   const outro = criaApp({ config: cfg, db: banco, cifra: await criaCifra('s'.repeat(32)) })
   const e = banco.mensagem(m.id)?.partes[0]
   expect(e?.tipo === 'enquete' && e.fechada).toBe(true)
-  outro.motor.encerra()
+  outro.encerra()
 })
 
 test('contaEnquete', () => {

@@ -42,7 +42,7 @@ beforeAll(async () => {
   await entra('bia@exp.test')
 })
 afterAll(() => {
-  app.motor.encerra()
+  app.encerra()
   rmSync(dir, { recursive: true, force: true })
 })
 
