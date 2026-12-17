@@ -80,6 +80,7 @@ import {
 } from './contratoProjeto'
 import { buscaSegura, conferirDestino, type OpcoesRede, resolverDoSistema } from './destinoSeguro'
 import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
+import { FERRAMENTAS_ZELADORIA } from './ferramentasZeladoria'
 import { comDiscoConferido, comPipefail, ehPesado, freio, stashBarrado } from './freio'
 import type { GanchosGestao } from './gestao'
 import type { DefinicaoFerramenta } from './historico'
@@ -3915,8 +3916,7 @@ FERRAMENTAS.push({
   },
 })
 
-// as do braço direito (gestão do time) ficam num arquivo à parte
-FERRAMENTAS.push(...FERRAMENTAS_GESTAO)
+FERRAMENTAS.push(...FERRAMENTAS_GESTAO, ...FERRAMENTAS_ZELADORIA)
 
 /**
  * Ferramenta que pede uma ação de uma pessoa (assumir a tela, entrar numa conta): o pedido não

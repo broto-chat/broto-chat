@@ -72,3 +72,5 @@ export {
   testaCapacidade,
 } from './runtimesLocais'
 export { hashDoGancho, novoGancho } from './vigias'
+export { aplicaDecisao, type ResumoZeladoria, Zeladoria } from './zeladoriaMotor'
+export { rodaNaPastaDoAgente } from './zeladoriaPasta'
