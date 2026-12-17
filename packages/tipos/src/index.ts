@@ -19,6 +19,7 @@ import {
 } from './equipe'
 import type { Mudanca, Proposta } from './gestao'
 import type { Id } from './id'
+import type { Esforco, PrecosDoWorkspace, Provedor } from './provedores'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
 import type { MotorVoz } from './voz'
@@ -116,7 +117,7 @@ export interface AjustesWorkspace {
   /** teto de gasto do mês em US$; ao passar, os agentes param e avisam; null: sem teto */
   tetoMensal: number | null
   /** preço por milhão de tokens dos modelos que o broto.chat não conhece (US$) */
-  precos: Record<string, { entrada: number; saida: number }>
+  precos: PrecosDoWorkspace
   /** o que todo membro pode (o cargo base "Todos") */
   permissoesTodos: Permissao[]
   /** quanto cada pessoa pode gastar por mês */
@@ -219,23 +220,6 @@ export const ESTADO_BROTO: Record<EstadoAgente, string> = {
   falhou: 'falhou',
   dormindo: 'dormindo',
 }
-
-export type Provedor = 'demo' | 'anthropic' | 'openai' | 'ollama' | 'claude-code'
-
-export const PROVEDORES: { id: Provedor; nome: string; local: boolean; modelos: string[] }[] = [
-  { id: 'ollama', nome: 'Ollama (local)', local: true, modelos: ['llama3.2', 'qwen2.5', 'mistral'] },
-  { id: 'claude-code', nome: 'Claude Code (local)', local: true, modelos: ['padrão'] },
-  {
-    id: 'anthropic',
-    nome: 'Anthropic',
-    local: false,
-    modelos: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
-  },
-  { id: 'openai', nome: 'OpenAI ou compatível', local: false, modelos: ['gpt-5', 'gpt-5-mini'] },
-  { id: 'demo', nome: 'Demonstração (sem IA)', local: true, modelos: ['demo'] },
-]
-
-export type Esforco = 'baixo' | 'medio' | 'alto'
 
 /** Nível de acesso a uma ferramenta, igual para todas: sem acesso, ler, ler e escrever. */
 export type Acesso = 'nenhum' | 'ler' | 'escrever'
@@ -1127,59 +1111,6 @@ export type Aviso =
   /** o escopo de um agente nesta conversa mudou (a tela relê; o aviso não leva o escopo) */
   | { tipo: 'escopo'; conversaId: Id; agenteId: Id }
 
-/**
- * Preço de tabela por milhão de tokens (entrada, saída), em dólares, da página de preços da
- * Anthropic em dez/2026 (e da OpenAI, nos modelos dela). Haiku usa a faixa de até 100 mil tokens. Modelos locais custam zero;
- * modelos sem preço aqui aparecem só em tokens.
- */
-export const PRECOS: Record<string, [number, number]> = {
-  'claude-opus-5-5': [4, 20],
-  'claude-sonnet-5-5': [2, 10],
-  'claude-haiku-5-5': [0.1, 0.5],
-  // OpenAI, página de preços de dez/2026
-  'gpt-5': [1.25, 10],
-  'gpt-5-mini': [0.25, 2],
-}
-
-/** Versão da tabela `PRECOS`: muda junto com ela, para um número de custo dizer de que preço veio. */
-export const VERSAO_PRECOS = '2026-12b'
-
-/** Custo em dólares, ou null quando o modelo não tem preço conhecido. */
-export function custo(
-  provedor: Provedor,
-  modelo: string,
-  entrada: number,
-  saida: number,
-  precos?: AjustesWorkspace['precos'],
-): number | null {
-  if (provedor === 'ollama' || provedor === 'demo') return 0
-  const proprio = precos?.[modelo]
-  if (proprio) return (entrada * proprio.entrada + saida * proprio.saida) / 1_000_000
-  const p = PRECOS[modelo]
-  return p ? (entrada * p[0] + saida * p[1]) / 1_000_000 : null
-}
-
-/**
- * Custo para conferir limite: sem preço conhecido, estima pelo modelo mais caro da tabela
- * (melhor barrar cedo do que deixar o limite valer zero).
- */
-export function custoParaLimite(
-  provedor: Provedor,
-  modelo: string,
-  entrada: number,
-  saida: number,
-  precos?: AjustesWorkspace['precos'],
-): number {
-  const c = custo(provedor, modelo, entrada, saida, precos)
-  if (c !== null) return c
-  const maisCaro = Object.values(PRECOS).reduce((m, p) => (p[0] + p[1] > m[0] + m[1] ? p : m))
-  return (entrada * maisCaro[0] + saida * maisCaro[1]) / 1_000_000
-}
-
-/** Os modelos que o broto.chat sabe quanto custam (para pedir o preço só dos outros). */
-export const temPreco = (provedor: Provedor, modelo: string) =>
-  provedor === 'ollama' || provedor === 'demo' || modelo in PRECOS
-
 /** Grupos de ferramentas e o acesso padrão de um agente novo. */
 export const GRUPOS_FERRAMENTAS: { id: string; nome: string; descricao: string; padrao: Acesso }[] = [
   {
@@ -1331,6 +1262,7 @@ export * from './maquina'
 export * from './notch'
 export * from './operacao'
 export * from './papeis'
+export * from './provedores'
 export * from './reuniao'
 export * from './rotinaGithub'
 export * from './segredo'

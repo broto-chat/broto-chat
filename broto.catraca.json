@@ -540,7 +540,7 @@
     "packages/tipos/src/gravacao.ts": 11,
     "packages/tipos/src/horario.ts": 6,
     "packages/tipos/src/icone.ts": 9,
-    "packages/tipos/src/index.ts": 223,
+    "packages/tipos/src/index.ts": 217,
     "packages/tipos/src/instalarServidor.ts": 6,
     "packages/tipos/src/lacoProjeto.ts": 8,
     "packages/tipos/src/leituraDeApp.ts": 3,
@@ -607,6 +607,6 @@
     "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974,
     "packages/motor/src/motor.ts": 3615,
-    "packages/tipos/src/index.ts": 1384
+    "packages/tipos/src/index.ts": 1316
   }
 }

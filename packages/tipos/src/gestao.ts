@@ -16,7 +16,8 @@ import { CORES_BROTO } from './aparencia'
 import type { ModoAutonomia, PoliticaAutonomia } from './autonomia'
 import { type Permissao, TODAS_PERMISSOES } from './equipe'
 import type { Id } from './id'
-import type { Agente, Provedor } from './index'
+import type { Agente } from './index'
+import type { Provedor } from './provedores'
 import type { Escopo } from './visibilidade'
 
 export type AlvoMudanca =
