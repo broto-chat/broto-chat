@@ -131,7 +131,8 @@ export function TimeSecao() {
   const leLink = () =>
     carrega(async () => {
       const r = await api.claudeCodeDoGithub(ws, link)
-      return { json: r.pacote, nome: r.pacote.origem.ref }
+      const nome = r.pacote.origem.ref
+      return { json: r.pacote, nome: r.comAppDoGithub ? `${nome} (lido com o app do GitHub do time)` : nome }
     })
 
   const solta = (e: DragEvent) => {
@@ -286,7 +287,7 @@ export function TimeSecao() {
           <h3>Trazer do Claude Code</h3>
           <p className="discreto">
             Subagentes viram agentes; skills, comandos de barra e o CLAUDE.md viram habilidades e memória do
-            time. O resto do projeto não é lido.
+            time. O resto do projeto não é lido. Repositório privado entra pelo app do GitHub ligado ao time.
           </p>
           <form
             className="linha"

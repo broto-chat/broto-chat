@@ -224,7 +224,7 @@
     "apps/mobile/src/ui/rotulos.ts": 1,
     "apps/mobile/src/ui/tema.ts": 1,
     "apps/server/src/agendaGoogle.ts": 16,
-    "apps/server/src/app.ts": 354,
+    "apps/server/src/app.ts": 353,
     "apps/server/src/atualizacao.ts": 14,
     "apps/server/src/audiosDeReuniao.ts": 2,
     "apps/server/src/auditoria-exporta.ts": 4,
@@ -426,7 +426,7 @@
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1166,
     "apps/server/src/app.ts": 6577,
-    "apps/web/src/cliente/api.ts": 1027,
+    "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/demo/servidor.ts": 6108,
     "apps/web/src/funcoes/ajustes/Ajustes.tsx": 958,
