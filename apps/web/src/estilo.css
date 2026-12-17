@@ -7151,3 +7151,51 @@ a.meta-chip:hover {
     bottom: 76px;
   }
 }
+
+/* apps: o aviso de ferramentas que mudaram e o interruptor de leitura de cada uma */
+.aviso-linha {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--raio-controle);
+  font-size: 13px;
+}
+.aviso-linha.atencao {
+  background: color-mix(in srgb, var(--atencao) 14%, transparent);
+  color: var(--texto);
+}
+.marca-leitura {
+  display: inline-flex;
+  margin-left: 6px;
+}
+
+/* servidor: o que ocupa o disco */
+.ocupacao-servidor {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ocupacao-servidor li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* sem permissão: o valor aparece, mas o controle não convida a clicar */
+.segmentado:disabled button,
+.interruptor:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* configurações: a seção que o cargo não abre */
+.vazio-ajustes {
+  padding: 40px 0;
+  max-width: 420px;
+}
+.vazio-ajustes h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}

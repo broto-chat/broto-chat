@@ -108,14 +108,17 @@ export function Segmentado<T extends string>({
   opcoes,
   muda,
   rotulo,
+  desligado,
 }: {
   valor: T
   opcoes: { valor: T; texto: string }[]
   muda: (v: T) => void
   rotulo: string
+  /** sem permissão para mudar: mostra o valor, mas não deixa clicar */
+  desligado?: boolean
 }) {
   return (
-    <fieldset aria-label={rotulo} className="segmentado">
+    <fieldset aria-label={rotulo} className="segmentado" disabled={desligado}>
       {opcoes.map((o) => (
         <button
           key={o.valor}
@@ -135,14 +138,18 @@ export function Interruptor({
   ligado,
   muda,
   rotulo,
+  desligado,
 }: {
   ligado: boolean
   muda: (v: boolean) => void
   rotulo: string
+  /** sem permissão para mudar */
+  desligado?: boolean
 }) {
   return (
     <button
       type="button"
+      disabled={desligado}
       aria-pressed={ligado}
       aria-label={rotulo}
       className={`interruptor ${ligado ? 'ligado' : ''}`}

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { resolveTxt } from 'node:dns/promises'
+import { mkdirSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { totalmem } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -189,6 +190,7 @@ import {
   type VisaoDoAviso,
 } from './avisoVisivel'
 import type { Cifra } from './cifra'
+import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
 import {
   ipPrivadoLiberado,
@@ -1804,6 +1806,24 @@ export function criaApp(d: Dependencias) {
     exigeDonoDoServidor(c)
     const b = await corpo(c, z.object({ automatica: z.boolean() }))
     return c.json(atualizador.mudaAutomatica(b.automatica))
+  })
+  // a cópia e o disco do servidor (a saúde aponta para cá): só quem é dono dele
+  app.post('/api/servidor/copia', (c) => {
+    exigeDonoDoServidor(c)
+    const pasta = pastaDasCopias(cfg.DATA_DIR)
+    mkdirSync(pasta, { recursive: true, mode: 0o700 })
+    const destino = join(pasta, nomeDaCopia())
+    db.copia(destino)
+    registraCopia(db, destino)
+    return c.json({ destino })
+  })
+  app.get('/api/servidor/disco', (c) => {
+    exigeDonoDoServidor(c)
+    return c.json({ ...ocupacao(cfg.DATA_DIR), disco: lerDisco(cfg.DATA_DIR) })
+  })
+  app.post('/api/servidor/disco/copias-antigas', (c) => {
+    exigeDonoDoServidor(c)
+    return c.json(apagaCopiasAntigas(pastaDasCopias(cfg.DATA_DIR), 2))
   })
   app.post('/api/servidor/atualizacao/aplicar', (c) => {
     const p = exigeDonoDoServidor(c)
@@ -7362,10 +7382,12 @@ export function criaApp(d: Dependencias) {
     })
     await guardaCredenciais(conexao, b)
     if (b.cabecalhos?.length) conexao = await guardaCabecalhos(conexao, b.cabecalhos)
-    // quem pode usar: os agentes escolhidos (ou todos), com leitura e escrita; escrita pede ok
+    // quem pode usar: os agentes escolhidos (ou todos). Começa seguro: o principal lê e escreve
+    // (escrever pede ok), os outros só leem; quem cuida dos apps abre mais em "Quem usa"
     for (const a of db.agentes(ws.id)) {
       if (b.agentes && !b.agentes.includes(a.id)) continue
-      const novo = db.atualizaAgente(a.id, { acessos: { ...a.acessos, [chaveApp(conexao.id)]: 'escrever' } })
+      const nivel = a.id === ws.ajustes.principalId ? 'escrever' : 'ler'
+      const novo = db.atualizaAgente(a.id, { acessos: { ...a.acessos, [chaveApp(conexao.id)]: nivel } })
       if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
     }
     db.registra({

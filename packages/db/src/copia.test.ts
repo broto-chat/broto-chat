@@ -36,3 +36,21 @@ test('copiaDe falha sem a origem e não cria banco vazio', () => {
   expect(existsSync(origem)).toBe(false)
   expect(existsSync(join(pasta, 'copia.db'))).toBe(false)
 })
+
+test('a cópia da noite fica registrada no estado do servidor, sem migrar o banco', () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'broto-copiade-'))
+  const arquivo = join(pasta, 'broto.db')
+  const b = new Banco(arquivo)
+  const versao = (b as unknown as { sql: Database }).sql.query('PRAGMA user_version').get()
+  b.fecha()
+  expect(Banco.defineEstadoNoArquivo(arquivo, 'copia', { em: 123, destino: '/copias/a.db' }, 123)).toBe(true)
+  const depois = new Banco(arquivo)
+  expect(depois.estadoServidor('copia')?.valor).toEqual({ em: 123, destino: '/copias/a.db' })
+  expect((depois as unknown as { sql: Database }).sql.query('PRAGMA user_version').get()).toEqual(versao)
+  // banco antigo, sem a tabela: nada muda
+  const velho = join(pasta, 'velho.db')
+  const v = new Database(velho, { create: true })
+  v.exec('PRAGMA user_version = 1;')
+  v.close()
+  expect(Banco.defineEstadoNoArquivo(velho, 'copia', { em: 1, destino: 'x' })).toBe(false)
+})

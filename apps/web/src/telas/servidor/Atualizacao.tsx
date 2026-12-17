@@ -206,7 +206,7 @@ export function ServidorSecao() {
     <>
       {topo}
       <SaudeDoServidor />
-      <section className="grupo-ajustes">
+      <section className="grupo-ajustes" id="versao-do-servidor">
         <h3>Versão</h3>
         <div className="lista-ajustes">
           <Linha

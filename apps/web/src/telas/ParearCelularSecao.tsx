@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
+import { vai } from '../rota'
+import { useEstado } from '../store'
 import { Botao } from '../ui/base'
 import { contagem } from './parear'
 import { matrizQr } from './qr'
@@ -27,12 +29,24 @@ export function QrSvg({ texto, rotulo }: { texto: string; rotulo: string }) {
   )
 }
 
+/** O endereço só existe neste computador (localhost): o celular, em outro aparelho, não chega nele. */
+export const soNesteComputador = (url: string) => {
+  try {
+    const h = new URL(url).hostname
+    return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h.endsWith('.localhost')
+  } catch {
+    return false
+  }
+}
+
 /** Ajustes › Conta: "Parear celular". O QR vale 2 minutos, uma vez, e some sozinho. */
 export function ParearCelularSecao() {
   const [qr, setQr] = useState<{ url: string; ate: number } | null>(null)
   const [restante, setRestante] = useState(0)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
+  const [semAlcance, setSemAlcance] = useState(false)
+  const ws = useEstado((e) => e.ws)
 
   useEffect(() => {
     if (!qr) return
@@ -49,6 +63,11 @@ export function ParearCelularSecao() {
     setOcupado(true)
     try {
       const r = await api.emiteParearCelular()
+      // um QR que aponta para localhost abriria nada no celular: melhor dizer o que falta
+      if (soNesteComputador(r.url)) {
+        setSemAlcance(true)
+        return
+      }
       setQr({ url: r.url, ate: Date.now() + r.validadeS * 1000 })
       setRestante(r.validadeS)
     } catch (x) {
@@ -79,6 +98,17 @@ export function ParearCelularSecao() {
         <Botao pequeno tipo="secundario" onClick={pede} disabled={ocupado}>
           {ocupado ? 'Gerando…' : 'Mostrar QR'}
         </Botao>
+      )}
+      {semAlcance && (
+        <div className="aviso-linha atencao" role="alert">
+          O celular não alcança este servidor: ele só é visto neste computador. Libere o acesso pela rede (ou
+          por um endereço seu) e gere o QR de novo.{' '}
+          {'brotoApp' in window && ws && (
+            <button type="button" className="link-botao" onClick={() => vai(`/w/${ws}/ajustes/computador`)}>
+              Abrir Este computador › Alcançar
+            </button>
+          )}
+        </div>
       )}
       {erro && (
         <p className="erro-texto" role="alert">

@@ -652,6 +652,8 @@ const f = (nome: string, titulo: string, soLeitura: boolean, destrutiva = false)
   parametros: { type: 'object', properties: {} },
   soLeitura,
   destrutiva,
+  // como num servidor de verdade: a definição tem impressão, e só com ela algo vale como leitura
+  impressao: `demo-${nome}`,
 })
 const FERRAMENTAS_DEMO: Record<string, FerramentaApp[]> = {
   github: [
@@ -5161,6 +5163,16 @@ function trata(p: Pedido): [number, unknown] {
         return [200, conexoes]
       }
       const c = exige(conexoes.find((x) => x.id === r3))
+      // marcar se uma ferramenta conta como leitura (vale para quem tem acesso Ler)
+      if (r4 === 'ferramentas' && r6 === 'leitura' && m === 'PUT') {
+        c.ferramentas = c.ferramentas.map((x) =>
+          x.nome === decodeURIComponent(r5 ?? '')
+            ? { ...x, leituraDaPessoa: b.soLeitura === true, alterada: false }
+            : x,
+        )
+        avisa({ tipo: 'conexao', conexao: c })
+        return [200, c]
+      }
       if (r4 === 'testar' || r4 === 'reconectar') {
         if (r4 === 'reconectar' && Array.isArray(b.cabecalhos))
           c.cabecalhos = (b.cabecalhos as { nome: string }[]).map((h) => h.nome)
@@ -5470,6 +5482,9 @@ function trata(p: Pedido): [number, unknown] {
           .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
           .slice(0, 100),
       ]
+
+    case 'catalogo-apps':
+      return [200, { stdio: true, apps: CATALOGO_APPS }]
 
     case 'agenda': {
       // a agenda da demonstração já vem ligada, com o dia de hoje

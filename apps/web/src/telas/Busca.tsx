@@ -8,6 +8,7 @@ import { quando } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { nomeDoAutor } from '../ui/pecas'
 import { filtrosDaBusca, pedacosDoTrecho, porNome } from './buscaFiltros'
+import { PERMISSAO_DA_SECAO } from './permissoesDasSecoes'
 
 /** ⌘K: ir para algo ou pedir a um agente ("seiva, resuma…"). */
 export function Busca({ fecha }: { fecha: () => void }) {
@@ -176,6 +177,9 @@ export function Busca({ fecha }: { fecha: () => void }) {
     ]
     for (const [n, c, i, sub] of paginas) {
       if (t && !n.toLowerCase().includes(t)) continue
+      // seção que o cargo não abre não aparece na busca
+      const perm = PERMISSAO_DA_SECAO[c.replace(/^\/ajustes\//, '')]
+      if (perm && !painel?.permissoes.includes(perm)) continue
       r.push({
         chave: c || 'inicio',
         grupo: 'Ir para',
