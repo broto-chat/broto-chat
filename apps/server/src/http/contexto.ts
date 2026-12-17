@@ -1,10 +1,11 @@
 import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
 import type { Apps, GanchosGestao, Motor } from '@broto/motor'
-import type { Agente, Aviso, Conexao, Id, Pessoa, SituacaoVoz, Workspace } from '@broto/tipos'
+import type { Agente, Aviso, Conexao, Id, Pessoa, Rotina, SituacaoVoz, Workspace } from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
+import type { Central } from '../eventos'
 import type { rotasGithubApp } from '../githubApp'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
@@ -53,6 +54,8 @@ export interface Contexto extends Permissoes {
   loginsClaude: LoginsClaude
   buscaLocal: typeof fetch | undefined
   txt: ((nome: string) => Promise<string[][]>) | undefined
+  central: Central
+  avisoRotinaGithub: (r: Rotina, repo: string) => string
 }
 
 export type Area = (ctx: Contexto) => unknown

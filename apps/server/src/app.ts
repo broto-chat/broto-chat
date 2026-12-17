@@ -19,8 +19,6 @@ import {
   caminhoDoAnexo,
   dentro,
   type ErroDeConta,
-  ErroDecisao,
-  ErroHabilidade,
   type EscolhaDeConta,
   escopoDoMotor,
   type GanchosGestao,
@@ -28,17 +26,13 @@ import {
   linhaDeAnexos,
   Motor,
   pastaDoAgente,
-  proxima,
-  valida,
 } from '@broto/motor'
 import {
   type Agente,
-  type Aprovacao,
   type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
   type Aviso,
   aparenciaAutomatica,
-  aprovaSoNoApp,
   CATALOGO_APPS,
   type Conexao,
   type ContaIa,
@@ -49,7 +43,6 @@ import {
   conversaEmMarkdown,
   criaCiclo,
   custo,
-  DELEGACAO_ABERTA,
   DESFAZER_ESCOPO_MS,
   DIAS_DO_AUDIO_DA_REUNIAO,
   descreveErro,
@@ -84,13 +77,11 @@ import {
   permissoesDe,
   podeAprovar,
   podeReduzir,
-  quandoGithub,
   quemRespondeSemMarca,
   type RespostaLaco,
   type ResumoAntes,
   type Reuniao,
   type Rotina,
-  redige,
   type SituacaoAgenda,
   type SituacaoVoz,
   simboloDeWorkspaceValido,
@@ -105,7 +96,6 @@ import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from 'hono/bun'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
-import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
@@ -125,7 +115,7 @@ import {
   passoTotp,
   pessoaDoPedido,
 } from './auth'
-import { avisoVisivel, entregaVisivel, MUDA_VISAO, type VisaoDoAviso } from './avisoVisivel'
+import { entregaVisivel } from './avisoVisivel'
 import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
@@ -144,14 +134,11 @@ import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 import {
   comDescricao,
   esquemaAgente,
-  esquemaHabilidade,
   esquemaPolitica,
   esquemaPoliticaWs,
   esquemaSso,
   nome,
-  semSegredo,
   ssoPublico,
-  tokenDeGatilho,
   validaModeloReserva,
   validaSomenteLocal,
 } from './http/esquemas'
@@ -1807,6 +1794,7 @@ export function criaApp(d: Dependencias) {
     exigeGerencia,
     exigeNoCanal,
     exigeFalar,
+    conversaVisivel,
   } = permissoesDoPedido
 
   /** Os pedidos de ok que esta pessoa decide (responsável, setor ou permissão). */
@@ -2665,16 +2653,6 @@ export function criaApp(d: Dependencias) {
     avisa(ws.id, { tipo: 'conversa', conversa: nova })
     return c.json(nova, 201)
   })
-
-  const conversaVisivel = (c: { get: (k: 'workspace' | 'pessoa') => Workspace | Pessoa }, id: Id) => {
-    const ws = c.get('workspace') as Workspace
-    const p = c.get('pessoa') as Pessoa
-    const conv = doWs(db.conversa(id), ws)
-    if (!db.participantes(conv.id).some((x) => x.tipo === 'pessoa' && x.id === p.id)) {
-      throw new ErroPedido(404, 'Conversa não encontrada.')
-    }
-    return conv
-  }
 
   // ---- cartões nativos na Conversa (ADR 0032)
 
@@ -4445,389 +4423,6 @@ export function criaApp(d: Dependencias) {
   }
   relogios.aCada(() => void enviaAgendadas(), 20_000)
 
-  // ---- execuções e aprovações
-
-  w.get('/execucoes', (c) => {
-    const estados = c.req.query('estados')?.split(',').filter(Boolean) as never
-    const lista = db.execucoes(c.get('workspace').id, { ...(estados ? { estados } : {}), limite: 100 })
-    return c.json(doEscopo(c, lista, (e) => e.agenteId).map(leitor(c).execucao))
-  })
-
-  /** Por que uma execução rodou e o que ela fez: eventos da caixa, passos, efeitos e pedidos. */
-  w.get('/execucoes/:id/detalhe', (c) => {
-    const e = doWs(db.execucao(c.req.param('id')), c.get('workspace'))
-    if (!visao(c).ve(e.agenteId)) throw new ErroPedido(404, 'Não encontrado.')
-    // o detalhe é o trabalho inteiro: de conversa alheia, só quem decide os pedidos do agente (#662)
-    if (!leitor(c).trabalho(e)) throw new ErroPedido(404, 'Não encontrado.')
-    return c.json({
-      execucao: e,
-      eventos: db.eventosDaExecucao(e.id),
-      efeitos: db.efeitosDaExecucao(e.id),
-      delegacoes: db.delegacoesDaOrigem(e.id),
-      origem: e.delegacaoId ? db.delegacao(e.delegacaoId) : null,
-    })
-  })
-
-  /** Salvar a execução como habilidade (#996): entra como proposta, a pessoa revisa e ativa. */
-  w.post('/execucoes/:id/habilidade', async (c) => {
-    const ws = c.get('workspace')
-    const e = doWs(db.execucao(c.req.param('id')), ws)
-    if (!visao(c).ve(e.agenteId) || !leitor(c).trabalho(e)) throw new ErroPedido(404, 'Não encontrado.')
-    const b = await corpo(
-      c,
-      z.object({
-        nome: esquemaHabilidade.shape.nome,
-        titulo: z.string().trim().min(1).max(120).optional(),
-        descricao: z.string().trim().max(300).default(''),
-      }),
-    )
-    if (db.habilidadePorNome(ws.id, b.nome, true))
-      throw new ErroPedido(409, `Já existe a habilidade /${b.nome}.`)
-    let r: ReturnType<typeof motor.rascunhoDeHabilidade>
-    try {
-      r = motor.rascunhoDeHabilidade(e.id)
-    } catch (err) {
-      if (err instanceof ErroHabilidade) throw new ErroPedido(400, err.message)
-      throw err
-    }
-    const h = db.propoeHabilidade({
-      workspaceId: ws.id,
-      nome: b.nome,
-      titulo: redige(b.titulo ?? r.titulo),
-      descricao: redige(b.descricao),
-      instrucao: r.instrucao,
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'habilidade.da_execucao',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Salvou uma execução como habilidade proposta /${b.nome}`,
-      dados: { habilidadeId: h.id, ...r.origem },
-    })
-    avisa(ws.id, { tipo: 'habilidade', habilidade: h })
-    return c.json({ habilidade: h, passos: r.passos.length, origem: r.origem }, 201)
-  })
-
-  w.post('/execucoes/:id/parar', (c) => {
-    const e = doWs(db.execucao(c.req.param('id')), c.get('workspace'))
-    // a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como se não existisse
-    if (!visao(c).ve(e.agenteId) || !leitor(c).trabalho(e)) throw new ErroPedido(404, 'Não encontrado.')
-    return c.json(motor.para(e.id))
-  })
-
-  // ---- pedidos entre agentes
-
-  w.get('/delegacoes', (c) => {
-    const ws = c.get('workspace')
-    const abertas = c.req.query('abertas') === '1'
-    const v = visao(c)
-    return c.json(
-      db
-        .delegacoes(ws.id, { abertas, limite: 300 })
-        .filter((d) => v.ve(d.deAgenteId) || v.ve(d.paraAgenteId)),
-    )
-  })
-
-  w.post('/delegacoes/:id/cancelar', (c) => {
-    const ws = c.get('workspace')
-    const d = doWs(db.delegacao(c.req.param('id')), ws)
-    exige(c, 'agentes.editar')
-    if (!DELEGACAO_ABERTA.includes(d.estado)) throw new ErroPedido(409, 'Esse pedido já terminou.')
-    if (d.execucaoId) motor.para(d.execucaoId)
-    const x = db.delegacao(d.id)
-    if (x && DELEGACAO_ABERTA.includes(x.estado)) {
-      const cancelada = db.atualizaDelegacao(d.id, { estado: 'cancelada', erro: 'cancelado por uma pessoa' })
-      if (cancelada) avisa(ws.id, { tipo: 'delegacao', delegacao: cancelada })
-    }
-    return c.json(db.delegacao(d.id))
-  })
-
-  w.get('/aprovacoes', (c) => {
-    const estado = c.req.query('estado') as Aprovacao['estado'] | undefined
-    const v = visao(c)
-    const l = leitor(c)
-    return c.json(
-      db
-        .aprovacoes(c.get('workspace').id, estado)
-        .filter((a) => v.ve(a.agenteId) || l.decide(a.agenteId))
-        .map(l.aprovacao),
-    )
-  })
-
-  w.post('/aprovacoes/:id', async (c) => {
-    const ws = c.get('workspace')
-    const ap = doWs(db.aprovacao(c.req.param('id')), ws)
-    const dono = db.agente(ap.agenteId)
-    if (dono && !podeAprovar(c.get('pessoa').id, dono, db.setores(ws.id), permissoes(c)))
-      throw new ErroPedido(403, `Quem decide os pedidos de ${dono.nome} é quem cuida dele.`)
-    const b = await corpo(
-      c,
-      z.object({
-        decisao: z.enum(['aprovada', 'recusada']),
-        sempre: z.boolean().default(false),
-        // aprovar este e o resto deste trabalho (o que pode ser liberado e volta atrás)
-        trabalho: z.boolean().default(false),
-        // cofre_pedir: o que a pessoa digitou no cartão; vai direto para o cofre
-        valor: z.string().min(1).max(20_000).optional(),
-        usuario: z.string().trim().max(200).optional(),
-        // perguntar: a opção que a pessoa tocou ou o que escreveu
-        resposta: z.string().trim().min(1).max(2000).optional(),
-        // onde a pessoa decidiu (o cartão mostra "Você aprovou no celular")
-        onde: z.enum(['conversa', 'caixa', 'celular', 'notch', 'telegram']).optional(),
-        // como aprovou: segurar o botão (ms), tecla, dois passos ou toque; ação que não volta pede segurar
-        metodo: z.enum(['toque', 'segurar', 'segurar_teclado', 'dois_passos']).optional(),
-        segurouMs: z.number().int().min(0).max(600_000).optional(),
-        // versão do pedido que a pessoa viu; versão velha não decide nada (#533)
-        versao: z.string().trim().min(1).max(64).optional(),
-      }),
-    )
-    // o notch só aprova o que é baixo e volta; o resto se aprova no app (#655)
-    if (b.onde === 'notch' && b.decisao === 'aprovada' && aprovaSoNoApp(ap))
-      throw new ErroPedido(403, 'Esse pedido só se aprova no app.')
-    if (b.versao && ap.estado === 'pendente' && b.versao !== ap.versao) {
-      motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, { metodo: b.metodo, versao: b.versao })
-      throw new ErroPedido(409, 'Esse pedido mudou. Abra de novo para decidir.')
-    }
-    if (ap.ferramenta === 'perguntar' && b.decisao === 'aprovada') {
-      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa pergunta já foi respondida.')
-      if (!b.resposta) throw new ErroPedido(400, 'Escolha uma opção ou escreva a resposta.')
-      const args = ap.argumentos as { opcoes?: unknown; outra?: unknown }
-      const opcoes = Array.isArray(args.opcoes) ? args.opcoes.map(String) : []
-      if (args.outra === false && !opcoes.includes(b.resposta))
-        throw new ErroPedido(400, 'Escolha uma das opções.')
-      db.respondeAprovacao(ap.id, b.resposta)
-    }
-    // pedir_ajuda_na_tela: a pessoa fez e devolveu; o recado (opcional) vai para o agente
-    if (ap.ferramenta === 'pedir_ajuda_na_tela' && b.decisao === 'aprovada') {
-      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Esse pedido já foi respondido.')
-      db.respondeAprovacao(ap.id, b.resposta ?? 'feito')
-    }
-    if (ap.ferramenta === 'cofre_pedir' && b.decisao === 'aprovada') {
-      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-      if (!b.valor) throw new ErroPedido(400, 'Digite o valor para guardar.')
-      const args = ap.argumentos as { tipo?: string; nome?: string; site?: string; motivo?: string }
-      const tipo = args.tipo === 'login' ? 'login' : 'chave'
-      const nome = String(args.nome ?? '').trim()
-      if (!nome) throw new ErroPedido(400, 'O pedido veio sem nome.')
-      const valorCifrado = await cifra.cifra(b.valor)
-      // outra decisão pode ter chegado enquanto cifrava (Conversa e notch): só uma guarda (#533)
-      if (db.aprovacao(ap.id)?.estado !== 'pendente') {
-        motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, { metodo: b.metodo, versao: b.versao })
-        throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-      }
-      const existe = db.itemCofrePorNome(ws.id, nome)
-      const it = existe
-        ? db.atualizaItemCofre(existe.id, {
-            valorCifrado,
-            ...(b.usuario ? { usuario: b.usuario } : {}),
-            agentes:
-              existe.agentes && !existe.agentes.includes(ap.agenteId)
-                ? [...existe.agentes, ap.agenteId]
-                : existe.agentes,
-          })
-        : db.criaItemCofre(
-            {
-              workspaceId: ws.id,
-              tipo,
-              nome,
-              site: String(args.site ?? ''),
-              usuario: b.usuario ?? '',
-              descricao: String(args.motivo ?? '').slice(0, 300),
-              agentes: [ap.agenteId],
-              criadoPor: c.get('pessoa').id,
-            },
-            valorCifrado,
-          )
-      if (it) {
-        db.registra({
-          workspaceId: ws.id,
-          tipo: 'cofre.criado',
-          atorTipo: 'pessoa',
-          atorId: c.get('pessoa').id,
-          resumo: `Guardou ${it.nome} no cofre a pedido de um agente`,
-          dados: { itemId: it.id, aprovacaoId: ap.id },
-        })
-        avisa(ws.id, { tipo: 'cofre', item: it })
-      }
-    }
-    let feita: ReturnType<typeof motor.decide>
-    try {
-      feita = motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, {
-        metodo: b.metodo,
-        segurouMs: b.segurouMs,
-        versao: b.versao,
-      })
-    } catch (e) {
-      if (e instanceof ErroDecisao) throw new ErroPedido(400, e.message)
-      throw e
-    }
-    if (!feita) throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-    if (b.trabalho && b.decisao === 'aprovada' && ap.liberavel) {
-      motor.trabalhoLiberado.add(ap.execucaoId)
-      // os pedidos do mesmo trabalho que já esperam saem junto
-      for (const x of db.aprovacoes(ws.id, 'pendente')) {
-        if (x.id === ap.id || x.execucaoId !== ap.execucaoId || !x.liberavel || x.irreversivel) continue
-        try {
-          motor.decide(x.id, 'aprovada', c.get('pessoa').id, b.onde, { metodo: 'toque' })
-        } catch {}
-      }
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'aprovacao.trabalho_liberado',
-        atorTipo: 'pessoa',
-        atorId: c.get('pessoa').id,
-        resumo: `Liberou o resto do trabalho de ${dono?.nome ?? 'um agente'}`,
-        dados: { execucaoId: ap.execucaoId, aprovacaoId: ap.id },
-      })
-    }
-    if (b.sempre && b.decisao === 'aprovada' && ap.liberavel) {
-      const a = db.agente(ap.agenteId)
-      // ferramenta de app: o "sempre" fica preso à impressão que a pessoa viu no pedido (ADR 0047);
-      // se a definição mudou até o clique, ou não há impressão do pedido, aprova só desta vez
-      const doPedido = motor.impressaoDaAprovacao(ap.id)
-      const agora = a ? apps.impressaoDe(a, ap.ferramenta) : undefined
-      const ehApp = Boolean(agora || doPedido)
-      const confere = !ehApp || (doPedido !== undefined && doPedido === agora)
-      const chave = ehApp && doPedido ? `${ap.ferramenta}@${doPedido}` : ap.ferramenta
-      if (a && confere && !a.sempreAprovado.includes(chave)) {
-        const novo = db.atualizaAgente(a.id, { sempreAprovado: [...a.sempreAprovado, chave] })
-        if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
-      }
-      // "aprovar sempre" vale também para os pedidos iguais que já estão esperando (o agente pode ter
-      // pedido vários de uma vez): mesma ferramenta, mesmo agente, mesma impressão (ADR 0061)
-      if (a && confere)
-        for (const x of db.aprovacoes(ws.id, 'pendente')) {
-          if (x.id === ap.id || x.agenteId !== ap.agenteId || x.ferramenta !== ap.ferramenta) continue
-          if (!x.liberavel || x.irreversivel) continue
-          if (ehApp && motor.impressaoDaAprovacao(x.id) !== doPedido) continue
-          try {
-            motor.decide(x.id, 'aprovada', c.get('pessoa').id, b.onde, { metodo: 'toque' })
-          } catch {}
-        }
-    }
-    return c.json(feita)
-  })
-
-  // ---- rotinas
-
-  w.get('/rotinas', (c) => {
-    const ws = c.get('workspace').id
-    return c.json(
-      doEscopo(c, db.rotinas(ws), (r) => r.agenteId).map((r) => {
-        const f = r.gatilho === 'github' ? leQuandoGithub(r.quando) : null
-        const aviso = f ? avisoRotinaGithub(r, f.repo) : ''
-        return { ...comDescricao(r), ...(aviso ? { aviso } : {}) }
-      }),
-    )
-  })
-
-  w.post('/rotinas', async (c) => {
-    const ws = c.get('workspace')
-    exige(c, 'rotinas.criar')
-    const b = await corpo(
-      c,
-      z.object({
-        agenteId: z.string(),
-        nome: z.string().trim().min(1).max(120),
-        gatilho: z.enum(['agenda', 'webhook', 'github']).default('agenda'),
-        quando: z.string().trim().default(''),
-        instrucao: z.string().trim().min(1).max(10_000),
-        conversaId: z.string().nullable().default(null),
-        // rotina do GitHub: o evento e, opcional, o repositório dono/repo
-        evento: z.string().max(40).default(''),
-        repo: z.string().trim().max(200).default(''),
-      }),
-    )
-    if (b.gatilho === 'agenda' && valida(b.quando) !== null)
-      throw new ErroPedido(400, 'expressão cron inválida: use 5 campos, como 0 9 * * 1-5')
-    let filtroGithub = ''
-    if (b.gatilho === 'github') {
-      try {
-        filtroGithub = quandoGithub(b.evento, b.repo)
-      } catch (erro) {
-        throw new ErroPedido(400, `Rotina do GitHub: ${(erro as Error).message}.`)
-      }
-    }
-    doWs(db.agente(b.agenteId), ws)
-    if (b.conversaId) conversaVisivel(c, b.conversaId)
-    const webhook = b.gatilho === 'webhook'
-    const { evento: _evento, repo: _repo, ...dados } = b
-    const r = db.criaRotina({
-      workspaceId: ws.id,
-      ...dados,
-      quando: webhook ? 'webhook' : filtroGithub || b.quando,
-      token: webhook ? tokenDeGatilho() : null,
-      proximaEm: webhook || filtroGithub ? null : proxima(b.quando, Date.now(), ws.ajustes.fuso),
-    })
-    avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(r) })
-    return c.json(
-      { ...comDescricao(semSegredo(r)), url: r.token ? `${cfg.PUBLIC_URL}/api/gatilho/${r.token}` : null },
-      201,
-    )
-  })
-
-  w.patch('/rotinas/:id', async (c) => {
-    const ws = c.get('workspace')
-    const r = doWs(db.rotina(c.req.param('id')), ws)
-    const b = await corpo(
-      c,
-      z.object({
-        nome: z.string().trim().min(1).max(120).optional(),
-        quando: z
-          .string()
-          .trim()
-          .refine((q) => valida(q) === null, 'expressão cron inválida')
-          .optional(),
-        instrucao: z.string().trim().min(1).max(10_000).optional(),
-        ativa: z.boolean().optional(),
-      }),
-    )
-    if (b.quando && r.gatilho === 'webhook') throw new ErroPedido(400, 'Rotina por webhook não tem horário.')
-    if (b.quando && r.gatilho === 'github') throw new ErroPedido(400, 'Rotina do GitHub não tem horário.')
-    const quando = b.quando ?? r.quando
-    const recalcula = (b.quando || b.ativa) && quando !== 'uma vez' && r.gatilho === 'agenda'
-    const nova = db.atualizaRotina(r.id, {
-      ...b,
-      ...(recalcula ? { proximaEm: proxima(quando, Date.now(), ws.ajustes.fuso) } : {}),
-    })
-    if (nova) avisa(ws.id, { tipo: 'rotina', rotina: nova })
-    return c.json(nova && comDescricao(nova))
-  })
-
-  w.post('/rotinas/:id/nova-url', (c) => {
-    const ws = c.get('workspace')
-    const r = doWs(db.rotina(c.req.param('id')), ws)
-    if (!visao(c).ve(r.agenteId)) throw new ErroPedido(404, 'Não encontrado.')
-    if (r.gatilho !== 'webhook') throw new ErroPedido(400, 'Só rotina por webhook tem endereço.')
-    const nova = db.trocaTokenDaRotina(r.id, tokenDeGatilho())
-    if (!nova) throw new ErroPedido(404, 'Não encontrado.')
-    avisa(ws.id, { tipo: 'rotina', rotina: semSegredo(nova) })
-    return c.json({ ...comDescricao(semSegredo(nova)), url: `${cfg.PUBLIC_URL}/api/gatilho/${nova.token}` })
-  })
-
-  w.get('/rotinas/:id/execucoes', (c) => {
-    const ws = c.get('workspace')
-    const r = doWs(db.rotina(c.req.param('id')), ws)
-    if (!visao(c).ve(r.agenteId)) throw new ErroPedido(404, 'Não encontrado.')
-    return c.json(db.execucoes(ws.id, { rotinaId: r.id, limite: 30 }).map(leitor(c).execucao))
-  })
-
-  w.post('/rotinas/:id/rodar', (c) => {
-    const ws = c.get('workspace')
-    const r = doWs(db.rotina(c.req.param('id')), ws)
-    // rodar agora não mexe na agenda: entra na caixa do agente como um disparo avulso
-    const d = motor.disparaRotina(r, r.gatilho === 'agenda' ? '' : '(teste manual, sem dados)')
-    if (!d) throw new ErroPedido(400, 'O agente desta rotina está pausado ou não existe mais.')
-    return c.json({ ok: true })
-  })
-
-  w.delete('/rotinas/:id', (c) => {
-    const r = doWs(db.rotina(c.req.param('id')), c.get('workspace'))
-    db.apagaRotina(r.id)
-    return c.json({ ok: true })
-  })
-
   const nuvens = d.nuvens ?? criaNuvens()
 
   relogios.aCada(() => db.expiraGravacoes(), 60_000)
@@ -4848,95 +4443,6 @@ export function criaApp(d: Dependencias) {
     }
     return { conexao: await apps.testa(conexao), entrar: null }
   }
-
-  // ---- tempo real
-
-  w.get('/eventos', (c) => {
-    const ws = c.get('workspace')
-    const eu = c.get('pessoa').id
-    // a mesma regra das rotas (#593): a visão é refeita quando algo que a muda passa, ou a cada 30 s
-    let vista: { v: VisaoDoAviso; em: number } | null = null
-    const visaoAgora = () => {
-      if (!vista || Date.now() - vista.em > 30_000) {
-        const v = visao(c)
-        vista = {
-          em: Date.now(),
-          v: {
-            pessoaId: eu,
-            tudo: v.escopo === 'tudo',
-            ve: v.ve,
-            setores: new Set(v.setores.map((x) => x.id)),
-            auditoria: permissoes(c).has('auditoria.ver'),
-            decide: leitor(c).decide,
-          },
-        }
-      }
-      return vista.v
-    }
-    const participa = (id: Id) => {
-      const conv = db.conversa(id)
-      if (!conv || conv.workspaceId !== ws.id) return null
-      return db.participantes(id).some((x) => x.tipo === 'pessoa' && x.id === eu)
-    }
-    return streamSSE(c, async (s) => {
-      const fila: { a: Aviso; id: string }[] = []
-      let acorda: (() => void) | null = null
-      // quem saiu do time para de receber na hora, e a conexão fecha
-      let fora = false
-      const entrega = (a: Aviso, id: string) => {
-        if (fora) return
-        if (!db.membro(ws.id, eu)) {
-          fora = true
-          acorda?.()
-          return
-        }
-        if (MUDA_VISAO.has(a.tipo)) vista = null
-        let filtrado: Aviso | null = null
-        try {
-          filtrado = avisoVisivel(a, visaoAgora(), participa, conversaDaExecucao)
-        } catch {
-          // na dúvida, não entrega
-        }
-        if (!filtrado) return
-        fila.push({ a: filtrado, id })
-        acorda?.()
-      }
-      // ouvir e pegar o que faltou no mesmo instante: nada some e nada repete (#694)
-      const para = central.ouve(ws.id, entrega)
-      const falta = central.desde(ws.id, c.req.header('last-event-id'))
-      const avisosFaltantes = 'avisos' in falta ? falta.avisos : []
-      // tudo isso é síncrono: nenhum aviso novo entra no meio do reenvio
-      for (const x of avisosFaltantes) entrega(x.a, x.id)
-      s.onAbort(() => {
-        para()
-        acorda?.()
-      })
-      await s.writeSSE({ event: 'pronto', data: '{}' })
-      if ('motivo' in falta) {
-        // a web relê o painel; o contrato está no ADR 0051
-        await s.writeSSE({ event: 'recarregue', data: JSON.stringify({ motivo: falta.motivo }) })
-      }
-      while (!s.aborted && !fora) {
-        if (!fila.length) {
-          await Promise.race([
-            new Promise<void>((r) => {
-              acorda = r
-            }),
-            Bun.sleep(25_000),
-          ])
-          acorda = null
-          if (fora) break
-          if (!fila.length) {
-            await s.writeSSE({ event: 'ping', data: '{}' })
-            continue
-          }
-        }
-        const x = fila.shift() as { a: Aviso; id: string }
-        await s.writeSSE({ event: 'aviso', id: x.id, data: JSON.stringify(x.a) })
-      }
-      para()
-    })
-  })
 
   // ---- rotinas do GitHub: o webhook e o leitor de eventos entregam aqui
 
@@ -5068,6 +4574,8 @@ export function criaApp(d: Dependencias) {
     loginsClaude,
     buscaLocal: d.buscaLocal,
     txt: d.txt,
+    central,
+    avisoRotinaGithub,
     ...permissoesDoPedido,
   })
 

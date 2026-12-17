@@ -1,4 +1,5 @@
 import type { Area } from '../http/contexto'
+import { rotas as aprovacoes } from './aprovacoes'
 import { rotas as auditoria } from './auditoria'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
@@ -9,6 +10,8 @@ import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
 import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
+import { rotas as eventos } from './eventos'
+import { rotas as execucoes } from './execucoes'
 import { rotas as gravacoes } from './gravacoes'
 import { rotas as habilidades } from './habilidades'
 import { rotas as integracoes } from './integracoes'
@@ -20,6 +23,7 @@ import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
+import { rotas as rotinas } from './rotinas'
 import { rotas as scim } from './scim'
 import { rotas as sso } from './sso'
 import { rotas as tarefas } from './tarefas'
@@ -31,6 +35,7 @@ import { rotas as wiki } from './wiki'
 import { rotas as zeladoria } from './zeladoria'
 
 export const AREAS = [
+  aprovacoes,
   auditoria,
   claudeCode,
   cofre,
@@ -41,6 +46,8 @@ export const AREAS = [
   entregas,
   equipe,
   erros,
+  eventos,
+  execucoes,
   gravacoes,
   habilidades,
   integracoes,
@@ -52,6 +59,7 @@ export const AREAS = [
   preferencias,
   provedores,
   push,
+  rotinas,
   scim,
   sso,
   tarefas,

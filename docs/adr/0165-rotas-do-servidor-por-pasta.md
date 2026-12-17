@@ -113,6 +113,8 @@ comentário:
   só se está ligado. `contaIaId` null no agente volta para a conta automática (ADR 0029). Agente
   "somente local" nunca usa a nuvem, nem como cérebro nem como reserva. As reservas vão em ordem
   de tentativa, sem repetir o mesmo modelo na mesma conta.
+- `conversaVisivel` (em `criaPermissoes`): a conversa do workspace em que a pessoa participa, ou
+  404, o mesmo de uma conversa que não existe.
 
 ### Como o registro acha os arquivos
 
@@ -270,6 +272,30 @@ para `rotas/` com o tempo.
   registro que sumiu duas vezes seguidas solta o domínio; erro de rede não solta, para o DNS fora
   do ar não derrubar o SSO de ninguém. Sem registro (ENOTFOUND, ENODATA) conta como registro
   errado.
+- `rotas/eventos.ts` (`/eventos`, o tempo real): a visão de quem ouve segue a mesma regra das rotas
+  (#593) e é refeita quando passa algo que a muda, ou a cada 30 s. Quem saiu do time para de
+  receber na hora e a conexão fecha; na dúvida, não entrega. Ouvir e pegar o que faltou acontecem
+  no mesmo instante e de forma síncrona, sem aviso novo no meio do reenvio: nada some e nada repete
+  (#694). O contrato do painel que a web relê está no ADR 0051.
+- `rotas/rotinas.ts`: rotina do GitHub leva o evento e, opcional, o repositório dono/repo. Rodar
+  agora não mexe na agenda: entra na caixa do agente como um disparo avulso.
+- `rotas/aprovacoes.ts` (`/delegacoes` e `/aprovacoes`, os pedidos entre agentes e os pedidos de
+  ok): o corpo da decisão traz o que vale para o resto do trabalho (o que pode ser liberado e volta
+  atrás), o que a pessoa digitou no cartão de `cofre_pedir` (vai direto para o cofre), a opção de
+  `perguntar`, onde a pessoa decidiu (o cartão mostra "Você aprovou no celular"), como aprovou
+  (segurar, tecla, dois passos ou toque; ação que não volta pede segurar) e a versão do pedido que
+  ela viu: versão velha não decide nada (#533). O notch só aprova o que é baixo e volta; o resto se
+  aprova no app (#655). Em `pedir_ajuda_na_tela` a pessoa fez e devolveu, e o recado opcional vai
+  para o agente. Outra decisão pode chegar enquanto cifra (Conversa e notch): só uma fica (#533).
+  Os pedidos do mesmo trabalho que já esperam saem junto. Para ferramenta de app, o "sempre" fica
+  preso à impressão que a pessoa viu no pedido (ADR 0047); se a definição mudou até o clique, ou
+  não há impressão, aprova só desta vez. "Aprovar sempre" vale também para os pedidos iguais que já
+  esperam: mesma ferramenta, mesmo agente, mesma impressão (ADR 0061).
+- `rotas/execucoes.ts`: o detalhe diz por que uma execução rodou e o que fez (eventos da caixa,
+  passos, efeitos e pedidos). É o trabalho inteiro: de conversa alheia, só quem decide os pedidos
+  do agente vê (#662). Salvar a execução como habilidade (#996) cria uma proposta, que a pessoa
+  revisa e ativa, com a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como
+  se não existisse.
 
 ## Consequências
 
