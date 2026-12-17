@@ -1,6 +1,6 @@
 import { LIMITE_DITADO_MS } from '@broto/tipos'
 import { type RefObject, useRef } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
 import { avisa } from './Avisos'
 import { BotaoIcone } from './base'
 import { insereDitado, paraWav } from './ditado'

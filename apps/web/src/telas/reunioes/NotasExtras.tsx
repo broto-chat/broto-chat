@@ -12,9 +12,9 @@ import {
   type TrechoReuniao,
 } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../../api'
+import { api } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
 import { useCarrega } from '../../ganchos/carga'
-import { vai } from '../../rota'
 import { avisa } from '../../ui/Avisos'
 import { Botao, Caixinha } from '../../ui/base'
 import { diffLinhas } from '../../ui/diffLinhas'

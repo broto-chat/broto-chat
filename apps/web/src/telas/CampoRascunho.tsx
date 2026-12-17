@@ -1,11 +1,11 @@
 import { type ComponentProps, useId, useRef, useState } from 'react'
+import { type ChaveRascunho, chaveDe, ESPERA_MS, quandoFoi } from '../cliente/rascunho'
+import { rascunhos } from '../cliente/rascunhoNoAparelho'
 import { useAtributo } from '../ganchos/dom'
 import { useEvento } from '../ganchos/evento'
 import { useGuardaRascunhoAoSair, useTrocaDeRascunho } from '../ganchos/rascunho'
 import { useDepois } from '../ganchos/tempo'
 import { CampoMensagem } from '../ui/Chat'
-import { type ChaveRascunho, chaveDe, ESPERA_MS, quandoFoi } from './rascunho'
-import { rascunhos } from './rascunhoNoAparelho'
 
 type Props = ComponentProps<typeof CampoMensagem> & {
   /** conta + workspace + conversa + thread */

@@ -1,28 +1,10 @@
 import { useCallback, useId, useRef, useState } from 'react'
-import { api, ErroApi } from '../api'
+import { api, ErroApi } from '../cliente/api'
+import type { CapacidadeLocal, ModeloLocal, ResultadoModelosLocais } from '../cliente/respostas'
+import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
-import { useEstado } from '../store'
 import { Botao } from '../ui/base'
 import { Icone } from '../ui/Icone'
-
-export type CapacidadeLocal = 'bom_com_ferramentas' | 'so_conversa' | 'nao_testado'
-
-export interface ModeloLocal {
-  id: string
-  capacidade?: CapacidadeLocal
-  /** Aviso de memória já em texto, vindo do servidor (`avisoDeHardware`). */
-  aviso?: string
-}
-
-export interface RuntimeEncontrado {
-  nome: string
-  base: string
-  modelos: ModeloLocal[]
-}
-
-export interface ResultadoModelosLocais {
-  runtimes: RuntimeEncontrado[]
-}
 
 /** Onde os dados vêm: a rota real do servidor liga aqui sem mudar a tela. */
 export interface FonteModelosLocais {

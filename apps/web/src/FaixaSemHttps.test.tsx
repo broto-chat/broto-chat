@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { Conta } from './api'
+import type { Conta } from './cliente/api'
 import { COMANDO_HTTPS, CorpoFaixaSemHttps, mostraFaixaSemHttps } from './FaixaSemHttps'
 
 const conta = (cargo: 'dono' | 'membro', semHttps?: boolean) =>

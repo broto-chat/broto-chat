@@ -7,10 +7,10 @@ import {
   podeAprovar,
   quemCuida,
 } from '@broto/tipos'
-import type { Painel } from '../../api'
-import { api } from '../../api'
-import { vai } from '../../rota'
-import { pega } from '../../store'
+import type { Painel } from '../../cliente/api'
+import { api } from '../../cliente/api'
+import { vai } from '../../cliente/rota'
+import { pega } from '../../cliente/store'
 import { avisa, avisaErro } from '../../ui/Avisos'
 
 /** O que esta pessoa pode, montado do painel (o servidor confere de novo). */

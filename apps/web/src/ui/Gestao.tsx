@@ -9,10 +9,10 @@ import {
   valorLegivel,
 } from '@broto/tipos'
 import { useState } from 'react'
-import { api } from '../api'
+import { api } from '../cliente/api'
+import { useEstado } from '../cliente/store'
 import { useAvisos } from '../ganchos/avisos'
 import { useCarrega } from '../ganchos/carga'
-import { useEstado } from '../store'
 import { Broto } from './Broto'
 import { Botao, Etiqueta, quando } from './base'
 import { Icone } from './Icone'

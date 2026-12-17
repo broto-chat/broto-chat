@@ -1,6 +1,6 @@
 import type { Aviso } from '@broto/tipos'
 import { useEffect, useEffectEvent } from 'react'
-import { ouveAvisos } from '../store'
+import { ouveAvisos } from '../cliente/store'
 
 export type Busca = (vivo: () => boolean) => unknown
 

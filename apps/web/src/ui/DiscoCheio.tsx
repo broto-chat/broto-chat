@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type EstadoDisco, EVENTO_DISCO_CHEIO } from '../api'
+import { type EstadoDisco, EVENTO_DISCO_CHEIO } from '../cliente/api'
 import { useAvisos } from '../ganchos/avisos'
 import { useCarrega } from '../ganchos/carga'
 import { useEvento } from '../ganchos/evento'

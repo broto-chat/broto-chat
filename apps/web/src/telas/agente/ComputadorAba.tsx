@@ -1,8 +1,8 @@
 import type { Agente as Ag } from '@broto/tipos'
 import { useState } from 'react'
-import { type Arquivo, api } from '../../api'
+import { type Arquivo, api } from '../../cliente/api'
+import { useEstado } from '../../cliente/store'
 import { useCarrega } from '../../ganchos/carga'
-import { useEstado } from '../../store'
 import { Botao, Vazio } from '../../ui/base'
 import { Icone } from '../../ui/Icone'
 

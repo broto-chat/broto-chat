@@ -1,5 +1,5 @@
-import { vai } from '../rota'
-import { useEstado } from '../store'
+import { vai } from '../cliente/rota'
+import { useEstado } from '../cliente/store'
 import { acaoDoErro, textoDoErro } from './acaoDoErro'
 import { Botao } from './base'
 import { Icone } from './Icone'

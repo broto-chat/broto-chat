@@ -1,6 +1,6 @@
 import type { Agente, Cargo, CargoTime, Setor } from '@broto/tipos'
 import { corAgente } from '@broto/tokens'
-import type { Membro } from '../api'
+import type { Membro } from '../cliente/api'
 import { Broto } from './Broto'
 import { iniciais } from './base'
 import type { Opcao } from './Escolha'

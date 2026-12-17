@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { api, type ResumoDeVolta as Resumo } from '../api'
+import { api, type ResumoDeVolta as Resumo } from '../cliente/api'
+import { vai } from '../cliente/rota'
+import { useEstado } from '../cliente/store'
 import { useCarrega } from '../ganchos/carga'
 import { useIntervalo } from '../ganchos/tempo'
-import { vai } from '../rota'
-import { useEstado } from '../store'
 import { destinoDe, dispositivo, ResumoDeVoltaVista } from './ResumoDeVoltaVista'
 import { cacheDeResumo } from './resumoCache'
 

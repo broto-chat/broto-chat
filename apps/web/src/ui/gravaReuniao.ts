@@ -7,8 +7,8 @@ import {
   TRECHO_REUNIAO_MINIMO_MS,
 } from '@broto/tipos'
 import { useSyncExternalStore } from 'react'
-import { api, ErroApi } from '../api'
-import { ouveAvisos } from '../store'
+import { api, ErroApi } from '../cliente/api'
+import { ouveAvisos } from '../cliente/store'
 import { codificaWav, Fatiador, Reamostrador, TAXA_DITADO } from './ditado'
 import { ouveFluxo, preparaDitado } from './ditadoAoVivo'
 import { esqueceTrecho, guardaTrecho, trechosGuardados } from './trechosGuardados'
