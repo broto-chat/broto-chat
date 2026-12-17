@@ -89,7 +89,40 @@ function ondeEstou() {
   return dirname(process.execPath)
 }
 
-export async function instala(l: Lancamento) {
+let baixando: { versao: string; feitos: number; total: number } | null = null
+export const baixandoAgora = () => baixando
+
+async function baixaComProgresso(url: string, versao: string, aoMudar: () => void): Promise<Buffer> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(600_000) })
+  if (!r.ok || !r.body) throw new Error(`o download falhou (${r.status})`)
+  const total = Number(r.headers.get('content-length')) || 0
+  const partes: Uint8Array[] = []
+  let feitos = 0
+  let ultimo = -1
+  baixando = { versao, feitos, total }
+  aoMudar()
+  try {
+    const leitor = r.body.getReader()
+    for (;;) {
+      const { done, value } = await leitor.read()
+      if (done) break
+      partes.push(value)
+      feitos += value.length
+      const pct = total ? Math.floor((feitos / total) * 100) : 0
+      if (pct !== ultimo) {
+        ultimo = pct
+        baixando = { versao, feitos, total }
+        aoMudar()
+      }
+    }
+  } finally {
+    baixando = null
+    aoMudar()
+  }
+  return Buffer.concat(partes)
+}
+
+export async function instala(l: Lancamento, aoMudar: () => void = () => {}) {
   if (!app.isPackaged) throw new Error('em desenvolvimento não há o que atualizar')
   if (!podeSeTrocar(ondeEstou()))
     throw new Error(
@@ -99,9 +132,7 @@ export async function instala(l: Lancamento) {
   const tmp = join(tmpdir(), `broto-atualizacao-${l.versao}`)
   rmSync(tmp, { recursive: true, force: true })
   mkdirSync(tmp, { recursive: true })
-  const r = await fetch(l.zip, { signal: AbortSignal.timeout(600_000) })
-  if (!r.ok) throw new Error(`o download falhou (${r.status})`)
-  const bytes = Buffer.from(await r.arrayBuffer())
+  const bytes = await baixaComProgresso(l.zip, l.versao, aoMudar)
   const somas = l.somas ? await (await fetch(l.somas, { signal: AbortSignal.timeout(60_000) })).text() : null
   confereSoma(bytes, somas, l.zip.split('/').pop() ?? '')
   const zip = join(tmp, 'novo.zip')

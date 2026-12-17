@@ -17,7 +17,9 @@ import { AdicionaConta } from '../AdicionaConta'
 import { Uso } from '../Ajustes'
 import { ModelosLocais } from '../ModelosLocais'
 import { TopoAjustes } from '../TopoAjustes'
+import type { ProvedorDaLista } from './contagemDosProvedores'
 import { detalheDaConta, SeloConta } from './contas'
+import { ResumoDosProvedores } from './ResumoDosProvedores'
 import { VersaoClaudeCode } from './VersaoClaudeCode'
 import { VozFalada } from './VozFalada'
 import { DicionarioDaVoz, VozSecao } from './VozSecao'
@@ -117,6 +119,7 @@ function ContasDeIa() {
   const [falhou, setFalhou] = useState(false)
   const [adicionando, setAdicionando] = useState<{ reentra?: ContaIa } | null>(null)
   const [renomeando, setRenomeando] = useState<{ id: string; nome: string } | null>(null)
+  const [filtro, setFiltro] = useState<ProvedorDaLista | null>(null)
 
   const carrega = useCallback(() => {
     setFalhou(false)
@@ -167,6 +170,17 @@ function ContasDeIa() {
 
   return (
     <>
+      {contas && contas.length + doCofre.length > 0 && (
+        <ResumoDosProvedores
+          contas={visiveis}
+          agentes={agentes}
+          claudeDetectado={Boolean(prov?.claudeCode.instalado)}
+          chaves={doCofre.map((s) => (s.nome === 'OPENAI_API_KEY' ? 'openai' : 'anthropic'))}
+          filtro={filtro}
+          muda={setFiltro}
+          logo={(p) => <LogoIa provedor={p} />}
+        />
+      )}
       <section className="grupo-apps">
         <h3>Contas</h3>
         <p className="discreto pequeno">
@@ -178,96 +192,104 @@ function ContasDeIa() {
           <Esqueleto rotulo="Carregando as contas" linhas={3} alturaMinima={140} />
         ) : (
           <ul className="lista-apps">
-            {visiveis.map((c) => {
-              const quem = quemPensa(c, visiveis, agentes)
-              return (
-                <li key={c.id} className="linha-conta">
-                  <LogoIa
-                    provedor={c.provedor === 'ollama' && c.runtime === 'lmstudio' ? 'lmstudio' : c.provedor}
-                  />
-                  <span className="item-textos">
-                    {renomeando?.id === c.id ? (
-                      <form
-                        className="linha"
-                        onSubmit={(e) => {
-                          e.preventDefault()
-                          const novo = renomeando.nome.trim()
-                          setRenomeando(null)
-                          if (novo && novo !== c.apelido)
-                            tenta(() => api.mudaContaIa(ws, c.id, { apelido: novo }))
-                        }}
-                      >
-                        <input
-                          aria-label={`Novo nome da conta ${c.apelido}`}
-                          value={renomeando.nome}
-                          maxLength={80}
-                          autoFocus
-                          onChange={(e) => setRenomeando({ id: c.id, nome: e.target.value })}
-                          onKeyDown={(e) => e.key === 'Escape' && setRenomeando(null)}
-                        />
-                        <Botao tipo="principal" pequeno type="submit">
-                          Salvar
-                        </Botao>
-                      </form>
-                    ) : (
-                      <span className="item-nome">
-                        {c.apelido} <SeloConta conta={c} />
-                      </span>
+            {visiveis
+              .filter((c) => !filtro || c.provedor === filtro)
+              .map((c) => {
+                const quem = quemPensa(c, visiveis, agentes)
+                return (
+                  <li key={c.id} className="linha-conta">
+                    <LogoIa
+                      provedor={c.provedor === 'ollama' && c.runtime === 'lmstudio' ? 'lmstudio' : c.provedor}
+                    />
+                    <span className="item-textos">
+                      {renomeando?.id === c.id ? (
+                        <form
+                          className="linha"
+                          onSubmit={(e) => {
+                            e.preventDefault()
+                            const novo = renomeando.nome.trim()
+                            setRenomeando(null)
+                            if (novo && novo !== c.apelido)
+                              tenta(() => api.mudaContaIa(ws, c.id, { apelido: novo }))
+                          }}
+                        >
+                          <input
+                            aria-label={`Novo nome da conta ${c.apelido}`}
+                            value={renomeando.nome}
+                            maxLength={80}
+                            autoFocus
+                            onChange={(e) => setRenomeando({ id: c.id, nome: e.target.value })}
+                            onKeyDown={(e) => e.key === 'Escape' && setRenomeando(null)}
+                          />
+                          <Botao tipo="principal" pequeno type="submit">
+                            Salvar
+                          </Botao>
+                        </form>
+                      ) : (
+                        <span className="item-nome">
+                          {c.apelido} <SeloConta conta={c} />
+                        </span>
+                      )}
+                      <span className="item-sub">{detalheDaConta(c)}</span>
+                      {c.motivo && (c.estado === 'invalida' || c.estado === 'limite') ? (
+                        <span
+                          className={`item-sub ${c.estado === 'invalida' ? 'papel-texto-erro' : 'papel-texto-atencao'}`}
+                        >
+                          {c.motivo}
+                        </span>
+                      ) : (
+                        <span className="item-sub">{nomes(quem)}</span>
+                      )}
+                    </span>
+                    <span className="pilha-brotos" aria-hidden="true">
+                      {quem.slice(0, 3).map((a) => (
+                        <Broto key={a.id} cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={22} />
+                      ))}
+                    </span>
+                    {c.provedor === 'claude-code' && c.estado === 'invalida' && podeContas && (
+                      <Botao pequeno onClick={() => setAdicionando({ reentra: c })}>
+                        Entrar de novo
+                      </Botao>
                     )}
-                    <span className="item-sub">{detalheDaConta(c)}</span>
-                    {c.motivo && (c.estado === 'invalida' || c.estado === 'limite') ? (
-                      <span
-                        className={`item-sub ${c.estado === 'invalida' ? 'papel-texto-erro' : 'papel-texto-atencao'}`}
-                      >
-                        {c.motivo}
-                      </span>
-                    ) : (
-                      <span className="item-sub">{nomes(quem)}</span>
-                    )}
-                  </span>
-                  <span className="pilha-brotos" aria-hidden="true">
-                    {quem.slice(0, 3).map((a) => (
-                      <Broto key={a.id} cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={22} />
-                    ))}
-                  </span>
-                  {c.provedor === 'claude-code' && c.estado === 'invalida' && podeContas && (
-                    <Botao pequeno onClick={() => setAdicionando({ reentra: c })}>
-                      Entrar de novo
-                    </Botao>
-                  )}
-                  <Menu
-                    rotulo={`Ações da conta ${c.apelido}`}
-                    itens={[
-                      ...(c.provedor === 'claude-code'
-                        ? [
-                            {
-                              rotulo: 'Entrar de novo',
-                              icone: 'chave',
-                              faz: () => setAdicionando({ reentra: c }),
-                            },
-                          ]
-                        : []),
-                      {
-                        rotulo: 'Renomear',
-                        icone: 'lapis',
-                        faz: () => setRenomeando({ id: c.id, nome: c.apelido }),
-                      },
-                      {
-                        rotulo: c.estado === 'desativada' ? 'Voltar a usar' : 'Pausar',
-                        icone: c.estado === 'desativada' ? 'play' : 'pausa',
-                        faz: () =>
-                          tenta(() =>
-                            api.mudaContaIa(ws, c.id, {
-                              estado: c.estado === 'desativada' ? 'ativa' : 'desativada',
-                            }),
-                          ),
-                      },
-                      { rotulo: 'Remover', icone: 'lixo', perigo: true, separa: true, faz: () => remove(c) },
-                    ]}
-                  />
-                </li>
-              )
-            })}
+                    <Menu
+                      rotulo={`Ações da conta ${c.apelido}`}
+                      itens={[
+                        ...(c.provedor === 'claude-code'
+                          ? [
+                              {
+                                rotulo: 'Entrar de novo',
+                                icone: 'chave',
+                                faz: () => setAdicionando({ reentra: c }),
+                              },
+                            ]
+                          : []),
+                        {
+                          rotulo: 'Renomear',
+                          icone: 'lapis',
+                          faz: () => setRenomeando({ id: c.id, nome: c.apelido }),
+                        },
+                        {
+                          rotulo: c.estado === 'desativada' ? 'Voltar a usar' : 'Pausar',
+                          icone: c.estado === 'desativada' ? 'play' : 'pausa',
+                          faz: () =>
+                            tenta(() =>
+                              api.mudaContaIa(ws, c.id, {
+                                estado: c.estado === 'desativada' ? 'ativa' : 'desativada',
+                              }),
+                            ),
+                        },
+                        {
+                          rotulo: 'Remover',
+                          icone: 'lixo',
+                          perigo: true,
+                          separa: true,
+                          faz: () => remove(c),
+                        },
+                      ]}
+                    />
+                  </li>
+                )
+              })}
             {prov?.claudeCode.instalado && !visiveis.some((c) => c.provedor === 'claude-code') && (
               <li className="linha-conta">
                 <LogoIa provedor="claude-code" />
