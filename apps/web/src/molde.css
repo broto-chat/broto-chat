@@ -5658,7 +5658,7 @@ details > summary::-webkit-details-marker {
     0 12px 32px rgb(0 0 0 / 0.38),
     0 2px 6px rgb(0 0 0 / 0.2);
   color: var(--texto);
-  animation: menu-entra 0.12s ease-out;
+  animation: menu-entra var(--duracao-rapido) var(--curva-sai);
   transform-origin: top center;
 }
 .balao.acima {
@@ -5668,11 +5668,6 @@ details > summary::-webkit-details-marker {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .balao {
-    animation: none;
   }
 }
 .balao-lista {
