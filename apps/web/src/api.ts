@@ -639,6 +639,9 @@ export const api = {
     pede<Reuniao>('PATCH', w(ws, `/reunioes/${id}`), d),
   apagaReuniao: (ws: string, id: string) => pede('DELETE', w(ws, `/reunioes/${id}`)),
   terminaReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/termina`)),
+  /** refaz a transcrição com o áudio guardado; o resultado chega pelo aviso reuniao-transcricao */
+  retranscreveReuniao: (ws: string, id: string) =>
+    pede<{ ok: true }>('POST', w(ws, `/reunioes/${id}/retranscreve`)),
   resumeReuniao: (ws: string, id: string, modelo?: ModeloReuniao) =>
     pede<Reuniao>('POST', w(ws, `/reunioes/${id}/resume`), modelo ? { modelo } : {}),
   /** pergunta sobre uma reunião, ou sobre as recentes sem o id */

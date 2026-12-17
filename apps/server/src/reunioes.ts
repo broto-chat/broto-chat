@@ -1,4 +1,5 @@
 import { MODELOS_REUNIAO, type ModeloReuniao, type Reuniao, type TrechoReuniao } from '@broto/tipos'
+import { tiraEco } from './transcricaoDaReuniao'
 
 /** m:ss (ou h:mm:ss) de um ponto da gravação. */
 export const marcaDeTempo = (ms: number) => {
@@ -19,30 +20,20 @@ export const tituloPadrao = (inicio: number, fuso?: string) =>
     ...(fuso ? { timeZone: fuso } : {}),
   }).format(inicio)}`
 
-const palavras = (t: string) =>
-  t
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .split(/[^a-z0-9]+/)
-    .filter((p) => p.length > 2)
+/** Os dois trechos se cruzam no tempo (com 1,5 s de folga para o atraso entre os lados). */
+export const cruzam = (a: Pick<TrechoReuniao, 'inicioMs' | 'fimMs'>, b: typeof a, folga = 1500) =>
+  !(a.fimMs + folga < b.inicioMs || b.fimMs + folga < a.inicioMs)
 
 /**
  * Sem fone, o microfone também capta a voz dos outros saindo do alto-falante, e o mesmo trecho
- * apareceria duas vezes. É eco quando os dois lados se cruzam no tempo e o texto do microfone é,
- * na maior parte, o mesmo do sistema.
+ * apareceria duas vezes. É eco quando os dois lados se cruzam no tempo e, tirando o que o som da
+ * chamada disse, não sobra fala do microfone.
  */
 export function ehEco(
   microfone: Pick<TrechoReuniao, 'inicioMs' | 'fimMs' | 'texto'>,
   sistema: typeof microfone,
 ) {
-  const folga = 1500
-  if (microfone.fimMs + folga < sistema.inicioMs || sistema.fimMs + folga < microfone.inicioMs) return false
-  const doMic = palavras(microfone.texto)
-  if (!doMic.length) return false
-  const doSistema = new Set(palavras(sistema.texto))
-  const iguais = doMic.filter((p) => doSistema.has(p)).length
-  return iguais / doMic.length >= 0.6
+  return cruzam(microfone, sistema) && tiraEco(microfone.texto, sistema.texto) === null
 }
 
 /** A transcrição como o modelo lê: uma fala por linha, com a hora e quem falou. */

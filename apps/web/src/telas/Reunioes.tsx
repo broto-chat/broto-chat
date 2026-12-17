@@ -769,6 +769,7 @@ function PaginaReuniao({ id }: { id: string }) {
   const [apagando, setApagando] = useState(false)
   const [titulo, setTitulo] = useState('')
   const [transcricao, setTranscricao] = useState(false)
+  const [refazendo, setRefazendo] = useState(false)
 
   useEffect(() => {
     api
@@ -786,6 +787,13 @@ function PaginaReuniao({ id }: { id: string }) {
         setTitulo((t) =>
           document.activeElement?.classList.contains('reuniao-titulo') ? t : a.reuniao.titulo,
         )
+      }
+      if (a.tipo === 'reuniao-transcricao' && a.reuniaoId === id) {
+        setRefazendo(false)
+        if (a.trechos) {
+          setTrechos(a.trechos)
+          avisa('Transcrição refeita. Para as notas usarem a nova, refaça as notas.')
+        } else avisa(a.motivo ?? 'A transcrição antiga ficou.', { erro: true })
       }
       if (a.tipo === 'reuniao-trecho' && a.reuniaoId === id)
         setTrechos((ts) =>
@@ -864,7 +872,32 @@ function PaginaReuniao({ id }: { id: string }) {
             <Menu
               rotulo="Mais"
               itens={[
-                { rotulo: 'Apagar a reunião', icone: 'lixo', perigo: true, faz: () => setApagando(true) },
+                ...(r.estado !== 'gravando'
+                  ? [
+                      {
+                        rotulo: refazendo ? 'Refazendo a transcrição…' : 'Refazer a transcrição',
+                        icone: 'reiniciar',
+                        faz: () => {
+                          if (refazendo) return
+                          setRefazendo(true)
+                          api.retranscreveReuniao(ws, r.id).then(
+                            () => avisa('Refazendo a transcrição com o áudio guardado.'),
+                            (e) => {
+                              setRefazendo(false)
+                              avisa((e as Error).message, { erro: true })
+                            },
+                          )
+                        },
+                      },
+                    ]
+                  : []),
+                {
+                  rotulo: 'Apagar a reunião',
+                  icone: 'lixo',
+                  perigo: true,
+                  separa: r.estado !== 'gravando',
+                  faz: () => setApagando(true),
+                },
               ]}
             />
           )}

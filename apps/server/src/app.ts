@@ -154,6 +154,7 @@ import {
   TENTATIVAS_DO_TRECHO,
   TIPOS_DE_PASSO,
   TODAS_PERMISSOES,
+  type TrechoReuniao,
   urlSemSegredo,
   VERSAO_PRECOS,
   VERSAO_PROTOCOLO,
@@ -239,7 +240,7 @@ import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import {
-  ehEco,
+  cruzam,
   materialDaReuniao,
   materialDeVarias,
   pedidoDePergunta,
@@ -262,6 +263,7 @@ import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
 import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
+import { contextoDoLado, limpaTranscricao, tiraEco, valeTrocar } from './transcricaoDaReuniao'
 import { emGb, passaTravado, TravaDeDisco, textoDaTrava } from './travaDeDisco'
 import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
@@ -4241,7 +4243,12 @@ export function criaApp(d: Dependencias) {
       chaveDaConta: (id) => chaves.get(`${ws.id}:conta-ia:${id}`) || '',
     })
   /** O que foi dito, ou null sem motor, com o modelo local ainda por baixar ou sem nada entendido. */
-  const transcreveNoWs = async (ws: Workspace, audio: Uint8Array, mime: string): Promise<string | null> => {
+  const transcreveNoWs = async (
+    ws: Workspace,
+    audio: Uint8Array,
+    mime: string,
+    contexto?: string,
+  ): Promise<string | null> => {
     const m = motorDoWs(ws)
     if (!m) return null
     if (m.tipo === 'local') {
@@ -4251,7 +4258,11 @@ export function criaApp(d: Dependencias) {
       return vozLocal.transcreve(m.modelo, pcm)
     }
     const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
-    return transcreve(m, audio, mime, { nomes, ...(d.buscaVoz ? { busca: d.buscaVoz } : {}) })
+    return transcreve(m, audio, mime, {
+      nomes,
+      ...(contexto ? { contexto } : {}),
+      ...(d.buscaVoz ? { busca: d.buscaVoz } : {}),
+    })
   }
   const situacaoVoz = (ws: Workspace): SituacaoVoz => {
     const m = motorDoWs(ws)
@@ -4592,30 +4603,63 @@ export function criaApp(d: Dependencias) {
    * Um trecho que virou texto: entra na transcrição. Sem fone, o microfone repete o que saiu do
    * alto-falante: fica só o lado do sistema.
    */
-  const registraTexto = (r: Reuniao, a: AudioDeReuniao, texto: string) => {
+  const registraTexto = (r: Reuniao, a: AudioDeReuniao, bruto: string) => {
+    // o que o motor inventa no silêncio (legendas, "obrigado por assistir") sai antes de tudo
+    let texto = limpaTranscricao(bruto)
     if (!texto) {
       db.mudaAudioDeReuniao(a.id, { estado: 'vazio' })
       return null
     }
-    const novo = { reuniaoId: r.id, quem: a.quem, inicioMs: a.inicioMs, fimMs: a.fimMs, texto }
-    const outros = db.trechosDa(r.id).filter((t) => t.quem !== novo.quem)
-    if (novo.quem === 'eu' && outros.some((t) => ehEco(novo, t))) {
-      db.mudaAudioDeReuniao(a.id, { estado: 'feito' })
-      return null
+    const daHora = { inicioMs: a.inicioMs, fimMs: a.fimMs }
+    const outros = db.trechosDa(r.id).filter((t) => t.quem !== a.quem && cruzam(daHora, t))
+    if (a.quem === 'eu' && outros.length) {
+      // sai só o eco, palavra por palavra: a fala da pessoa no meio dele fica
+      const semEco = tiraEco(texto, outros.map((t) => t.texto).join(' '))
+      if (!semEco) {
+        db.mudaAudioDeReuniao(a.id, { estado: 'feito' })
+        return null
+      }
+      texto = semEco
     }
-    const trecho = db.criaTrecho(novo)
-    if (novo.quem === 'outros')
-      for (const t of outros)
-        if (ehEco(t, trecho)) {
-          db.apagaTrecho(t.id)
+    const trecho = db.criaTrecho({
+      reuniaoId: r.id,
+      quem: a.quem,
+      inicioMs: a.inicioMs,
+      fimMs: a.fimMs,
+      texto,
+    })
+    if (a.quem === 'outros') {
+      // o som da chamada chegou depois do microfone: tira dele o eco desta fala
+      const sistema = [trecho, ...outros.filter((t) => t.quem === 'outros')]
+      for (const t of outros) {
+        if (t.quem !== 'eu') continue
+        const semEco = tiraEco(
+          t.texto,
+          sistema
+            .filter((x) => cruzam(x, t))
+            .map((x) => x.texto)
+            .join(' '),
+        )
+        if (semEco === t.texto) continue
+        db.apagaTrecho(t.id)
+        avisa(r.workspaceId, {
+          tipo: 'reuniao-trecho',
+          reuniaoId: r.id,
+          pessoaId: r.pessoaId,
+          trecho: t,
+          removido: true,
+        })
+        if (semEco) {
+          const limpo = db.criaTrecho({ ...t, texto: semEco })
           avisa(r.workspaceId, {
             tipo: 'reuniao-trecho',
             reuniaoId: r.id,
             pessoaId: r.pessoaId,
-            trecho: t,
-            removido: true,
+            trecho: limpo,
           })
         }
+      }
+    }
     db.mudaAudioDeReuniao(a.id, { estado: 'feito' })
     avisa(r.workspaceId, { tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho })
     return trecho
@@ -4645,7 +4689,9 @@ export function criaApp(d: Dependencias) {
     }
     emTranscricao.add(a.id)
     try {
-      const texto = ((await transcreveNoWs(ws, bytes, a.tipo)) ?? '').trim()
+      // o fim do que esse lado disse antes: contexto e língua para o motor de voz
+      const contexto = contextoDoLado(db.trechosDa(r.id), a.quem, a.inicioMs)
+      const texto = ((await transcreveNoWs(ws, bytes, a.tipo, contexto)) ?? '').trim()
       return registraTexto(r, a, texto)
     } catch (e) {
       const tentativas = a.tentativas + 1
@@ -4727,6 +4773,69 @@ export function criaApp(d: Dependencias) {
     const trecho = await transcreveAudio(r, a)
     if (trecho === 'pendente') return c.json({ trecho: null, pendente: true }, 202)
     return c.json({ trecho }, trecho ? 201 : 200)
+  })
+
+  /**
+   * Refaz a transcrição com o áudio guardado: cada lado em ordem, com o contexto do que veio antes,
+   * a limpeza e o eco palavra por palavra. Só troca a antiga se a nova não perder demais. Roda em
+   * segundo plano; o resultado chega pelo aviso `reuniao-transcricao`.
+   */
+  const retranscrevendo = new Set<string>()
+  const retranscreve = async (r: Reuniao) => {
+    const ws = db.workspace(r.workspaceId)
+    if (!ws) return
+    const fim = (trechos: TrechoReuniao[] | null, motivo?: string) =>
+      avisa(r.workspaceId, {
+        tipo: 'reuniao-transcricao',
+        reuniaoId: r.id,
+        pessoaId: r.pessoaId,
+        trechos,
+        ...(motivo ? { motivo } : {}),
+      })
+    try {
+      const audios = db.audiosDaReuniao(r.id).filter((a) => a.estado !== 'pendente')
+      const novos: Omit<TrechoReuniao, 'id'>[] = []
+      for (const a of audios) {
+        const bytes = leAudio(cfg.DATA_DIR, r.id, a.id)
+        if (!bytes) continue
+        const contexto = contextoDoLado(novos, a.quem, a.inicioMs)
+        const texto = limpaTranscricao(((await transcreveNoWs(ws, bytes, a.tipo, contexto)) ?? '').trim())
+        if (texto) novos.push({ reuniaoId: r.id, quem: a.quem, inicioMs: a.inicioMs, fimMs: a.fimMs, texto })
+      }
+      // o eco sai do microfone contra o som da chamada da mesma hora
+      const limpos = novos.flatMap((t) => {
+        if (t.quem !== 'eu') return [t]
+        const sistema = novos.filter((x) => x.quem === 'outros' && cruzam(x, t))
+        if (!sistema.length) return [t]
+        const semEco = tiraEco(t.texto, sistema.map((x) => x.texto).join(' '))
+        return semEco ? [{ ...t, texto: semEco }] : []
+      })
+      const antigos = db.trechosDa(r.id)
+      if (!valeTrocar(antigos, limpos))
+        return fim(null, 'A transcrição nova saiu bem menor que a antiga: ficou a antiga.')
+      for (const t of antigos) db.apagaTrecho(t.id)
+      const criados = limpos.map((t) => db.criaTrecho(t))
+      fim(criados)
+    } catch (e) {
+      log.warn('refazer a transcrição falhou', { erro: String(e) })
+      fim(null, 'O motor de voz não respondeu. A transcrição antiga ficou.')
+    } finally {
+      retranscrevendo.delete(r.id)
+    }
+  }
+  w.post('/reunioes/:id/retranscreve', (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado === 'gravando')
+      throw new ErroPedido(409, 'Termine a reunião antes de refazer a transcrição.')
+    const semMotor = motorPronto(c.get('workspace'))
+    if (semMotor) throw new ErroPedido(409, semMotor)
+    if (!db.audiosDaReuniao(r.id).length)
+      throw new ErroPedido(409, 'O áudio desta reunião não está mais guardado.')
+    if (!retranscrevendo.has(r.id)) {
+      retranscrevendo.add(r.id)
+      void retranscreve(r)
+    }
+    return c.json({ ok: true }, 202)
   })
 
   // acabou: para de aceitar trechos e começa o resumo

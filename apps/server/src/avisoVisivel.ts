@@ -112,6 +112,7 @@ export function avisoVisivel(
     case 'reuniao':
       return ou(a.reuniao.pessoaId === v.pessoaId)
     case 'reuniao-trecho':
+    case 'reuniao-transcricao':
     case 'reuniao-comecando':
       return ou(a.pessoaId === v.pessoaId)
     case 'conversa': {
