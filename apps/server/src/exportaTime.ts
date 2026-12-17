@@ -4,12 +4,14 @@
  * mensagens, execuções, uso e auditoria. Outro workspace (ou outro app) importa de volta.
  */
 import type { Banco } from '@broto/db'
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import { FORMATO_TIME, type PacoteDeTime, paraSkillMd, type Workspace } from '@broto/tipos'
 
 export function exportaTime(db: Banco, ws: Workspace): PacoteDeTime {
   const agentes = db.agentes(ws.id).filter((a) => !a.arquivado)
   const ids = new Set(agentes.map((a) => a.id))
   const habilidades = db.habilidades(ws.id)
+  const tabela = new TabelaAnexos(db)
   const canais = db.canais(ws.id).filter((c) => !c.arquivada && !c.rapida)
   const canalIds = new Set(canais.map((c) => c.id))
   return {
@@ -27,7 +29,10 @@ export function exportaTime(db: Banco, ws: Workspace): PacoteDeTime {
       principal: ws.ajustes.principalId === a.id,
       habilidades: habilidades.filter((h) => h.agenteId === a.id).map((h) => h.id),
     })),
-    habilidades: habilidades.map((h) => ({ chave: h.id, markdown: paraSkillMd(h) })),
+    habilidades: habilidades.map((h) => {
+      const anexos = tabela.lista(h.id)
+      return { chave: h.id, markdown: paraSkillMd(h), ...(anexos.length ? { anexos } : {}) }
+    }),
     canais: canais.map((c) => ({
       chave: c.id,
       nome: c.nome,

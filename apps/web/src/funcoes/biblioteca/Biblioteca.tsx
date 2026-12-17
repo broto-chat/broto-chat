@@ -450,7 +450,7 @@ function HabilidadesDoGithub({ fecha }: { fecha: (mensagem: string) => void }) {
       </form>
       <p className="discreto">
         Repositório privado entra pelo app do GitHub ligado ao time. Cada SKILL.md achado vira uma habilidade;
-        scripts e anexos ficam de fora.
+        scripts e arquivos de texto da pasta dela vêm junto.
       </p>
       {erro && <p className="erro-texto">{erro}</p>}
       {previa && (
@@ -470,6 +470,7 @@ function HabilidadesDoGithub({ fecha }: { fecha: (mensagem: string) => void }) {
                     <span className="loja-linha-textos">
                       <span>
                         <strong>{s.titulo}</strong> <code className="discreto">/{s.nome}</code>
+                        {s.anexos > 0 && <span className="discreto"> +{s.anexos} arquivos</span>}
                       </span>
                       <span className="discreto">
                         {s.existe ? 'Já existe no time.' : s.descricao || s.caminho}

@@ -4,6 +4,7 @@
  * no navegador (prévia) e no servidor (que confere de novo antes de criar).
  */
 
+import type { AnexoDaHabilidade } from './anexosDaHabilidade'
 import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from './aparencia'
 import { valida } from './cron'
 import { redige } from './logSeguro'
@@ -28,6 +29,7 @@ export interface HabilidadeDoPacote {
   chave: string
   /** o SKILL.md inteiro, com o frontmatter */
   markdown: string
+  anexos?: AnexoDaHabilidade[]
 }
 
 export interface CanalDoPacote {
@@ -85,7 +87,14 @@ export interface PreviaSkillsDoGithub {
   cortadas: number
   comAppDoGithub: boolean
   falhas: FalhaDoGithub[]
-  skills: { caminho: string; nome: string; titulo: string; descricao: string; existe: boolean }[]
+  skills: {
+    caminho: string
+    nome: string
+    titulo: string
+    descricao: string
+    anexos: number
+    existe: boolean
+  }[]
 }
 
 export interface PacoteDeTime {
@@ -160,7 +169,17 @@ function normaliza(b: Record<string, unknown>): PacoteDeTime {
       })),
     habilidades: lista(b.habilidades)
       .filter(obj)
-      .map((h) => ({ chave: txt(h.chave, 200), markdown: txt(h.markdown, 1_000_000) })),
+      .map((h) => ({
+        chave: txt(h.chave, 200),
+        markdown: txt(h.markdown, 1_000_000),
+        ...(Array.isArray(h.anexos)
+          ? {
+              anexos: lista(h.anexos)
+                .filter(obj)
+                .map((x) => ({ caminho: txt(x.caminho, 300), conteudo: txt(x.conteudo, 200_000) })),
+            }
+          : {}),
+      })),
     canais: lista(b.canais)
       .filter(obj)
       .map((c) => ({

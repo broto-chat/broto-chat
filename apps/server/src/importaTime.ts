@@ -5,9 +5,11 @@
  * e nada que a importação não criou é mudado.
  */
 import type { Banco } from '@broto/db'
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import { nomeDeHabilidade, proxima, valida } from '@broto/motor'
 import {
   type Agente,
+  type AnexoDaHabilidade,
   aparenciaAutomatica,
   aparenciaValida,
   type Conversa,
@@ -15,6 +17,7 @@ import {
   deMarkdown,
   deSkillMd,
   expressaoAutomatica,
+  filtraAnexos,
   type Id,
   type ItemDoPlano,
   impressao,
@@ -71,6 +74,7 @@ interface DadosItem {
   canal?: string | null
   em?: number
   texto?: string
+  anexos?: AnexoDaHabilidade[]
   sempre?: boolean
 }
 
@@ -124,10 +128,17 @@ function monta(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: PedidoImp
     }
     const nome = nomeDeHabilidade(lida.nome)
     const limpo = semSegredo(lida.instrucao)
-    const dados = { nome, titulo: lida.titulo, descricao: lida.descricao, instrucao: limpo.texto }
+    const anexos = filtraAnexos(h.anexos ?? []).aceitos
+    const dados = {
+      nome,
+      titulo: lida.titulo,
+      descricao: lida.descricao,
+      instrucao: limpo.texto,
+      ...(anexos.length ? { anexos } : {}),
+    }
     const item: ItemDoPlano = {
       ...base,
-      rotulo: `/${nome}`,
+      rotulo: anexos.length ? `/${nome} (+${anexos.length} arquivos)` : `/${nome}`,
       ...(limpo.oculto ? { segredoOculto: true } : {}),
     }
     const antes = existe('habilidade', h.chave, (id) => Boolean(db.habilidade(id)))
@@ -397,6 +408,7 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
           titulo: t(d.titulo),
           descricao: d.descricao,
           instrucao: t(d.instrucao),
+          ...(d.anexos?.length ? { anexos: d.anexos } : {}),
         })
         let id = item.alvoId
         if (id)
@@ -409,6 +421,7 @@ export function aplica(deps: DepsImportacao, ws: Workspace, pessoaId: Id, ped: P
             descricao: d.descricao,
             instrucao: t(d.instrucao),
           }).id
+        new TabelaAnexos(db).troca(id, d.anexos ?? [])
         marca(item, id, imp)
         habilidades.push({ id, donos: d.donos as unknown as string[] })
         const h = db.habilidade(id)
