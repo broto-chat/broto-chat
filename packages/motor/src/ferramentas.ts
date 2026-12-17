@@ -64,6 +64,7 @@ import {
 } from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
 import { anexosNaPasta } from './anexosNaPasta'
+import { ambienteDaAws } from './awsTemporaria'
 import { confereConsulta, consultaSoLeitura, formataLinhas } from './bancoLeitura'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
@@ -275,10 +276,11 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
   const env: Record<string, string> = {}
   for (const n of Array.isArray(a.segredos) ? a.segredos.map(String) : []) {
     const it = itemDoCofre(ctx, n)
-    env[it.tipo === 'chave' ? it.nome : n.toUpperCase().replace(/[^A-Z0-9_]/g, '_')] = await valorDoCofre(
-      ctx,
-      it.id,
-    )
+    const valor = await valorDoCofre(ctx, it.id)
+    const aws =
+      it.tipo === 'chave' ? await ambienteDaAws(valor, { sessao: `broto-${ctx.agente.nome}` }) : null
+    if (aws) Object.assign(env, aws)
+    else env[it.tipo === 'chave' ? it.nome : n.toUpperCase().replace(/[^A-Z0-9_]/g, '_')] = valor
   }
   const segredosUsados = Object.keys(env)
   const ocultos = Object.values(env)
@@ -290,8 +292,6 @@ async function ambienteDoComando(ctx: Contexto, a: Record<string, unknown>) {
       ocultos.push(token)
     }
   }
-  // sem user.email no repositório, o commit parava; EMAIL é a reserva do git e não passa por cima
-  // do que o repositório ou a máquina já configuraram
   if (/\bgit\b/.test(texto(a.comando)) && !env.EMAIL) env.EMAIL = EMAIL_DE_RESERVA
   const esconde = (t: string) => ocultos.reduce((x, v) => (v.length >= 4 ? x.split(v).join('••••') : x), t)
   return { env, segredosUsados, esconde }

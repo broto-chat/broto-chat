@@ -212,6 +212,14 @@ export function CofreSecao() {
                   do cofre com o túnel até ele.
                 </p>
               )}
+              {tipo === 'chave' && /aws_access_key_id\s*=/i.test(valor) && (
+                <p className="discreto pequeno">
+                  É uma credencial da AWS: aws_access_key_id=..., aws_secret_access_key=..., region=... e, se
+                  quiser, role_arn=... (separe com espaço ou ponto e vírgula). Os comandos nunca recebem esta
+                  chave: a cada uso, o broto pede à AWS uma sessão de 15 minutos e entrega só ela. Prefira um
+                  usuário ou papel só de leitura.
+                </p>
+              )}
               {tipo === 'chave' && /^ssh:\/\//i.test(valor.trim()) && (
                 <p className="discreto pequeno">
                   É um túnel SSH para um banco: ssh://usuario@bastion:22, depois "hostkey: " com a chave
