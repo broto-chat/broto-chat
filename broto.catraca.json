@@ -600,5 +600,14 @@
     "scripts/traz-mascote.ts": 6,
     "scripts/varrer-segredos.ts": 5,
     "scripts/verificar.ts": 9
+  },
+  "remendo-de-ordem": {
+    "apps/web/src/telas/apps/Hub.tsx": 1,
+    "apps/web/src/telas/cerebro/Editor.tsx": 1,
+    "apps/web/src/telas/maquinas/ComputadorDoAgente.tsx": 1,
+    "apps/web/src/ui/BotaoAprovar.tsx": 2,
+    "apps/web/src/ui/BotaoDitar.tsx": 1,
+    "apps/web/src/ui/Escolha.tsx": 2,
+    "apps/web/src/ui/Menu.tsx": 1
   }
 }

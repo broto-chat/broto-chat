@@ -140,6 +140,22 @@
         ":!*.test.tsx"
       ],
       "mensagem": "Sem comentário no código: ele envelhece e vira justificativa para remendo. O que o nome não diz vai para um nome melhor; a regra de negócio, para docs/; a decisão, para um ADR; o que não pode quebrar, para um teste ou uma regra no broto.json."
+    },
+    {
+      "id": "remendo-de-ordem",
+      "padrao": "requestAnimationFrame\\(|requestIdleCallback\\(",
+      "arquivos": [
+        "apps/*.ts",
+        "apps/*.tsx",
+        "packages/*.ts",
+        "packages/*.tsx",
+        ":!packages/mascote/*",
+        ":!apps/web/src/ui/Broto.tsx",
+        ":!apps/mobile/src/ui/Broto.tsx",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "requestAnimationFrame e requestIdleCallback fora de animação adiam o código para o próximo quadro e escondem um problema de ordem, como o setTimeout com 0. Resolva a causa: o estado certo no render, um evento, useLayoutEffect para medir ou ref de callback para focar. Animação de verdade fica no mascote."
     }
   ],
   "mapa": "docs/mapa-de-funcoes.json",
