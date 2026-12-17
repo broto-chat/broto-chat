@@ -584,6 +584,7 @@
     "apps/web/src/ui/Escolha.tsx": 2,
     "apps/web/src/ui/Menu.tsx": 1
   },
+  "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1173,
     "apps/server/src/app.ts": 9178,
