@@ -1006,4 +1006,24 @@ export const MIGRACOES: string[] = [
   );
   CREATE INDEX reuniao_trechos_reuniao ON reuniao_trechos (reuniao_id, inicio_ms);
   `,
+  // o que os agentes fizeram por cada conexão de app: o último uso e o registro
+  `
+  CREATE TABLE conexao_usos (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    conexao_id TEXT NOT NULL REFERENCES conexoes(id) ON DELETE CASCADE,
+    ferramenta TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    agente_id TEXT NOT NULL,
+    execucao_id TEXT NOT NULL,
+    conversa_id TEXT,
+    nivel TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    erro TEXT,
+    duracao_ms INTEGER NOT NULL,
+    em INTEGER NOT NULL
+  );
+  CREATE INDEX conexao_usos_conexao ON conexao_usos (conexao_id, em DESC);
+  CREATE INDEX conexao_usos_ws ON conexao_usos (workspace_id, em);
+  `,
 ]

@@ -1,3 +1,4 @@
+import type { ResumoDeUsos } from '@broto/tipos'
 import {
   type Acesso,
   type Agente,
@@ -20,8 +21,10 @@ import { Menu } from '../../ui/Menu'
 import { ConectarApp, ESTADO, IconeApp, ListaFerramentas } from '../Apps'
 import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
+import { AtividadeDaConexao } from './Atividade'
 import { Integracoes } from './Integracoes'
 import { RotinaSugerida } from './RotinaSugerida'
+import { falhandoMuito, linhaDeUso } from './usos'
 
 const chaveDe = (c: Conexao) => `app:${c.id}`
 
@@ -127,6 +130,19 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const [github, setGithub] = useState<EstadoGithubApp | null>(null)
   const [proprio, setProprio] = useState(false)
+  const [usos, setUsos] = useState<Record<string, ResumoDeUsos>>({})
+  const qtas = conexoes.length
+  useEffect(() => {
+    let vivo = true
+    void qtas
+    api
+      .usosDasConexoes(ws)
+      .then((u) => vivo && setUsos(u))
+      .catch(() => vivo && setUsos({}))
+    return () => {
+      vivo = false
+    }
+  }, [ws, qtas])
   useEffect(() => {
     api
       .githubApp(ws)
@@ -334,6 +350,9 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
                       <span className="item-sub">
                         {ondeRoda(c)} · {c.ferramentas.length}{' '}
                         {c.ferramentas.length === 1 ? 'ferramenta' : 'ferramentas'}
+                      </span>
+                      <span className={`item-sub ${falhandoMuito(usos[c.id]) ? 'papel-texto-atencao' : ''}`}>
+                        {linhaDeUso(usos[c.id], quando)}
                       </span>
                     </span>
                     <Brotos agentes={quem} />
@@ -628,6 +647,8 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
           ))}
         </ul>
       </section>
+
+      <AtividadeDaConexao conexao={c} />
 
       <section className="grupo-apps">
         <h3>

@@ -7236,6 +7236,16 @@ export function criaApp(d: Dependencias) {
 
   w.get('/conexoes', (c) => c.json(db.conexoes(c.get('workspace').id)))
 
+  /** Por conexão: o último uso e quantas chamadas e falhas nos últimos 7 dias. */
+  w.get('/conexoes/usos', (c) => c.json(db.resumoDeUsos(c.get('workspace').id, Date.now() - 7 * 86_400_000)))
+
+  /** O que os agentes fizeram por esta conexão: as últimas chamadas, da mais nova para a mais antiga. */
+  w.get('/conexoes/:id/usos', (c) => {
+    const conexao = doWs(db.conexao(c.req.param('id')), c.get('workspace'))
+    const limite = Number(c.req.query('limite') ?? 50)
+    return c.json(db.usosDaConexao(conexao.id, Number.isFinite(limite) ? limite : 50))
+  })
+
   /** Catálogo que este servidor aceita: sem comando local, os apps stdio ficam de fora (#691). */
   w.get('/catalogo-apps', (c) => {
     const stdio = conexoesStdio(cfg)

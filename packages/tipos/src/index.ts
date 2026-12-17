@@ -1137,6 +1137,31 @@ export interface Conexao {
   atualizadoEm: number
 }
 
+/** Uma chamada que um agente fez a uma ferramenta de app: o registro por conexão. */
+export interface UsoDeConexao {
+  id: Id
+  conexaoId: Id
+  /** o nome da ferramenta no app (create_issue) */
+  ferramenta: string
+  /** a frase do passo: "GitHub: criar issue" */
+  titulo: string
+  agenteId: Id
+  execucaoId: Id
+  conversaId: Id | null
+  nivel: 'ler' | 'escrever'
+  ok: boolean
+  erro: string | null
+  duracaoMs: number
+  em: number
+}
+
+/** Quando a conexão foi usada pela última vez e quanto, nos últimos 7 dias. */
+export interface ResumoDeUsos {
+  ultimo: number | null
+  usos: number
+  falhas: number
+}
+
 export interface FerramentaApp {
   nome: string
   titulo: string
