@@ -7000,6 +7000,10 @@ a.meta-chip:hover {
   color: var(--texto-suave);
   font-size: 14px;
 }
+/* o girando é o primeiro filho aqui: sem isto ele herda o flex: 1 e vira uma faixa da largura da tela */
+.pergunta-r.pensando > .girando {
+  flex: none;
+}
 
 /* a transcrição, num painel ao lado (filho da página: vence o largura 100% de .pagina > *) */
 .pagina > .painel-transcricao {

@@ -478,6 +478,40 @@ export class Motor {
     return this.o.paralelas ?? 4
   }
 
+  /** O motor travado (disco quase cheio): não começa nada até destravar. */
+  private trava: { motivo: string; desde: number } | null = null
+
+  get travado(): { motivo: string; desde: number } | null {
+    return this.trava
+  }
+
+  /**
+   * Trava o motor antes que uma gravação falhe pela metade: para o que roda, devolve à fila (o
+   * histórico salvo fica, e a volta retoma dele) e não começa mais nada. O que chega fica na caixa
+   * de entrada dos agentes. Devolve as execuções paradas; chamar de novo não faz nada.
+   */
+  travar(motivo: string): Execucao[] {
+    if (this.trava) return []
+    this.trava = { motivo, desde: agora() }
+    const ids = [...this.emCurso.keys()]
+    for (const ctrl of this.emCurso.values()) ctrl.abort()
+    this.db.devolveParaFila(ids)
+    const paradas = ids.map((id) => this.db.execucao(id)).filter((e): e is Execucao => Boolean(e))
+    for (const e of paradas) {
+      this.estado(e.workspaceId, e.agenteId, 'parado')
+      this.avisa(e.workspaceId, { tipo: 'execucao', execucao: e })
+    }
+    return paradas
+  }
+
+  /** Volta a trabalhar: o que ficou na fila e na caixa de entrada segue de onde parou. */
+  destravar() {
+    if (!this.trava) return false
+    this.trava = null
+    this.enfileira()
+    return true
+  }
+
   /** Põe na fila e acorda o processador. */
   enfileira(e?: Execucao) {
     if (e) this.avisa(e.workspaceId, { tipo: 'execucao', execucao: e })
@@ -627,6 +661,8 @@ export class Motor {
   }
 
   private processa() {
+    // travado, nem os eventos viram execução: tudo espera na caixa de entrada
+    if (this.trava) return
     this.consomeEventos()
     const max = this.o.paralelas ?? 4
     while (this.emCurso.size < max) {
@@ -3045,6 +3081,8 @@ export class Motor {
     this.enfileira()
     this.batimento = setInterval(() => this.bate(), Math.max(1000, Math.floor(this.leaseMs / 3)))
     this.relogio = setInterval(() => {
+      // travado (disco quase cheio): rotina, prazo, vigia e curadoria esperam; nada novo é gravado
+      if (this.trava) return
       this.verificaRotinas()
       this.verificaPrazos()
       this.verificaVigias().catch((erro) => console.error('[motor] vigias', descreveErro(erro)))
