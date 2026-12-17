@@ -205,6 +205,8 @@ export function avisoVisivel(
     case 'cargoTime':
     case 'membros':
     case 'workspace':
+    // a trava de disco é do servidor inteiro: todo mundo vê
+    case 'disco':
       return a
     // preferência do Broto é da pessoa: só ela recebe
     default: {

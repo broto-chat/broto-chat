@@ -258,6 +258,7 @@ import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
 import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
+import { emGb, passaTravado, TravaDeDisco, textoDaTrava } from './travaDeDisco'
 import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
 import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
@@ -1061,6 +1062,82 @@ export function criaApp(d: Dependencias) {
     }),
   )
 
+  // ---- trava de disco: com o disco quase cheio, o broto para os agentes antes que uma gravação
+  // falhe pela metade, recusa o que grava e volta sozinho quando há espaço
+
+  /** Os processos dos agentes que gravam no disco do servidor: os locais e os da máquina "Este servidor". */
+  const paraProcessosNoDisco = async () => {
+    motor.processos.encerra()
+    for (const w of db.todosWorkspaces())
+      for (const m of db.maquinas(w.id)) {
+        if (m.tipo !== 'servidor' || !maquinas.ligada(m.id)) continue
+        for (const a of db.agentes(w.id)) {
+          const r = await maquinas
+            .pede<{ processos?: { id: string; estado: string }[] }>(
+              m.id,
+              { tipo: 'processo', agente: a.id, acao: 'listar' },
+              10_000,
+            )
+            .catch(() => null)
+          for (const p of r?.processos ?? [])
+            if (p.estado === 'rodando')
+              await maquinas
+                .pede(m.id, { tipo: 'processo', agente: a.id, acao: 'parar', id: p.id }, 10_000)
+                .catch(() => null)
+        }
+      }
+  }
+  const travaDeDisco = new TravaDeDisco({
+    ler: () => (d.disco ?? lerDisco)(cfg.DATA_DIR),
+    aoTravar: (livre) => {
+      const paradas = motor.travar(textoDaTrava(livre))
+      log.warn('disco quase cheio: agentes parados', { livre, paradas: paradas.length })
+      for (const w of db.todosWorkspaces()) {
+        db.registra({
+          workspaceId: w.id,
+          tipo: 'servidor.disco_travado',
+          atorTipo: 'sistema',
+          atorId: null,
+          resumo: `Disco quase cheio (${emGb(livre)} livres): agentes parados até liberar espaço`,
+          dados: { livre, paradas: paradas.filter((e) => e.workspaceId === w.id).length },
+        })
+        central.avisa(w.id, { tipo: 'disco', ...travaDeDisco.estado })
+      }
+      paraProcessosNoDisco().catch((e) =>
+        log.warn('parar processos na trava de disco', { erro: descreveErro(e) }),
+      )
+    },
+    aoDestravar: (livre) => {
+      log.info('disco com espaço de volta: agentes seguem', { livre })
+      for (const w of db.todosWorkspaces()) {
+        db.registra({
+          workspaceId: w.id,
+          tipo: 'servidor.disco_destravado',
+          atorTipo: 'sistema',
+          atorId: null,
+          resumo: `Espaço de volta (${emGb(livre)} livres): os agentes seguem de onde pararam`,
+          dados: { livre },
+        })
+        central.avisa(w.id, { tipo: 'disco', ...travaDeDisco.estado })
+      }
+      motor.destravar()
+    },
+  })
+  travaDeDisco.confere()
+  setInterval(() => travaDeDisco.confere(), 30_000).unref()
+  // travado, o que grava é recusado (507) antes de chegar ao banco; ler, entrar, sair e apagar passam
+  app.use('/api/*', async (c, next) => {
+    if (!travaDeDisco.travado || passaTravado(c.req.method, c.req.path)) return next()
+    return c.json(
+      {
+        erro: textoDaTrava(travaDeDisco.estado.livre ?? 0),
+        codigo: 'disco_cheio',
+        disco: travaDeDisco.estado,
+      },
+      507,
+    )
+  })
+
   app.onError((erro, c) => {
     if (erro instanceof ErroPedido) return c.json({ erro: erro.message }, erro.status)
     log.error('erro não tratado', {
@@ -1090,6 +1167,8 @@ export function criaApp(d: Dependencias) {
       build: infoDoBuild(),
       publico: cfg.PUBLIC_URL,
       maquina: { so: process.platform, arquitetura: process.arch },
+      // a tela de "disco cheio" pergunta aqui se já pode voltar
+      disco: { travado: travaDeDisco.travado },
     }),
   )
 
@@ -4914,6 +4993,8 @@ export function criaApp(d: Dependencias) {
 
   /** Envia as agendadas vencidas, como a pessoa e com as permissões dela de agora. */
   const enviaAgendadas = async () => {
+    // disco quase cheio: a mensagem agendada espera, em vez de sair pela metade
+    if (travaDeDisco.travado) return
     for (const a of db.agendadasVencidas(Date.now())) {
       // marca antes: com dois servidores, só um envia
       if (!db.mudaAgendada(a.id, 'agendada', { estado: 'enviada', enviadaEm: Date.now() })) continue
@@ -8432,7 +8513,9 @@ export function criaApp(d: Dependencias) {
     token: (ws) => apps.tokenGithubDoTime(ws),
     entrega: entregaGithub,
   })
-  setInterval(() => void vigiaGithub.passo(), 15_000).unref()
+  setInterval(() => {
+    if (!travaDeDisco.travado) void vigiaGithub.passo()
+  }, 15_000).unref()
   /** O motivo, em uma frase curta, de a rotina do GitHub não disparar ou de pedir cuidado. */
   const avisoRotinaGithub = (r: Rotina, repo: string): string => {
     if (!agenteLeGithub(r)) return 'o agente não tem acesso ao GitHub'
@@ -8617,6 +8700,7 @@ export function criaApp(d: Dependencias) {
   return {
     app,
     motor,
+    travaDeDisco,
     central,
     apps,
     maquinas,

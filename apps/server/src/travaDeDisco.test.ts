@@ -1,0 +1,133 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '@broto/config'
+import { Banco } from '@broto/db'
+import { criaApp } from './app'
+import { criaCifra } from './cifra'
+import { DISCO_DESTRAVA, DISCO_TRAVA, deveTravar, passaTravado, TravaDeDisco } from './travaDeDisco'
+
+// 17/12/2026: com 14 agentes testando e montando no mesmo Mac, o disco caiu de 5 GB para 2 GB em
+// 15 minutos, o banco passou a dar "disk I/O error" e o servidor caiu e voltou no meio do trabalho.
+
+const GB = 1024 ** 3
+// biome-ignore lint/suspicious/noExplicitAny: respostas de teste, conferidas com expect
+type Json = any
+
+describe('quando travar', () => {
+  test('trava abaixo de 2 GB, e só destrava com 3 GB: na beira não fica ligando e desligando', () => {
+    expect(deveTravar(5 * GB, false)).toBe(false)
+    expect(deveTravar(DISCO_TRAVA + 1, false)).toBe(false)
+    expect(deveTravar(DISCO_TRAVA - 1, false)).toBe(true)
+    expect(deveTravar(2.5 * GB, true)).toBe(true)
+    expect(deveTravar(DISCO_DESTRAVA - 1, true)).toBe(true)
+    expect(deveTravar(DISCO_DESTRAVA, true)).toBe(false)
+  })
+
+  test('sem leitura do disco, nada muda', () => {
+    expect(deveTravar(null, false)).toBe(false)
+    expect(deveTravar(null, true)).toBe(true)
+    expect(deveTravar(Number.NaN, true)).toBe(true)
+  })
+
+  test('travado, passa ler, apagar, entrar e sair; o resto que grava, não', () => {
+    expect(passaTravado('GET', '/api/w/x/conversas')).toBe(true)
+    expect(passaTravado('DELETE', '/api/w/x/entregas/1')).toBe(true)
+    expect(passaTravado('POST', '/api/conta/entrar')).toBe(true)
+    expect(passaTravado('POST', '/api/conta/sair')).toBe(true)
+    expect(passaTravado('POST', '/api/w/x/conversas/c/mensagens')).toBe(false)
+    expect(passaTravado('PATCH', '/api/w/x/tarefas/t')).toBe(false)
+    expect(passaTravado('PUT', '/api/w/x/ajustes')).toBe(false)
+  })
+
+  test('a classe chama travar e destravar uma vez só em cada passagem', () => {
+    let livre = 10 * GB
+    const chamadas: string[] = []
+    const t = new TravaDeDisco({
+      ler: () => ({ livre, total: 100 * GB }),
+      aoTravar: () => chamadas.push('trava'),
+      aoDestravar: () => chamadas.push('destrava'),
+    })
+    expect(t.confere()).toBe(false)
+    livre = 1.5 * GB
+    expect(t.confere()).toBe(true)
+    expect(t.confere()).toBe(false)
+    expect(t.travado).toBe(true)
+    expect(t.estado.livre).toBe(1.5 * GB)
+    livre = 2.5 * GB
+    expect(t.confere()).toBe(false)
+    livre = 4 * GB
+    expect(t.confere()).toBe(true)
+    expect(chamadas).toEqual(['trava', 'destrava'])
+  })
+})
+
+describe('o servidor com o disco quase cheio', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'broto-disco-'))
+  const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
+  let livre = 50 * GB
+  let app: ReturnType<typeof criaApp>
+  let cookie = ''
+  const pede = async (
+    metodo: string,
+    caminho: string,
+    corpo?: unknown,
+  ): Promise<{ status: number; dados: Json }> => {
+    const r = await app.app.request(caminho, {
+      method: metodo,
+      headers: { 'content-type': 'application/json', cookie },
+      ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+    })
+    const sc = r.headers.get('set-cookie')
+    if (sc) cookie = sc.split(';')[0] ?? ''
+    return { status: r.status, dados: await r.json().catch(() => null) }
+  }
+
+  beforeAll(async () => {
+    app = criaApp({
+      disco: () => ({ livre, total: 100 * GB }),
+      config: cfg,
+      db: new Banco(),
+      cifra: await criaCifra('d'.repeat(32)),
+    })
+  })
+  afterAll(() => {
+    app.motor.encerra()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('trava: o motor para, o que grava volta 507 com o motivo, ler continua e o health diz', async () => {
+    const r = await pede('POST', '/api/conta/cadastro', {
+      nome: 'Ana',
+      email: 'ana@ex.com',
+      senha: '12345678',
+    })
+    expect(r.status).toBe(201)
+    const ws = r.dados.workspaces[0].id
+    livre = 1.2 * GB
+    expect(app.travaDeDisco.confere()).toBe(true)
+    expect(app.motor.travado).not.toBeNull()
+
+    const grava = await pede('POST', `/api/w/${ws}/tarefas`, { titulo: 'nova' })
+    expect(grava.status).toBe(507)
+    expect(grava.dados.codigo).toBe('disco_cheio')
+    expect(grava.dados.erro).toContain('quase cheio')
+    expect(grava.dados.disco.travado).toBe(true)
+
+    expect((await pede('GET', `/api/w/${ws}/tarefas`)).status).toBe(200)
+    expect((await pede('GET', '/api/health')).dados.disco).toEqual({ travado: true })
+    // o porquê fica no registro do workspace
+    const eventos = (await pede('GET', `/api/w/${ws}/auditoria`)).dados
+    expect(JSON.stringify(eventos)).toContain('servidor.disco_travado')
+  })
+
+  test('com espaço de volta, destrava sozinho e o que grava passa de novo', async () => {
+    livre = 2.5 * GB
+    expect(app.travaDeDisco.confere()).toBe(false)
+    livre = 3.5 * GB
+    expect(app.travaDeDisco.confere()).toBe(true)
+    expect(app.motor.travado).toBeNull()
+    expect((await pede('GET', '/api/health')).dados.disco).toEqual({ travado: false })
+  })
+})
