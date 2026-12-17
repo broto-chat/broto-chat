@@ -12,6 +12,7 @@ import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
+import type { PreviasDeLink } from '../previaLink'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
@@ -70,6 +71,7 @@ export interface Contexto extends Permissoes {
   agendaGoogle: AgendaGoogle | undefined
   seguro: boolean
   ipDe: (c: Context) => string
+  previas: PreviasDeLink
 }
 
 export type Area = (ctx: Contexto) => unknown

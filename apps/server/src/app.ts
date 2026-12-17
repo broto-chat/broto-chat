@@ -2132,6 +2132,7 @@ export function criaApp(d: Dependencias) {
     agendaGoogle: d.agendaGoogle,
     seguro,
     ipDe,
+    previas,
     ...permissoesDoPedido,
   })
 
