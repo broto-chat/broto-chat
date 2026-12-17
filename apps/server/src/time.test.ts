@@ -13,7 +13,7 @@ import { criaApp } from './app'
 import { criaCifra } from './cifra'
 
 const dir = pastaTemporaria('broto-time-')
-const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1' })
+const cfg = config({ DATA_DIR: dir, OLLAMA_URL: 'http://127.0.0.1:1', LIMITE_TENTATIVAS: '1000' })
 let app: ReturnType<typeof criaApp>
 const banco = new Banco()
 
@@ -256,6 +256,40 @@ describe('trazer um time de outro gerenciador', () => {
     const regra = banco.paginas(ws).find((n) => n.titulo === 'Projeto time/app')
     expect(regra?.sempre).toBe(true)
     expect(regra?.corpo).toContain('Commit sem IA.')
+  })
+
+  test('subagente chega com os acessos e o modelo de lá', async () => {
+    const { pede, ws } = await cadastra('subagente@ex.com')
+    const pacote: PacoteDeTime = {
+      formato: 'broto.time',
+      versao: 1,
+      origem: { app: 'claude-code', ref: 'github.com/time/app', nome: 'time/app' },
+      agentes: [
+        {
+          chave: '.claude/agents/revisor.md',
+          nome: 'Revisor',
+          funcao: 'Revisa PRs',
+          instrucoes: 'Revise.',
+          habilidades: [],
+          acessos: { comandos: 'nenhum', arquivos: 'ler', web: 'nenhum', gestao: 'escrever' },
+          modelo: 'opus',
+        },
+      ],
+      habilidades: [],
+      canais: [],
+      rotinas: [],
+      memorias: [],
+      deFora: [],
+    }
+    const r = await pede('POST', `/api/w/${ws}/time/importar`, {
+      arquivo: pacote,
+      cerebro: { provedor: 'claude-code', modelo: 'padrão' },
+    })
+    expect(r.status).toBe(200)
+    const revisor = banco.agentePorNome(ws, 'Revisor')
+    expect(revisor?.acessos).toMatchObject({ comandos: 'nenhum', arquivos: 'ler', web: 'nenhum' })
+    expect(revisor?.acessos.gestao).not.toBe('escrever')
+    expect(revisor?.modelo).toBe('opus')
   })
 
   test('arquivo que não é time volta 400', async () => {

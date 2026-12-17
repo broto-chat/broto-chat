@@ -7,6 +7,7 @@
 import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from './aparencia'
 import { valida } from './cron'
 import { redige } from './logSeguro'
+import { type AcessosDoPacote, acessosDoPacote } from './subagenteDoClaudeCode'
 
 export const FORMATO_TIME = 'broto.time'
 
@@ -22,6 +23,8 @@ export interface AgenteDoPacote {
   /** o agente principal da origem (o que coordena o time) */
   principal?: boolean
   habilidades: string[]
+  acessos?: AcessosDoPacote
+  modelo?: string | null
 }
 
 export interface HabilidadeDoPacote {
@@ -157,6 +160,8 @@ function normaliza(b: Record<string, unknown>): PacoteDeTime {
         chapeu: txt(a.chapeu, 40) || null,
         principal: a.principal === true,
         habilidades: lista(a.habilidades).map((h) => txt(h, 200)),
+        ...(obj(a.acessos) ? { acessos: acessosDoPacote(a.acessos) } : {}),
+        ...(typeof a.modelo === 'string' && a.modelo.trim() ? { modelo: txt(a.modelo, 100) } : {}),
       })),
     habilidades: lista(b.habilidades)
       .filter(obj)

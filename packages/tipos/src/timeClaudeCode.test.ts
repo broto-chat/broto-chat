@@ -64,6 +64,8 @@ describe('time do Claude Code', () => {
         funcao: 'Revisa o diff antes do PR',
         instrucoes: 'Você revisa o diff com olhar adversarial.',
         habilidades: [],
+        acessos: { comandos: 'escrever', arquivos: 'ler', web: 'nenhum' },
+        modelo: 'opus',
       },
     ])
     expect(p.habilidades.map((h) => h.chave)).toEqual([
@@ -74,7 +76,7 @@ describe('time do Claude Code', () => {
     expect(p.habilidades[0]?.markdown).toContain('(o que a pessoa pediu)')
     expect(p.memorias[0]?.texto).toContain('Use bun.')
     expect(p.memorias[0]?.sempre).toBe(true)
-    expect(p.deFora.map((d) => d.tipo).sort()).toEqual(['app', 'ferramentas', 'modelo'])
+    expect(p.deFora.map((d) => d.tipo).sort()).toEqual(['app', 'modelo'])
     // o pacote passa pela leitura de qualquer time
     const lido = lePacote(JSON.parse(JSON.stringify(p)))
     expect(lido.ok && lido.pacote.agentes.length).toBe(1)
