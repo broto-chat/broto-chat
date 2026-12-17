@@ -47,6 +47,7 @@ export type PedidoDaPagina =
   | { tipo: 'gravar'; id: string | null; entrar: boolean }
   | { tipo: 'terminar' }
   | { tipo: 'abrirReuniao' }
+  | { tipo: 'esconder' }
   | { tipo: 'dispensar'; id: string }
   | { tipo: 'ignorar'; id: string }
 
@@ -85,6 +86,8 @@ export function lePedidoDaPagina(x: unknown): PedidoDaPagina | null {
       return { tipo: 'terminar' }
     case 'abrirReuniao':
       return { tipo: 'abrirReuniao' }
+    case 'esconder':
+      return { tipo: 'esconder' }
     case 'dispensar':
       return id ? { tipo: 'dispensar', id } : null
     case 'ignorar':
@@ -313,6 +316,8 @@ export class AjudanteNotch {
       case 'abrirReuniao':
         if (!this.reuniao) return
         return this.manda({ v: 1, tipo: 'abrirReuniao' })
+      case 'esconder':
+        return this.manda({ v: 1, tipo: 'esconder' })
       case 'dispensar':
         if (this.convite?.id !== p.id) return
         this.convite = null

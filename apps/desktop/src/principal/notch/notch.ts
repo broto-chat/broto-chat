@@ -20,6 +20,7 @@ export type AcaoNotch =
   | { tipo: 'responder'; id: string; opcao: number }
   | { tipo: 'falar'; n: number; texto: string }
   | { tipo: 'abrir'; id: string | null }
+  | { tipo: 'esconder' }
 
 export type EstadoPonte = 'desligada' | 'ligando' | 'pronta' | 'esperando' | 'desistiu'
 
@@ -250,6 +251,9 @@ export class PonteNotch {
         if (m.id !== null && !this.pedidos.has(m.id)) return this.ignora(m.tipo)
         this.deps.aoAgir({ tipo: 'abrir', id: m.id })
         return
+      case 'esconder':
+        this.deps.aoAgir({ tipo: 'esconder' })
+        return
       case 'responder': {
         const pedido = this.pedidos.get(m.id)
         if (!pedido) return this.ignora(m.tipo)
@@ -307,6 +311,7 @@ export interface DepsDecisao {
   resultado: (id: string, resultado: ResultadoDecisaoNotch) => void
   recarrega: () => Promise<void>
   abre: (id: string | null) => void
+  esconde?: () => void
   registra: (texto: string) => void
 }
 
@@ -316,6 +321,10 @@ export async function levaAcaoDoNotch(
 ): Promise<ResultadoDecisaoNotch | null> {
   if (acao.tipo === 'abrir') {
     deps.abre(acao.id)
+    return null
+  }
+  if (acao.tipo === 'esconder') {
+    deps.esconde?.()
     return null
   }
   if (acao.tipo === 'falar') {

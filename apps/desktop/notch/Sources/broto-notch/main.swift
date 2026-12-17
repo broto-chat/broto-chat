@@ -102,6 +102,7 @@ func age(_ tela: Int, _ pedido: PedidoDaPagina) {
   case .gravar(let id, let entrar): a = .gravar(id, entrar: entrar)
   case .terminar: a = .terminar
   case .abrirReuniao: a = .abrirReuniao
+  case .esconder: a = .esconder
   case .dispensar(let id): a = .dispensar(id)
   case .ignorar(let id): a = .ignorar(id)
   case .fechar:
@@ -197,7 +198,14 @@ microfone.comeca()
 let leitor = Thread {
   while let linha = readLine(strippingNewline: true) {
     let encerrado: Bool = fila.sync {
+      let antes = Set(ajudante.pedidos.map(\.id))
       for resposta in ajudante.recebe(linha) { manda(resposta) }
+      // um toque leve no trackpad quando chega um pedido novo (só sente quem está com o dedo nele)
+      if ajudante.pedidos.contains(where: { !antes.contains($0.id) }) {
+        DispatchQueue.main.async {
+          NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        }
+      }
       return ajudante.encerrado
     }
     if encerrado { break }

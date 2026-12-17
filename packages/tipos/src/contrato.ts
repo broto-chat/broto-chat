@@ -6,6 +6,10 @@
  * Só lógica pura: quem roda os comandos é o script do repositório ou o motor, na pasta do agente.
  */
 
+import { type AmbienteDoProjeto, problemasNoAmbiente } from './ambienteDoProjeto'
+
+export * from './ambienteDoProjeto'
+
 export interface PortaoContrato {
   nome: string
   comando: string
@@ -218,6 +222,7 @@ export interface ContratoProjeto {
   desempenho?: string
   provas?: ProvasContrato
   confianca?: { nivel: NivelConfianca }
+  ambiente?: AmbienteDoProjeto
 }
 
 export const ARQUIVO_CONTRATO = 'broto.json'
@@ -297,6 +302,7 @@ export function validaContrato(
   const nivel = (b.confianca as Record<string, unknown> | undefined)?.nivel
   if (b.confianca !== undefined && ![0, 1, 2, 3].includes(nivel as number))
     erros.push('confianca.nivel vai de 0 a 3')
+  if (b.ambiente !== undefined) erros.push(...problemasNoAmbiente(b.ambiente))
   for (const k of ['catraca', 'mapa', 'desempenho'] as const)
     if (b[k] !== undefined && !ehTexto(b[k])) erros.push(`${k} precisa ser um caminho`)
   const provas = b.provas as Record<string, unknown> | undefined
