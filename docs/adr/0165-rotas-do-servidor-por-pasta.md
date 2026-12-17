@@ -399,6 +399,9 @@ para `rotas/` com o tempo.
   porque quem volta é o navegador.
 - `rotas/gancho.ts` (`/api/gancho/:token`, ADR 0081): o link de retorno de uma vigia é público,
   protegido pelo segredo do endereço.
+- `rotas/gatilho.ts` (`/api/gatilho/:token`): o gatilho de rotina por webhook é público, protegido
+  pelo segredo do endereço. Quem reenvia a mesma entrega (GitHub, Stripe, filas) manda o mesmo id,
+  e a rotina roda uma vez só.
 
 ## Consequências
 

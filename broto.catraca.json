@@ -150,7 +150,7 @@
   },
   "gancho-generico-so-em-ganchos": {},
   "rota-fora-da-pasta": {
-    "apps/server/src/app.ts": 52,
+    "apps/server/src/app.ts": 51,
     "apps/server/src/githubApp.ts": 8,
     "apps/server/src/recuperaSenha.ts": 2,
     "apps/server/src/rotasSso.ts": 7,
@@ -224,7 +224,7 @@
     "apps/mobile/src/ui/rotulos.ts": 1,
     "apps/mobile/src/ui/tema.ts": 1,
     "apps/server/src/agendaGoogle.ts": 16,
-    "apps/server/src/app.ts": 132,
+    "apps/server/src/app.ts": 131,
     "apps/server/src/atualizacao.ts": 14,
     "apps/server/src/audiosDeReuniao.ts": 2,
     "apps/server/src/auditoria-exporta.ts": 4,
@@ -425,7 +425,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/server/src/app.ts": 1958,
+    "apps/server/src/app.ts": 1932,
     "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/demo/servidor.ts": 6108,
