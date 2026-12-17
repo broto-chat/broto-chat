@@ -296,6 +296,18 @@ para `rotas/` com o tempo.
   do agente vê (#662). Salvar a execução como habilidade (#996) cria uma proposta, que a pessoa
   revisa e ativa, com a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como
   se não existisse.
+- `rotas/caixa.ts` (`/inicio`, `/caixa/*`, `/operacao/*`, `/servidor/saude` e `/resumo/*`): o
+  início junta o que precisa da pessoa, quem trabalha e o que saiu. Os pedidos de ok que a pessoa
+  decide vêm do responsável, do setor ou da permissão; sem ninguém cuidando do agente, quem pode
+  aprovar qualquer agente vê. As propostas vão para quem gere agentes ou ajustes e para quem pediu
+  a mudança. A saúde do servidor traz versão, cópia, HTTPS, disco e as máquinas do workspace. A
+  caixa da pessoa mostra entregas, revisões e wiki só do que ela vê (#677). O painel de operação
+  traz capacidade, quem faz o quê, a fila em ordem e os contratos dos projetos; o laço de um
+  projeto traz entregas por semana, reversões, contrato e o que falta para juntar sozinho. O resumo
+  de volta (#293) só lê a caixa e guarda visita e dispensa por dispositivo: na primeira vez num
+  dispositivo não há "fora" para resumir; conversa (diretas e threads) a pessoa lê na conversa, e o
+  resumo fica no que aconteceu com o trabalho. Repetir a dispensa no mesmo dispositivo em menos de
+  1 minuto não gera outro rastro (#377).
 
 ## Consequências
 

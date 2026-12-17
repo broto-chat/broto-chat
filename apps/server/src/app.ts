@@ -22,7 +22,6 @@ import {
   type EscolhaDeConta,
   escopoDoMotor,
   type GanchosGestao,
-  lerLaco,
   linhaDeAnexos,
   Motor,
   pastaDoAgente,
@@ -50,7 +49,6 @@ import {
   EMOJIS_DE_REACAO,
   type EventoAgenda,
   type EventoGithub,
-  type Execucao,
   expressaoAutomatica,
   GRUPOS_FERRAMENTAS,
   HABILIDADES_PRONTAS,
@@ -66,9 +64,6 @@ import {
   MODELOS_REUNIAO,
   type ModeloReuniao,
   marcadosNoTexto,
-  montaCaixa,
-  montaLaco,
-  montaOperacao,
   type Permissao,
   type Pessoa,
   PROVEDORES,
@@ -78,7 +73,6 @@ import {
   podeAprovar,
   podeReduzir,
   quemRespondeSemMarca,
-  type RespostaLaco,
   type ResumoAntes,
   type Reuniao,
   type Rotina,
@@ -132,7 +126,6 @@ import { Central } from './eventos'
 import { rotasGithubApp } from './githubApp'
 import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 import {
-  comDescricao,
   esquemaAgente,
   esquemaPolitica,
   esquemaPoliticaWs,
@@ -191,14 +184,7 @@ import {
   transcricaoEmTexto,
 } from './reunioes'
 import { rotasSso, workspacesDoDominio } from './rotasSso'
-import {
-  type EstadoVersao,
-  type lerDisco,
-  montaSaude,
-  registraCopia,
-  registraVersao,
-  type UltimaCopia,
-} from './saude'
+import { type lerDisco, registraCopia, registraVersao } from './saude'
 import { rotasScim } from './scim'
 import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
@@ -1783,12 +1769,10 @@ export function criaApp(d: Dependencias) {
     leitorDe,
     leitor,
     conversaDaExecucao,
-    entregasPara,
     permissoes,
     visaoDe,
     visao,
     doEscopo,
-    notasDoEscopo,
     registraMudancaDaTela,
     exige,
     exigeGerencia,
@@ -1796,19 +1780,6 @@ export function criaApp(d: Dependencias) {
     exigeFalar,
     conversaVisivel,
   } = permissoesDoPedido
-
-  /** Os pedidos de ok que esta pessoa decide (responsável, setor ou permissão). */
-  const pedidosDe = (ws: Workspace, pessoaId: Id) => {
-    const perms = permissoesDe(contextoDe(ws, pessoaId))
-    const setores = db.setores(ws.id)
-    return db.aprovacoes(ws.id, 'pendente').filter((ap) => {
-      const a = db.agente(ap.agenteId)
-      if (!a) return perms.has('agentes.aprovar')
-      // sem ninguém cuidando, quem pode aprovar qualquer agente vê
-      if (!destinoDoPedido(a, setores)) return perms.has('agentes.aprovar')
-      return podeAprovar(pessoaId, a, setores, new Set())
-    })
-  }
 
   /** Preço de uma execução pelo cérebro atual do agente. */
   const precoDe = (ws: Workspace) => {
@@ -2069,267 +2040,6 @@ export function criaApp(d: Dependencias) {
     for (const e of db.execucoes(ws.id, { estados: ['na_fila', 'rodando', 'esperando'], limite: 500 }))
       motor.para(e.id)
     db.apagaWorkspace(ws.id)
-    return c.json({ ok: true })
-  })
-
-  // ---- início: o que precisa de você, quem trabalha, o que saiu
-
-  w.get('/inicio', (c) => {
-    const ws = c.get('workspace')
-    const inicioDoDia = new Date().setHours(0, 0, 0, 0)
-    const l = leitor(c)
-    return c.json({
-      aprovacoes: pedidosDe(ws, c.get('pessoa').id),
-      ativas: doEscopo(
-        c,
-        db.execucoes(ws.id, { estados: ['rodando', 'na_fila', 'esperando'] }),
-        (e) => e.agenteId,
-      ).map(l.execucao),
-      entregas: db.entregas(ws.id, 100).filter(entregasPara(c)).slice(0, 6),
-      rotinas: db
-        .rotinas(ws.id)
-        .filter(
-          (r) =>
-            (r.proximaEm && r.proximaEm < inicioDoDia + 86_400_000) ||
-            (r.ultimaEm && r.ultimaEm >= inicioDoDia),
-        )
-        .map(comDescricao),
-    })
-  })
-
-  // ---- caixa de entrada
-
-  /** As propostas que esta pessoa decide: quem gere agentes ou ajustes, e quem pediu a mudança. */
-  const propostasDe = (ws: Workspace, pessoaId: Id) => {
-    const perms = permissoesDe(contextoDe(ws, pessoaId))
-    const gere = perms.has('agentes.editar') || perms.has('workspace.ajustes')
-    return db
-      .propostas(ws.id, 'aberta')
-      .filter((x) => gere || (x.execucaoId && db.execucao(x.execucaoId)?.pessoaId === pessoaId))
-  }
-
-  /** Saúde do servidor: versão, cópia, HTTPS, disco e as máquinas do workspace. */
-  const saudeDe = (ws: Workspace) =>
-    montaSaude({
-      versao: VERSAO,
-      canal: cfg.CANAL,
-      publicUrl: cfg.PUBLIC_URL,
-      versaoRegistrada: db.estadoServidor<EstadoVersao>('versao')?.valor ?? null,
-      copia: db.estadoServidor<UltimaCopia>('copia')?.valor ?? null,
-      disco: d.disco?.(cfg.DATA_DIR) ?? null,
-      maquinas: db.maquinas(ws.id),
-      agora: Date.now(),
-    })
-
-  /** Caixa da pessoa do pedido: entregas, revisões e wiki só do que ela vê (#677). */
-  const caixaDe = (c: Context<{ Variables: Vars }>) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const estado = db.estadoCaixa(ws.id, p.id)
-    const desde = Date.now() - 14 * 86_400_000
-    const conversas = db.conversasDe(ws.id, p.id)
-    const minhas = new Set(conversas.map((x) => x.id))
-    const itens = montaCaixa({
-      pessoa: p,
-      agentes: db.agentes(ws.id, true),
-      conversas,
-      pessoas: db.membros(ws.id),
-      aprovacoes: pedidosDe(ws, p.id),
-      mensagens: db.mensagensComMencao(ws.id, desde).filter((m) => minhas.has(m.conversaId)),
-      perguntas: db.mensagensComEscolhaAberta(ws.id, desde).filter((m) => minhas.has(m.conversaId)),
-      enquetes: db.mensagensComEnqueteAberta().filter((m) => minhas.has(m.conversaId)),
-      threads: db.respostasNasThreadsDa(ws.id, p.id, desde).filter((m) => minhas.has(m.conversaId)),
-      // falhas de conversa alheia não entram (#662); sem conversa (rotina, tarefa), só de agente do escopo (#677)
-      execucoes: doEscopo(
-        c,
-        db
-          .execucoes(ws.id, { estados: ['falhou'], limite: 30 })
-          .filter((e) => !e.conversaId || minhas.has(e.conversaId)),
-        (e) => e.agenteId,
-      ),
-      // entrega de conversa alheia não entra, a mesma regra da Biblioteca (#675)
-      entregas: db.entregas(ws.id, 40).filter(entregasPara(c)),
-      tarefas: doEscopo(c, db.tarefas(ws.id), (t) => t.agenteId),
-      paginas: notasDoEscopo(c, db.paginas(ws.id)),
-      propostas: propostasDe(ws, p.id),
-      avisosServidor: permissoesDe(contextoDe(ws, p.id)).has('workspace.ajustes')
-        ? saudeDe(ws)
-            .linhas.filter((l) => l.estado === 'problema')
-            .map((l) => ({
-              chave: `sv:${l.id}`,
-              titulo: `Servidor: ${l.titulo}`,
-              texto: `${l.detalhe}${l.acao ? `. ${l.acao.rotulo}.` : ''}`,
-              em: Date.now(),
-            }))
-        : [],
-      desde,
-    }).filter((i) => i.pendente || !estado.arquivadas.includes(i.chave))
-    return { itens, vistaEm: estado.vistaEm }
-  }
-
-  w.get('/servidor/saude', (c) => {
-    exige(c, 'workspace.ajustes')
-    return c.json(saudeDe(c.get('workspace')))
-  })
-
-  w.get('/caixa', (c) => c.json(caixaDe(c)))
-
-  // painel de operação: capacidade, quem faz o quê, a fila em ordem e os contratos dos projetos
-  w.get('/operacao', (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const minhas = new Set(db.conversasDe(ws.id, p.id).map((x) => x.id))
-    const agora = Date.now()
-    // trabalho de conversa de que a pessoa não participa aparece sem o título
-    const vista = (e: Execucao) =>
-      e.conversaId && !minhas.has(e.conversaId) ? { ...e, titulo: 'Conversa de outras pessoas' } : e
-    const painel = montaOperacao({
-      capacidade: motor.capacidade,
-      agentes: db.agentes(ws.id, true),
-      ativas: db.execucoes(ws.id, { estados: ['na_fila', 'rodando', 'esperando'], limite: 500 }).map(vista),
-      terminadas: db
-        .execucoes(ws.id, { estados: ['pronta', 'falhou', 'parada'], limite: 2000 })
-        .filter((e) => e.atualizadoEm >= agora - 86_400_000)
-        .map(vista),
-      verificacoes: db.eventos(ws.id, 1000, { tipo: 'contrato.verificado', desde: agora - 30 * 86_400_000 }),
-    })
-    return c.json(painel)
-  })
-
-  // o laço de um projeto: entregas por semana, reversões, contrato e o que falta para juntar sozinho
-  const cacheLaco = new Map<string, { em: number; r: RespostaLaco }>()
-  w.get('/operacao/laco', async (c) => {
-    const ws = c.get('workspace')
-    const repo = c.req.query('repo') ?? ''
-    const agora = Date.now()
-    const eventos = db.eventos(ws.id, 1000, { tipo: 'contrato.verificado', desde: agora - 30 * 86_400_000 })
-    const doRepo = eventos.filter((e) => e.dados.repositorio === repo)
-    if (!doRepo.length) return c.json({ erro: 'projeto sem verificações neste time' }, 404)
-    const chave = `${ws.id}:${repo}`
-    const guardado = cacheLaco.get(chave)
-    if (guardado && agora - guardado.em < 5 * 60_000) return c.json(guardado.r)
-    const token = await apps.tokenGithubDoTime(ws.id).catch(() => null)
-    let r: RespostaLaco
-    if (!token) r = { ok: false, motivo: 'ligue o GitHub do time para ver as entregas deste projeto' }
-    else {
-      const lido = await lerLaco({
-        repositorio: repo,
-        token,
-        agora,
-        ...(d.buscaGithub
-          ? {
-              rede: {
-                fetch: (u, i) => (d.buscaGithub as typeof fetch)(u, i),
-                resolver: async () => ['140.82.112.6'],
-              },
-            }
-          : {}),
-      })
-      r = lido.ok
-        ? {
-            ok: true,
-            laco: montaLaco({
-              repositorio: repo,
-              principal: lido.principal,
-              contrato: lido.contrato,
-              commits: lido.commits,
-              verificacoes: doRepo.slice(0, 20).map((e) => e.dados.ok === true),
-              agora,
-            }),
-          }
-        : { ok: false, motivo: lido.motivo }
-    }
-    cacheLaco.set(chave, { em: agora, r })
-    if (cacheLaco.size > 200) cacheLaco.delete(cacheLaco.keys().next().value as string)
-    return c.json(r)
-  })
-
-  w.post('/caixa/vista', (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    db.mudaCaixa(ws.id, p.id, { vistaEm: Date.now() })
-    return c.json(caixaDe(c))
-  })
-
-  w.post('/caixa/arquiva', async (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(c, z.object({ chaves: z.array(z.string().max(200)).max(200) }))
-    const atual = db.estadoCaixa(ws.id, p.id).arquivadas
-    db.mudaCaixa(ws.id, p.id, { arquivadas: [...new Set([...atual, ...b.chaves])] })
-    return c.json(caixaDe(c))
-  })
-
-  // ---- resumo de volta (#293): só leitura da Caixa; guarda visita e dispensa por dispositivo
-
-  const dispositivoDe = z.string().regex(/^[\w-]{8,64}$/)
-  const mascaraEmails = (t: string) =>
-    t.replace(/([^\s@<>()]{1})[^\s@<>()]*@([^\s@<>()]+)/g, (_m, a: string, d: string) => `${a}***@${d}`)
-
-  const resumoDe = (c: Context<{ Variables: Vars }>, dispositivo: string) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const v = db.visita(ws.id, p.id, dispositivo)
-    const agora = Date.now()
-    const vazio = {
-      mostrar: false as const,
-      fora: 0,
-      grupos: { esperando: [], falhou: [], feito: [] },
-      total: 0,
-    }
-    // primeira vez neste dispositivo: não há "fora" para resumir
-    if (!v || v.ultimaVisita === 0 || agora - v.ultimaVisita < 30 * 60_000) return vazio
-    const desde = Math.max(v.ultimaVisita, v.dispensadoEm)
-    // conversa (diretas e threads) a pessoa lê na conversa; o resumo fica no que aconteceu com o trabalho
-    const itens = caixaDe(c).itens.filter((i) => i.em > desde && i.tipo !== 'direta' && i.tipo !== 'thread')
-    const corta = (i: (typeof itens)[number]) => ({
-      chave: i.chave,
-      tipo: i.tipo,
-      titulo: mascaraEmails(i.titulo).slice(0, 120),
-      autor: mascaraEmails(i.autor).slice(0, 60),
-      em: i.em,
-    })
-    const grupos = {
-      esperando: itens.filter((i) => i.pendente).map(corta),
-      falhou: itens.filter((i) => !i.pendente && i.tipo === 'falha').map(corta),
-      feito: itens.filter((i) => !i.pendente && i.tipo !== 'falha').map(corta),
-    }
-    const total = itens.length
-    return { mostrar: total > 0, fora: agora - v.ultimaVisita, grupos, total }
-  }
-
-  w.get('/resumo', (c) => {
-    const d = dispositivoDe.safeParse(c.req.query('dispositivo'))
-    if (!d.success) throw new ErroPedido(400, 'Dispositivo inválido.')
-    return c.json(resumoDe(c, d.data))
-  })
-
-  w.post('/resumo/visita', async (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(c, z.object({ dispositivo: dispositivoDe }))
-    db.marcaVisita(ws.id, p.id, b.dispositivo, { ultimaVisita: Date.now() })
-    return c.json({ ok: true })
-  })
-
-  w.post('/resumo/dispensa', async (c) => {
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(c, z.object({ dispositivo: dispositivoDe }))
-    const agora = Date.now()
-    // repetir a dispensa no mesmo dispositivo em menos de 1 min não gera outro rastro (#377)
-    const anterior = db.visita(ws.id, p.id, b.dispositivo)?.dispensadoEm ?? 0
-    db.marcaVisita(ws.id, p.id, b.dispositivo, { ultimaVisita: agora, dispensadoEm: agora })
-    if (agora - anterior >= 60_000) {
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'resumo.dispensado',
-        atorTipo: 'pessoa',
-        atorId: p.id,
-        resumo: 'Dispensou o resumo de volta',
-        dados: {},
-      })
-    }
     return c.json({ ok: true })
   })
 
