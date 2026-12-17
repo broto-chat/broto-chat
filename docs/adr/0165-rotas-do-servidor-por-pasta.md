@@ -343,6 +343,25 @@ para `rotas/` com o tempo.
   O dicionário dá ao motor os nomes que ele ouve e que as notas escrevem certo. O motor de voz e a
   transcrição continuam em `app.ts` (reuniões e mensagens também usam) e chegam pelo `voz` do
   `Contexto`; o modelo local só lê WAV PCM.
+- `rotas/mensagens.ts` (`POST /conversas/:id/mensagens`, `/conversas/:id/agendadas` e
+  `/agendadas/*`): a mensagem de pessoa confere permissões, grava, avisa e acorda quem responde;
+  a rota usa o pedido e as agendadas usam a pessoa e o cargo lidos do banco. O id volta logo depois
+  de gravar, antes do resto, para quem chama guardar o id mesmo que o resto falhe. Se a tela já
+  transcreveu pelo ditado, vale o texto dela; senão o servidor tenta. Quem vai responder é
+  conferido antes de gravar. O rastro guarda só o fato e os ids, nunca o texto. `/habilidade` no
+  começo faz o pedido levar os passos salvos, e os anexos vão numa linha no fim. Na conversa direta
+  responde o agente; no canal, quem foi chamado com @ ou pelo nome ("Max, refina isso"), ajustado
+  pelo modo de cada agente: a mensagem que chama alguém acorda só os chamados, e "sempre" vale para
+  a mensagem sem chamado (antes, uma mensagem para dois acordava os 13 do canal). Sem ninguém
+  chamado, responde quem já está na conversa (a thread, ou o canal nas últimas horas). Mensagens
+  seguidas viram uma execução só na caixa de cada agente. A origem (ADR 0049, hoje só o notch) vai
+  ao rastro; os arquivos são os já enviados por esta pessoa nesta conversa (ADR 0068); na mensagem
+  de voz (ADR 0077) o áudio é um dos anexos e o texto vem da transcrição. As agendadas passam
+  pelas mesmas conferências ao agendar e de novo ao enviar, como a pessoa e com as permissões dela
+  de agora; tentar de novo põe de volta na fila para daqui a 1 minuto; com o disco quase cheio a
+  agendada espera em vez de sair pela metade; ela é marcada antes de enviar, para só um servidor
+  enviar, e a que já saiu continua enviada mesmo que o resto do envio falhe. A área devolve
+  `enviaAgendadas`.
 
 ## Consequências
 

@@ -20,6 +20,7 @@ import { rotas as habilidades } from './habilidades'
 import { rotas as integracoes } from './integracoes'
 import { rotas as maquinas } from './maquinas'
 import { rotas as memorias } from './memorias'
+import { rotas as mensagens } from './mensagens'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
 import { rotas as pessoas } from './pessoas'
@@ -59,6 +60,7 @@ export const AREAS = [
   integracoes,
   maquinas,
   memorias,
+  mensagens,
   mudancas,
   notas,
   pessoas,
