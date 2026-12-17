@@ -2,10 +2,11 @@
  * Habilidades no formato SKILL.md (padrão aberto de Agent Skills, usado pelo Claude Code e por
  * outros agentes): cabeçalho YAML com name e description, e as instruções em Markdown. Assim uma
  * habilidade do broto vai para outro agente, e uma skill de fora entra no broto, sem conversão
- * na mão. Só o arquivo principal: scripts e anexos de uma skill ficam de fora (o broto guarda o
- * texto que o agente segue).
+ * na mão. Scripts e anexos de texto vêm junto (anexosDaHabilidade); binários ficam de fora.
  */
 import type { Habilidade } from './index'
+
+export * from './anexosDaHabilidade'
 
 /** O nome no formato das skills: minúsculas, números e hífens, até 64. */
 export const nomeDeSkill = (n: string) =>

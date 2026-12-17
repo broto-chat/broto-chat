@@ -7,6 +7,7 @@
  *
  * Funções puras: rodam no navegador (pasta escolhida pela pessoa) e no servidor (link do GitHub).
  */
+import { anexoAceito, filtraAnexos } from './anexosDaHabilidade'
 import { FORMATO_TIME, type PacoteDeTime } from './time'
 
 export interface ArquivoDoProjeto {
@@ -33,7 +34,8 @@ export function caminhoDoClaudeCode(c: string): boolean {
     const tipo = seg[i + 1]?.toLowerCase()
     const resto = seg.length - i - 2
     if (tipo === 'agents' && resto === 1 && ultimo.length > 3 && ultimo.endsWith('.md')) return true
-    if (tipo === 'skills' && resto === 2 && ultimo === 'skill.md' && seg[i + 2]) return true
+    if (tipo === 'skills' && resto >= 2 && seg[i + 2])
+      return ultimo === 'skill.md' ? resto === 2 : anexoAceito(seg.slice(i + 3).join('/'))
     if (tipo === 'commands' && resto >= 1 && ultimo.length > 3 && ultimo.endsWith('.md')) return true
     if (tipo === 'settings.json' && resto === 0) return true
   }
@@ -108,7 +110,18 @@ export function pacoteDoClaudeCode(
         habilidades: [],
       })
     } else if (/SKILL\.md$/i.test(a.caminho)) {
-      if (frontmatter(texto).corpo) pacote.habilidades.push({ chave: a.caminho, markdown: texto })
+      if (!frontmatter(texto).corpo) continue
+      const pasta = a.caminho.slice(0, -'SKILL.md'.length)
+      const { aceitos } = filtraAnexos(
+        ordenados
+          .filter((x) => x.caminho.startsWith(pasta) && x.caminho !== a.caminho)
+          .map((x) => ({ caminho: x.caminho.slice(pasta.length), conteudo: x.conteudo })),
+      )
+      pacote.habilidades.push({
+        chave: a.caminho,
+        markdown: texto,
+        ...(aceitos.length ? { anexos: aceitos } : {}),
+      })
     } else if (/\.claude\/commands\//i.test(a.caminho)) {
       // um comando de barra vira habilidade: o mesmo nome, chamado com /nome
       const { campos, corpo } = frontmatter(texto)

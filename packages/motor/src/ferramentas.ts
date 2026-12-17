@@ -63,6 +63,7 @@ import {
   validaMapa,
 } from '@broto/tipos/contrato'
 import type { GerenteDeProcessos, Processo, VistaProcesso } from '@broto/tipos/processos'
+import { anexosNaPasta } from './anexosNaPasta'
 import { confereConsulta, consultaSoLeitura, formataLinhas } from './bancoLeitura'
 import { baixaImagem, buscaNaWeb } from './buscaWeb'
 import { avisoDeEstouro, LIMITES_COMANDO, rodaComLimites } from './comando'
@@ -2881,7 +2882,8 @@ FERRAMENTAS.push(
       const h = ctx.db.habilidadePorNome(ctx.agente.workspaceId, nomeDeHabilidade(texto(a.nome)))
       if (!h || (h.agenteId && h.agenteId !== ctx.agente.id)) throw new Error('habilidade não encontrada')
       ctx.db.usaHabilidade(h.id)
-      return `${h.titulo}\n\n${h.instrucao}`
+      const arquivos = await anexosNaPasta(ctx.db, h, (c, d) => arquivosDe(ctx).escrever(c, d))
+      return `${h.titulo}\n\n${h.instrucao}${arquivos}`
     },
   },
   {
@@ -3099,7 +3101,6 @@ const visivel = (n: PaginaWiki, a: Agente) => !n.setorId || n.setorId === a.seto
 export const ferramenta = (nome: string) => FERRAMENTAS.find((f) => f.nome === nome)
 
 /** Ferramentas que o agente pode usar, pelo acesso de cada grupo. */
-// ---- computador: a tela, o mouse, o teclado e o navegador da máquina do agente
 
 /** A conversa que manda a ação de tela, para a máquina anotar quem usou (só aviso). */
 const conv = (ctx: Contexto) => (ctx.execucao.conversaId ? { conversa: ctx.execucao.conversaId } : {})
@@ -3407,8 +3408,6 @@ async function naPagina(ctx: Contexto, a: AcaoPagina) {
     throw new Error(escondeSegredos(ctx.agente.id, (e as Error).message))
   }
 }
-
-// ---- valores do cofre que o agente usou: nunca voltam a ele, nem na página, nem na foto
 
 const SEGREDOS_USADOS = new Map<Id, { valores: Set<string>; vistoNaPagina: boolean }>()
 const MAX_AGENTES_COM_SEGREDOS = 500

@@ -61,7 +61,7 @@ export function rotas({ w, db, avisa, motor, exige, buscaGithub, tokenGithub }: 
     let lido: Awaited<ReturnType<typeof arquivosDoGithub>> & { comAppDoGithub: boolean }
     try {
       lido = await comTokenSePreciso(
-        (token) => arquivosDoGithub(link, caminhoDoClaudeCode, 100, buscaGithub ?? fetch, token),
+        (token) => arquivosDoGithub(link, caminhoDoClaudeCode, 300, buscaGithub ?? fetch, token),
         () => tokenGithub(c.get('workspace').id),
       )
     } catch (erro) {
