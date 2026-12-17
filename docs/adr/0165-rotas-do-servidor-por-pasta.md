@@ -264,6 +264,12 @@ para `rotas/` com o tempo.
 - `rotas/scim.ts` (`/scim` e `/scim/token` do workspace): o token do SCIM aparece uma vez só;
   guardamos o hash. As rotas `/scim/v2` de `scim.ts` entram nesta área quando o módulo antigo
   mudar.
+- `rotas/sso.ts` (`/sso/*`, #688, ADR 0046): o segredo do cliente fica cifrado; o teste confere a
+  descoberta do emissor. A prova de domínio é um registro TXT. A área devolve
+  `reverificaDominiosSso`, que confere de novo o TXT dos domínios provados (#712) a cada 6 horas:
+  registro que sumiu duas vezes seguidas solta o domínio; erro de rede não solta, para o DNS fora
+  do ar não derrubar o SSO de ninguém. Sem registro (ENOTFOUND, ENODATA) conta como registro
+  errado.
 
 ## Consequências
 

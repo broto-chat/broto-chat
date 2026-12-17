@@ -21,6 +21,7 @@ import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
 import { rotas as scim } from './scim'
+import { rotas as sso } from './sso'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
 import { rotas as time } from './time'
@@ -52,6 +53,7 @@ export const AREAS = [
   provedores,
   push,
   scim,
+  sso,
   tarefas,
   telegram,
   time,
