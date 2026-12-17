@@ -374,6 +374,8 @@ export const tempoDaResposta = (e: Pick<Execucao, 'segundoPlano'>, base: number)
 /** Resposta de rotina que não tem nada a dizer: a execução termina sem postar. */
 export const SILENCIO = '[[silencio]]'
 const MAX_TENTATIVAS = 3
+/** conta desconectada: confere a cada 2 minutos, por até meia hora */
+const ESPERAS_DE_CONTA = 15
 /** Erros que passam sozinhos: limite de uso, sobrecarga, rede, provedor fora do ar. */
 const TEMPORARIO =
   /\b(429|500|502|503|504|529)\b|rate.?limit|overload|timed? ?out|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|socket hang up|temporar|unavailable|indispon/i
@@ -1215,7 +1217,7 @@ export class Motor {
         ? 'Tarefa que chegou sozinha (importada, ou que volta para você): antes de começar, confira em #tarefas se a triagem mais recente do PM não deu esse trabalho a outro colega ou mudou a ordem. Se deu, pare e diga isso numa linha, em vez de fazer em paralelo.'
         : '',
       agente.acessos.tarefas === 'ler' || agente.acessos.tarefas === 'escrever'
-        ? 'O quadro de tarefas você lê com ver_quadro (a lista, com dono e estado) e ler_tarefa (uma pelo número). Antes de afirmar quem cuida de quê ou que algo tem dono, confira no quadro; o que não conferiu, diga que não conferiu.'
+        ? `O quadro de tarefas você lê com ver_quadro (a lista, com dono e estado) e ler_tarefa (uma pelo número). Antes de afirmar quem cuida de quê ou que algo tem dono, confira no quadro; o que não conferiu, diga que não conferiu.${agente.acessos.tarefas === 'escrever' ? ' Para mudar estado, dono ou prioridade, ou arquivar uma tarefa repetida, use mover_tarefa com o motivo, em vez de pedir a uma pessoa.' : ''}`
         : '',
       'Num canal, @Nome na sua resposta chama o colega: ele lê e responde ali mesmo. Para o trabalho andar, termine chamando quem faz o próximo passo (o dev, a QA, o PM). Se disser que volta depois, marque com agendar_retorno; se não marcar, o broto marca por você.',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
@@ -2323,6 +2325,27 @@ export class Motor {
       // limite da conta com hora de volta (ou meia hora): a execução espera na fila e retoma
       // sozinha, em vez de alguém precisar mandar "tente de novo". Uma falha sem
       // motivo do provedor tenta de novo uma vez.
+      // conta desconectada ou login vencido: quase sempre é alguém reconectando (a conta sai e
+      // volta em segundos). A execução espera na fila e confere de novo a cada 2 minutos, por até
+      // meia hora; quem pediu lê o aviso uma vez, e retorno ou colega esperam calados
+      if (
+        erro instanceof ErroDeConta &&
+        (erro.codigo === 'conta_desconectada' || erro.codigo === 'login_expirado') &&
+        e.tentativas < ESPERAS_DE_CONTA
+      ) {
+        const aviso = `A conta de IA (${erro.provedor}) está desconectada. Retomo sozinho assim que ela voltar; se ninguém estiver reconectando, reconecte em Configurações › Contas de IA.`
+        passos = [...passos, { texto: aviso, estado: 'esperando', em: agora() }]
+        salva({
+          estado: 'na_fila',
+          erro: aviso,
+          tentativas: e.tentativas + 1,
+          tentarEm: agora() + 2 * 60_000,
+        })
+        if (e.tentativas === 0 && !e.rotinaId && !this.semPessoa(e))
+          this.posta(e, agente, aviso, partes.splice(0))
+        this.estado(ws.id, agente.id, 'trabalhando', 'Esperando a conta de IA voltar')
+        return
+      }
       if (
         erro instanceof ErroDeConta &&
         ((erro.codigo === 'limite_esgotado' && e.tentativas < MAX_TENTATIVAS) ||
@@ -3067,13 +3090,15 @@ export class Motor {
       resumo: `Execução interrompida por queda do motor${agente ? ` (${agente.nome})` : ''}; volta para a fila`,
       dados: { execucaoId: e.id, agenteId: e.agenteId },
     })
-    if (agente)
-      this.posta(
-        e,
-        agente,
-        'O motor foi reiniciado no meio deste trabalho. Retomo de onde parei; o que já foi feito não se repete.',
-        [],
-      )
+    // a volta fica no rastro da execução; na conversa, só quando uma pessoa está esperando e só a
+    // primeira vez (no disco cheio de 17/12/2026, cada queda pôs uma linha por agente em cada conversa)
+    const texto =
+      'O motor foi reiniciado no meio deste trabalho. Retomo de onde parei; o que já foi feito não se repete.'
+    const jaAvisou = e.passos.some((p) => p.texto === texto)
+    const passo: Passo = { texto, estado: 'esperando', em: agora() }
+    this.db.atualizaExecucao(e.id, { passos: [...e.passos, passo] })
+    if (agente && !jaAvisou && !e.rotinaId && !e.segundoPlano && !this.semPessoa(e))
+      this.posta(e, agente, texto, [])
   }
 
   inicia(intervaloMs: number) {

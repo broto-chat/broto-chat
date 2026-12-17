@@ -4843,9 +4843,12 @@ export function criaApp(d: Dependencias) {
         const a = doCanal.find((x) => x.id === id)
         if (a) alvos.set(a.id, a)
       }
+      // a mensagem chamou alguém (@Nome ou pelo nome): só os chamados respondem. "Sempre" vale para
+      // a mensagem sem chamado; antes, uma mensagem para dois acordava os 13 do canal (17/12/2026)
+      const chamouAlguem = alvos.size > 0
       for (const [id, modo] of Object.entries(modos)) {
         if (modo === 'nunca') alvos.delete(id)
-        else if (modo === 'sempre' && !alvos.has(id)) {
+        else if (modo === 'sempre' && !chamouAlguem && !alvos.has(id)) {
           const a = db.agente(id)
           if (a && !a.arquivado && a.workspaceId === ws.id) alvos.set(a.id, a)
         }
