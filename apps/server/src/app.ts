@@ -35,13 +35,11 @@ import {
   linhaDeAnexos,
   Motor,
   nomeDeHabilidade,
-  nomeDeSlug,
   pastaDoAgente,
   permissaoParaDesfazer,
   proxima,
   STDIO_DESLIGADO,
   segredosDaConexao,
-  slugLivre,
   testaCapacidade,
   valida,
 } from '@broto/motor'
@@ -68,7 +66,6 @@ import {
   caminhoDoClaudeCode,
   casaComRotina,
   chaveApp,
-  confereSensivel,
   contaEnquete,
   conversaEmMarkdown,
   criaCiclo,
@@ -76,7 +73,6 @@ import {
   DELEGACAO_ABERTA,
   DESFAZER_ESCOPO_MS,
   DIAS_DO_AUDIO_DA_REUNIAO,
-  deMarkdown,
   deSkillMd,
   descreveErro,
   descreveQuandoGithub,
@@ -121,7 +117,6 @@ import {
   type Proposta,
   type Provedor,
   pacoteDoClaudeCode,
-  paraMarkdown,
   paraSkillMd,
   pareceTexto,
   permissoesDe,
@@ -139,7 +134,6 @@ import {
   type SituacaoAgenda,
   type SituacaoVoz,
   SSO_PADRAO,
-  saudeDo,
   simboloDeWorkspaceValido,
   somaUsoPorPessoa,
   TENTATIVAS_DO_TRECHO,
@@ -6321,253 +6315,6 @@ export function criaApp(d: Dependencias) {
     })
     if (nova) avisa(ws.id, { tipo: 'habilidade', habilidade: nova })
     return c.json(nova)
-  })
-
-  // ---- wiki
-
-  const esquemaPagina = z.object({
-    titulo: z.string().trim().min(1).max(120),
-    corpo: z.string().max(60_000).default(''),
-    slug: z
-      .string()
-      .trim()
-      .max(60)
-      .transform((s) => nomeDeSlug(s))
-      .optional(),
-    fixada: z.boolean().optional(),
-    tipo: z.string().trim().min(1).max(40).optional(),
-    resumo: z.string().trim().max(200).optional(),
-    tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-    setorId: z.string().nullable().optional(),
-    estado: z.enum(['ativa', 'arquivada']).optional(),
-  })
-
-  /** Nota que uma pessoa escreve também não leva segredo: avisa o que tirar. */
-  const confereNota = (
-    ws: Workspace,
-    b: { titulo?: string | undefined; resumo?: string | undefined; corpo?: string | undefined },
-  ) => {
-    const motivos = confereSensivel(
-      [b.titulo, b.resumo, b.corpo].filter(Boolean).join('\n'),
-      ws.ajustes.cerebro.nuncaGuardar,
-    )
-    if (motivos.length) throw new ErroPedido(400, `Não dá para guardar: ${motivos.join('; ')}.`)
-  }
-
-  w.get('/wiki', (c) => c.json(notasDoEscopo(c, db.paginas(c.get('workspace').id))))
-
-  /** Busca do cérebro (a mesma dos agentes), com as sugeridas para quem revisa. */
-  w.get('/cerebro/busca', (c) => {
-    const ws = c.get('workspace')
-    const q = (c.req.query('q') ?? '').slice(0, 200)
-    const tipo = c.req.query('tipo')
-    const achadas = db.buscaCerebro(ws.id, q, {
-      ...(tipo ? { tipo } : {}),
-      limite: 30,
-      estados: ['ativa', 'sugerida'],
-    })
-    const visiveis = new Set(
-      notasDoEscopo(
-        c,
-        achadas.map((x) => x.nota),
-      ).map((n) => n.id),
-    )
-    return c.json(
-      achadas.filter((x) => visiveis.has(x.nota.id)).map(({ nota, trecho }) => ({ id: nota.id, trecho })),
-    )
-  })
-
-  w.get('/cerebro/saude', (c) => {
-    const ws = c.get('workspace')
-    return c.json(saudeDo(db.paginas(ws.id), ws.ajustes.cerebro))
-  })
-
-  /** Aceita ou descarta o que um agente sugeriu (nota nova ou mudança numa nota). */
-  w.post('/wiki/:id/revisao', async (c) => {
-    exige(c, 'memoria.revisar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    const b = await corpo(c, z.object({ acao: z.enum(['aceitar', 'descartar']) }))
-    const quem = { editorTipo: 'pessoa' as const, editorId: c.get('pessoa').id }
-    let nova: typeof p | null = p
-    if (p.estado === 'sugerida') {
-      if (b.acao === 'aceitar')
-        nova = db.atualizaPagina(p.id, { estado: 'ativa', revisadaEm: Date.now(), ...quem })
-      else {
-        db.apagaPagina(p.id)
-        nova = null
-      }
-    } else if (p.proposta) {
-      nova =
-        b.acao === 'aceitar'
-          ? db.atualizaPagina(p.id, {
-              titulo: p.proposta.titulo,
-              resumo: p.proposta.resumo,
-              corpo: p.proposta.corpo,
-              proposta: null,
-              ...quem,
-            })
-          : db.atualizaPagina(p.id, { proposta: null, revisadaEm: p.revisadaEm, ...quem })
-    } else throw new ErroPedido(409, 'Não há nada para revisar nesta nota.')
-    db.registra({
-      workspaceId: ws.id,
-      tipo: b.acao === 'aceitar' ? 'cerebro.aceito' : 'cerebro.descartado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `${b.acao === 'aceitar' ? 'Aceitou' : 'Descartou'} a sugestão em "${p.titulo}"`,
-      dados: { paginaId: p.id },
-    })
-    avisa(ws.id, nova ? { tipo: 'pagina', pagina: nova } : { tipo: 'pagina', pagina: p, removida: true })
-    return c.json(nova ?? { ok: true })
-  })
-
-  /** "Ainda vale": confirma a nota sem mudar o texto (zera o aviso de revisão). */
-  w.post('/wiki/:id/confirmar', (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    const nova = db.atualizaPagina(p.id, {
-      revisadaEm: Date.now(),
-      editorTipo: p.editorTipo,
-      editorId: p.editorId,
-    })
-    if (nova) avisa(ws.id, { tipo: 'pagina', pagina: nova })
-    return c.json(nova)
-  })
-
-  /** O cérebro em Markdown com frontmatter (abre no Obsidian), mais as regras. */
-  w.get('/cerebro/exportar', (c) => {
-    const ws = c.get('workspace')
-    const r = ws.ajustes.cerebro
-    return c.json({
-      regras: r,
-      arquivos: db
-        .paginas(ws.id)
-        .filter((n) => n.estado !== 'sugerida')
-        .map((n) => paraMarkdown(n, r)),
-    })
-  })
-
-  /** Traz notas em Markdown (de um vault do Obsidian ou de outro broto): cria ou atualiza pelo endereço. */
-  w.post('/cerebro/importar', async (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = c.get('pessoa')
-    const b = await corpo(
-      c,
-      z.object({
-        arquivos: z
-          .array(z.object({ caminho: z.string().max(400), conteudo: z.string().max(200_000) }))
-          .max(2000),
-      }),
-    )
-    let criadas = 0
-    let atualizadas = 0
-    const recusadas: { caminho: string; motivo: string }[] = []
-    for (const a of b.arquivos) {
-      if (!/\.md$/i.test(a.caminho)) continue
-      const n = deMarkdown(a.caminho, a.conteudo, ws.ajustes.cerebro)
-      const motivos = confereSensivel(`${n.titulo}\n${n.resumo}\n${n.corpo}`, ws.ajustes.cerebro.nuncaGuardar)
-      if (motivos.length) {
-        recusadas.push({ caminho: a.caminho, motivo: motivos.join('; ') })
-        continue
-      }
-      const existe = db.paginaPorSlug(ws.id, n.slug)
-      const dados = {
-        titulo: n.titulo.slice(0, 120),
-        resumo: n.resumo.slice(0, 200),
-        corpo: n.corpo.slice(0, 60_000),
-        tipo: n.tipo,
-        tags: n.tags.slice(0, 20),
-      }
-      if (existe) {
-        db.atualizaPagina(existe.id, { ...dados, editorTipo: 'pessoa', editorId: p.id })
-        atualizadas++
-      } else {
-        db.criaPagina({ workspaceId: ws.id, slug: n.slug, ...dados, autorTipo: 'pessoa', autorId: p.id })
-        criadas++
-      }
-    }
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'cerebro.importado',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `Importou ${criadas + atualizadas} notas para o cérebro`,
-      dados: { criadas, atualizadas, recusadas: recusadas.length },
-    })
-    for (const n of db.paginas(ws.id)) avisa(ws.id, { tipo: 'pagina', pagina: n })
-    return c.json({ criadas, atualizadas, recusadas })
-  })
-
-  w.get('/wiki/:id', (c) => c.json(doWs(db.pagina(c.req.param('id')), c.get('workspace'))))
-
-  w.post('/wiki', async (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaPagina)
-    const base = b.slug || nomeDeSlug(b.titulo) || 'pagina'
-    if (b.slug && db.paginaPorSlug(ws.id, b.slug)) throw new ErroPedido(409, `Já existe a página ${b.slug}.`)
-    confereNota(ws, b)
-    if (b.setorId) doWs(db.setor(b.setorId), ws)
-    const p = db.criaPagina({
-      workspaceId: ws.id,
-      slug: slugLivre(db, ws.id, base),
-      titulo: b.titulo,
-      corpo: b.corpo,
-      tipo: b.tipo ?? 'nota',
-      resumo: b.resumo ?? '',
-      tags: b.tags ?? [],
-      setorId: b.setorId ?? null,
-      autorTipo: 'pessoa',
-      autorId: c.get('pessoa').id,
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'wiki.criada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Criou a página ${p.titulo} na wiki`,
-      dados: { paginaId: p.id },
-    })
-    avisa(ws.id, { tipo: 'pagina', pagina: p })
-    return c.json(p, 201)
-  })
-
-  w.patch('/wiki/:id', async (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    const b = await corpo(c, esquemaPagina.partial())
-    if (b.slug !== undefined && !b.slug) throw new ErroPedido(400, 'Endereço inválido.')
-    if (b.slug && b.slug !== p.slug && db.paginaPorSlug(ws.id, b.slug))
-      throw new ErroPedido(409, `Já existe a página ${b.slug}.`)
-    confereNota(ws, b)
-    if (b.setorId) doWs(db.setor(b.setorId), ws)
-    const nova = db.atualizaPagina(p.id, {
-      ...b,
-      editorTipo: 'pessoa',
-      editorId: c.get('pessoa').id,
-    })
-    if (nova) avisa(ws.id, { tipo: 'pagina', pagina: nova })
-    return c.json(nova)
-  })
-
-  w.delete('/wiki/:id', (c) => {
-    exige(c, 'wiki.editar')
-    const ws = c.get('workspace')
-    const p = doWs(db.pagina(c.req.param('id')), ws)
-    db.apagaPagina(p.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'wiki.apagada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Apagou a página ${p.titulo} da wiki`,
-      dados: { paginaId: p.id },
-    })
-    avisa(ws.id, { tipo: 'pagina', pagina: p, removida: true })
-    return c.json({ ok: true })
   })
 
   // ---- máquinas
