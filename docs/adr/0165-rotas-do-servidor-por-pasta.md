@@ -279,6 +279,18 @@ para `rotas/` com o tempo.
   (#694). O contrato do painel que a web relê está no ADR 0051.
 - `rotas/rotinas.ts`: rotina do GitHub leva o evento e, opcional, o repositório dono/repo. Rodar
   agora não mexe na agenda: entra na caixa do agente como um disparo avulso.
+- `rotas/aprovacoes.ts` (`/delegacoes` e `/aprovacoes`, os pedidos entre agentes e os pedidos de
+  ok): o corpo da decisão traz o que vale para o resto do trabalho (o que pode ser liberado e volta
+  atrás), o que a pessoa digitou no cartão de `cofre_pedir` (vai direto para o cofre), a opção de
+  `perguntar`, onde a pessoa decidiu (o cartão mostra "Você aprovou no celular"), como aprovou
+  (segurar, tecla, dois passos ou toque; ação que não volta pede segurar) e a versão do pedido que
+  ela viu: versão velha não decide nada (#533). O notch só aprova o que é baixo e volta; o resto se
+  aprova no app (#655). Em `pedir_ajuda_na_tela` a pessoa fez e devolveu, e o recado opcional vai
+  para o agente. Outra decisão pode chegar enquanto cifra (Conversa e notch): só uma fica (#533).
+  Os pedidos do mesmo trabalho que já esperam saem junto. Para ferramenta de app, o "sempre" fica
+  preso à impressão que a pessoa viu no pedido (ADR 0047); se a definição mudou até o clique, ou
+  não há impressão, aprova só desta vez. "Aprovar sempre" vale também para os pedidos iguais que já
+  esperam: mesma ferramenta, mesmo agente, mesma impressão (ADR 0061).
 
 ## Consequências
 

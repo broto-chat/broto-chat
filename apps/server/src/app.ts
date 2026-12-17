@@ -19,7 +19,6 @@ import {
   caminhoDoAnexo,
   dentro,
   type ErroDeConta,
-  ErroDecisao,
   ErroHabilidade,
   type EscolhaDeConta,
   escopoDoMotor,
@@ -31,12 +30,10 @@ import {
 } from '@broto/motor'
 import {
   type Agente,
-  type Aprovacao,
   type AudioDeReuniao,
   AVISO_REUNIAO_ANTES_MS,
   type Aviso,
   aparenciaAutomatica,
-  aprovaSoNoApp,
   CATALOGO_APPS,
   type Conexao,
   type ContaIa,
@@ -47,7 +44,6 @@ import {
   conversaEmMarkdown,
   criaCiclo,
   custo,
-  DELEGACAO_ABERTA,
   DESFAZER_ESCOPO_MS,
   DIAS_DO_AUDIO_DA_REUNIAO,
   descreveErro,
@@ -4499,199 +4495,6 @@ export function criaApp(d: Dependencias) {
     // a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como se não existisse
     if (!visao(c).ve(e.agenteId) || !leitor(c).trabalho(e)) throw new ErroPedido(404, 'Não encontrado.')
     return c.json(motor.para(e.id))
-  })
-
-  // ---- pedidos entre agentes
-
-  w.get('/delegacoes', (c) => {
-    const ws = c.get('workspace')
-    const abertas = c.req.query('abertas') === '1'
-    const v = visao(c)
-    return c.json(
-      db
-        .delegacoes(ws.id, { abertas, limite: 300 })
-        .filter((d) => v.ve(d.deAgenteId) || v.ve(d.paraAgenteId)),
-    )
-  })
-
-  w.post('/delegacoes/:id/cancelar', (c) => {
-    const ws = c.get('workspace')
-    const d = doWs(db.delegacao(c.req.param('id')), ws)
-    exige(c, 'agentes.editar')
-    if (!DELEGACAO_ABERTA.includes(d.estado)) throw new ErroPedido(409, 'Esse pedido já terminou.')
-    if (d.execucaoId) motor.para(d.execucaoId)
-    const x = db.delegacao(d.id)
-    if (x && DELEGACAO_ABERTA.includes(x.estado)) {
-      const cancelada = db.atualizaDelegacao(d.id, { estado: 'cancelada', erro: 'cancelado por uma pessoa' })
-      if (cancelada) avisa(ws.id, { tipo: 'delegacao', delegacao: cancelada })
-    }
-    return c.json(db.delegacao(d.id))
-  })
-
-  w.get('/aprovacoes', (c) => {
-    const estado = c.req.query('estado') as Aprovacao['estado'] | undefined
-    const v = visao(c)
-    const l = leitor(c)
-    return c.json(
-      db
-        .aprovacoes(c.get('workspace').id, estado)
-        .filter((a) => v.ve(a.agenteId) || l.decide(a.agenteId))
-        .map(l.aprovacao),
-    )
-  })
-
-  w.post('/aprovacoes/:id', async (c) => {
-    const ws = c.get('workspace')
-    const ap = doWs(db.aprovacao(c.req.param('id')), ws)
-    const dono = db.agente(ap.agenteId)
-    if (dono && !podeAprovar(c.get('pessoa').id, dono, db.setores(ws.id), permissoes(c)))
-      throw new ErroPedido(403, `Quem decide os pedidos de ${dono.nome} é quem cuida dele.`)
-    const b = await corpo(
-      c,
-      z.object({
-        decisao: z.enum(['aprovada', 'recusada']),
-        sempre: z.boolean().default(false),
-        // aprovar este e o resto deste trabalho (o que pode ser liberado e volta atrás)
-        trabalho: z.boolean().default(false),
-        // cofre_pedir: o que a pessoa digitou no cartão; vai direto para o cofre
-        valor: z.string().min(1).max(20_000).optional(),
-        usuario: z.string().trim().max(200).optional(),
-        // perguntar: a opção que a pessoa tocou ou o que escreveu
-        resposta: z.string().trim().min(1).max(2000).optional(),
-        // onde a pessoa decidiu (o cartão mostra "Você aprovou no celular")
-        onde: z.enum(['conversa', 'caixa', 'celular', 'notch', 'telegram']).optional(),
-        // como aprovou: segurar o botão (ms), tecla, dois passos ou toque; ação que não volta pede segurar
-        metodo: z.enum(['toque', 'segurar', 'segurar_teclado', 'dois_passos']).optional(),
-        segurouMs: z.number().int().min(0).max(600_000).optional(),
-        // versão do pedido que a pessoa viu; versão velha não decide nada (#533)
-        versao: z.string().trim().min(1).max(64).optional(),
-      }),
-    )
-    // o notch só aprova o que é baixo e volta; o resto se aprova no app (#655)
-    if (b.onde === 'notch' && b.decisao === 'aprovada' && aprovaSoNoApp(ap))
-      throw new ErroPedido(403, 'Esse pedido só se aprova no app.')
-    if (b.versao && ap.estado === 'pendente' && b.versao !== ap.versao) {
-      motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, { metodo: b.metodo, versao: b.versao })
-      throw new ErroPedido(409, 'Esse pedido mudou. Abra de novo para decidir.')
-    }
-    if (ap.ferramenta === 'perguntar' && b.decisao === 'aprovada') {
-      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa pergunta já foi respondida.')
-      if (!b.resposta) throw new ErroPedido(400, 'Escolha uma opção ou escreva a resposta.')
-      const args = ap.argumentos as { opcoes?: unknown; outra?: unknown }
-      const opcoes = Array.isArray(args.opcoes) ? args.opcoes.map(String) : []
-      if (args.outra === false && !opcoes.includes(b.resposta))
-        throw new ErroPedido(400, 'Escolha uma das opções.')
-      db.respondeAprovacao(ap.id, b.resposta)
-    }
-    // pedir_ajuda_na_tela: a pessoa fez e devolveu; o recado (opcional) vai para o agente
-    if (ap.ferramenta === 'pedir_ajuda_na_tela' && b.decisao === 'aprovada') {
-      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Esse pedido já foi respondido.')
-      db.respondeAprovacao(ap.id, b.resposta ?? 'feito')
-    }
-    if (ap.ferramenta === 'cofre_pedir' && b.decisao === 'aprovada') {
-      if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-      if (!b.valor) throw new ErroPedido(400, 'Digite o valor para guardar.')
-      const args = ap.argumentos as { tipo?: string; nome?: string; site?: string; motivo?: string }
-      const tipo = args.tipo === 'login' ? 'login' : 'chave'
-      const nome = String(args.nome ?? '').trim()
-      if (!nome) throw new ErroPedido(400, 'O pedido veio sem nome.')
-      const valorCifrado = await cifra.cifra(b.valor)
-      // outra decisão pode ter chegado enquanto cifrava (Conversa e notch): só uma guarda (#533)
-      if (db.aprovacao(ap.id)?.estado !== 'pendente') {
-        motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, { metodo: b.metodo, versao: b.versao })
-        throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-      }
-      const existe = db.itemCofrePorNome(ws.id, nome)
-      const it = existe
-        ? db.atualizaItemCofre(existe.id, {
-            valorCifrado,
-            ...(b.usuario ? { usuario: b.usuario } : {}),
-            agentes:
-              existe.agentes && !existe.agentes.includes(ap.agenteId)
-                ? [...existe.agentes, ap.agenteId]
-                : existe.agentes,
-          })
-        : db.criaItemCofre(
-            {
-              workspaceId: ws.id,
-              tipo,
-              nome,
-              site: String(args.site ?? ''),
-              usuario: b.usuario ?? '',
-              descricao: String(args.motivo ?? '').slice(0, 300),
-              agentes: [ap.agenteId],
-              criadoPor: c.get('pessoa').id,
-            },
-            valorCifrado,
-          )
-      if (it) {
-        db.registra({
-          workspaceId: ws.id,
-          tipo: 'cofre.criado',
-          atorTipo: 'pessoa',
-          atorId: c.get('pessoa').id,
-          resumo: `Guardou ${it.nome} no cofre a pedido de um agente`,
-          dados: { itemId: it.id, aprovacaoId: ap.id },
-        })
-        avisa(ws.id, { tipo: 'cofre', item: it })
-      }
-    }
-    let feita: ReturnType<typeof motor.decide>
-    try {
-      feita = motor.decide(ap.id, b.decisao, c.get('pessoa').id, b.onde, {
-        metodo: b.metodo,
-        segurouMs: b.segurouMs,
-        versao: b.versao,
-      })
-    } catch (e) {
-      if (e instanceof ErroDecisao) throw new ErroPedido(400, e.message)
-      throw e
-    }
-    if (!feita) throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-    if (b.trabalho && b.decisao === 'aprovada' && ap.liberavel) {
-      motor.trabalhoLiberado.add(ap.execucaoId)
-      // os pedidos do mesmo trabalho que já esperam saem junto
-      for (const x of db.aprovacoes(ws.id, 'pendente')) {
-        if (x.id === ap.id || x.execucaoId !== ap.execucaoId || !x.liberavel || x.irreversivel) continue
-        try {
-          motor.decide(x.id, 'aprovada', c.get('pessoa').id, b.onde, { metodo: 'toque' })
-        } catch {}
-      }
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'aprovacao.trabalho_liberado',
-        atorTipo: 'pessoa',
-        atorId: c.get('pessoa').id,
-        resumo: `Liberou o resto do trabalho de ${dono?.nome ?? 'um agente'}`,
-        dados: { execucaoId: ap.execucaoId, aprovacaoId: ap.id },
-      })
-    }
-    if (b.sempre && b.decisao === 'aprovada' && ap.liberavel) {
-      const a = db.agente(ap.agenteId)
-      // ferramenta de app: o "sempre" fica preso à impressão que a pessoa viu no pedido (ADR 0047);
-      // se a definição mudou até o clique, ou não há impressão do pedido, aprova só desta vez
-      const doPedido = motor.impressaoDaAprovacao(ap.id)
-      const agora = a ? apps.impressaoDe(a, ap.ferramenta) : undefined
-      const ehApp = Boolean(agora || doPedido)
-      const confere = !ehApp || (doPedido !== undefined && doPedido === agora)
-      const chave = ehApp && doPedido ? `${ap.ferramenta}@${doPedido}` : ap.ferramenta
-      if (a && confere && !a.sempreAprovado.includes(chave)) {
-        const novo = db.atualizaAgente(a.id, { sempreAprovado: [...a.sempreAprovado, chave] })
-        if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
-      }
-      // "aprovar sempre" vale também para os pedidos iguais que já estão esperando (o agente pode ter
-      // pedido vários de uma vez): mesma ferramenta, mesmo agente, mesma impressão (ADR 0061)
-      if (a && confere)
-        for (const x of db.aprovacoes(ws.id, 'pendente')) {
-          if (x.id === ap.id || x.agenteId !== ap.agenteId || x.ferramenta !== ap.ferramenta) continue
-          if (!x.liberavel || x.irreversivel) continue
-          if (ehApp && motor.impressaoDaAprovacao(x.id) !== doPedido) continue
-          try {
-            motor.decide(x.id, 'aprovada', c.get('pessoa').id, b.onde, { metodo: 'toque' })
-          } catch {}
-        }
-    }
-    return c.json(feita)
   })
 
   const nuvens = d.nuvens ?? criaNuvens()
