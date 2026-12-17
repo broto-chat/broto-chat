@@ -15,6 +15,7 @@ import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
 import { rotas as eventos } from './eventos'
 import { rotas as execucoes } from './execucoes'
+import { rotas as gancho } from './gancho'
 import { rotas as gravacoes } from './gravacoes'
 import { rotas as habilidades } from './habilidades'
 import { rotas as integracoes } from './integracoes'
@@ -58,6 +59,7 @@ export const AREAS = [
   erros,
   eventos,
   execucoes,
+  gancho,
   gravacoes,
   habilidades,
   integracoes,

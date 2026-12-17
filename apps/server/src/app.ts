@@ -1562,34 +1562,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true, eventoId: d.evento.id }, 202)
   })
 
-  // ---- link de retorno de uma vigia (ADR 0081): público, protegido pelo segredo do endereço
-  const chamaGancho = async (c: Context) => {
-    const v = db.vigiaDoToken(hashDoToken(c.req.param('token') ?? ''))
-    if (v?.tipo !== 'gancho' || v.estado !== 'ativa' || v.expiraEm <= Date.now())
-      throw new ErroPedido(404, 'Link não encontrado ou vencido.')
-    const corpo =
-      c.req.method === 'GET' ? new URL(c.req.url).search.slice(1) : await c.req.text().catch(() => '')
-    const entrega =
-      c.req.header('idempotency-key') ??
-      c.req.header('x-github-delivery') ??
-      c.req.header('x-event-id') ??
-      c.req.header('webhook-id') ??
-      null
-    if (!motor.chamaGancho(v, corpo.slice(0, 16_000), entrega ? entrega.slice(0, 200) : null))
-      throw new ErroPedido(404, 'Link não encontrado ou vencido.')
-    db.registra({
-      workspaceId: v.workspaceId,
-      tipo: 'vigia.gancho',
-      atorTipo: 'sistema',
-      atorId: null,
-      resumo: 'Chamaram um link de retorno',
-      dados: { vigiaId: v.id, agenteId: v.agenteId },
-    })
-    return c.json({ ok: true }, 202)
-  }
-  app.post('/api/gancho/:token', chamaGancho)
-  app.get('/api/gancho/:token', chamaGancho)
-
   // ---- tudo dentro de um workspace
 
   const w = new Hono<{ Variables: Vars }>()

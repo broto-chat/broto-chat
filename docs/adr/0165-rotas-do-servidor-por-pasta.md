@@ -397,6 +397,8 @@ para `rotas/` com o tempo.
   rede interna, e chegam pelo `Contexto`.
 - `rotas/oauth.ts` (`/api/oauth/retorno`): a volta da entrada por OAuth de uma conexão é pública,
   porque quem volta é o navegador.
+- `rotas/gancho.ts` (`/api/gancho/:token`, ADR 0081): o link de retorno de uma vigia é público,
+  protegido pelo segredo do endereço.
 
 ## Consequências
 
