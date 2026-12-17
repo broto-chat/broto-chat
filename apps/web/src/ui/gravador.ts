@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { marcaMicrofone } from './microfoneEmUso'
 
 /** Até 10 minutos por mensagem de voz (ADR 0077); passou, a gravação para sozinha. */
 export const LIMITE_VOZ_MS = 10 * 60_000
@@ -20,13 +21,20 @@ export const relogio = (ms: number) => {
 export function useGravador() {
   const [gravando, setGravando] = useState(false)
   const [decorrido, setDecorrido] = useState(0)
-  const rec = useRef<{ mr: MediaRecorder; pedacos: Blob[]; inicio: number; stream: MediaStream } | null>(null)
+  const rec = useRef<{
+    mr: MediaRecorder
+    pedacos: Blob[]
+    inicio: number
+    stream: MediaStream
+    solta: () => void
+  } | null>(null)
   const relogioRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const limpa = () => {
     if (relogioRef.current) clearInterval(relogioRef.current)
     relogioRef.current = null
     for (const t of rec.current?.stream.getTracks() ?? []) t.stop()
+    rec.current?.solta()
     rec.current = null
     setGravando(false)
     setDecorrido(0)
@@ -36,6 +44,7 @@ export function useGravador() {
     () => () => {
       if (relogioRef.current) clearInterval(relogioRef.current)
       for (const t of rec.current?.stream.getTracks() ?? []) t.stop()
+      rec.current?.solta()
     },
     [],
   )
@@ -53,7 +62,7 @@ export function useGravador() {
     const pedacos: Blob[] = []
     mr.ondataavailable = (e) => e.data.size && pedacos.push(e.data)
     mr.start(250)
-    rec.current = { mr, pedacos, inicio: Date.now(), stream }
+    rec.current = { mr, pedacos, inicio: Date.now(), stream, solta: marcaMicrofone() }
     setGravando(true)
     relogioRef.current = setInterval(() => {
       const d = Date.now() - (rec.current?.inicio ?? Date.now())

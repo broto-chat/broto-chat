@@ -54,6 +54,17 @@ public func cenaJSON(_ a: Ajudante, vista: Vista? = nil) -> String {
     if let c = b.cor { x["cor"] = c }
     o["braco"] = x
   }
+  if let r = a.reuniao {
+    o["reuniao"] = [
+      "estado": r.estado.rawValue, "titulo": r.titulo, "decorrido": r.decorrido, "nivel": r.nivel,
+      "chamada": r.chamada, "falas": r.falas.map { ["eu": $0.eu, "texto": $0.texto] },
+    ] as [String: Any]
+  }
+  if let c = a.convite {
+    var x: [String: Any] = ["id": c.id, "motivo": c.motivo.rawValue, "titulo": c.titulo, "link": c.link]
+    if let d = c.detalhe { x["detalhe"] = d }
+    o["convite"] = x
+  }
   if let f = a.ultimaFalha { o["falha"] = f.rawValue }
   if let u = a.ultimoResultado { o["resultado"] = ["id": u.id, "resultado": u.resultado.rawValue] }
   let d = (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data("{}".utf8)

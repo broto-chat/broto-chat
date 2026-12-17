@@ -72,6 +72,7 @@ import { criaPonteNotch, levaAcaoDoNotch, notchLigado, type PonteNotch, pergunta
 import { AssinanteNotch } from './notchEventos'
 import { processoDaJanela } from './notchJanela'
 import { ServidorDoNotch } from './notchServidor'
+import { type AcaoNaPagina, type EstadoDaPagina, ReuniaoNoNotch } from './reuniaoNoNotch'
 import {
   dados,
   defineEnderecoTailscale,
@@ -810,6 +811,42 @@ const temNotch = () => temNotchCache
 let ponteNotch: PonteNotch | null = null
 /** O notch ao vivo: o SSE do servidor, pela sessão do app, traduzido para o ajudante (#630). */
 let assinanteNotch: AssinanteNotch | null = null
+
+/**
+ * Roda na página do broto o que o notch pediu sobre reunião. Sem janela, abre uma e espera a
+ * página ficar pronta. Vai como gesto da pessoa: o navegador só libera o som da chamada assim.
+ */
+async function naPagina(a: AcaoNaPagina) {
+  if (!janela || janela.isDestroyed()) abreJanela()
+  for (let i = 0; i < 60; i++) {
+    const w = janela
+    if (w && !w.isDestroyed() && !w.webContents.isLoading()) {
+      const pronta = await w.webContents
+        .executeJavaScript('Boolean(window.__brotoReuniao)')
+        .catch(() => false)
+      if (pronta) {
+        const arg = a.tipo === 'gravar' ? JSON.stringify({ eventoId: a.eventoId, titulo: a.titulo }) : ''
+        await w.webContents.executeJavaScript(`window.__brotoReuniao.${a.tipo}(${arg})`, true).catch((e) => {
+          registra({ tipo: 'app', texto: `Reunião pelo notch não começou: ${String(e).slice(0, 120)}` })
+        })
+        return
+      }
+    }
+    await new Promise((ok) => setTimeout(ok, 250))
+  }
+  registra({ tipo: 'app', texto: 'Reunião pelo notch: a página do broto não abriu a tempo' })
+}
+
+// as reuniões no notch: o que a página grava vai ao notch; o que a pessoa toca, à página
+const reuniaoNotch = new ReuniaoNoNotch({
+  envia: (m) => ponteNotch?.envia(m),
+  pagina: (a) => void naPagina(a),
+  abreLink: (url) => {
+    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+  },
+  abreJanela: () => abreJanela(),
+  registra: (texto) => console.warn(`[notch] ${texto}`),
+})
 const notchAgora = () =>
   notchLigado({ plataforma: process.platform, temAjudante, escolha: config().notch, temNotch: temNotch() })
 
@@ -866,6 +903,7 @@ function aplicaNotch() {
     ajudanteNotch,
     {
       registra: (texto) => console.warn(`[notch] ${texto}`),
+      aoReuniao: (m) => reuniaoNotch.saida(m),
       // o que a pessoa fez no notch vai ao servidor com a sessão do app
       aoAgir: (acao) =>
         void levaAcaoDoNotch(acao, {
@@ -900,6 +938,7 @@ function aplicaNotch() {
     fluxo: (url, init) => session.defaultSession.fetch(url, init),
     envia: (m) => ponte.envia(m),
     registra: (texto) => console.warn(`[notch] ${texto}`),
+    aoReuniaoComecando: (evento) => reuniaoNotch.eventoComecando(evento),
   })
   assinanteNotch.mudaWorkspace(workspaceDaJanela)
   assinanteNotch.liga()
@@ -923,6 +962,18 @@ app.on('before-quit', (e) => {
   assinanteNotch?.desliga()
   ponteNotch?.desliga()
   paraServidor().then(() => app.quit())
+})
+
+// a página conta a reunião que grava (e se usa o microfone): só a página do broto, na janela principal
+ipcMain.on('broto:reuniao:estado', (e, estado: unknown) => {
+  if (!janela || e.sender !== janela.webContents || !daOrigem(e.senderFrame?.url ?? '')) return
+  if (typeof estado !== 'object' || estado === null) return
+  const x = estado as Partial<EstadoDaPagina>
+  reuniaoNotch.estadoDaPagina({
+    reuniao: (x.reuniao ?? null) as EstadoDaPagina['reuniao'],
+    microfone: x.microfone === true,
+    ...(typeof x.pronta === 'string' ? { pronta: x.pronta } : {}),
+  })
 })
 
 ipcMain.on('broto:marca', (_e, n: unknown) => {

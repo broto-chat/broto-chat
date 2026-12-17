@@ -36,6 +36,12 @@ export const LIMITES_NOTCH = {
   fala: 600,
   /** o contador de `falar` */
   n: 1_000_000,
+  /** as últimas falas da reunião que o notch mostra */
+  falasReuniao: 3,
+  /** a reunião mais longa que o notch conta, em segundos (um dia) */
+  decorrido: 86_400,
+  /** o volume da gravação, de 0 a 10, para as barrinhas */
+  nivel: 10,
 } as const
 
 export type EstadoBrotoNotch = 'trabalhando' | 'esperando' | 'dormindo'
@@ -122,6 +128,47 @@ export interface ExecucaoNotch {
  */
 export type ResultadoDecisaoNotch = 'feita' | 'mudou' | 'erro'
 
+/**
+ * A reunião que o app está gravando: `gravando`, `terminando` (os últimos trechos
+ * virando texto) e `escrevendo` (a IA escreve as notas). O notch mostra o tempo, o som e as
+ * últimas falas; o áudio e o texto inteiro ficam no app.
+ */
+export type EstadoReuniaoNotch = 'gravando' | 'terminando' | 'escrevendo'
+
+export interface FalaReuniaoNotch {
+  /** do microfone (a pessoa) ou do som da chamada (os outros) */
+  eu: boolean
+  texto: string
+}
+
+export interface ReuniaoNotch {
+  estado: EstadoReuniaoNotch
+  titulo: string
+  /** segundos desde o começo */
+  decorrido: number
+  /** o volume de agora, de 0 a 10 */
+  nivel: number
+  /** se o som da chamada está chegando; sem ele, só a voz da pessoa entra */
+  chamada: boolean
+  falas: FalaReuniaoNotch[]
+}
+
+/**
+ * Um convite para gravar: uma reunião da agenda que vai começar, ou uma chamada que o Mac notou
+ * (o microfone em uso por outro app). Fica no notch até a pessoa gravar ou dispensar.
+ */
+export type MotivoConviteNotch = 'agenda' | 'chamada'
+
+export interface ConviteNotch {
+  id: string
+  motivo: MotivoConviteNotch
+  titulo: string
+  /** a linha de baixo: a hora, quantas pessoas */
+  detalhe?: string
+  /** se dá para entrar na chamada daqui (o evento tem link) */
+  link: boolean
+}
+
 /** Electron → ajudante. */
 export type EntradaNotch =
   | { v: 1; tipo: 'estado'; time: AgenteNotch[]; pedeVoce: number }
@@ -137,6 +184,10 @@ export type EntradaNotch =
   | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma' }
   /** o braço direito mudou (outro workspace ou outro agente): a conversa era com o de antes */
   | { v: 1; tipo: 'esquecer' }
+  /** a reunião gravando agora; null, nenhuma */
+  | { v: 1; tipo: 'reuniao'; reuniao: ReuniaoNotch | null }
+  /** o convite para gravar; null, nenhum */
+  | { v: 1; tipo: 'convite'; convite: ConviteNotch | null }
   | { v: 1; tipo: 'encerrar' }
 
 /** Ajudante → Electron. */
@@ -149,6 +200,14 @@ export type SaidaNotch =
   | { v: 1; tipo: 'responder'; id: string; opcao: number }
   /** o que a pessoa escreveu para o braço direito; sem destino: quem decide para onde vai é o app */
   | { v: 1; tipo: 'falar'; n: number; texto: string }
+  /** gravar uma reunião: a do convite (`id`) ou uma nova (null); `entrar` abre a chamada junto */
+  | { v: 1; tipo: 'gravar'; id: string | null; entrar: boolean }
+  | { v: 1; tipo: 'terminar' }
+  /** abrir no app a reunião gravando */
+  | { v: 1; tipo: 'abrirReuniao' }
+  | { v: 1; tipo: 'dispensar'; id: string }
+  /** o microfone deste Mac está em uso (por qualquer app): o app decide se é uma chamada */
+  | { v: 1; tipo: 'microfone'; emUso: boolean }
   | { v: 1; tipo: 'erro'; motivo: MotivoErroNotch; recebida?: number }
 
 export type MotivoErroNotch = 'versao_desconhecida' | 'invalida' | 'longa'
@@ -165,6 +224,8 @@ const REACOES: readonly string[] = ['pedido', 'entrega', 'falha']
 const RESULTADOS: readonly string[] = ['feita', 'mudou', 'erro']
 const TIPOS_PEDIDO: readonly string[] = ['aprovacao', 'pergunta', 'abrir']
 const ESTADOS_FALA: readonly string[] = ['enviando', 'respondeu', 'recusada', 'erro']
+const ESTADOS_REUNIAO: readonly string[] = ['gravando', 'terminando', 'escrevendo']
+const MOTIVOS_CONVITE: readonly string[] = ['agenda', 'chamada']
 
 type Obj = Record<string, unknown>
 
@@ -245,6 +306,42 @@ function ehExecucao(x: unknown): x is ExecucaoNotch {
 const ehLista = <T>(x: unknown, max: number, item: (y: unknown) => y is T): x is T[] =>
   Array.isArray(x) && x.length <= max && x.every(item)
 
+function ehFalaReuniao(x: unknown): x is FalaReuniaoNotch {
+  return (
+    ehObj(x) &&
+    soCampos(x, ['eu', 'texto']) &&
+    typeof x.eu === 'boolean' &&
+    ehTexto(x.texto, LIMITES_NOTCH.texto)
+  )
+}
+
+function ehReuniao(x: unknown): x is ReuniaoNotch {
+  return (
+    ehObj(x) &&
+    soCampos(x, ['estado', 'titulo', 'decorrido', 'nivel', 'chamada', 'falas']) &&
+    typeof x.estado === 'string' &&
+    ESTADOS_REUNIAO.includes(x.estado) &&
+    ehTexto(x.titulo, LIMITES_NOTCH.nome) &&
+    ehInteiro(x.decorrido, LIMITES_NOTCH.decorrido) &&
+    ehInteiro(x.nivel, LIMITES_NOTCH.nivel) &&
+    typeof x.chamada === 'boolean' &&
+    ehLista(x.falas, LIMITES_NOTCH.falasReuniao, ehFalaReuniao)
+  )
+}
+
+function ehConvite(x: unknown): x is ConviteNotch {
+  return (
+    ehObj(x) &&
+    soCampos(x, ['id', 'motivo', 'titulo', 'detalhe', 'link']) &&
+    ehId(x.id) &&
+    typeof x.motivo === 'string' &&
+    MOTIVOS_CONVITE.includes(x.motivo) &&
+    ehTexto(x.titulo, LIMITES_NOTCH.nome) &&
+    (x.detalhe === undefined || ehTexto(x.detalhe, LIMITES_NOTCH.nome)) &&
+    typeof x.link === 'boolean'
+  )
+}
+
 /** Lê o envelope: tamanho, JSON, objeto e versão. A versão é conferida antes de qualquer campo. */
 function envelope(linha: string): LeituraNotch<Obj> {
   if (linha.length > LINHA_MAX_NOTCH) return { ok: false, motivo: 'longa' }
@@ -324,6 +421,10 @@ export function leEntradaNotch(linha: string): LeituraNotch<EntradaNotch> {
           typeof m.reacoes === 'string' &&
           ['todas', 'poucas', 'nenhuma'].includes(m.reacoes)
         )
+      case 'reuniao':
+        return soCampos(m, ['v', 'tipo', 'reuniao']) && (m.reuniao === null || ehReuniao(m.reuniao))
+      case 'convite':
+        return soCampos(m, ['v', 'tipo', 'convite']) && (m.convite === null || ehConvite(m.convite))
       case 'esquecer':
       case 'encerrar':
         return soCampos(m, ['v', 'tipo'])
@@ -367,6 +468,20 @@ export function leSaidaNotch(linha: string): LeituraNotch<SaidaNotch> {
           (m.n as number) > 0 &&
           ehTexto(m.texto, LIMITES_NOTCH.falar)
         )
+      case 'gravar':
+        return (
+          soCampos(m, ['v', 'tipo', 'id', 'entrar']) &&
+          'id' in m &&
+          (m.id === null || ehId(m.id)) &&
+          typeof m.entrar === 'boolean'
+        )
+      case 'terminar':
+      case 'abrirReuniao':
+        return soCampos(m, ['v', 'tipo'])
+      case 'dispensar':
+        return soCampos(m, ['v', 'tipo', 'id']) && ehId(m.id)
+      case 'microfone':
+        return soCampos(m, ['v', 'tipo', 'emUso']) && typeof m.emUso === 'boolean'
       case 'erro':
         return (
           soCampos(m, ['v', 'tipo', 'motivo', 'recebida']) &&

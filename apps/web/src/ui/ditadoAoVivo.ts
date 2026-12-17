@@ -2,6 +2,7 @@ import { LIMITE_DITADO_MS } from '@broto/tipos'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { codificaWav, Fatiador, juntaDitos, Reamostrador, TAXA_DITADO } from './ditado'
+import { marcaMicrofone } from './microfoneEmUso'
 
 export const SEM_SOM = 'O microfone não mandou som. Confira se ele está ligado e liberado.'
 export const SEM_FALA = 'Não deu para entender. Fale de novo, mais perto do microfone.'
@@ -47,7 +48,15 @@ async function abreMicrofone(recebe: (x: Float32Array, taxa: number) => void): P
     .catch(() => {
       throw new Error('Sem acesso ao microfone. Libere nas permissões do navegador.')
     })
-  return ouveFluxo(stream, recebe)
+  const solta = marcaMicrofone()
+  const fecha = await ouveFluxo(stream, recebe).catch((e) => {
+    solta()
+    throw e
+  })
+  return () => {
+    fecha()
+    solta()
+  }
 }
 
 /**

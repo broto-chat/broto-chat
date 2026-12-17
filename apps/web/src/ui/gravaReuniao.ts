@@ -1,6 +1,7 @@
 import { type LadoDaFala, REUNIAO_MAXIMA_MS, type Reuniao, TRECHO_REUNIAO_MAXIMO_MS } from '@broto/tipos'
 import { useSyncExternalStore } from 'react'
 import { api, ErroApi } from '../api'
+import { ouveAvisos } from '../store'
 import { codificaWav, Fatiador, Reamostrador, TAXA_DITADO } from './ditado'
 import { ouveFluxo, preparaDitado } from './ditadoAoVivo'
 
@@ -13,6 +14,9 @@ export type SituacaoFonte = 'ouvindo' | 'sem-som' | 'recusado' | 'parou' | 'desl
 export interface GravacaoReuniao {
   ws: string
   reuniaoId: string
+  titulo: string
+  /** as últimas falas transcritas, para o notch mostrar */
+  falas: { eu: boolean; texto: string }[]
   inicio: number
   decorrido: number
   fontes: Record<LadoDaFala, SituacaoFonte>
@@ -181,6 +185,8 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
   atual = {
     ws,
     reuniaoId: r.id,
+    titulo: r.titulo,
+    falas: [],
     inicio: Date.now(),
     decorrido: 0,
     fontes: { eu: mic ? 'ouvindo' : 'recusado', outros: chamada.situacao },
@@ -205,8 +211,21 @@ export async function comecaReuniao(ws: string, titulo: string, eventoId?: strin
     if (decorrido >= REUNIAO_MAXIMA_MS) void terminaReuniao()
   }, 1000)
   addEventListener('beforeunload', segura)
+  // o título que a pessoa muda e as falas que chegam, para quem mostra a gravação fora da página
+  paraDeOuvir = ouveAvisos((a) => {
+    if (!atual) return
+    if (a.tipo === 'reuniao' && a.reuniao.id === atual.reuniaoId && a.reuniao.titulo !== atual.titulo)
+      muda({ titulo: a.reuniao.titulo })
+    if (a.tipo === 'reuniao-trecho' && a.reuniaoId === atual.reuniaoId) {
+      const falas = a.removido
+        ? atual.falas.filter((f) => f.texto !== a.trecho.texto)
+        : [...atual.falas, { eu: a.trecho.quem === 'eu', texto: a.trecho.texto }].slice(-3)
+      muda({ falas })
+    }
+  })
   return r
 }
+let paraDeOuvir: (() => void) | null = null
 
 /** Fechar a página no meio perderia o fim da reunião: o navegador pergunta antes. */
 function segura(e: BeforeUnloadEvent) {
@@ -232,6 +251,8 @@ export async function terminaReuniao(): Promise<void> {
   // um envio que já estava no ar termina por conta própria: espera ele também
   while (conta() > 0) await new Promise((ok) => setTimeout(ok, 200))
   removeEventListener('beforeunload', segura)
+  paraDeOuvir?.()
+  paraDeOuvir = null
   delete lados.eu
   delete lados.outros
   try {

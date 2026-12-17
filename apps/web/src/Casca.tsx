@@ -24,6 +24,7 @@ import { Icone } from './ui/Icone'
 import { IconePerfil, lePerfil, PERFIL_PADRAO } from './ui/IconePerfil'
 import { ListaLateral } from './ui/Lista'
 import { ModeloAgente } from './ui/Modelo'
+import { useReuniaoNoApp } from './ui/reuniaoNoApp'
 
 /** Preferência guardada neste navegador (lista recolhida, painel aberto, abas). */
 function usePreferencia<T>(chave: string, inicial: T): [T, (v: T | ((x: T) => T)) => void] {
@@ -153,6 +154,8 @@ export function Casca({ caminho }: { caminho: string }) {
     return () => window.removeEventListener('keydown', atalho)
   }, [ws0, setCompacta, setPainelAberto])
 
+  // no app de computador, a gravação de reunião aparece no notch e responde a ele
+  useReuniaoNoApp()
   if (!painel || !conta?.pessoa) return null
   const ws = painel.workspace.id
   const ir = (c: string) => {

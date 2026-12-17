@@ -104,6 +104,7 @@
     'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.6 3.7A.9.9 0 0 1 4 19V5.5z',
   ]
   const SOBE = ['M6 15l6-6 6 6']
+  const MIC = ['M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3']
   const ENVIA = ['M12 19V5M6 11l6-6 6 6']
 
   function broto(cor, tam, papel) {
@@ -134,6 +135,17 @@
   const conta = el('span', 'conta')
   recorte.appendChild(conta)
 
+  // gravando uma reunião: o ponto e as barrinhas na orelha esquerda, o tempo na direita
+  const rec = el('div', 'rec')
+  rec.setAttribute('aria-hidden', 'true')
+  const recPonto = el('span', 'recPonto')
+  const recBarras = el('span', 'barras')
+  for (let i = 0; i < 4; i++) recBarras.appendChild(el('span'))
+  rec.append(recPonto, recBarras)
+  recorte.appendChild(rec)
+  const tempoRec = el('span', 'tempoRec')
+  recorte.appendChild(tempoRec)
+
   const aviso = el('div', 'aviso')
   const avisoNome = el('span', 'avisoNome')
   const avisoTexto = el('span', 'avisoTexto')
@@ -150,7 +162,11 @@
   const abaConversa = el('button', 'aba')
   abaConversa.type = 'button'
   abaConversa.appendChild(icone(BALAO, 15, true))
-  abas.append(abaPede, abaConversa)
+  const abaReuniao = el('button', 'aba')
+  abaReuniao.type = 'button'
+  abaReuniao.setAttribute('aria-label', 'Reunião')
+  abaReuniao.appendChild(icone(MIC))
+  abas.append(abaPede, abaConversa, abaReuniao)
   const direita = el('div', 'topoDireita')
   const trabalhando = el('span', 'trabalhando')
   const fecha = el('button', 'fecha')
@@ -165,8 +181,9 @@
   const comandos = el('div', 'comandos')
   const abaPede2 = abaPede.cloneNode(true)
   const abaConversa2 = abaConversa.cloneNode(true)
+  const abaReuniao2 = abaReuniao.cloneNode(true)
   const fecha2 = fecha.cloneNode(true)
-  comandos.append(abaPede2, abaConversa2, fecha2)
+  comandos.append(abaPede2, abaConversa2, abaReuniao2, fecha2)
   recorte.appendChild(comandos)
 
   // a aba "pede você": o pedido da vez, a fila de quem pede e o "tudo em dia"
@@ -199,6 +216,28 @@
   cartaoConversa.appendChild(falas)
   vistaConversa.appendChild(cartaoConversa)
   recorte.appendChild(vistaConversa)
+
+  // a aba da reunião: gravando (tempo, som, as últimas falas), o convite para gravar, ou gravar uma nova
+  const vistaReuniao = el('div', 'vista')
+  const cartaoReuniao = el('div', 'cartao reuniao')
+  const reuniaoCorpo = el('div', 'reuniaoCorpo')
+  const reuniaoCabeca = el('div', 'reuniaoCabeca')
+  const reuniaoPonto = el('span', 'recPonto')
+  const reuniaoEstado = el('span', 'reuniaoEstado')
+  const reuniaoTempo = el('span', 'reuniaoTempo')
+  reuniaoCabeca.append(reuniaoPonto, reuniaoEstado, reuniaoTempo)
+  const reuniaoTitulo = el('div', 'reuniaoTitulo')
+  const ondas = el('div', 'barras grandes')
+  ondas.setAttribute('aria-hidden', 'true')
+  for (let i = 0; i < 14; i++) ondas.appendChild(el('span'))
+  const reuniaoFalas = el('div', 'reuniaoFalas')
+  reuniaoFalas.setAttribute('aria-live', 'polite')
+  const reuniaoNota = el('div', 'reuniaoNota')
+  const reuniaoBotoes = el('div', 'botoes')
+  reuniaoCorpo.append(reuniaoCabeca, reuniaoTitulo, ondas, reuniaoFalas, reuniaoNota, reuniaoBotoes)
+  cartaoReuniao.appendChild(reuniaoCorpo)
+  vistaReuniao.appendChild(cartaoReuniao)
+  recorte.appendChild(vistaReuniao)
 
   // o campo de pedir: um só, embaixo das duas abas, sempre à mão com o notch aberto
   const campo = el('form', 'campo')
@@ -509,6 +548,7 @@
 
   for (const b of [abaPede, abaPede2]) b.onclick = () => manda({ tipo: 'aba', aba: 'pede' })
   for (const b of [abaConversa, abaConversa2]) b.onclick = () => manda({ tipo: 'aba', aba: 'conversa' })
+  for (const b of [abaReuniao, abaReuniao2]) b.onclick = () => manda({ tipo: 'aba', aba: 'reuniao' })
   for (const b of [fecha, fecha2]) b.onclick = () => manda({ tipo: 'fechar' })
 
   // sem notch, quem diz que o mouse entrou na ilha é a página (no Mac, o ajudante mede sozinho)
@@ -524,6 +564,106 @@
   let pedidosAntes = new Set()
   let areaAntes = 0
 
+  /** m:ss (ou h:mm:ss) de segundos */
+  const tempoDe = (s) => {
+    const h = Math.floor(s / 3600)
+    const m = Math.floor((s % 3600) / 60)
+    const ss = String(s % 60).padStart(2, '0')
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+  }
+  // cada barra tem a sua altura em relação ao volume; a de agora vem do app (0 a 10)
+  const PESOS = [0.5, 0.8, 1, 0.7, 0.45, 0.9, 0.6, 1, 0.75, 0.5, 0.85, 0.65, 0.95, 0.55]
+  function barras(caixa, nivel) {
+    const n = Math.max(0, Math.min(10, nivel || 0)) / 10
+    caixa.childNodes.forEach((b, i) => {
+      const peso = PESOS[(i + Math.floor(Date.now() / 300)) % PESOS.length]
+      b.style.transform = `scaleY(${Math.max(0.15, Math.min(1, n * peso * 1.6))})`
+    })
+  }
+  const ESTADO_REUNIAO = { gravando: 'Gravando', terminando: 'Terminando', escrevendo: 'Escrevendo as notas' }
+  let assinaturaReuniao = ''
+  function desenhaReuniao() {
+    const r = cena.reuniao
+    const c = cena.convite
+    const modo = r ? 'gravando' : c ? 'convite' : 'nova'
+    cartaoReuniao.dataset.modo = r ? r.estado : modo
+    reuniaoCabeca.hidden = false
+    reuniaoPonto.hidden = !r
+    ondas.hidden = !r || r.estado !== 'gravando'
+    reuniaoFalas.hidden = !r || !r.falas.length
+    if (r) {
+      texto(reuniaoEstado, ESTADO_REUNIAO[r.estado] || '')
+      texto(reuniaoTempo, tempoDe(r.decorrido))
+      texto(reuniaoTitulo, r.titulo)
+      barras(ondas, r.nivel)
+      texto(
+        reuniaoNota,
+        r.estado === 'gravando' && !r.chamada ? 'Sem o som da chamada: só a sua voz entra.' : '',
+      )
+    } else if (c) {
+      texto(reuniaoEstado, c.motivo === 'agenda' ? 'Na sua agenda' : 'Chamada identificada')
+      texto(reuniaoTempo, '')
+      texto(reuniaoTitulo, c.titulo)
+      texto(
+        reuniaoNota,
+        c.detalhe || (c.motivo === 'chamada' ? 'O microfone está em uso. Quer transcrever?' : ''),
+      )
+    } else {
+      texto(reuniaoEstado, 'Reuniões')
+      texto(reuniaoTempo, '')
+      texto(reuniaoTitulo, 'Gravar uma reunião')
+      texto(reuniaoNota, 'O broto ouve você e o som da chamada, sem robô, e escreve as notas no fim.')
+    }
+    reuniaoNota.hidden = !reuniaoNota.textContent
+    // as falas e os botões só mudam quando o que mostram muda
+    const falasAgora = r ? r.falas.map((f) => `${f.eu ? 1 : 0}${f.texto}`).join('|') : ''
+    const assinatura = `${modo}|${r?.estado || ''}|${c?.id || ''}|${c?.link || ''}|${falasAgora}`
+    if (assinatura === assinaturaReuniao) return
+    assinaturaReuniao = assinatura
+    reuniaoFalas.replaceChildren(
+      ...(r?.falas || []).map((f) => {
+        const p = el('p', f.eu ? 'eu' : 'outros')
+        p.append(el('span', 'quemFala', f.eu ? 'Você' : 'Outros'), document.createTextNode(f.texto))
+        return p
+      }),
+    )
+    const acoes = r
+      ? [
+          { rotulo: 'Abrir notas', faz: () => manda({ tipo: 'abrirReuniao' }) },
+          ...(r.estado === 'gravando'
+            ? [{ rotulo: 'Terminar', principal: true, faz: () => manda({ tipo: 'terminar' }) }]
+            : []),
+        ]
+      : c
+        ? [
+            { rotulo: 'Agora não', faz: () => manda({ tipo: 'dispensar', id: c.id }) },
+            ...(c.link
+              ? [
+                  { rotulo: 'Só gravar', faz: () => manda({ tipo: 'gravar', id: c.id, entrar: false }) },
+                  {
+                    rotulo: 'Entrar e gravar',
+                    principal: true,
+                    faz: () => manda({ tipo: 'gravar', id: c.id, entrar: true }),
+                  },
+                ]
+              : [
+                  {
+                    rotulo: 'Gravar',
+                    principal: true,
+                    faz: () => manda({ tipo: 'gravar', id: c.id, entrar: false }),
+                  },
+                ]),
+          ]
+        : [
+            {
+              rotulo: 'Gravar reunião',
+              principal: true,
+              faz: () => manda({ tipo: 'gravar', id: null, entrar: false }),
+            },
+          ]
+    reuniaoBotoes.replaceChildren(...acoes.map(pilula))
+  }
+
   function desenha() {
     if (!cena || !geo) return
     const { area } = geo
@@ -534,6 +674,7 @@
     // flutuando, não há faixa de notch: o conteúdo começa logo no topo da ilha
     const faixa = solta ? 6 : geo.ilha ? geo.ilha.h : 32
     const naConversa = cena.aba === 'conversa'
+    const naReuniao = cena.aba === 'reuniao'
     const lista = cena.pedidos || []
     const nome = cena.braco?.nome || 'Seiva'
 
@@ -550,7 +691,9 @@
     const rumo = tamanho >= areaAntes ? 'cresce' : 'encolhe'
     areaAntes = tamanho
     const forma = temNotch ? 'comNotch' : vista === 'recolhido' ? 'pilula' : 'solta'
-    raiz.className = `${forma} ${vista} ${rumo}${solta ? ' flutua' : ''}${semMovimento() ? ' semMovimento' : ''}`
+    const reu = cena.reuniao
+    const gravando = !!reu
+    raiz.className = `${forma} ${vista} ${rumo}${solta ? ' flutua' : ''}${semMovimento() ? ' semMovimento' : ''}${gravando ? ' gravando' : ''}`
     raiz.style.top = `${solta ? area.y : 0}px`
     raiz.style.left = `${area.x}px`
     raiz.style.width = `${area.w}px`
@@ -579,7 +722,7 @@
     seiva.style.transform = `translate(${x}px, ${y}px) scale(${lado / 96})`
     const p = pedidoDaVez()
     const tipo = p ? p.tipo || 'aprovacao' : ''
-    const atento = aberta && !naConversa && !!p
+    const atento = aberta && !naConversa && !naReuniao && !!p
     attr(petSeiva, 'color', cena.braco?.cor || 'ouro')
     attr(petSeiva, 'state', feliz ? 'respondeu' : 'idle')
     attr(petSeiva, 'expression', feliz ? 'heureux' : atento ? 'attentif' : 'neutre')
@@ -589,14 +732,38 @@
     texto(selo, p ? SELO[tipo] : '')
     selo.dataset.tipo = tipo
 
+    // recolhido gravando: o ponto e as barrinhas no lugar do braço direito, o tempo no do "pede você"
+    rec.hidden = !(vista === 'recolhido' && gravando)
+    tempoRec.hidden = rec.hidden
+    if (reu) {
+      rec.dataset.estado = reu.estado
+      barras(recBarras, reu.estado === 'gravando' ? reu.nivel : 0)
+      texto(tempoRec, reu.estado === 'gravando' ? tempoDe(reu.decorrido) : 'notas…')
+      tempoRec.setAttribute(
+        'aria-label',
+        `${ESTADO_REUNIAO[reu.estado] || ''} ${reu.titulo}, ${tempoDe(reu.decorrido)}`,
+      )
+    }
     // recolhido: o número do "pede você" na orelha direita
-    conta.hidden = !(vista === 'recolhido' && cena.pedeVoce > 0)
+    conta.hidden = !(vista === 'recolhido' && cena.pedeVoce > 0 && !gravando)
     texto(conta, String(cena.pedeVoce || 0))
     conta.setAttribute('aria-label', cena.pedeVoce === 1 ? '1 pede você' : `${cena.pedeVoce} pedem você`)
 
-    // aviso: só o braço direito fala, logo abaixo do notch
-    aviso.hidden = !(vista === 'aviso' && cena.aviso)
-    if (cena.aviso) {
+    // aviso: só o braço direito fala, logo abaixo do notch; o convite para gravar fala por ele
+    const c = cena.convite
+    aviso.hidden = !(vista === 'aviso' && (cena.aviso || c))
+    if (c) {
+      texto(
+        avisoNome,
+        c.motivo === 'agenda'
+          ? 'Na sua agenda · passe o mouse para gravar'
+          : 'Chamada identificada · gravar?',
+      )
+      const t = c.detalhe ? `${c.titulo} · ${c.detalhe}` : c.titulo
+      texto(avisoTexto, t)
+      avisoTexto.title = t
+      aviso.dataset.reacao = 'convite'
+    } else if (cena.aviso) {
       texto(avisoNome, nome)
       texto(avisoTexto, cena.aviso.texto)
       avisoTexto.title = cena.aviso.texto
@@ -604,24 +771,32 @@
     }
 
     // aberto: abas, "trabalhando" e as duas vistas
-    for (const b of [abaPede, abaPede2]) b.classList.toggle('on', !naConversa)
+    for (const b of [abaPede, abaPede2]) b.classList.toggle('on', !naConversa && !naReuniao)
     for (const b of [abaConversa, abaConversa2]) b.classList.toggle('on', naConversa)
+    for (const b of [abaReuniao, abaReuniao2]) {
+      b.classList.toggle('on', naReuniao)
+      b.classList.toggle('aoVivo', gravando)
+    }
+    abaReuniao.setAttribute('aria-pressed', String(naReuniao))
     abaConversa2.setAttribute('aria-label', `Conversa com ${comArtigo(nome)}`)
     comandos.inert = !(aberta && solta)
-    abaPede.setAttribute('aria-pressed', String(!naConversa))
+    abaPede.setAttribute('aria-pressed', String(!naConversa && !naReuniao))
     abaConversa.setAttribute('aria-pressed', String(naConversa))
     abaConversa.setAttribute('aria-label', `Conversa com ${comArtigo(nome)}`)
     const n = cena.braco?.trabalhando || 0
     texto(trabalhando, n ? `${n} trabalhando` : '')
-    vistaPede.classList.toggle('on', aberta && !naConversa)
+    vistaPede.classList.toggle('on', aberta && !naConversa && !naReuniao)
     vistaConversa.classList.toggle('on', aberta && naConversa)
-    vistaPede.inert = !(aberta && !naConversa)
+    vistaReuniao.classList.toggle('on', aberta && naReuniao)
+    vistaPede.inert = !(aberta && !naConversa && !naReuniao)
     vistaConversa.inert = !(aberta && naConversa)
+    vistaReuniao.inert = !(aberta && naReuniao)
     topo.inert = !aberta
     campo.inert = !aberta
 
     desenhaPedidos()
     desenhaConversa()
+    desenhaReuniao()
     // recolhido: o texto digitado não fica para depois
     if (vista === 'recolhido' && vistaAntes !== 'recolhido') {
       entrada.value = ''
