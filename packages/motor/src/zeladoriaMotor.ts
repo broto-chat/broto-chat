@@ -45,6 +45,14 @@ import {
   recadoTarefa,
   ZELAR_A_CADA_MS,
 } from './zeladoria'
+import {
+  candidatasASubstituta,
+  leJulgamento,
+  pedidoDeJulgamento,
+  RESUMO_A_CADA_MS,
+  resumoDaSemana,
+  SISTEMA_SUBSTITUIDA,
+} from './zeladoriaSemana'
 
 type NovoEvento = Parameters<Banco['criaEvento']>[0]
 
@@ -54,6 +62,7 @@ export interface DepsZeladoria {
   direta: (workspaceId: Id, pessoaId: Id, agente: Agente) => { id: Id }
   roda: (agente: Agente, comando: string) => Promise<{ codigo: number; saida: string } | null>
   posta: (conversaId: Id, agente: Agente, texto: string) => void
+  julga?: (agente: Agente, sistema: string, texto: string) => Promise<string>
   agora?: () => number
 }
 
@@ -69,6 +78,8 @@ export interface ResumoZeladoria {
   ramos: string[]
   clones: { pasta: string; kb: number }[]
 }
+
+type Pergunta = string | (() => Promise<string>)
 
 const NOME_DO_ZELADOR = 'Zeca'
 
@@ -124,7 +135,7 @@ export class Zeladoria {
       ramos: [],
       clones: [],
     }
-    this.zelaTarefas(ws, zelador, r)
+    await this.zelaTarefas(ws, zelador, r)
     for (const agente of this.d.db.agentes(ws.id)) {
       if ((agente.acessos.comandos ?? 'nenhum') === 'nenhum') continue
       await this.zelaCopias(ws, agente, zelador, r)
@@ -134,6 +145,7 @@ export class Zeladoria {
     this.zelaDisco(ws, zelador, r)
     this.zelaCerebro(ws, zelador, r)
     await this.zelaArquivados(ws, zelador, r)
+    this.resumeSemana(ws, zelador)
     this.achados.esqueceResolvidos(ws.id, this.agora - RESOLVIDO_ESQUECE_MS)
     this.achados.esqueceMedicoesSemAgente(ws.id)
     if (r.apagadas.length)
@@ -213,14 +225,21 @@ export class Zeladoria {
       atorTipo: 'sistema',
       atorId: null,
       resumo: `${nome} entrou no time para cuidar da organização`,
-      dados: { agenteId: zelador.id },
+      dados: { agenteId: zelador.id, em: this.agora },
     })
     return zelador
   }
 
-  private zelaTarefas(ws: Workspace, zelador: Agente | null, r: ResumoZeladoria) {
+  private async zelaTarefas(ws: Workspace, zelador: Agente | null, r: ResumoZeladoria) {
     const t0 = this.agora
-    for (const t of this.d.db.tarefas(ws.id)) {
+    const tarefas = this.d.db.tarefas(ws.id)
+    const existem = new Set(tarefas.map((t) => t.id))
+    for (const a of this.achados.abertos(ws.id))
+      if (a.tarefaId && a.tipo !== 'copia_pendente' && !existem.has(a.tarefaId)) {
+        this.achados.muda(a.id, { estado: 'resolvido' })
+        r.resolvidos++
+      }
+    for (const t of tarefas) {
       const chave = `tarefa:${t.id}`
       const problema = problemaDaTarefa(t, this.achados.execucoesDaTarefa(t.id), t0)
       const antes = this.achados.porChave(ws.id, chave)
@@ -244,7 +263,7 @@ export class Zeladoria {
               motivo: problema.motivo,
             })
       const agente = t.agenteId ? this.d.db.agente(t.agenteId) : null
-      this.avanca(achado, problema.motivo, zelador, r, {
+      await this.avanca(achado, problema.motivo, zelador, r, {
         cutuca:
           problema.tipo === 'tarefa_parada' && agente && !agente.pausado && !agente.arquivado
             ? () =>
@@ -261,9 +280,52 @@ export class Zeladoria {
                 })
             : null,
         pessoa: () => t.criadaPor ?? agente?.responsavelId ?? zelador?.responsavelId ?? null,
-        pergunta: `A tarefa #${t.numero} (${t.titulo.slice(0, 80)}) ${problema.motivo}. O que faço com ela?`,
+        pergunta: () => this.perguntaDaTarefa(t, tarefas, problema.motivo, zelador),
       })
     }
+  }
+
+  private resumeSemana(ws: Workspace, zelador: Agente | null) {
+    const quando = (e: { criadoEm: number; dados: Record<string, unknown> } | undefined) =>
+      e ? (typeof e.dados.em === 'number' ? e.dados.em : e.criadoEm) : undefined
+    const inicio =
+      quando(this.d.db.eventos(ws.id, 1, { tipo: 'zeladoria.resumo' })[0]) ??
+      quando(this.d.db.eventos(ws.id, 1, { tipo: 'zeladoria.zelador' })[0])
+    if (!inicio || this.agora - inicio < RESUMO_A_CADA_MS) return
+    const texto = resumoDaSemana(
+      this.d.db.eventos(ws.id, 500, { tipo: 'zeladoria.', desde: inicio }),
+      this.achados.abertos(ws.id),
+    )
+    const pessoa = this.destinatario(ws, zelador)
+    if (!texto || !zelador || !pessoa) return
+    this.d.posta(this.d.direta(ws.id, pessoa, zelador).id, zelador, texto)
+    this.d.db.registra({
+      workspaceId: ws.id,
+      tipo: 'zeladoria.resumo',
+      atorTipo: 'agente',
+      atorId: zelador.id,
+      resumo: `${zelador.nome} mandou o resumo da semana`,
+      dados: { pessoaId: pessoa, em: this.agora },
+    })
+  }
+
+  private async perguntaDaTarefa(t: Tarefa, tarefas: Tarefa[], motivo: string, zelador: Agente | null) {
+    const base = `A tarefa #${t.numero} (${t.titulo.slice(0, 80)}) ${motivo}.`
+    const candidatas = candidatasASubstituta(t, tarefas, this.agora)
+    if (!zelador || !this.d.julga || zelador.provedor === 'demo' || !candidatas.length)
+      return `${base} O que faço com ela?`
+    const resposta = await this.d
+      .julga(zelador, SISTEMA_SUBSTITUIDA, pedidoDeJulgamento(t, candidatas))
+      .catch(() => '')
+    const j = leJulgamento(
+      resposta,
+      candidatas.map((c) => c.numero),
+    )
+    const outra = j ? candidatas.find((c) => c.numero === j.substituidaPor) : null
+    if (!j || !outra) return `${base} O que faço com ela?`
+    return `${base} Parece que a #${outra.numero} (${outra.titulo.slice(0, 80)}) tomou o lugar dela${
+      j.porque ? `: ${j.porque.replace(/\.$/, '')}` : ''
+    }. Se for isso, descontinuar tira esta do quadro. O que faço com ela?`
   }
 
   private async zelaCopias(ws: Workspace, agente: Agente, zelador: Agente | null, r: ResumoZeladoria) {
@@ -327,7 +389,7 @@ export class Zeladoria {
               pasta: c.pasta,
               motivo,
             })
-      this.avanca(achado, motivo, zelador, r, {
+      await this.avanca(achado, motivo, zelador, r, {
         cutuca:
           !agente.pausado && !agente.arquivado
             ? () =>
@@ -505,7 +567,7 @@ export class Zeladoria {
       const dias = Math.round((t0 - agente.estadoDesde) / (24 * 60 * 60_000))
       const motivo = `${agente.nome} foi arquivado há ${dias} dias e a pasta ainda ocupa ${espacoLegivel(medida.pastaKb)}`
       const a = this.abreOuSegue(ws, chave, { tipo: 'pasta_arquivada', agenteId: agente.id, motivo })
-      this.avanca(a, motivo, zelador, r, {
+      await this.avanca(a, motivo, zelador, r, {
         cutuca: null,
         pessoa: () => agente.responsavelId,
         pergunta: `${motivo}. Continuar mantém a pasta; descontinuar apaga os arquivos dele, sem volta. O que faço?`,
@@ -520,19 +582,19 @@ export class Zeladoria {
     return r?.codigo === 0
   }
 
-  private avanca(
+  private async avanca(
     a: AchadoZeladoria,
     motivo: string,
     zelador: Agente | null,
     r: ResumoZeladoria,
-    como: { cutuca: (() => void) | null; pessoa: () => Id | null; pergunta: string },
+    como: { cutuca: (() => void) | null; pessoa: () => Id | null; pergunta: Pergunta },
   ) {
     const t0 = this.agora
     let estado = a.estado
     if (estado === 'adiado' || estado === 'cutucado') {
       if ((a.ate ?? 0) > t0) return
       estado = a.estado === 'adiado' ? 'aberto' : 'perguntado'
-      if (estado === 'perguntado') return void this.pergunta(a, motivo, zelador, como, r)
+      if (estado === 'perguntado') return this.pergunta(a, motivo, zelador, como, r)
     }
     if (estado !== 'aberto') return
     if (a.tipo !== 'tarefa_esquecida' && como.cutuca) {
@@ -541,20 +603,21 @@ export class Zeladoria {
       r.cutucados++
       return
     }
-    this.pergunta(a, motivo, zelador, como, r)
+    await this.pergunta(a, motivo, zelador, como, r)
   }
 
-  private pergunta(
+  private async pergunta(
     a: AchadoZeladoria,
     motivo: string,
     zelador: Agente | null,
-    como: { pessoa: () => Id | null; pergunta: string },
+    como: { pessoa: () => Id | null; pergunta: Pergunta },
     r: ResumoZeladoria,
   ) {
     if (!zelador || zelador.pausado) return
     const membros = new Set(this.d.db.membros(a.workspaceId).map((m) => m.id))
     const pessoa = [como.pessoa(), zelador.responsavelId].find((p): p is Id => Boolean(p && membros.has(p)))
     if (!pessoa) return
+    const texto = typeof como.pergunta === 'string' ? como.pergunta : await como.pergunta()
     const conversa = this.d.direta(a.workspaceId, pessoa, zelador)
     this.d.recebe({
       workspaceId: a.workspaceId,
@@ -563,10 +626,10 @@ export class Zeladoria {
       chave: `zeladoria:${a.id}:pergunta:${this.agora}`,
       conversaId: conversa.id,
       pessoaId: pessoa,
-      texto: pedidoAoZelador(a.id, como.pergunta, OPCOES_ZELADORIA),
+      texto: pedidoAoZelador(a.id, texto, OPCOES_ZELADORIA),
       titulo: 'Zeladoria',
     })
-    this.achados.muda(a.id, { estado: 'perguntado', motivo, pergunta: como.pergunta, ate: null })
+    this.achados.muda(a.id, { estado: 'perguntado', motivo, pergunta: texto, ate: null })
     r.perguntados++
   }
 }

@@ -26,6 +26,7 @@ import {
 } from './zeladoria'
 import { aplicaDecisao, Zeladoria } from './zeladoriaMotor'
 import { rodaNaPastaDoAgente } from './zeladoriaPasta'
+import { candidatasASubstituta, leJulgamento, resumoDaSemana } from './zeladoriaSemana'
 
 const HORA = 60 * 60_000
 const DIA = 24 * HORA
@@ -184,7 +185,7 @@ test('a resposta do cartão vira decisão só quando é uma das opções', () =>
   expect(decisaoDaResposta('acho que sim')).toBeNull()
 })
 
-function cena() {
+function cena(op: { julga?: (sistema: string, texto: string) => Promise<string> } = {}) {
   const db = new Banco()
   const rita = db.criaPessoa('rita@a.com', 'Rita', 'x')
   const w = db.criaWorkspace('Time', rita.id)
@@ -218,6 +219,12 @@ function cena() {
       return { codigo: 0, saida: comando === ROTEIRO_COPIAS ? saidaRoteiro : '' }
     },
     posta: (conversaId, agente, texto) => postadas.push({ conversaId, agenteId: agente.id, texto }),
+    ...(op.julga
+      ? {
+          julga: (_a: Agente, sistema: string, texto: string) =>
+            op.julga?.(sistema, texto) ?? Promise.resolve(''),
+        }
+      : {}),
     agora: () => relogio,
   })
   return {
@@ -757,5 +764,127 @@ describe('armazenamento, cérebro e pastas de arquivados', () => {
     })
     expect(x.tab.achado(a.id)).toMatchObject({ estado: 'adiado', decisao: 'continuar' })
     expect((x.tab.achado(a.id)?.ate ?? 0) - x.agora).toBe(90 * DIA)
+  })
+})
+
+describe('julgamento e resumo da semana', () => {
+  test('lê o julgamento só com um número que estava entre as candidatas', () => {
+    expect(leJulgamento('{"substituidaPor": 14, "porque": "faz o mesmo login."}', [14, 15])).toEqual({
+      substituidaPor: 14,
+      porque: 'faz o mesmo login.',
+    })
+    expect(leJulgamento('{"substituidaPor": 99, "porque": "x"}', [14])).toBeNull()
+    expect(leJulgamento('{"substituidaPor": null, "porque": ""}', [14])).toBeNull()
+    expect(leJulgamento('não sei', [14])).toBeNull()
+  })
+
+  test('candidatas: outras tarefas criadas depois e mexidas no último mês', () => {
+    const agora = 100 * DIA
+    const base = { titulo: 't', descricao: '', estado: 'a_fazer' as const, arquivada: false }
+    const c = candidatasASubstituta(
+      { id: 'p', criadoEm: 50 * DIA },
+      [
+        { id: 'p', numero: 1, criadoEm: 50 * DIA, atualizadoEm: agora, ...base },
+        { id: 'a', numero: 2, criadoEm: 60 * DIA, atualizadoEm: agora - DIA, ...base },
+        { id: 'b', numero: 3, criadoEm: 10 * DIA, atualizadoEm: agora, ...base },
+        { id: 'c', numero: 4, criadoEm: 60 * DIA, atualizadoEm: agora - 40 * DIA, ...base },
+      ],
+      agora,
+    )
+    expect(c.map((t) => t.numero)).toEqual([2])
+  })
+
+  test('tarefa parada substituída: a pergunta conta qual tomou o lugar dela', async () => {
+    const pedidos: string[] = []
+    const x = cena({
+      julga: async (_s, texto) => {
+        pedidos.push(texto)
+        return '{"substituidaPor": 2, "porque": "o login novo cobre o mesmo pedido"}'
+      },
+    })
+    x.db.atualizaAgente(x.seiva.id, { provedor: 'anthropic', modelo: 'claude-sonnet-5-5' })
+    const velha = x.db.criaTarefa({
+      workspaceId: x.w.id,
+      titulo: 'Login antigo',
+      agenteId: x.teo.id,
+      criadaPor: x.rita.id,
+    })
+    x.db.atualizaTarefa(velha.id, { estado: 'revisao' })
+    x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'Login novo', agenteId: x.teo.id })
+    x.avanca(4 * DIA)
+    await x.z.zela(x.w.id)
+    expect(pedidos[0]).toContain('Tarefa parada: #1')
+    expect(pedidos[0]).toContain('#2 [a_fazer] Login novo')
+    const a = x.tab.porChave(x.w.id, `tarefa:${velha.id}`)
+    expect(a?.pergunta).toContain(
+      'Parece que a #2 (Login novo) tomou o lugar dela: o login novo cobre o mesmo pedido.',
+    )
+    expect(x.eventos.at(-1)?.texto).toContain(a?.pergunta as string)
+  })
+
+  test('sem julgamento confiável, pergunta do jeito simples', async () => {
+    const x = cena({ julga: async () => 'talvez' })
+    x.db.atualizaAgente(x.seiva.id, { provedor: 'anthropic', modelo: 'claude-sonnet-5-5' })
+    const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'X', agenteId: x.teo.id, criadaPor: x.rita.id })
+    x.db.atualizaTarefa(t.id, { estado: 'revisao' })
+    x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'Y', agenteId: x.teo.id })
+    x.avanca(4 * DIA)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.pergunta).toMatch(
+      /ninguém olhou\. O que faço com ela\?$/,
+    )
+  })
+
+  test('tarefa apagada resolve o achado dela', async () => {
+    const x = cena()
+    const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'X', agenteId: x.teo.id })
+    x.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+    x.avanca(PARADA_APOS_MS + HORA)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.estado).toBe('cutucado')
+    x.db.apagaTarefa(t.id)
+    await x.z.zela(x.w.id)
+    expect(x.tab.porChave(x.w.id, `tarefa:${t.id}`)?.estado).toBe('resolvido')
+  })
+
+  test('o resumo conta o que foi limpo e decidido, e some quando nada aconteceu', () => {
+    const texto = resumoDaSemana(
+      [
+        {
+          tipo: 'zeladoria.limpeza',
+          dados: { removidas: ['a'], guardadas: ['b'], ramos: ['r'], clones: [{ kb: 2 * 1024 * 1024 }] },
+        },
+        { tipo: 'zeladoria.decisao', dados: { decisao: 'descontinuar' } },
+        { tipo: 'zeladoria.decisao', dados: { decisao: 'depois' } },
+      ],
+      [{ estado: 'perguntado' }, { estado: 'cutucado' }],
+    )
+    expect(texto).toContain(
+      'Limpei sozinho: 2 cópia(s) de trabalho, 1 ramo(s) já no remoto, 1 clone(s) sem uso (2,0 GB).',
+    )
+    expect(texto).toContain('Decisões do time: 1 descontinuada(s), 1 para depois.')
+    expect(texto).toContain('Em aberto: 1 esperando decisão, 1 com os agentes.')
+    expect(resumoDaSemana([], [])).toBeNull()
+  })
+
+  test('uma semana depois de o zelador entrar, manda o resumo uma vez', async () => {
+    const x = cena()
+    await x.z.zela(x.w.id)
+    x.db.registra({
+      workspaceId: x.w.id,
+      tipo: 'zeladoria.limpeza',
+      atorTipo: 'sistema',
+      atorId: null,
+      resumo: 'limpou',
+      dados: { removidas: ['a', 'b'] },
+    })
+    x.avanca(8 * DIA)
+    await x.z.zela(x.w.id)
+    const resumos = x.postadas.filter((p) => p.texto.startsWith('A semana da organização'))
+    expect(resumos).toHaveLength(1)
+    expect(resumos[0]?.texto).toContain('2 cópia(s) de trabalho')
+    x.avanca(HORA)
+    await x.z.zela(x.w.id)
+    expect(x.postadas.filter((p) => p.texto.startsWith('A semana da organização'))).toHaveLength(1)
   })
 })
