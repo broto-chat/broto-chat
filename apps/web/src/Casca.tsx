@@ -197,7 +197,7 @@ export function Casca({ caminho }: { caminho: string }) {
       casa('/ajustes/:secao', rota) ??
       casa('/ajustes/:secao/:sub', rota) ??
       casa('/ajustes/:secao/:sub/:id', rota)
-    if (p) return <Ajustes secao={p.secao ?? 'geral'} raiz={!p.secao} sub={p.sub} id={p.id} />
+    if (p) return <Ajustes secao={p.secao ?? 'inicio'} raiz={!p.secao} sub={p.sub} id={p.id} />
     return <Inicio />
   })()
 

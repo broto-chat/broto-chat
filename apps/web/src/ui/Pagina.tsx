@@ -36,6 +36,7 @@ export function PaginaComNav({
   largura = 'media',
   raiz = false,
   voltar,
+  topo,
 }: {
   titulo: string
   grupos: { titulo?: string; itens: ItemNav[] }[]
@@ -46,18 +47,21 @@ export function PaginaComNav({
   /** no celular, mostra só a lista */
   raiz?: boolean
   voltar?: () => void
+  /** algo logo abaixo do título da navegação (a busca das Configurações) */
+  topo?: ReactNode
 }) {
   const rotulo = grupos.flatMap((g) => g.itens).find((i) => i.chave === atual)?.rotulo
   return (
     <div className={`pagina-nav ${raiz ? 'na-raiz' : 'na-secao'}`}>
       <nav className="pagina-nav-lado" aria-label={titulo}>
         <p className="pagina-nav-titulo">{titulo}</p>
+        {topo}
         {grupos.map((g, i) => (
           <div key={g.titulo ?? i} className="pagina-nav-grupo">
             {g.titulo && <p className="pagina-nav-grupo-titulo">{g.titulo}</p>}
             {g.itens.map((it) => (
               <button
-                key={it.chave}
+                key={`${it.chave}:${it.rotulo}`}
                 type="button"
                 className={`pagina-nav-item ${atual === it.chave ? 'sel' : ''}`}
                 aria-current={atual === it.chave ? 'page' : undefined}

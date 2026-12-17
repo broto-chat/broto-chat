@@ -149,7 +149,7 @@
       "id": "ajustes-conta",
       "nome": "Sua conta",
       "rota": "/ajustes/conta",
-      "oQue": "Nome, foto, senha e língua."
+      "oQue": "Nome, foto, senha, língua, tema e o celular."
     },
     {
       "id": "ajustes-notificacoes",
@@ -164,10 +164,22 @@
       "oQue": "Usar o broto de dentro do Claude."
     },
     {
+      "id": "ajustes-inicio",
+      "nome": "Visão geral",
+      "rota": "/ajustes/inicio",
+      "oQue": "O que falta para o workspace ficar pronto e o que pede atenção: o seu uso, as contas de IA e o servidor."
+    },
+    {
+      "id": "ajustes-agentes",
+      "nome": "Padrões dos agentes",
+      "rota": "/ajustes/agentes",
+      "oQue": "O braço direito, como os agentes falam, o Como fiz e o atalho da autonomia."
+    },
+    {
       "id": "ajustes-geral",
-      "nome": "Ajustes gerais",
+      "nome": "Identidade",
       "rota": "/ajustes/geral",
-      "oQue": "Agente principal, tema e língua do time."
+      "oQue": "Nome, logo, símbolo, cor e fuso do workspace, com desfazer em cada mudança."
     },
     {
       "id": "ajustes-autonomia",
@@ -243,9 +255,9 @@
     },
     {
       "id": "ajustes-workspace",
-      "nome": "Workspace",
+      "nome": "Dados e exclusão",
       "rota": "/ajustes/workspace",
-      "oQue": "Nome, cor e marca do espaço."
+      "oQue": "Seus workspaces, o backup deste e apagar, com a oferta de baixar o backup antes."
     },
     {
       "id": "ajustes-computador",
