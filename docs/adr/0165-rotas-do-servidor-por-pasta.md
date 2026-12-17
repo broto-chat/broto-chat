@@ -406,6 +406,10 @@ para `rotas/` com o tempo.
   60 mensagens por minuto por integração, para um robô não inundar o canal. Falha conta para o
   limite por IP (o mesmo de `/api/gatilho`), para tentar tokens não compensar. Quem foi marcado com
   @ (e quem responde a tudo no canal) lê e responde lá, como numa mensagem de pessoa.
+- `rotas/servidor.ts` (`/api/servidor/*`, ADR 0058): só quem é dono do primeiro workspace (o dono
+  do servidor) vê e atualiza a versão; num servidor com cadastro aberto, quem chega depois não
+  mexe nele. A cópia e o disco do servidor (a saúde aponta para cá) também são só dele. O
+  atualizador e o relógio dele continuam em `app.ts`.
 
 ## Consequências
 

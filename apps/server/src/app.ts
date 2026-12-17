@@ -1,5 +1,4 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { totalmem } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -76,7 +75,6 @@ import {
 import { entregaVisivel } from './avisoVisivel'
 import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
-import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
 import { ipPrivadoLiberado, laco, recusaEnderecoLocal } from './enderecoLocal'
 import {
@@ -1384,55 +1382,6 @@ export function criaApp(d: Dependencias) {
     relogios.depois(tique, 2 * 60_000)
     relogios.aCada(tique, 15 * 60_000)
   }
-  const exigeDonoDoServidor = (c: Context) => {
-    const p = pessoaDoPedido(c, db)
-    if (!p) throw new ErroPedido(401, 'Entre na sua conta.')
-    const primeiro = db.todosWorkspaces().sort((a, b) => a.criadoEm - b.criadoEm)[0]
-    if (!primeiro || db.cargo(primeiro.id, p.id) !== 'dono')
-      throw new ErroPedido(403, 'Só quem é dono deste servidor atualiza.')
-    return p
-  }
-  app.get('/api/servidor/atualizacao', (c) => {
-    exigeDonoDoServidor(c)
-    return c.json(atualizador.estado())
-  })
-  app.post('/api/servidor/atualizacao/procurar', async (c) => {
-    exigeDonoDoServidor(c)
-    return c.json(await atualizador.procura())
-  })
-  app.patch('/api/servidor/atualizacao', async (c) => {
-    exigeDonoDoServidor(c)
-    const b = await corpo(c, z.object({ automatica: z.boolean() }))
-    return c.json(atualizador.mudaAutomatica(b.automatica))
-  })
-  // a cópia e o disco do servidor (a saúde aponta para cá): só quem é dono dele
-  app.post('/api/servidor/copia', (c) => {
-    exigeDonoDoServidor(c)
-    const pasta = pastaDasCopias(cfg.DATA_DIR)
-    mkdirSync(pasta, { recursive: true, mode: 0o700 })
-    const destino = join(pasta, nomeDaCopia())
-    db.copia(destino)
-    registraCopia(db, destino)
-    return c.json({ destino })
-  })
-  app.get('/api/servidor/disco', (c) => {
-    exigeDonoDoServidor(c)
-    return c.json({ ...ocupacao(cfg.DATA_DIR), disco: d.disco?.(cfg.DATA_DIR) ?? null })
-  })
-  app.post('/api/servidor/disco/copias-antigas', (c) => {
-    exigeDonoDoServidor(c)
-    return c.json(apagaCopiasAntigas(pastaDasCopias(cfg.DATA_DIR), 2))
-  })
-  app.post('/api/servidor/atualizacao/aplicar', (c) => {
-    const p = exigeDonoDoServidor(c)
-    try {
-      const e = atualizador.pede()
-      log.info('atualização do servidor pedida', { pessoaId: p.id, versao: e.nova?.versao })
-      return c.json(e)
-    } catch (e) {
-      throw new ErroPedido(409, (e as Error).message)
-    }
-  })
 
   app.get('/api/conta', (c) => {
     const p = pessoaDoPedido(c, db)
