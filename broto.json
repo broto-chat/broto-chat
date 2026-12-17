@@ -197,14 +197,13 @@
     {
       "id": "gancho-generico-so-em-ganchos",
       "padrao": "ganchos/interno",
-      "arquivos": [
-        "apps/web/src/*.ts",
-        "apps/web/src/*.tsx",
-        ":!apps/web/src/ganchos/*"
-      ],
+      "arquivos": ["apps/web/src/*.ts", "apps/web/src/*.tsx", ":!apps/web/src/ganchos/*"],
       "exemplos": {
         "casa": ["import { useSincroniza } from '../ganchos/interno'"],
-        "naoCasa": ["import { useSincroniza } from './interno'", "import { useCarrega } from '../ganchos/carga'"]
+        "naoCasa": [
+          "import { useSincroniza } from './interno'",
+          "import { useCarrega } from '../ganchos/carga'"
+        ]
       },
       "mensagem": "useSincroniza, useAoMontar, useAoDesmontar e companhia são useEffect com outro nome e vivem só dentro de apps/web/src/ganchos. Use um gancho nomeado pelo que faz, ou crie um em ganchos/ (com teste) que use o interno por dentro."
     },
