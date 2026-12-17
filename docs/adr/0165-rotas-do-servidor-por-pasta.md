@@ -113,6 +113,8 @@ comentário:
   só se está ligado. `contaIaId` null no agente volta para a conta automática (ADR 0029). Agente
   "somente local" nunca usa a nuvem, nem como cérebro nem como reserva. As reservas vão em ordem
   de tentativa, sem repetir o mesmo modelo na mesma conta.
+- `conversaVisivel` (em `criaPermissoes`): a conversa do workspace em que a pessoa participa, ou
+  404, o mesmo de uma conversa que não existe.
 
 ### Como o registro acha os arquivos
 

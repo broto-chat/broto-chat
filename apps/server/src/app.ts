@@ -1807,6 +1807,7 @@ export function criaApp(d: Dependencias) {
     exigeGerencia,
     exigeNoCanal,
     exigeFalar,
+    conversaVisivel,
   } = permissoesDoPedido
 
   /** Os pedidos de ok que esta pessoa decide (responsável, setor ou permissão). */
@@ -2665,16 +2666,6 @@ export function criaApp(d: Dependencias) {
     avisa(ws.id, { tipo: 'conversa', conversa: nova })
     return c.json(nova, 201)
   })
-
-  const conversaVisivel = (c: { get: (k: 'workspace' | 'pessoa') => Workspace | Pessoa }, id: Id) => {
-    const ws = c.get('workspace') as Workspace
-    const p = c.get('pessoa') as Pessoa
-    const conv = doWs(db.conversa(id), ws)
-    if (!db.participantes(conv.id).some((x) => x.tipo === 'pessoa' && x.id === p.id)) {
-      throw new ErroPedido(404, 'Conversa não encontrada.')
-    }
-    return conv
-  }
 
   // ---- cartões nativos na Conversa (ADR 0032)
 
