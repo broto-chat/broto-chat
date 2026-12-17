@@ -162,6 +162,7 @@ import { demo } from './provedores/demo'
 import { openai } from './provedores/openai'
 import { comRepeticao, POLITICA_PADRAO, type PoliticaRepete } from './repete'
 import { lerContextoLocal, orcamentoDeContexto } from './runtimesLocais'
+import { ehStatusSemNovidade } from './status'
 import {
   type AlvoPagina,
   condicaoAtendida,
@@ -274,6 +275,13 @@ const aptDo = (programas: string[]) =>
  */
 export function comoEOComputador(m: Pick<Maquina, 'tipo' | 'sistema'> | null) {
   const so = m?.sistema?.so ?? ''
+  // sem área de trabalho (o Mac ou o Windows rodando "Este servidor", um Linux sem tela virtual):
+  // o navegador roda sem janela, e dizer "computador com tela" fazia o agente concluir que nada
+  // funcionava (primeiro uso real, 16/12/2026)
+  if (m?.sistema?.tela === false)
+    return m.sistema.navegador
+      ? 'O seu computador não tem área de trabalho, mas tem navegador: ele roda sem janela, só seu, com o seu perfil. navegador_abrir abre a página; navegador_ler, navegador_clicar e navegador_preencher agem por dentro dela; tela_ver mostra a página aberta, e mouse e teclado agem dentro dela. Programa com janela não abre aqui, e pedir_ajuda_na_tela não serve, porque não há tela para a pessoa assumir: o que só ela pode fazer, peça na conversa. Nunca diga que não tem tela ou navegador sem antes tentar navegador_abrir.'
+      : 'O seu computador não tem área de trabalho nem navegador: leia páginas com abrir_pagina e trabalhe pelos comandos. Se o trabalho precisar de navegador, peça a quem cuida da máquina para instalar o Google Chrome ou o Chromium nela.'
   if (!so || /^linux/i.test(so))
     return 'Você tem um computador próprio, com tela de 1280×800 e área de trabalho Linux: barra de cima com o menu de aplicativos e as janelas abertas, doca embaixo com navegador, arquivos e terminal. Um programa com janela que você rodar com rodar_comando abre nesta tela.'
   const nome = /^darwin/i.test(so) ? 'macOS' : /^win/i.test(so) ? 'Windows' : 'o sistema dele'
@@ -1169,6 +1177,9 @@ export class Motor {
       this.incidenteDoTime(agente, ws),
       agente.acessos.tarefas === 'escrever'
         ? 'Tarefa que chegou sozinha (importada, ou que volta para você): antes de começar, confira em #tarefas se a triagem mais recente do PM não deu esse trabalho a outro colega ou mudou a ordem. Se deu, pare e diga isso numa linha, em vez de fazer em paralelo.'
+        : '',
+      agente.acessos.tarefas === 'ler' || agente.acessos.tarefas === 'escrever'
+        ? 'O quadro de tarefas você lê com ver_quadro (a lista, com dono e estado) e ler_tarefa (uma pelo número). Antes de afirmar quem cuida de quê ou que algo tem dono, confira no quadro; o que não conferiu, diga que não conferiu.'
         : '',
       'Num canal, @Nome na sua resposta chama o colega: ele lê e responde ali mesmo. Para o trabalho andar, termine chamando quem faz o próximo passo (o dev, a QA, o PM). Se disser que volta depois, marque com agendar_retorno; se não marcar, o broto marca por você.',
       'Quando produzir um documento, escreva o arquivo e use a ferramenta entregar.',
@@ -2472,6 +2483,32 @@ export class Motor {
     return repetiu
   }
 
+  /**
+   * Fala só quando muda: num retorno ou num aviso de colega, "continua parado" sai uma vez. Se a
+   * última mensagem do agente nesta conversa, nas últimas 3 horas, já era um status sem novidade,
+   * este fica calado. Quem foi chamado por uma pessoa sempre responde.
+   */
+  private statusDeNovo(e: Execucao, agente: Agente, texto: string) {
+    if (!e.conversaId || !ehStatusSemNovidade(texto)) return false
+    const anterior = this.db
+      .mensagens(e.conversaId, e.threadId ? { threadId: e.threadId } : { limite: 30 })
+      .filter(
+        (m) => m.autorTipo === 'agente' && m.autorId === agente.id && agora() - m.criadoEm < 3 * 3_600_000,
+      )
+      .at(-1)
+    const repetiu = Boolean(anterior && ehStatusSemNovidade(anterior.texto))
+    if (repetiu)
+      this.db.registra({
+        workspaceId: e.workspaceId,
+        tipo: 'agente.calou',
+        atorTipo: 'agente',
+        atorId: agente.id,
+        resumo: `${agente.nome} ia dizer de novo que nada mudou e ficou quieto`,
+        dados: { execucaoId: e.id, conversaId: e.conversaId },
+      })
+    return repetiu
+  }
+
   /** Quem fez o par de chamadas entre dois agentes nos últimos 30 minutos (contra pingue-pongue). */
   private readonly pares = new Map<string, number[]>()
 
@@ -2551,7 +2588,7 @@ export class Motor {
       agenteId: agente.id,
       nome: `Retorno: ${trecho.slice(0, 60)}`,
       quando: 'uma vez',
-      instrucao: `Você tinha dito: "${trecho}". Confira como está agora e conte o que mudou. Se ainda depende de alguém, diga de quem e do quê, uma vez só.${daTarefa(this.db, e.tarefaId)}`,
+      instrucao: `Você tinha dito: "${trecho}". Confira como está agora e conte o que mudou. Se nada mudou desde a sua última mensagem, responda apenas ${SILENCIO}: o status repetido não ajuda ninguém.${daTarefa(this.db, e.tarefaId)}`,
       conversaId: e.conversaId,
       proximaEm: agora() + minutos * 60_000,
     })
@@ -2579,7 +2616,8 @@ export class Motor {
     const calado =
       reagiu ||
       ((Boolean(e.rotinaId) || semPessoa) && texto.includes(SILENCIO) && !partes.length) ||
-      (semPessoa && !partes.length && this.repete(e, agente, limpo))
+      (semPessoa && !partes.length && this.repete(e, agente, limpo)) ||
+      ((Boolean(e.rotinaId) || semPessoa) && !partes.length && this.statusDeNovo(e, agente, limpo))
     // resposta vazia e sem nada anexado não vira uma bolha em branco na conversa
     const vazia = !limpo && !partes.length
     const m = calado || vazia ? null : this.posta(e, agente, limpo, comPassos)

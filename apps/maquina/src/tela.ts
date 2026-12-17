@@ -5,7 +5,17 @@ import { type Subprocess, spawn, spawnSync } from 'bun'
 import { preparaVisual, Sessao, temAreaCompleta } from './areaDeTrabalho'
 import { ligaCompartilhada } from './arquivos'
 import { preparaDownloads } from './baixados'
-import { type AcaoPagina, lancaNavegador, type Navegador, naPagina } from './pagina'
+import { acharNavegador } from './computador'
+import {
+  type AcaoPagina,
+  argsSemTela,
+  eventosDoMouse,
+  eventosDoTeclado,
+  lancaNavegador,
+  type MouseNaPagina,
+  type Navegador,
+  naPagina,
+} from './pagina'
 
 /**
  * A área de trabalho de cada agente: um Xtigervnc (servidor X e VNC num processo só) com a área de
@@ -23,8 +33,8 @@ import { tem } from './areaDeTrabalho'
 
 /** Os programas que a tela precisa; sem eles a máquina trabalha só com comandos. */
 export function recursos() {
-  const navegador =
-    ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].find(tem) ?? null
+  // no Mac e no Windows o Chrome fica fora do PATH: acharNavegador olha onde ele é instalado
+  const navegador = acharNavegador()
   return {
     tela: tem('Xtigervnc') && tem('xdotool') && tem('import'),
     navegador,
@@ -42,8 +52,17 @@ interface Desktop {
   navegador: Navegador | null
 }
 
+/** Largura e altura de um PNG em base64, lidas do cabeçalho; null se não for PNG. */
+export function tamanhoDoPng(base64: string): { largura: number; altura: number } | null {
+  const b = Buffer.from(base64.slice(0, 64), 'base64')
+  if (b.length < 24 || b.toString('ascii', 1, 4) !== 'PNG') return null
+  return { largura: b.readUInt32BE(16), altura: b.readUInt32BE(20) }
+}
+
 export class Telas {
   private telas = new Map<string, Desktop>()
+  /** o navegador sem janela de cada agente, quando a máquina não tem área de trabalho */
+  private semTela = new Map<string, Navegador>()
   private proximo = 40
   private nomes = new Map<string, string>()
   /** pastas de agente com o link da compartilhada já conferido nesta vida do programa */
@@ -139,11 +158,43 @@ export class Telas {
   /** A tela já está ligada (a miniatura nunca liga uma tela só para se mostrar). */
   ligada(agente: string) {
     const d = this.telas.get(agente)
-    return Boolean(d && d.x.exitCode === null)
+    return Boolean(d && d.x.exitCode === null) || Boolean(this.semTela.get(agente)?.aberto)
+  }
+
+  /** O navegador sem janela do agente, se a máquina não tem tela e ele está aberto. */
+  private soPagina(agente: string) {
+    const n = this.semTela.get(agente)
+    return n?.aberto ? n : null
+  }
+
+  /** Sem área de trabalho, a foto, o mouse e o teclado só existem dentro da página aberta. */
+  private exigePagina(agente: string) {
+    const n = this.soPagina(agente)
+    if (n) return n
+    throw new Error(
+      'esta máquina não tem área de trabalho: abra uma página com navegador_abrir e a foto, o mouse e o teclado passam a agir dentro dela',
+    )
   }
 
   /** Uma miniatura leve (JPEG reduzido) da tela que já está ligada; null quando está desligada. */
   async miniatura(agente: string, largura = 480) {
+    const n = this.soPagina(agente)
+    if (n) {
+      const metricas = await n
+        .naAba<{ cssLayoutViewport: { clientWidth: number; clientHeight: number } }>('Page.getLayoutMetrics')
+        .catch(() => null)
+      const v = metricas?.cssLayoutViewport
+      if (!v?.clientWidth || !v.clientHeight) return null
+      const escala = largura / v.clientWidth
+      const r = await n
+        .naAba<{ data: string }>('Page.captureScreenshot', {
+          format: 'jpeg',
+          quality: 72,
+          clip: { x: 0, y: 0, width: v.clientWidth, height: v.clientHeight, scale: escala },
+        })
+        .catch(() => null)
+      return r ? { jpg: r.data, largura, altura: Math.round(v.clientHeight * escala) } : null
+    }
     const d = this.telas.get(agente)
     if (!d || d.x.exitCode !== null) return null
     const p = spawnSync(
@@ -168,6 +219,14 @@ export class Telas {
 
   /** Foto da tela, em PNG. */
   async foto(agente: string) {
+    if (!recursos().tela) {
+      const r = await this.exigePagina(agente).naAba<{ data: string }>('Page.captureScreenshot', {
+        format: 'png',
+      })
+      // o Chrome sem janela desconta a barra dele da altura: vale o tamanho da foto, que é onde o
+      // mouse clica
+      return { png: r.data, ...(tamanhoDoPng(r.data) ?? { largura: LARGURA, altura: ALTURA }) }
+    }
     const d = await this.garante(agente)
     const p = spawnSync(['import', '-display', `:${d.display}`, '-window', 'root', 'png:-'], {
       env: this.env(d, agente),
@@ -181,17 +240,12 @@ export class Telas {
     if (p.exitCode !== 0) throw new Error(p.stderr.toString().slice(0, 200) || 'xdotool falhou')
   }
 
-  async mouse(
-    agente: string,
-    o: {
-      acao: string
-      x?: number | undefined
-      y?: number | undefined
-      ate?: { x: number; y: number } | undefined
-      direcao?: string | undefined
-      quantidade?: number | undefined
-    },
-  ) {
+  async mouse(agente: string, o: MouseNaPagina) {
+    if (!recursos().tela) {
+      const n = this.exigePagina(agente)
+      for (const c of eventosDoMouse(o)) await n.naAba(c.metodo, c.params)
+      return { ok: true }
+    }
     const d = await this.garante(agente)
     const vai = (x?: number, y?: number) =>
       x !== undefined && y !== undefined
@@ -218,6 +272,14 @@ export class Telas {
   }
 
   async teclado(agente: string, o: { texto?: string | undefined; teclas?: string | undefined }) {
+    if (!recursos().tela) {
+      const n = this.exigePagina(agente)
+      // confere as teclas antes de digitar o texto: tecla errada não deixa meio caminho feito
+      const teclas = o.teclas ? eventosDoTeclado(o.teclas) : []
+      if (o.texto) await n.naAba('Input.insertText', { text: o.texto })
+      for (const c of teclas) await n.naAba(c.metodo, c.params)
+      return { ok: true }
+    }
     const d = await this.garante(agente)
     if (o.texto) this.xdo(d, agente, ['type', '--delay', '8', '--', o.texto])
     if (o.teclas) this.xdo(d, agente, ['key', '--', ...o.teclas.split(/\s+/).filter(Boolean)])
@@ -226,10 +288,11 @@ export class Telas {
 
   /** Abre um endereço no navegador do agente (um perfil só dele, que guarda os logins). */
   async navegador(agente: string, url: string) {
-    const d = await this.garante(agente)
     const r = recursos()
     if (!r.navegador)
       throw new Error('esta máquina não tem navegador (instale o Google Chrome ou o Chromium)')
+    if (!r.tela) return this.navegadorSemTela(agente, url, r.navegador)
+    const d = await this.garante(agente)
     const perfil = join(this.pasta(agente), '.navegador')
     const args = [
       `--user-data-dir=${perfil}`,
@@ -266,8 +329,39 @@ export class Telas {
     return { ok: true }
   }
 
+  /**
+   * Sem área de trabalho: o Chrome do agente roda sem janela, com o perfil dele. Nada aparece na
+   * tela de quem está no computador, e a página continua lida e clicada por dentro.
+   */
+  private async navegadorSemTela(agente: string, url: string, bin: string) {
+    const aberto = this.semTela.get(agente)
+    if (aberto?.aberto) {
+      try {
+        await aberto.abre(url)
+        return { ok: true }
+      } catch {
+        aberto.kill()
+        this.semTela.delete(agente)
+        await Bun.sleep(500)
+      }
+    }
+    const perfil = join(this.pasta(agente), '.navegador')
+    if (process.platform !== 'win32') spawnSync(['pkill', '-f', '--', `--user-data-dir=${perfil}`])
+    preparaDownloads(perfil, this.pasta(agente))
+    const args = argsSemTela(perfil, url, LARGURA, ALTURA, process.getuid?.() === 0)
+    this.semTela.set(agente, lancaNavegador(bin, args))
+    await Bun.sleep(1500)
+    return { ok: true }
+  }
+
   /** Fecha o navegador do agente; o perfil (e os logins) fica para o próximo. */
   async fechaNavegador(agente: string) {
+    const sem = this.semTela.get(agente)
+    if (sem) {
+      sem.kill()
+      this.semTela.delete(agente)
+      await Bun.sleep(500)
+    }
     const d = this.telas.get(agente)
     if (d?.navegador) {
       d.navegador.kill()
@@ -279,10 +373,10 @@ export class Telas {
 
   /** Lê a página aberta no navegador do agente, ou clica e preenche por dentro dela. */
   async pagina(agente: string, a: AcaoPagina) {
-    const d = this.telas.get(agente)
-    if (!d?.navegador?.aberto)
+    const nav = this.soPagina(agente) ?? this.telas.get(agente)?.navegador
+    if (!nav?.aberto)
       throw new Error('o navegador não está aberto: abra uma página antes com navegador_abrir')
-    return naPagina(d.navegador, a)
+    return naPagina(nav, a)
   }
 
   /** Um canal para o VNC do agente: quem assiste lê a tela; quem assumiu também manda teclado e mouse. */
@@ -296,6 +390,8 @@ export class Telas {
   }
 
   desliga(agente: string) {
+    this.semTela.get(agente)?.kill()
+    this.semTela.delete(agente)
     const d = this.telas.get(agente)
     if (!d) return
     d.navegador?.kill()
@@ -307,11 +403,12 @@ export class Telas {
 
   /** Quantos agentes estão com a tela ligada agora. */
   abertas() {
-    return this.telas.size
+    const soNavegador = [...this.semTela.keys()].filter((a) => !this.telas.has(a)).length
+    return this.telas.size + soNavegador
   }
 
   desligaTudo() {
-    for (const a of [...this.telas.keys()]) this.desliga(a)
+    for (const a of new Set([...this.telas.keys(), ...this.semTela.keys()])) this.desliga(a)
   }
 }
 

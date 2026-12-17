@@ -15,6 +15,7 @@ import {
   confereSensivel,
   cortaNoOrcamento,
   dataHoraNoFuso,
+  dataNoFuso,
   EMOJIS_DE_REACAO,
   type Execucao,
   type Id,
@@ -39,6 +40,7 @@ import {
   resumoDeArquivo,
   type Setor,
   secoesDe,
+  type Tarefa,
   tipoDe,
   type Workspace,
 } from '@broto/tipos'
@@ -646,6 +648,55 @@ const TAREFA_PELO_NUMERO = {
     type: 'number',
     description: 'número da tarefa no quadro; precisa só se você não está trabalhando dentro dela',
   },
+}
+
+/**
+ * Que tarefas do quadro um agente enxerga: as sem dono, as dele e as de colegas sem setor ou do
+ * mesmo setor, a mesma regra das notas. O principal (que cuida do time) vê o quadro todo.
+ */
+export function tarefaVisivel(
+  t: Pick<Tarefa, 'agenteId'>,
+  agente: Pick<Agente, 'id' | 'setorId'>,
+  setorDoDono: (id: Id) => Id | null | undefined,
+  principalId: Id | null,
+) {
+  if (agente.id === principalId || !t.agenteId || t.agenteId === agente.id) return true
+  const setor = setorDoDono(t.agenteId)
+  return !setor || setor === agente.setorId
+}
+
+/** O quadro como o agente desta execução enxerga. */
+function quadroDe(ctx: Contexto, arquivadas = false) {
+  const ws = ctx.db.workspace(ctx.agente.workspaceId)
+  const agentes = new Map(ctx.db.agentes(ctx.agente.workspaceId).map((a) => [a.id, a]))
+  return ctx.db
+    .tarefas(ctx.agente.workspaceId)
+    .filter((t) => arquivadas || !t.arquivada)
+    .filter((t) =>
+      tarefaVisivel(t, ctx.agente, (id) => agentes.get(id)?.setorId, ws?.ajustes.principalId ?? null),
+    )
+}
+
+const ESTADOS_TAREFA: Record<string, string> = {
+  a_fazer: 'a fazer',
+  fazendo: 'fazendo',
+  revisao: 'revisão',
+  feita: 'feita',
+}
+const ORDEM_ESTADO = ['fazendo', 'revisao', 'a_fazer', 'feita']
+const ORDEM_PRIORIDADE = ['alta', 'normal', 'baixa']
+
+/** Uma linha do quadro: número, estado, título, dono, prioridade, prazo e o plano andado. */
+export function linhaDoQuadro(t: Tarefa, dono: string, fuso: string) {
+  const feitos = t.plano.filter((i) => i.feito).length
+  return [
+    `#${t.numero} [${ESTADOS_TAREFA[t.estado] ?? t.estado}] ${t.titulo.slice(0, 120)}`,
+    `dono: ${dono}`,
+    ...(t.prioridade !== 'normal' ? [`prioridade ${t.prioridade}`] : []),
+    ...(t.prazo ? [`prazo ${dataNoFuso(t.prazo, fuso)}`] : []),
+    ...(t.plano.length ? [`plano ${feitos}/${t.plano.length}`] : []),
+    ...(t.arquivada ? ['arquivada'] : []),
+  ].join(' · ')
 }
 
 /** Junta uma prova à tarefa da execução e avisa a tela. */
@@ -1707,8 +1758,8 @@ export const FERRAMENTAS: Ferramenta[] = [
     risco: () => 'baixo',
     titulo: (a) => `Comentar na tarefa #${Number(a.numero)}`,
     async executa(ctx, a) {
-      const t = ctx.db.tarefas(ctx.agente.workspaceId).find((x) => x.numero === Number(a.numero))
-      if (!t) throw new Error(`não há tarefa #${Number(a.numero)}`)
+      const t = quadroDe(ctx, true).find((x) => x.numero === Number(a.numero))
+      if (!t) throw new Error(`não há tarefa #${Number(a.numero)} que você possa ver`)
       const x = ctx.db.comentaTarefa(t.id, {
         autorTipo: 'agente',
         autorId: ctx.agente.id,
@@ -1716,6 +1767,115 @@ export const FERRAMENTAS: Ferramenta[] = [
       })
       if (x) ctx.avisa({ tipo: 'tarefa', tarefa: x })
       return `Comentei na tarefa #${t.numero}.`
+    },
+  },
+  {
+    nome: 'ver_quadro',
+    grupo: 'tarefas',
+    nivel: 'ler',
+    descricao:
+      'Lista as tarefas do quadro do time: número, estado, título, dono, prioridade, prazo e plano. Filtre por estado, por dono ou por palavras. ' +
+      'Use antes de dizer quem cuida de quê, de distribuir trabalho ou de começar algo que talvez já tenha dono.',
+    parametros: obj({
+      estado: str('a_fazer, fazendo, revisao ou feita; opcional'),
+      dono: str('nome do agente, "eu" ou "ninguém"; opcional'),
+      busca: str('palavras no título ou na descrição; opcional'),
+      arquivadas: { type: 'boolean', description: 'incluir as arquivadas' },
+    }),
+    risco: () => 'baixo',
+    titulo: () => 'Ver o quadro de tarefas',
+    async executa(ctx, a) {
+      const fuso = fusoDe(ctx)
+      const nomes = new Map(ctx.db.agentes(ctx.agente.workspaceId).map((x) => [x.id, x.nome]))
+      const estado = texto(a.estado).trim()
+      if (estado && !ESTADOS_TAREFA[estado]) throw new Error('estado é a_fazer, fazendo, revisao ou feita')
+      const dono = texto(a.dono).trim().toLowerCase()
+      const busca = texto(a.busca).trim().toLowerCase()
+      const semDono = ['ninguém', 'ninguem', 'sem dono', 'nenhum'].includes(dono)
+      const todas = quadroDe(ctx, a.arquivadas === true)
+      const lista = todas
+        .filter((t) => !estado || t.estado === estado)
+        .filter((t) =>
+          !dono
+            ? true
+            : semDono
+              ? !t.agenteId
+              : dono === 'eu'
+                ? t.agenteId === ctx.agente.id
+                : (nomes.get(t.agenteId ?? '') ?? '').toLowerCase() === dono,
+        )
+        .filter((t) => !busca || `${t.titulo}\n${t.descricao}`.toLowerCase().includes(busca))
+        .sort(
+          (x, y) =>
+            ORDEM_ESTADO.indexOf(x.estado) - ORDEM_ESTADO.indexOf(y.estado) ||
+            ORDEM_PRIORIDADE.indexOf(x.prioridade) - ORDEM_PRIORIDADE.indexOf(y.prioridade) ||
+            x.numero - y.numero,
+        )
+      if (!lista.length)
+        return todas.length
+          ? 'Nenhuma tarefa com esse filtro.'
+          : 'O quadro não tem tarefas que você possa ver.'
+      const MAX = 60
+      const linhas = lista
+        .slice(0, MAX)
+        .map((t) => `- ${linhaDoQuadro(t, t.agenteId ? (nomes.get(t.agenteId) ?? '?') : 'ninguém', fuso)}`)
+      return [
+        `${lista.length} tarefa${lista.length === 1 ? '' : 's'}${lista.length > MAX ? ` (mostrando ${MAX}; filtre para ver o resto)` : ''}:`,
+        ...linhas,
+        'Detalhes de uma tarefa (descrição, plano, diário e comentários): ler_tarefa com o número.',
+      ].join('\n')
+    },
+  },
+  {
+    nome: 'ler_tarefa',
+    grupo: 'tarefas',
+    nivel: 'ler',
+    descricao:
+      'Lê uma tarefa do quadro pelo número: descrição, dono, quem criou, plano, diário, provas e os últimos comentários.',
+    parametros: obj({ numero: { type: 'number', description: 'número da tarefa' } }, ['numero']),
+    risco: () => 'baixo',
+    titulo: (a) => `Ler a tarefa #${Number(a.numero)}`,
+    async executa(ctx, a) {
+      const t = quadroDe(ctx, true).find((x) => x.numero === Number(a.numero))
+      if (!t) throw new Error(`não há tarefa #${Number(a.numero)} que você possa ver`)
+      const fuso = fusoDe(ctx)
+      const quem = (tipo: string, id: Id | null) =>
+        (id && (tipo === 'agente' ? ctx.db.agente(id)?.nome : ctx.db.pessoa(id)?.nome)) || '?'
+      const dono = t.agenteId ? quem('agente', t.agenteId) : 'ninguém'
+      const criou = t.criadaPor
+        ? (ctx.db.pessoa(t.criadaPor)?.nome ?? ctx.db.agente(t.criadaPor)?.nome ?? '?')
+        : '?'
+      return [
+        linhaDoQuadro(t, dono, fuso),
+        `Criada por ${criou} em ${dataHoraNoFuso(t.criadoEm, fuso)}; mudou por último em ${dataHoraNoFuso(t.atualizadoEm, fuso)}.`,
+        t.descricao.trim() ? `Descrição:\n${t.descricao.trim().slice(0, 3000)}` : 'Sem descrição.',
+        t.plano.length
+          ? `Plano:\n${t.plano.map((i) => `- [${i.feito ? 'x' : ' '}] ${i.texto}${i.verificacao ? ` (conferido: ${i.verificacao.slice(0, 160)})` : ''}`).join('\n')}`
+          : '',
+        t.progresso.length
+          ? `Diário (os últimos):\n${t.progresso
+              .slice(-5)
+              .map((p) => `- ${dataHoraNoFuso(p.em, fuso)}: ${p.texto.slice(0, 400)}`)
+              .join('\n')}`
+          : '',
+        t.provas.length
+          ? `Provas: ${t.provas
+              .map((p) => p.titulo)
+              .join('; ')
+              .slice(0, 600)}`
+          : '',
+        t.comentarios.length
+          ? `Comentários (os últimos):\n${t.comentarios
+              .slice(-10)
+              .map(
+                (c) =>
+                  `- ${dataHoraNoFuso(c.em, fuso)}, ${quem(c.autorTipo, c.autorId)}: ${c.texto.slice(0, 500)}`,
+              )
+              .join('\n')}`
+          : 'Sem comentários.',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
     },
   },
   {

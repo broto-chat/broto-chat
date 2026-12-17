@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { jsPreencher } from './pagina'
+import { argsSemTela, eventosDoMouse, eventosDoTeclado, jsPreencher } from './pagina'
+import { tamanhoDoPng } from './tela'
 
 /** Roda o script da página num DOM mínimo: um só campo, do tipo dado. */
 function roda(
@@ -90,5 +91,59 @@ describe('jsPreencher com tipo (cofre_digitar)', () => {
     expect(() => roda(u, 'text', 'x.com', { editavel: true })).toThrow(
       'só preenche campo de texto ou de senha',
     )
+  })
+})
+
+describe('navegador sem tela', () => {
+  test('abre sem janela, com o perfil do agente e nunca por porta de rede', () => {
+    const a = argsSemTela('/p/.navegador', 'https://x.com', 1280, 800)
+    expect(a).toContain('--headless=new')
+    expect(a).toContain('--user-data-dir=/p/.navegador')
+    expect(a).toContain('--window-size=1280,800')
+    expect(a.at(-1)).toBe('https://x.com')
+    expect(a.some((x) => x.startsWith('--remote-debugging-port'))).toBe(false)
+    expect(a).not.toContain('--no-sandbox')
+    expect(argsSemTela('/p', 'https://x.com', 1, 1, true)).toContain('--no-sandbox')
+  })
+
+  test('o clique vira mover, apertar e soltar no mesmo ponto', () => {
+    const ev = eventosDoMouse({ acao: 'clicar', x: 10.4, y: 20.6 })
+    expect(ev.map((e) => e.params.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased'])
+    expect(ev.every((e) => e.params.x === 10 && e.params.y === 21)).toBe(true)
+    expect(ev[1]?.params.button).toBe('left')
+  })
+
+  test('arrastar solta no destino, e rolar respeita a direção', () => {
+    const arrasta = eventosDoMouse({ acao: 'arrastar', x: 1, y: 1, ate: { x: 50, y: 60 } })
+    expect(arrasta.at(-1)?.params).toMatchObject({ type: 'mouseReleased', x: 50, y: 60 })
+    expect(eventosDoMouse({ acao: 'rolar', direcao: 'cima', quantidade: 2 })[0]?.params).toMatchObject({
+      type: 'mouseWheel',
+      deltaY: -200,
+      deltaX: 0,
+    })
+    expect(() => eventosDoMouse({ acao: 'chutar' })).toThrow('ação de mouse desconhecida')
+  })
+
+  test('teclas com nome e combinações viram eventos; desconhecida dá erro', () => {
+    const enter = eventosDoTeclado('Return')
+    expect(enter.map((e) => e.params.type)).toEqual(['keyDown', 'keyUp'])
+    expect(enter[0]?.params).toMatchObject({ key: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+    const tudo = eventosDoTeclado('ctrl+a')[0]?.params
+    expect(tudo).toMatchObject({ key: 'a', code: 'KeyA', modifiers: 2 })
+    // com ctrl a tecla não digita a letra
+    expect(tudo?.text).toBeUndefined()
+    expect(eventosDoTeclado('shift+Tab')[0]?.params).toMatchObject({ key: 'Tab', modifiers: 8 })
+    expect(eventosDoTeclado('Tab Tab')).toHaveLength(4)
+    expect(() => eventosDoTeclado('F13')).toThrow('tecla desconhecida')
+    expect(() => eventosDoTeclado('hiper+a')).toThrow('tecla desconhecida')
+  })
+})
+
+describe('tamanhoDoPng', () => {
+  test('lê a largura e a altura do cabeçalho; o que não é PNG volta null', () => {
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEklEQVR4nGNgYGD4z8DAwMDAAAAJAAH/6+R0AAAAAElFTkSuQmCC'
+    expect(tamanhoDoPng(png)).toEqual({ largura: 3, altura: 2 })
+    expect(tamanhoDoPng(Buffer.from('não é imagem nenhuma, só texto comprido').toString('base64'))).toBeNull()
   })
 })

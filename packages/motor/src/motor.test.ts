@@ -1165,4 +1165,20 @@ describe('comoEOComputador', () => {
     expect(mac).toContain('macOS')
     expect(mac).not.toContain('Linux')
   })
+
+  test('máquina sem área de trabalho não promete tela, e diz que o navegador funciona sem janela', () => {
+    const semTela = comoEOComputador({
+      tipo: 'servidor',
+      sistema: { so: 'darwin 25.0.0', tela: false, navegador: true } as never,
+    })
+    expect(semTela).toContain('roda sem janela')
+    expect(semTela).toContain('navegador_abrir')
+    expect(semTela).not.toContain('computador de verdade')
+    const nada = comoEOComputador({
+      tipo: 'servidor',
+      sistema: { so: 'linux 6.8', tela: false, navegador: false } as never,
+    })
+    expect(nada).toContain('abrir_pagina')
+    expect(nada).not.toContain('tela de 1280')
+  })
 })
