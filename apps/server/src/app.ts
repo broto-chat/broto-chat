@@ -6862,6 +6862,7 @@ export function criaApp(d: Dependencias) {
     precoDe,
     donoDe,
     validaOrganizacao,
+    buscaGithub: d.buscaGithub,
     ...permissoesDoPedido,
   })
 

@@ -37,6 +37,7 @@ export interface Contexto extends Permissoes {
   precoDe: (ws: Workspace) => (agenteId: Id, entrada: number, saida: number) => number
   donoDe: (agenteId: Id) => Id | null
   validaOrganizacao: (ws: Workspace, antes: Agente, m: Partial<Agente>) => void
+  buscaGithub: typeof fetch | undefined
 }
 
 export type Area = (ctx: Contexto) => void
