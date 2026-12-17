@@ -2,7 +2,8 @@
  * Habilidades vindas de um link do GitHub: um repositório, uma pasta ou um SKILL.md. O servidor
  * só fala com api.github.com e raw.githubusercontent.com, e o dono e o repositório do link passam
  * por uma regra estreita antes de virar endereço, então o link não leva o servidor a outro lugar.
- * Só repositórios públicos.
+ * Sem token, só repositórios públicos; com o token do GitHub ligado ao time, também os privados
+ * que ele alcança.
  */
 import { deSkillMd, type SkillLida } from '@broto/tipos'
 
@@ -77,13 +78,27 @@ export class CotaDoGithub extends Error {
   }
 }
 
-const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto') => {
+export class NaoAchouNoGithub extends Error {
+  constructor(comToken: boolean) {
+    super(
+      comToken
+        ? 'não achei esse repositório ou caminho, nem com o app do GitHub do time: dê a ele acesso ao repositório'
+        : 'não achei esse repositório ou caminho; se for privado, ligue o app do GitHub ao time com acesso a ele',
+    )
+  }
+}
+
+const pede = async (busca: Busca, url: string, tipo: 'json' | 'texto', token: string | null) => {
   const r = await busca(url, {
-    headers: { 'user-agent': 'broto.chat', accept: tipo === 'json' ? 'application/vnd.github+json' : '*/*' },
+    headers: {
+      'user-agent': 'broto.chat',
+      accept: tipo === 'json' ? 'application/vnd.github+json' : '*/*',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
     signal: AbortSignal.timeout(15_000),
     redirect: 'error',
   })
-  if (r.status === 404) throw new Error('não achei esse repositório ou caminho (só repositórios públicos)')
+  if (r.status === 404) throw new NaoAchouNoGithub(Boolean(token))
   if (r.status === 403 || r.status === 429) throw new CotaDoGithub()
   if (!r.ok) throw new Error(`o GitHub respondeu ${r.status}`)
   if (tipo === 'json') return (await r.json()) as unknown
@@ -103,6 +118,7 @@ export async function arquivosDoGithub(
   filtro: (caminho: string) => boolean,
   max: number,
   busca: Busca = fetch,
+  token: string | null = null,
 ): Promise<{
   fonte: string
   arquivos: { caminho: string; conteudo: string }[]
@@ -112,7 +128,9 @@ export async function arquivosDoGithub(
   const base = `${link.dono}/${link.repo}`
   let ref = link.ref
   if (!ref) {
-    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json')) as { default_branch?: unknown }
+    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json', token)) as {
+      default_branch?: unknown
+    }
     ref = typeof info.default_branch === 'string' ? info.default_branch : 'main'
   }
   let caminhos: string[]
@@ -122,6 +140,7 @@ export async function arquivosDoGithub(
       busca,
       `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
       'json',
+      token,
     )) as {
       tree?: { path?: unknown; type?: unknown }[]
     }
@@ -146,6 +165,7 @@ export async function arquivosDoGithub(
         busca,
         `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`,
         'texto',
+        token,
       )) as string
       arquivos.push({ caminho: caminho.slice(dentro.length), conteudo })
     } catch (erro) {
@@ -161,11 +181,17 @@ export async function arquivosDoGithub(
 }
 
 /** Acha e lê os SKILL.md do link. Um link para um arquivo traz só aquele arquivo. */
-export async function achaSkills(link: LinkDoGithub, busca: Busca = fetch): Promise<Achados> {
+export async function achaSkills(
+  link: LinkDoGithub,
+  busca: Busca = fetch,
+  token: string | null = null,
+): Promise<Achados> {
   const base = `${link.dono}/${link.repo}`
   let ref = link.ref
   if (!ref) {
-    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json')) as { default_branch?: unknown }
+    const info = (await pede(busca, `${API}/repos/${enc(base)}`, 'json', token)) as {
+      default_branch?: unknown
+    }
     ref = typeof info.default_branch === 'string' ? info.default_branch : 'main'
   }
   let caminhos: string[]
@@ -175,6 +201,7 @@ export async function achaSkills(link: LinkDoGithub, busca: Busca = fetch): Prom
       busca,
       `${API}/repos/${enc(base)}/git/trees/${enc(ref)}?recursive=1`,
       'json',
+      token,
     )) as {
       tree?: { path?: unknown; type?: unknown }[]
     }
@@ -192,11 +219,30 @@ export async function achaSkills(link: LinkDoGithub, busca: Busca = fetch): Prom
   const falhas: Achados['falhas'] = []
   for (const caminho of caminhos.slice(0, MAX_SKILLS_POR_LINK)) {
     try {
-      const texto = (await pede(busca, `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`, 'texto')) as string
+      const texto = (await pede(
+        busca,
+        `${CRU}/${enc(base)}/${enc(ref)}/${enc(caminho)}`,
+        'texto',
+        token,
+      )) as string
       skills.push({ ...deSkillMd(texto), caminho })
     } catch (erro) {
       falhas.push({ caminho, motivo: (erro as Error).message })
     }
   }
   return { fonte, skills, falhas, cortadas }
+}
+
+export async function comTokenSePreciso<T>(
+  ler: (token: string | null) => Promise<T>,
+  token: () => Promise<string | null>,
+): Promise<T & { comAppDoGithub: boolean }> {
+  try {
+    return { ...(await ler(null)), comAppDoGithub: false }
+  } catch (erro) {
+    if (!(erro instanceof NaoAchouNoGithub || erro instanceof CotaDoGithub)) throw erro
+    const t = await token().catch(() => null)
+    if (!t) throw erro
+    return { ...(await ler(t)), comAppDoGithub: true }
+  }
 }

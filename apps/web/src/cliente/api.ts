@@ -8,6 +8,7 @@ import type {
   Cargo,
   CargoTime,
   ChatTelegram,
+  ClaudeCodeDoGithub,
   Conexao,
   ContaIa,
   Conversa,
@@ -47,6 +48,7 @@ import type {
   Pessoa,
   PROVEDORES,
   Preferencias,
+  PreviaSkillsDoGithub,
   Proposta,
   Provedor,
   RegrasCerebro,
@@ -428,11 +430,7 @@ export const api = {
   previaTime: (ws: string, arquivo: unknown, escolha?: string[]) =>
     pede<PreviaTime>('POST', w(ws, '/time/previa'), { arquivo, ...(escolha ? { escolha } : {}) }),
   claudeCodeDoGithub: (ws: string, url: string) =>
-    pede<{ pacote: PacoteDeTime; falhas: { caminho: string; motivo: string }[]; cortadas: number }>(
-      'POST',
-      w(ws, '/time/claude-code/github'),
-      { url },
-    ),
+    pede<ClaudeCodeDoGithub>('POST', w(ws, '/time/claude-code/github'), { url }),
   importaTime: (
     ws: string,
     arquivo: unknown,
@@ -851,12 +849,7 @@ export const api = {
   importaSkill: (ws: string, texto: string) =>
     pede<Habilidade>('POST', w(ws, '/habilidades/importar'), { texto }),
   previaSkillsGithub: (ws: string, url: string) =>
-    pede<{
-      fonte: string
-      cortadas: number
-      falhas: { caminho: string; motivo: string }[]
-      skills: { caminho: string; nome: string; titulo: string; descricao: string; existe: boolean }[]
-    }>('POST', w(ws, '/habilidades/github/previa'), { url }),
+    pede<PreviaSkillsDoGithub>('POST', w(ws, '/habilidades/github/previa'), { url }),
   importaSkillsGithub: (ws: string, url: string, caminhos: string[]) =>
     pede<{ criadas: Habilidade[]; puladas: { nome: string; motivo: string }[] }>(
       'POST',

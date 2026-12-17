@@ -449,11 +449,13 @@ function HabilidadesDoGithub({ fecha }: { fecha: (mensagem: string) => void }) {
         </Botao>
       </form>
       <p className="discreto">
-        Só repositórios públicos. Cada SKILL.md achado vira uma habilidade; scripts e anexos ficam de fora.
+        Repositório privado entra pelo app do GitHub ligado ao time. Cada SKILL.md achado vira uma habilidade;
+        scripts e anexos ficam de fora.
       </p>
       {erro && <p className="erro-texto">{erro}</p>}
       {previa && (
         <>
+          {previa.comAppDoGithub && <p className="discreto">Lido com o app do GitHub do time.</p>}
           {previa.skills.length === 0 ? (
             <p className="discreto">Nenhum SKILL.md em {previa.fonte}.</p>
           ) : (

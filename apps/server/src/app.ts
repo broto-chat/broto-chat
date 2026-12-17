@@ -6462,6 +6462,7 @@ export function criaApp(d: Dependencias) {
     donoDe,
     validaOrganizacao,
     buscaGithub: d.buscaGithub,
+    tokenGithub: (ws) => apps.tokenGithubDoTime(ws),
     ...permissoesDoPedido,
   })
 
@@ -6470,7 +6471,6 @@ export function criaApp(d: Dependencias) {
   // o conector MCP é sem OAuth (a chave vai no endereço): quem procura OAuth recebe 404, não a página
   app.all('/.well-known/*', (c) => c.json({ erro: 'Não encontrado.' }, 404))
 
-  // /api inexistente é 404 em JSON, nunca o HTML do app
   app.all('/api/*', (c) => c.json({ erro: 'Não encontrado.' }, 404))
 
   if (cfg.WEB_DIR) {

@@ -68,6 +68,26 @@ export interface ItemDeFora {
   motivo: string
 }
 
+export interface FalhaDoGithub {
+  caminho: string
+  motivo: string
+}
+
+export interface ClaudeCodeDoGithub {
+  pacote: PacoteDeTime
+  falhas: FalhaDoGithub[]
+  cortadas: number
+  comAppDoGithub: boolean
+}
+
+export interface PreviaSkillsDoGithub {
+  fonte: string
+  cortadas: number
+  comAppDoGithub: boolean
+  falhas: FalhaDoGithub[]
+  skills: { caminho: string; nome: string; titulo: string; descricao: string; existe: boolean }[]
+}
+
 export interface PacoteDeTime {
   formato: typeof FORMATO_TIME
   versao: 1

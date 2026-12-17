@@ -10,7 +10,7 @@ import { Banco } from '@broto/db'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
-import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
+import { achaSkills, arquivosDoGithub, comTokenSePreciso, leLinkDoGithub } from './skillsDoGithub'
 
 setDefaultTimeout(30_000)
 
@@ -18,10 +18,21 @@ const skill = (nome: string, descricao = 'Faz algo') =>
   `---\nname: ${nome}\ndescription: "${descricao}"\n---\n\n# ${nome}\n\nPasso 1. Passo 2.\n`
 
 const pedidos: string[] = []
-const falso = (async (url: string | URL | Request) => {
+const comToken: string[] = []
+const falso = (async (url: string | URL | Request, init?: RequestInit) => {
   const u = String(url)
   pedidos.push(u)
   const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status })
+  const autorizado =
+    (init?.headers as Record<string, string> | undefined)?.authorization === 'Bearer ghp_time'
+  if (autorizado) comToken.push(u)
+  if (u.includes('/time/privado')) {
+    if (!autorizado) return json({ message: 'Not Found' }, 404)
+    if (u === 'https://api.github.com/repos/time/privado') return json({ default_branch: 'main' })
+    if (u.endsWith('/git/trees/main?recursive=1'))
+      return json({ tree: [{ path: 'skills/segredo/SKILL.md', type: 'blob' }] })
+    if (u.endsWith('/main/skills/segredo/SKILL.md')) return new Response(skill('segredo'))
+  }
   if (u === 'https://api.github.com/repos/time/skills') return json({ default_branch: 'principal' })
   if (u === 'https://api.github.com/repos/time/skills/git/trees/principal?recursive=1')
     return json({
@@ -118,10 +129,38 @@ describe('cota do GitHub', () => {
   })
 })
 
+describe('repositório privado', () => {
+  test('sem token não acha; com o token do time lê, e só pede o token quando precisa', async () => {
+    const link = leLinkDoGithub('github.com/time/privado') as NonNullable<ReturnType<typeof leLinkDoGithub>>
+    await expect(achaSkills(link, falso)).rejects.toThrow('ligue o app do GitHub ao time')
+    let pediu = 0
+    const token = async () => {
+      pediu++
+      return 'ghp_time'
+    }
+    const r = await comTokenSePreciso((t) => achaSkills(link, falso, t), token)
+    expect(r.comAppDoGithub).toBe(true)
+    expect(r.skills.map((s) => s.nome)).toEqual(['segredo'])
+    const publico = leLinkDoGithub('github.com/time/skills') as NonNullable<ReturnType<typeof leLinkDoGithub>>
+    const p = await comTokenSePreciso((t) => achaSkills(publico, falso, t), token)
+    expect(p.comAppDoGithub).toBe(false)
+    expect(pediu).toBe(1)
+    await expect(
+      comTokenSePreciso(
+        (t) => achaSkills(link, falso, t),
+        async () => null,
+      ),
+    ).rejects.toThrow('ligue o app do GitHub')
+  })
+})
+
 describe('rotas', () => {
   const dir = pastaTemporaria('broto-skills-github-')
   let app: ReturnType<typeof criaApp>
+  let cifra: Awaited<ReturnType<typeof criaCifra>>
+  const banco = new Banco()
   beforeAll(async () => {
+    cifra = await criaCifra('s'.repeat(32))
     app = criaApp({
       config: config({
         DATA_DIR: dir,
@@ -129,8 +168,8 @@ describe('rotas', () => {
         CADASTRO_ABERTO: 'true',
         LIMITE_TENTATIVAS: '1000',
       }),
-      db: new Banco(),
-      cifra: await criaCifra('s'.repeat(32)),
+      db: banco,
+      cifra,
       buscaGithub: falso,
     })
   })
@@ -192,5 +231,26 @@ describe('rotas', () => {
     expect(ruim.status).toBe(400)
     const sumiu = await chama('POST', `${base}/github/previa`, { url: 'https://github.com/time/nada' })
     expect(sumiu.status).toBe(502)
+
+    const privado = 'https://github.com/time/privado'
+    const semApp = await chama('POST', `${base}/github/previa`, { url: privado })
+    expect(semApp.status).toBe(502)
+    expect(semApp.dados.erro).toContain('ligue o app do GitHub ao time')
+    const c = banco.criaConexao({
+      workspaceId: ws as string,
+      app: 'github',
+      nome: 'GitHub',
+      slug: 'gh',
+      transporte: 'http',
+      url: 'https://api.githubcopilot.com/mcp/',
+      args: [],
+      autenticacao: 'token',
+    })
+    banco.atualizaConexao(c.id, { estado: 'ligada' })
+    banco.guardaSegredo(ws as string, `conexao:${c.id}:token`, await cifra.cifra('ghp_time'))
+    const comApp = await chama('POST', `${base}/github/previa`, { url: privado })
+    expect(comApp.status).toBe(200)
+    expect(comApp.dados.skills.map((s) => s.nome)).toEqual(['segredo'])
+    expect((comApp.dados as unknown as { comAppDoGithub: boolean }).comAppDoGithub).toBe(true)
   })
 })
