@@ -1727,6 +1727,7 @@ export function criaApp(d: Dependencias) {
     porTokenIp,
     doApp,
     dirMaquina: DIR_MAQUINA,
+    atualizador,
     ...permissoesDoPedido,
   })
 
