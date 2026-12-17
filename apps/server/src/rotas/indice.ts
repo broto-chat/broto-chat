@@ -5,6 +5,7 @@ import { rotas as cofre } from './cofre'
 import { rotas as convites } from './convites'
 import { rotas as entregas } from './entregas'
 import { rotas as erros } from './erros'
+import { rotas as memorias } from './memorias'
 import { rotas as notas } from './notas'
 import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
@@ -24,6 +25,7 @@ export const AREAS: Area[] = [
   convites,
   entregas,
   erros,
+  memorias,
   notas,
   pessoas,
   preferencias,

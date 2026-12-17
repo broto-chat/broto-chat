@@ -177,6 +177,9 @@ para `rotas/` com o tempo.
   é para donos e admins.
 - `rotas/telegram.ts` (ADR 0071): quando ligar o bot falha, a mensagem bruta não volta, porque pode
   trazer a URL com o token.
+- `rotas/memorias.ts` (`/memorias/*` e `/agentes/:id/memoria*`): organizar agora roda a mesma
+  curadoria que roda sozinha uma vez por dia. Nenhum caminho dela casa com as outras rotas de
+  `/agentes/:id/...`.
 
 ## Consequências
 
