@@ -6676,6 +6676,13 @@ a.meta-chip:hover {
   resize: none;
   overflow: hidden;
   outline: none;
+  box-shadow: none;
+}
+/* a folha e o título são texto corrido: sem caixa nem sombra de campo, nem com foco */
+.folha:not(.moldura):focus,
+.reuniao-titulo:focus {
+  box-shadow: none;
+  background: transparent;
 }
 .folha::placeholder {
   color: var(--texto-fraco);
