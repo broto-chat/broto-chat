@@ -50,3 +50,19 @@ test('a prova da regra de caminho passa pelos mesmos pathspecs do git', async ()
     'regra md-fora: o exemplo "docs/a.md" deveria ser pego e não é',
   ])
 })
+
+test('a prova da regra de tamanho conta as linhas com o git', async () => {
+  const regra = (casa: number[], naoCasa: number[]) => ({
+    id: 'grande',
+    tipo: 'linhas' as const,
+    limite: 10,
+    arquivos: ['*.ts'],
+    mensagem: 'm',
+    exemplos: { casa, naoCasa },
+  })
+  expect(await provaRegras({ versao: 1, portoes: [], regras: [regra([11, 500], [10, 1])] })).toEqual([])
+  expect(await provaRegras({ versao: 1, portoes: [], regras: [regra([10], [11])] })).toEqual([
+    'regra grande: o exemplo "10 linhas" deveria ser pego e não é',
+    'regra grande: o exemplo "11 linhas" não deveria ser pego e é',
+  ])
+})

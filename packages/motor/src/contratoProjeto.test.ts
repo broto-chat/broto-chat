@@ -138,6 +138,39 @@ describe('verificaProjeto', () => {
     expect(textoDaVerificacao(ruim, 1)).toContain('não provam o que dizem')
   })
 
+  test('regra de tamanho: arquivo grande antigo não cresce e arquivo novo não passa do limite', async () => {
+    const dir = repo(
+      'tamanho',
+      {
+        ...contrato('true'),
+        regras: [
+          {
+            id: 'arquivo-grande',
+            tipo: 'linhas',
+            limite: 3,
+            arquivos: ['src/*'],
+            mensagem: 'Quebre o arquivo.',
+            exemplos: { casa: [4], naoCasa: [3] },
+          },
+        ],
+      },
+      {
+        'src/a.ts': '1\n2\n3\n4\n5\n',
+        'broto.catraca.json': JSON.stringify({ 'arquivo-grande': { 'src/a.ts': 5 } }),
+      },
+    )
+    expect((await verificaProjeto(rodar, dir, false)).ok).toBe(true)
+    writeFileSync(join(dir, 'src/a.ts'), '1\n2\n3\n4\n5\n6\n')
+    writeFileSync(join(dir, 'src/b.ts'), '1\n2\n3\n4\n')
+    const v = await verificaProjeto(rodar, dir, false)
+    expect(v.ok).toBe(false)
+    expect(v.piorou).toEqual([
+      { regra: 'arquivo-grande', arquivo: 'src/a.ts', antes: 5, agora: 6 },
+      { regra: 'arquivo-grande', arquivo: 'src/b.ts', antes: 0, agora: 4 },
+    ])
+    expect(v.relatorioRegras).toContain('4 linhas (limite 3)')
+  })
+
   test('contrato inválido não passa', async () => {
     const dir = repo('invalido', { versao: 2 })
     const v = await verificaProjeto(rodar, dir, true)

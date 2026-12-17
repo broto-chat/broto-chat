@@ -13,23 +13,43 @@ export interface PortaoContrato {
   segundos?: number
 }
 
-export interface RegraContrato {
+interface BaseDaRegra {
   id: string
-  /** expressão regular estendida (git grep -E) */
-  padrao: string
   /** pathspecs do git; ':!caminho' tira da conta */
   arquivos: string[]
   /** como corrigir: aparece para quem quebrou a regra */
   mensagem: string
+}
+
+export interface RegraDePadrao extends BaseDaRegra {
+  /** expressão regular estendida (git grep -E) */
+  padrao: string
   /** 'conteudo' (padrão) confere as linhas; 'arquivo' confere o caminho dos arquivos versionados */
   tipo?: 'conteudo' | 'arquivo'
   exemplos?: ExemplosDaRegra
 }
 
+export interface RegraDeLinhas extends BaseDaRegra {
+  tipo: 'linhas'
+  limite: number
+  exemplos?: ExemplosDeLinhas
+}
+
+export type RegraContrato = RegraDePadrao | RegraDeLinhas
+
+export type TipoDeRegra = NonNullable<RegraContrato['tipo']>
+
 export interface ExemplosDaRegra {
   casa: string[]
   naoCasa: string[]
 }
+
+export interface ExemplosDeLinhas {
+  casa: number[]
+  naoCasa: number[]
+}
+
+export const MAXIMO_DE_LINHAS_NA_PROVA = 100_000
 
 export interface OpcoesDaValidacao {
   exigeExemplos?: boolean
@@ -114,6 +134,7 @@ export interface Achado {
   /** 0 quando a regra confere o caminho */
   linha: number
   trecho: string
+  ocorrencias?: number
 }
 
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -151,7 +172,13 @@ export function validaContrato(
       erros.push(`regras[${i}]: id em minúsculas com hífen, como "cor-so-por-token"`)
     else if (ids.has(x.id)) erros.push(`regras[${i}]: id repetido "${x.id}"`)
     else ids.add(x.id)
-    if (!ehTexto(x?.padrao)) erros.push(`regras[${i}]: falta o padrao`)
+    const tipo = x?.tipo ?? 'conteudo'
+    if (tipo !== 'conteudo' && tipo !== 'arquivo' && tipo !== 'linhas')
+      erros.push(`regras[${i}]: tipo é "conteudo", "arquivo" ou "linhas"`)
+    if (tipo === 'linhas') {
+      if (!(typeof x.limite === 'number' && Number.isInteger(x.limite) && x.limite > 0))
+        erros.push(`regras[${i}]: limite precisa ser um número inteiro de linhas`)
+    } else if (!ehTexto(x?.padrao)) erros.push(`regras[${i}]: falta o padrao`)
     else {
       try {
         new RegExp(x.padrao)
@@ -162,14 +189,11 @@ export function validaContrato(
     if (!Array.isArray(x?.arquivos) || !x.arquivos.length || !x.arquivos.every(ehTexto))
       erros.push(`regras[${i}]: arquivos precisa ser uma lista de caminhos`)
     if (!ehTexto(x?.mensagem)) erros.push(`regras[${i}]: falta a mensagem de como corrigir`)
-    if (x?.tipo !== undefined && x.tipo !== 'conteudo' && x.tipo !== 'arquivo')
-      erros.push(`regras[${i}]: tipo é "conteudo" ou "arquivo"`)
     if (x?.exemplos === undefined) {
       if (opcoes.exigeExemplos)
         erros.push(`regras[${i}]: faltam os exemplos (casa e naoCasa) que provam que a regra funciona`)
     } else
-      for (const p of problemasNosExemplos(x.tipo === 'arquivo' ? 'arquivo' : 'conteudo', x.exemplos))
-        erros.push(`regras[${i}]: ${p}`)
+      for (const p of problemasNosExemplos(tipo as TipoDeRegra, x.exemplos)) erros.push(`regras[${i}]: ${p}`)
   })
   const nivel = (b.confianca as Record<string, unknown> | undefined)?.nivel
   if (b.confianca !== undefined && ![0, 1, 2, 3].includes(nivel as number))
@@ -228,6 +252,7 @@ export const aspas = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 export function argvDaRegra(r: RegraContrato): string[] {
   if (r.tipo === 'arquivo')
     return ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '--', ...r.arquivos]
+  if (r.tipo === 'linhas') return ['git', 'grep', '--untracked', '-cI', '-e', '', '--', ...r.arquivos]
   return ['git', 'grep', '--untracked', '-nIE', '-e', r.padrao, '--', ...r.arquivos]
 }
 
@@ -243,6 +268,7 @@ export function achadosDaSaida(r: RegraContrato, saida: string): Achado[] {
       .filter((l) => re.test(l))
       .map((arquivo) => ({ regra: r.id, arquivo, linha: 0, trecho: arquivo }))
   }
+  if (r.tipo === 'linhas') return arquivosAcimaDoLimite(r, linhas)
   const out: Achado[] = []
   for (const l of linhas) {
     const m = /^(.+?):(\d+):(.*)$/.exec(l)
@@ -257,7 +283,24 @@ export function achadosDaSaida(r: RegraContrato, saida: string): Achado[] {
   return out
 }
 
-export function problemasNosExemplos(tipo: 'conteudo' | 'arquivo', bruto: unknown): string[] {
+function arquivosAcimaDoLimite(r: RegraDeLinhas, linhas: string[]): Achado[] {
+  const out: Achado[] = []
+  for (const l of linhas) {
+    const m = /^(.+):(\d+)$/.exec(l)
+    const total = Number(m?.[2])
+    if (m && total > r.limite)
+      out.push({
+        regra: r.id,
+        arquivo: m[1] as string,
+        linha: 0,
+        trecho: `${total} linhas (limite ${r.limite})`,
+        ocorrencias: total,
+      })
+  }
+  return out
+}
+
+export function problemasNosExemplos(tipo: TipoDeRegra, bruto: unknown): string[] {
   if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto))
     return ['exemplos precisa ser um objeto com casa e naoCasa']
   const b = bruto as Record<string, unknown>
@@ -271,6 +314,11 @@ export function problemasNosExemplos(tipo: 'conteudo' | 'arquivo', bruto: unknow
     }
     for (const [i, ex] of lista.entries()) {
       const onde = `exemplos.${lado}[${i}]`
+      if (tipo === 'linhas') {
+        if (!(typeof ex === 'number' && Number.isInteger(ex) && ex > 0 && ex <= MAXIMO_DE_LINHAS_NA_PROVA))
+          erros.push(`${onde} precisa ser um número de linhas, de 1 a ${MAXIMO_DE_LINHAS_NA_PROVA}`)
+        continue
+      }
       if (!ehTexto(ex) || ex.includes('\n')) {
         erros.push(`${onde} precisa ser um texto de uma linha`)
         continue
@@ -295,18 +343,31 @@ export const MARCA_DE_ERRO_DA_PROVA = '@@broto-prova-erro'
 
 interface ArquivoDaProva {
   caminho: string
-  conteudo: string
+  conteudo: string | { linhas: number }
   exemplo: string
   casa: boolean
 }
 
+const caminhoDaProva = (casa: boolean, i: number) => `${casa ? 'casa' : 'nao-casa'}/${i}`
+
 export function arquivosDaProva(r: RegraContrato): ArquivoDaProva[] {
+  if (r.tipo === 'linhas') {
+    const ex = r.exemplos ?? { casa: [], naoCasa: [] }
+    const lado = (lista: number[], casa: boolean): ArquivoDaProva[] =>
+      lista.map((n, i) => ({
+        caminho: caminhoDaProva(casa, i),
+        conteudo: { linhas: n },
+        exemplo: `${n} linhas`,
+        casa,
+      }))
+    return [...lado(ex.casa, true), ...lado(ex.naoCasa, false)]
+  }
   const ex = r.exemplos ?? { casa: [], naoCasa: [] }
   const lado = (lista: string[], casa: boolean): ArquivoDaProva[] =>
     lista.map((exemplo, i) =>
       r.tipo === 'arquivo'
         ? { caminho: exemplo, conteudo: '', exemplo, casa }
-        : { caminho: `${casa ? 'casa' : 'nao-casa'}/${i}`, conteudo: `${exemplo}\n`, exemplo, casa },
+        : { caminho: caminhoDaProva(casa, i), conteudo: `${exemplo}\n`, exemplo, casa },
     )
   return [...lado(ex.casa, true), ...lado(ex.naoCasa, false)]
 }
@@ -316,17 +377,18 @@ const base64 = (s: string) =>
 
 function comandoDoMotorNaProva(r: RegraContrato, arquivos: ArquivoDaProva[]): string {
   if (r.tipo === 'arquivo') return comandoDaRegra(r)
-  return ['git', 'grep', '--no-index', '-nIE', '-e', r.padrao, '--', ...arquivos.map((a) => a.caminho)]
-    .map(aspas)
-    .join(' ')
+  const busca = r.tipo === 'linhas' ? ['-cI', '-e', ''] : ['-nIE', '-e', r.padrao]
+  return ['git', 'grep', '--no-index', ...busca, '--', ...arquivos.map((a) => a.caminho)].map(aspas).join(' ')
 }
+
+const escreveNaProva = (a: ArquivoDaProva) =>
+  typeof a.conteudo === 'string'
+    ? `printf %s ${aspas(base64(a.conteudo))} | base64 -d > ${aspas(a.caminho)}`
+    : `awk 'BEGIN { for (i = 0; i < ${a.conteudo.linhas}; i++) print "x" }' > ${aspas(a.caminho)}`
 
 export function comandoDaProva(r: RegraContrato): string {
   const arquivos = arquivosDaProva(r)
-  const escreve = arquivos.map(
-    (a) =>
-      `mkdir -p "$(dirname ${aspas(a.caminho)})" && printf %s ${aspas(base64(a.conteudo))} | base64 -d > ${aspas(a.caminho)}`,
-  )
+  const escreve = arquivos.map((a) => `mkdir -p "$(dirname ${aspas(a.caminho)})" && ${escreveNaProva(a)}`)
   return [
     '(',
     'd="$(mktemp -d)" && e="$(mktemp)" && trap \'rm -rf "$d" "$e"\' EXIT && cd "$d" &&',
@@ -365,7 +427,7 @@ export function contaAchados(regras: RegraContrato[], achados: Achado[]): Catrac
   for (const r of regras) c[r.id] = {}
   for (const a of achados) {
     const porArquivo = c[a.regra] ?? {}
-    porArquivo[a.arquivo] = (porArquivo[a.arquivo] ?? 0) + 1
+    porArquivo[a.arquivo] = (porArquivo[a.arquivo] ?? 0) + (a.ocorrencias ?? 1)
     c[a.regra] = porArquivo
   }
   return c

@@ -609,5 +609,30 @@
     "apps/web/src/ui/BotaoDitar.tsx": 1,
     "apps/web/src/ui/Escolha.tsx": 2,
     "apps/web/src/ui/Menu.tsx": 1
+  },
+  "arquivo-grande": {
+    "apps/desktop/src/main.ts": 1129,
+    "apps/server/src/app.ts": 8773,
+    "apps/web/src/api.ts": 1077,
+    "apps/web/src/demo/servidor.ts": 6032,
+    "apps/web/src/telas/Ajustes.tsx": 973,
+    "apps/web/src/telas/Caixa.tsx": 1001,
+    "apps/web/src/telas/Computador.tsx": 845,
+    "apps/web/src/telas/Conta.tsx": 1389,
+    "apps/web/src/telas/Conversa.tsx": 887,
+    "apps/web/src/telas/Reunioes.tsx": 1138,
+    "apps/web/src/telas/Trabalho.tsx": 1157,
+    "apps/web/src/telas/apps/Hub.tsx": 829,
+    "apps/web/src/telas/equipe/Lista.tsx": 901,
+    "apps/web/src/ui/Chat.tsx": 1306,
+    "apps/web/src/ui/pecas.tsx": 889,
+    "packages/db/src/index.ts": 4858,
+    "packages/db/src/migracoes.ts": 1029,
+    "packages/mascote/src/motor/reacoes.ts": 997,
+    "packages/motor/src/ferramentas.ts": 4006,
+    "packages/motor/src/ferramentasGestao.ts": 1014,
+    "packages/motor/src/gestao.ts": 974,
+    "packages/motor/src/motor.ts": 3615,
+    "packages/tipos/src/index.ts": 2433
   }
 }

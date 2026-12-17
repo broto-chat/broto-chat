@@ -231,6 +231,21 @@
         "casa": ["requestAnimationFrame(() => foca())", "window.requestIdleCallback(carrega)"],
         "naoCasa": ["cancelAnimationFrame(quadro)", "el.addEventListener('transitionend', fecha)"]
       }
+    },
+    {
+      "id": "arquivo-grande",
+      "tipo": "linhas",
+      "limite": 800,
+      "arquivos": [
+        "apps/*.ts",
+        "apps/*.tsx",
+        "packages/*.ts",
+        "packages/*.tsx",
+        ":!*.test.ts",
+        ":!*.test.tsx"
+      ],
+      "mensagem": "Arquivo com mais de 800 linhas vira colisão entre agentes e contexto desperdiçado. Não faça ele crescer: o trabalho novo vai para um arquivo próprio, do domínio dele. Arquivo grande antigo só diminui; arquivo novo nasce abaixo do limite.",
+      "exemplos": { "casa": [801, 1500], "naoCasa": [800, 12] }
     }
   ],
   "mapa": "docs/mapa-de-funcoes.json",
