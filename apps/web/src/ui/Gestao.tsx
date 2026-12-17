@@ -10,6 +10,7 @@ import {
 } from '@broto/tipos'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { ouveAvisos, useEstado } from '../store'
 import { Broto } from './Broto'
 import { Botao, Etiqueta, quando } from './base'
@@ -22,7 +23,7 @@ function usaProposta(id: string) {
   const ws = useEstado((e) => e.ws) as string
   const aberta = useEstado((e) => e.painel?.propostas?.find((p) => p.id === id))
   const [outra, setOutra] = useState<Proposta | undefined>(decididas.get(id))
-  useEffect(() => {
+  useCarrega(() => {
     if (aberta || outra) return
     api
       .propostas(ws)

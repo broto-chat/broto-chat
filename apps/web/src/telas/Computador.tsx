@@ -1,6 +1,7 @@
 import type { AlcanceApp, EstadoComputador, PonteApp } from '@broto/tipos'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api } from '../api'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { useEstado, usePode } from '../store'
 import { avisa } from '../ui/Avisos'
 import { Broto } from '../ui/Broto'
@@ -30,7 +31,7 @@ export function ComputadorSecao() {
       .then(setE)
       .catch((x) => setErro((x as Error).message))
   }, [pc])
-  useEffect(() => {
+  useSincroniza(() => {
     if (!pc) return
     recarrega()
     const tira = pc.ouve(recarrega)
@@ -340,7 +341,6 @@ function TelasDoNotch({ notch, pc }: { notch: NonNullable<EstadoComputador['notc
     const atual = new Set(escolhidas ?? [])
     if (v) atual.add(id)
     else atual.delete(id)
-    // nenhuma marcada não desliga o notch: para isso há o ajuste de cima
     if (!atual.size) return
     pc.muda({ notchTelas: atual.size === telas.length ? null : [...atual] })
   }
@@ -763,7 +763,7 @@ function OApp({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
   const wsId = painel?.workspace.id
   const desfeita = e.atualizacao.desfeita
   // a volta é contada ao servidor uma vez; só marca como avisada se o servidor aceitou
-  useEffect(() => {
+  useSincroniza(() => {
     if (!wsId || !deveAvisar(desfeita)) return
     api
       .relataErro(wsId, relatoDaVolta(desfeita, e.plataforma))

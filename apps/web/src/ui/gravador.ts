@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useAoDesmontar } from '../ganchos/ciclo'
 import { marcaMicrofone } from './microfoneEmUso'
 
 /** Até 10 minutos por mensagem de voz (ADR 0077); passou, a gravação para sozinha. */
@@ -40,14 +41,11 @@ export function useGravador() {
     setDecorrido(0)
   }
   // ao sair da tela, solta o microfone (só os refs: nada de estado depois de desmontar)
-  useEffect(
-    () => () => {
-      if (relogioRef.current) clearInterval(relogioRef.current)
-      for (const t of rec.current?.stream.getTracks() ?? []) t.stop()
-      rec.current?.solta()
-    },
-    [],
-  )
+  useAoDesmontar(() => {
+    if (relogioRef.current) clearInterval(relogioRef.current)
+    for (const t of rec.current?.stream.getTracks() ?? []) t.stop()
+    rec.current?.solta()
+  })
 
   /** começa a gravar; passou do limite, a gravação para sozinha e `para` devolve o que gravou */
   const comeca = async (limiteMs = LIMITE_VOZ_MS) => {

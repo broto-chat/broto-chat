@@ -2,6 +2,7 @@ import { type Agente, PROVEDORES } from '@broto/tipos'
 import { corAgente } from '@broto/tokens'
 import { useEffect, useMemo, useState } from 'react'
 import { api, type MapaEquipe, type Membro, type UsoEquipe } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { ouveAvisos, useEstado } from '../../store'
 import { avisa, avisaErro } from '../../ui/Avisos'
@@ -674,15 +675,13 @@ export function EscolheCor({ cor, muda }: { cor: string; muda: (c: string) => vo
   )
 }
 
-// ---- pessoas
-
 function ListaPessoas() {
   const painel = useEstado((e) => e.painel)
   const ws = useEstado((e) => e.ws) as string
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
   const [uso, setUso] = useState<UsoEquipe | null>(null)
   const [editando, setEditando] = useState<Membro | null>(null)
-  useEffect(() => {
+  useCarrega(() => {
     api
       .usoEquipe(ws)
       .then(setUso)

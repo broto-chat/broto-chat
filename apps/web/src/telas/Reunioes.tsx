@@ -9,10 +9,15 @@ import {
   type SituacaoAgenda,
   type TrechoReuniao,
 } from '@broto/tipos'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { api } from '../api'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
+import { useAlturaDoTexto, useRolaAte } from '../ganchos/dom'
+import { useSincroniza, useSincronizaAntesDePintar } from '../ganchos/sincroniza'
+import { useAte, useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { avisa } from '../ui/Avisos'
 import { Botao, BotaoIcone, Etiqueta, hora, Segmentado, Vazio } from '../ui/base'
 import { Esqueleto, Falha } from '../ui/Estados'
@@ -176,9 +181,10 @@ function BarraPergunta({
   const [texto, setTexto] = useState('')
   const fim = useRef<HTMLDivElement>(null)
   const total = conversa.length
-  useEffect(() => {
-    if (total || esperando) fim.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [total, esperando])
+  useRolaAte(() => (total || esperando ? fim.current : null), [total, esperando], {
+    block: 'nearest',
+    behavior: 'smooth',
+  })
   const pergunta = async (q: string) => {
     const p = q.trim()
     if (!p || esperando) return
@@ -281,20 +287,18 @@ function ListaReunioes() {
   const [falhou, setFalhou] = useState(false)
   const { abrindo, grava } = useGravar(ws)
 
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .reunioes(ws)
         .then((l) => {
           setLista(l)
           setFalhou(false)
         })
-        .catch(() => setFalhou(true))
-    void carrega()
-    return ouveAvisos((a) => {
-      if (a.tipo === 'reuniao') void carrega()
-    })
-  }, [ws])
+        .catch(() => setFalhou(true)),
+    [ws],
+    { aviso: (a) => a.tipo === 'reuniao' },
+  )
 
   const grupos: [string, Reuniao[]][] = []
   for (const r of lista ?? []) {
@@ -403,20 +407,20 @@ function Agenda({
 }) {
   const [a, setA] = useState<SituacaoAgenda | null>(null)
   const [ligando, setLigando] = useState(false)
-  useEffect(() => {
-    const carrega = () =>
+  useCarrega(
+    () =>
       api
         .agenda(ws)
         .then(setA)
-        .catch(() => {})
-    void carrega()
-    // a volta do Google chega com o resultado no endereço
+        .catch(() => {}),
+    [ws],
+    { aCada: 60_000 },
+  )
+  useSincroniza(() => {
     const q = new URLSearchParams(location.search)
     if (q.get('agenda') === 'ligada') avisa('Google Agenda ligado. O broto avisa na hora de cada reunião.')
     if (q.get('agenda') === 'erro') avisa(q.get('motivo') ?? 'A agenda não ligou.', { erro: true })
     if (q.has('agenda')) history.replaceState(null, '', location.pathname)
-    const t = setInterval(carrega, 60_000)
-    return () => clearInterval(t)
   }, [ws])
   if (!a?.disponivel) return null
   if (!a.conectada)
@@ -628,12 +632,15 @@ function PainelTranscricao({
 }) {
   const lista = useRef<HTMLDivElement>(null)
   const total = trechos.length
-  useLayoutEffect(() => {
-    if (!foco) return
-    lista.current?.querySelector(`[data-trecho="${CSS.escape(foco)}"]`)?.scrollIntoView({ block: 'center' })
-  }, [foco])
+  useRolaAte(
+    () => (foco ? lista.current?.querySelector(`[data-trecho="${CSS.escape(foco)}"]`) : null),
+    [foco],
+    {
+      block: 'center',
+    },
+  )
   // ao vivo, acompanha a última fala, a não ser que a pessoa tenha subido para reler
-  useLayoutEffect(() => {
+  useSincronizaAntesDePintar(() => {
     const el = lista.current
     if (!el || !total) return
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight
@@ -685,24 +692,19 @@ function Notas({ ws, r, gravando }: { ws: string; r: Reuniao; gravando: boolean 
   const [texto, setTexto] = useState(r.notas)
   const salvo = useRef(r.notas)
   const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    if (texto === salvo.current) return
-    const t = setTimeout(() => {
+  useDepois(
+    () => {
+      if (texto === salvo.current) return
       salvo.current = texto
       api
         .mudaReuniao(ws, r.id, { notas: texto })
         .catch(() => avisa('As notas não salvaram. Tente de novo.', { erro: true }))
-    }, 800)
-    return () => clearTimeout(t)
-  }, [texto, ws, r.id])
+    },
+    800,
+    [texto, ws, r.id],
+  )
   // cresce com o texto, como uma folha
-  const linhas = texto.split('\n').length
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || !linhas) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
-  }, [linhas])
+  useAlturaDoTexto(ref, texto.split('\n').length)
   return (
     <textarea
       ref={ref}
@@ -819,51 +821,51 @@ function PaginaReuniao({ id }: { id: string }) {
   /** a fala que a pessoa quis ver a partir de uma linha das notas */
   const [foco, setFoco] = useState<string | null>(null)
 
-  useEffect(() => {
-    api
-      .reuniao(ws, id)
-      .then((d) => {
-        setR(d.reuniao)
-        setTitulo(d.reuniao.titulo)
-        setTrechos(d.trechos)
-        setAcoes(d.acoes ?? [])
-        setResumos(d.resumos ?? [])
-      })
-      .catch(() => setFalhou(true))
-    return ouveAvisos((a) => {
-      if (a.tipo === 'reuniao' && a.reuniao.id === id) {
-        if (a.removida) return vai(`/w/${ws}/reunioes`)
-        setR(a.reuniao)
-        // notas novas: os próximos passos e as versões vêm junto
-        if (a.reuniao.estado === 'pronta')
-          api.reuniao(ws, id).then(
-            (d) => {
-              setAcoes(d.acoes ?? [])
-              setResumos(d.resumos ?? [])
-            },
-            () => {},
-          )
-        setTitulo((t) =>
-          document.activeElement?.classList.contains('reuniao-titulo') ? t : a.reuniao.titulo,
+  useCarrega(
+    () =>
+      api
+        .reuniao(ws, id)
+        .then((d) => {
+          setR(d.reuniao)
+          setTitulo(d.reuniao.titulo)
+          setTrechos(d.trechos)
+          setAcoes(d.acoes ?? [])
+          setResumos(d.resumos ?? [])
+        })
+        .catch(() => setFalhou(true)),
+    [ws, id],
+  )
+  useAvisos((a) => {
+    if (a.tipo === 'reuniao' && a.reuniao.id === id) {
+      if (a.removida) return vai(`/w/${ws}/reunioes`)
+      setR(a.reuniao)
+      // notas novas: os próximos passos e as versões vêm junto
+      if (a.reuniao.estado === 'pronta')
+        api.reuniao(ws, id).then(
+          (d) => {
+            setAcoes(d.acoes ?? [])
+            setResumos(d.resumos ?? [])
+          },
+          () => {},
         )
-      }
-      if (a.tipo === 'reuniao-transcricao' && a.reuniaoId === id) {
-        setRefazendo(false)
-        if (a.trechos) {
-          setTrechos(a.trechos)
-          avisa('Transcrição refeita. Para as notas usarem a nova, refaça as notas.')
-        } else avisa(a.motivo ?? 'A transcrição antiga ficou.', { erro: true })
-      }
-      if (a.tipo === 'reuniao-trecho' && a.reuniaoId === id)
-        setTrechos((ts) =>
-          a.removido
-            ? ts.filter((t) => t.id !== a.trecho.id)
-            : ts.some((t) => t.id === a.trecho.id)
-              ? ts
-              : [...ts, a.trecho].sort((x, y) => x.inicioMs - y.inicioMs),
-        )
-    })
-  }, [ws, id])
+      setTitulo((t) => (document.activeElement?.classList.contains('reuniao-titulo') ? t : a.reuniao.titulo))
+    }
+    if (a.tipo === 'reuniao-transcricao' && a.reuniaoId === id) {
+      setRefazendo(false)
+      if (a.trechos) {
+        setTrechos(a.trechos)
+        avisa('Transcrição refeita. Para as notas usarem a nova, refaça as notas.')
+      } else avisa(a.motivo ?? 'A transcrição antiga ficou.', { erro: true })
+    }
+    if (a.tipo === 'reuniao-trecho' && a.reuniaoId === id)
+      setTrechos((ts) =>
+        a.removido
+          ? ts.filter((t) => t.id !== a.trecho.id)
+          : ts.some((t) => t.id === a.trecho.id)
+            ? ts
+            : [...ts, a.trecho].sort((x, y) => x.inicioMs - y.inicioMs),
+      )
+  })
 
   if (falhou)
     return (
@@ -1255,19 +1257,11 @@ export function AvisoReuniaoComecando() {
   const gravacao = useGravacaoReuniao()
   const [evento, setEvento] = useState<EventoAgenda | null>(null)
   const { abrindo, grava } = useGravar(ws ?? '')
-  useEffect(
-    () =>
-      ouveAvisos((a) => {
-        if (a.tipo === 'reuniao-comecando') setEvento(a.evento)
-      }),
-    [],
-  )
+  useAvisos((a) => {
+    if (a.tipo === 'reuniao-comecando') setEvento(a.evento)
+  })
   // passou o começo em mais de 10 minutos: a faixa sai sozinha
-  useEffect(() => {
-    if (!evento) return
-    const t = setTimeout(() => setEvento(null), Math.max(0, evento.inicio + 10 * 60_000 - Date.now()))
-    return () => clearTimeout(t)
-  }, [evento])
+  useAte(() => setEvento(null), evento ? evento.inicio + 10 * 60_000 : null)
   if (!evento || !ws || gravacao) return null
   const fecha = () => setEvento(null)
   return (

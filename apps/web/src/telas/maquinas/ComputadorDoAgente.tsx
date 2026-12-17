@@ -1,6 +1,7 @@
 import type { Agente } from '@broto/tipos'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
+import { useSincroniza } from '../../ganchos/sincroniza'
 import { useEstado } from '../../store'
 import { Broto } from '../../ui/Broto'
 import { Botao } from '../../ui/base'
@@ -244,7 +245,7 @@ export function MiniaturaTela({ agente, abre }: { agente: Agente; abre: () => vo
     return () => o.disconnect()
   }, [])
 
-  useEffect(() => {
+  useSincroniza(() => {
     if (!ligada || !maquinaId || !visivel) return
     let vivo = true
     let ocupado = false

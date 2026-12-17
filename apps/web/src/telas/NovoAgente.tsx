@@ -11,8 +11,9 @@ import {
   sugereNomes,
 } from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { api, type Provedores } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
 import { useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
@@ -123,8 +124,7 @@ export function NovoAgente({ modeloInicial }: { modeloInicial?: string | undefin
   const [ocupado, setOcupado] = useState(false)
 
   const padrao = painel?.workspace.ajustes.cerebroPadrao
-  // biome-ignore lint/correctness/useExhaustiveDependencies: escolhe o cérebro uma vez, ao abrir
-  useEffect(() => {
+  useCarrega(() => {
     api.provedores(ws).then((p) => {
       setProv(p)
       const temAnthropic = p.segredos.some(

@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToString } from 'react-dom/server'
-import { comecaDepois, comecaIntervalo, useDepois, useIntervalo } from './tempo'
+import { comecaAte, comecaDepois, comecaIntervalo, useAte, useDepois, useIntervalo } from './tempo'
 
 let disparos = 0
 function Tela() {
   useIntervalo(() => disparos++, 5, true)
   useDepois(() => disparos++, 5, ['a'])
+  useAte(() => disparos++, 0)
   return <p>ok</p>
 }
 
@@ -54,7 +55,25 @@ describe('comecaDepois', () => {
   })
 })
 
-describe('useIntervalo e useDepois', () => {
+describe('comecaAte', () => {
+  test('dispara na hora marcada, contada de agora', async () => {
+    let vezes = 0
+    comecaAte(() => vezes++, 1000, 990)
+    await espera(30)
+    expect(vezes).toBe(1)
+  })
+
+  test('hora que já passou dispara logo, e a limpeza cancela', async () => {
+    let vezes = 0
+    comecaAte(() => vezes++, 1, 5000)
+    comecaAte(() => vezes++, 5000, 0)()
+    comecaAte(() => vezes++, null)()
+    await espera(20)
+    expect(vezes).toBe(1)
+  })
+})
+
+describe('useIntervalo, useDepois e useAte', () => {
   test('não disparam durante o render', async () => {
     expect(renderToString(<Tela />)).toContain('ok')
     await espera(20)

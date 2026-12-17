@@ -1,6 +1,7 @@
 import { DELEGACAO_ABERTA, type Delegacao, type EstadoDelegacao } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { ouveAvisos, useEstado } from '../store'
 import { Broto } from './Broto'
 import { type Papel, quando } from './base'
@@ -40,7 +41,7 @@ function liga(ws: string) {
 export function useDelegacao(id: string) {
   const ws = useEstado((e) => e.ws) as string
   const [, re] = useState(0)
-  useEffect(() => {
+  useSincroniza(() => {
     liga(ws)
     const f = () => re((n) => n + 1)
     ouvintes.add(f)

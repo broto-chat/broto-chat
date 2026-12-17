@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type ResumoDeVolta as Resumo } from '../api'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { vai } from '../rota'
 import { useEstado } from '../store'
 import { destinoDe, dispositivo, ResumoDeVoltaVista } from './ResumoDeVoltaVista'
@@ -16,7 +17,7 @@ export function ResumoDeVolta() {
   const caixa = useEstado((e) => e.caixa)
   const [resumo, setResumo] = useState<Resumo | null>(null)
 
-  useEffect(() => {
+  useSincroniza(() => {
     let id: string
     try {
       id = dispositivo()

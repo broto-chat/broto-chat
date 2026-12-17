@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { api } from '../api'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { useEstado } from '../store'
 
 const DEMO = import.meta.env.VITE_ROTA === 'memoria'
@@ -26,7 +27,7 @@ export function TelaAoVivo({
   const cair = useRef(aoCair)
   cair.current = aoCair
 
-  useEffect(() => {
+  useSincroniza(() => {
     if (DEMO) {
       setEstado('ao-vivo')
       return

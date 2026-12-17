@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useAoMontar } from '../ganchos/ciclo'
 
 /**
  * Tira do navegador o que ele desenha sozinho e desenha do nosso jeito, para o app inteiro:
@@ -7,7 +7,7 @@ import { useEffect } from 'react'
  *   embaixo do campo, que some quando a pessoa corrige.
  */
 export function Dicas() {
-  useEffect(() => {
+  useAoMontar(() => {
     const dica = document.createElement('div')
     dica.className = 'dica-flutuante'
     dica.setAttribute('role', 'tooltip')
@@ -124,6 +124,6 @@ export function Dicas() {
       document.removeEventListener('input', corrige, true)
       dica.remove()
     }
-  }, [])
+  })
   return null
 }

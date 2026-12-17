@@ -1,6 +1,7 @@
 import type { ContaIa } from '@broto/tipos'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { api } from '../api'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { Botao, Campo, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { Logo } from '../ui/Logo'
@@ -83,7 +84,7 @@ export function AdicionaConta({
   const [erro, setErro] = useState('')
   // a entrada aberta e não usada é cancelada ao fechar a janela
   const aberta = useRef<string | null>(null)
-  useEffect(
+  useSincroniza(
     () => () => {
       if (aberta.current) void api.cancelaEntradaClaude(ws, aberta.current).catch(() => {})
     },

@@ -13,6 +13,7 @@ import {
 } from '@broto/tipos'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { useEstado } from '../../store'
 import { avisa } from '../../ui/Avisos'
 import { Botao, Campo, Etiqueta, Segmentado } from '../../ui/base'
@@ -66,7 +67,7 @@ export function VozSecao() {
         .then(setContas)
         .catch(() => setContas([]))
   }, [ws, pode])
-  useEffect(carrega, [carrega])
+  useCarrega(carrega, [carrega])
 
   // enquanto um modelo baixa, a barra anda
   const baixando = situacao?.locais.some((l) => l.situacao.estado === 'baixando')

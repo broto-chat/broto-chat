@@ -1,5 +1,6 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useState } from 'react'
 import { api, type Nuvens } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { Botao } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
@@ -27,12 +28,12 @@ export function NovaNaNuvem({ ws, pronto }: { ws: string; pronto: () => void }) 
         .catch((e) => setErro((e as Error).message)),
     [ws],
   )
-  useEffect(() => {
+  useCarrega(() => {
     carrega()
   }, [carrega])
   // com a chave no cofre, o preço de cada tamanho vem do provedor
   const comChave = nuvens?.provedores.find((x) => x.id === prov)?.temChave ?? false
-  useEffect(() => {
+  useCarrega(() => {
     setPrecos({})
     if (prov && comChave)
       api

@@ -1,5 +1,8 @@
 import { SEGURAR_MIN_MS } from '@broto/tipos'
-import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useId, useRef, useState } from 'react'
+import { useAoDesmontar } from '../ganchos/ciclo'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { hora } from './base'
 import { Icone } from './Icone'
 
@@ -83,11 +86,11 @@ export function BotaoAprovar({
     quadro.current = 0
     setSegurando(false)
   }, [])
-  useEffect(() => para, [para])
-  useEffect(() => {
+  useAoDesmontar(para)
+  useSincroniza(() => {
     if (ocupado || disabled) para()
-  }, [ocupado, disabled, para])
-  useEffect(() => setErrou(estado === 'erro'), [estado])
+  }, [ocupado, disabled])
+  useQuandoMuda([estado], () => setErrou(estado === 'erro'))
 
   const comeca = (como: 'segurar' | 'segurar_teclado') => {
     if (quadro.current || disabled || ocupado) return

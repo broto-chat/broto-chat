@@ -1,5 +1,6 @@
 import { type JeitoPonteiro, temperamento } from '@broto/mascote/comportamento'
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
+import { type ReactNode, type RefObject, useRef } from 'react'
+import { useSincroniza } from '../ganchos/sincroniza'
 import { reage } from './Broto'
 
 export const PAUSA_MS = 600
@@ -102,7 +103,7 @@ export function usePonteiroNoCard(
   opcoes: { expressao?: string | undefined; ocupado?: boolean; rapido?: boolean } = {},
 ) {
   const { expressao, ocupado = false, rapido = true } = opcoes
-  useEffect(() => {
+  useSincroniza(() => {
     const card = ref.current
     if (!card || !agenteId) return
     if (typeof matchMedia !== 'function' || !matchMedia('(hover: hover)').matches) return

@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useAvisos } from '../ganchos/avisos'
+import { useSincroniza } from '../ganchos/sincroniza'
+import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
-import { ouveAvisos, useEstado } from '../store'
+import { useEstado } from '../store'
 import { avisa } from './Avisos'
 import { comecaReuniao, type GravacaoReuniao, terminaReuniao, useGravacaoReuniao } from './gravaReuniao'
 import { microfoneAberto, useMicrofoneAberto } from './microfoneEmUso'
@@ -35,37 +38,30 @@ export function useReuniaoNoApp() {
   const g = useGravacaoReuniao()
   const mic = useMicrofoneAberto()
   const [escrevendo, setEscrevendo] = useState<{ id: string; titulo: string; decorrido: number } | null>(null)
-  const antes = useRef<GravacaoReuniao | null>(null)
+  const antes = useRef<GravacaoReuniao | null>(g)
+  antes.current = g
 
-  // a gravação acabou: as notas estão sendo escritas
-  useEffect(() => {
-    const a = antes.current
-    if (a && !g) setEscrevendo({ id: a.reuniaoId, titulo: a.titulo, decorrido: a.decorrido })
-    antes.current = g
-  }, [g])
+  const [anterior, setAnterior] = useState(g)
+  if (anterior !== g) {
+    setAnterior(g)
+    if (anterior && !g)
+      setEscrevendo({ id: anterior.reuniaoId, titulo: anterior.titulo, decorrido: anterior.decorrido })
+  }
 
-  // as notas ficaram prontas (ou falharam): o notch avisa e volta ao normal
-  useEffect(() => {
-    if (!escrevendo) return
-    const para = ouveAvisos((a) => {
-      if (a.tipo !== 'reuniao' || a.reuniao.id !== escrevendo.id) return
-      if (a.reuniao.estado !== 'pronta' && a.reuniao.estado !== 'falhou') return
-      ponte()?.estado({
-        reuniao: null,
-        microfone: microfoneAberto(),
-        ...(a.reuniao.estado === 'pronta' ? { pronta: a.reuniao.titulo } : {}),
-      })
-      setEscrevendo(null)
+  useAvisos((a) => {
+    if (!escrevendo || a.tipo !== 'reuniao' || a.reuniao.id !== escrevendo.id) return
+    if (a.reuniao.estado !== 'pronta' && a.reuniao.estado !== 'falhou') return
+    ponte()?.estado({
+      reuniao: null,
+      microfone: microfoneAberto(),
+      ...(a.reuniao.estado === 'pronta' ? { pronta: a.reuniao.titulo } : {}),
     })
-    const t = setTimeout(() => setEscrevendo(null), 3 * 60_000)
-    return () => {
-      para()
-      clearTimeout(t)
-    }
-  }, [escrevendo])
+    setEscrevendo(null)
+  }, escrevendo !== null)
+  useDepois(() => setEscrevendo(null), escrevendo ? 3 * 60_000 : null, [escrevendo])
 
   // o estado de agora, a cada mudança (as barrinhas mudam umas 8 vezes por segundo)
-  useEffect(() => {
+  useSincroniza(() => {
     const p = ponte()
     if (!p) return
     const reuniao = g
@@ -91,7 +87,7 @@ export function useReuniaoNoApp() {
   }, [g, escrevendo, mic])
 
   // o que o notch pede
-  useEffect(() => {
+  useSincroniza(() => {
     if (!ponte() || !ws) return
     window.__brotoReuniao = {
       gravar: async (o) => {

@@ -1,6 +1,9 @@
 import type { EstadoAtualizacao, EstadoComputador } from '@broto/tipos'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api, ErroApi } from '../../api'
+import { useAoMontar } from '../../ganchos/ciclo'
+import { useSincroniza } from '../../ganchos/sincroniza'
+import { useIntervalo } from '../../ganchos/tempo'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { Botao, Interruptor, quando } from '../../ui/base'
@@ -59,16 +62,15 @@ function esperaVersaoNova(atual: string) {
 
 export function useAtualizacaoServidor() {
   const [, muda] = useState(0)
-  useEffect(() => {
+  useAoMontar(() => {
     const f = () => muda((n) => n + 1)
     ouvintes.add(f)
     if (!carregou) void carrega()
-    const t = setInterval(carrega, 30 * 60_000)
     return () => {
       ouvintes.delete(f)
-      clearInterval(t)
     }
-  }, [])
+  })
+  useIntervalo(carrega, 30 * 60_000)
   return {
     estado: cache,
     carregou,
@@ -87,7 +89,7 @@ function useAtualizacaoDoApp() {
       .then(setE)
       .catch(() => {})
   }, [pc])
-  useEffect(() => {
+  useSincroniza(() => {
     if (!pc) return
     recarrega()
     return pc.ouve(recarrega)

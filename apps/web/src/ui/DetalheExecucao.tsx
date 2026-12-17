@@ -1,6 +1,7 @@
 import type { Delegacao, Efeito, EventoEntrada, Execucao, Passo } from '@broto/tipos'
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { api } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { useEstado } from '../store'
 import { Etiqueta, hora, quando } from './base'
 import { Icone } from './Icone'
@@ -40,7 +41,7 @@ export function DetalheExecucao({ id, fecha }: { id: string; fecha: () => void }
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const [d, setD] = useState<DetalheDaExecucao | null>(null)
   const [erro, setErro] = useState('')
-  useEffect(() => {
+  useCarrega(() => {
     api
       .detalheExecucao(ws, id)
       .then(setD)

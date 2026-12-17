@@ -11,8 +11,9 @@ import {
   type TipoDoItem,
 } from '@broto/tipos'
 import { descreve } from '@broto/tipos/cron'
-import { type DragEvent, useEffect, useMemo, useState } from 'react'
+import { type DragEvent, useMemo, useState } from 'react'
 import { api, type PreviaTime } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
 import { recarrega, useEstado } from '../store'
 import { Botao, Etiqueta, type Papel, quando } from '../ui/base'
@@ -77,7 +78,7 @@ export function TimeSecao() {
     [],
   )
 
-  useEffect(() => {
+  useCarrega(() => {
     if (!ws) return
     api
       .timesImportados(ws)

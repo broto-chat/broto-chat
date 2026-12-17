@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from './api'
 import { Casca } from './Casca'
+import { useCarrega } from './ganchos/carga'
+import { useSincroniza } from './ganchos/sincroniza'
 import { casa, useCaminho, vai } from './rota'
 import { abreWorkspace, fechaWorkspace, muda, useEstado } from './store'
 import { type ConviteAberto, Entrar } from './telas/Entrar'
@@ -27,7 +29,7 @@ function Conteudo() {
   // /convite/:token: mostra de que time é e leva para o cadastro (ou aceita, se já entrou)
   const token = casa('/convite/:token', caminho)?.token ?? null
   const [convite, setConvite] = useState<ConviteAberto | null | 'invalido'>(null)
-  useEffect(() => {
+  useCarrega(() => {
     if (!token) return
     api
       .convite(token)
@@ -35,16 +37,18 @@ function Conteudo() {
       .catch(() => setConvite('invalido'))
   }, [token])
 
-  useEffect(() => {
-    api
-      .conta()
-      .then((c) => muda(() => ({ conta: c })))
-      .catch(() => setErro('Não consegui falar com o servidor. Ele está rodando?'))
-  }, [])
+  useCarrega(
+    () =>
+      api
+        .conta()
+        .then((c) => muda(() => ({ conta: c })))
+        .catch(() => setErro('Não consegui falar com o servidor. Ele está rodando?')),
+    [],
+  )
 
   const ws = casa('/w/:ws', caminho.split('/').slice(0, 3).join('/'))?.ws ?? null
 
-  useEffect(() => {
+  useSincroniza(() => {
     if (!conta?.pessoa) return
     // logado e com um convite aberto: aceita e abre o time novo
     if (token) {

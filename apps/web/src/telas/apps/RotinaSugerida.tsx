@@ -1,6 +1,7 @@
 import type { Conexao } from '@broto/tipos'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../../api'
+import { useCarrega } from '../../ganchos/carga'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
 import { Botao } from '../../ui/base'
@@ -43,7 +44,7 @@ export function RotinaSugerida({ conexao }: { conexao: Conexao }) {
   const quem = agenteId || candidatos[0]?.id || ''
 
   // uma rotina com o mesmo nome já existe: nada a sugerir
-  useEffect(() => {
+  useCarrega(() => {
     if (!modelo || fechada) return
     api
       .rotinas(ws)

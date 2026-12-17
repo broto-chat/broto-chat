@@ -10,8 +10,9 @@ import {
   temPreco,
 } from '@broto/tipos'
 import { acentoDoTema, coresDoWorkspace } from '@broto/tokens'
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react'
+import { type CSSProperties, useCallback, useMemo, useState } from 'react'
 import { api, type Provedores, type UsoDia } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { vai } from '../rota'
 import { recarrega, useEstado } from '../store'
 import { Broto } from '../ui/Broto'
@@ -116,7 +117,6 @@ export function Ajustes({
   const ws = useEstado((e) => e.ws) as string
   const perms = useEstado((e) => e.painel?.permissoes) ?? []
   const pode = (k: string) => !PRECISA[k] || perms.includes(PRECISA[k] as Permissao)
-  // ADR 0058: só o dono de um servidor instalado (VPS ou Docker) vê a seção Servidor
   const servidor = useAtualizacaoServidor().estado
   const comServidor = !!servidor && servidor.modo !== 'nenhum'
   const [termo, setTermo] = useState('')
@@ -457,7 +457,7 @@ export function Uso({ semTopo = false }: { semTopo?: boolean } = {}) {
   const [dias, setDias] = useState(7)
   const [uso, setUso] = useState<Awaited<ReturnType<typeof api.uso>>>([])
   const [diario, setDiario] = useState<UsoDia[]>([])
-  useEffect(() => {
+  useCarrega(() => {
     api
       .uso(ws, dias)
       .then(setUso)
@@ -671,7 +671,7 @@ function TetoDoMes() {
   )
   const [gasto, setGasto] = useState<number | null>(null)
   const ws = painel?.workspace
-  useEffect(() => {
+  useCarrega(() => {
     if (!ws) return
     const inicio = new Date()
     inicio.setDate(1)
@@ -859,7 +859,7 @@ function Auditoria() {
   const [grupo, setGrupo] = useState('tudo')
   const [periodo, setPeriodo] = useState('30')
   const [ator, setAtor] = useState('')
-  useEffect(() => {
+  useCarrega(() => {
     const desde = periodo === 'tudo' ? undefined : Date.now() - Number(periodo) * 86_400_000
     api
       .auditoria(ws, { ...(desde ? { desde } : {}), ...(ator ? { ator } : {}) })

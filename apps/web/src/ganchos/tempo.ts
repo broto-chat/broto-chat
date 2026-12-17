@@ -13,6 +13,10 @@ export function comecaDepois(f: () => void, ms: number | null) {
   return () => clearTimeout(t)
 }
 
+export function comecaAte(f: () => void, quando: number | null, agora = Date.now()) {
+  return comecaDepois(f, quando === null ? null : Math.max(0, quando - agora))
+}
+
 export function useIntervalo(f: () => void, ms: number | null, imediato = false) {
   const tique = useEffectEvent(f)
   useEffect(() => comecaIntervalo(() => tique(), ms, imediato), [ms, imediato])
@@ -21,4 +25,9 @@ export function useIntervalo(f: () => void, ms: number | null, imediato = false)
 export function useDepois(f: () => void, ms: number | null, chaves: readonly unknown[] = []) {
   const dispara = useEffectEvent(f)
   useEffect(() => comecaDepois(() => dispara(), ms), [ms, ...chaves])
+}
+
+export function useAte(f: () => void, quando: number | null) {
+  const dispara = useEffectEvent(f)
+  useEffect(() => comecaAte(() => dispara(), quando), [quando])
 }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
+import { useCarrega } from '../ganchos/carga'
 import { useEstado } from '../store'
 import { Botao } from '../ui/base'
 import { Icone } from '../ui/Icone'
@@ -239,7 +240,7 @@ export function ModelosLocais({ fonte }: { fonte?: FonteModelosLocais }) {
       // Rota ainda não existe no servidor (#254/#273): esconde o bloco em vez de mostrar erro.
       .catch((e) => setBusca({ estado: e instanceof ErroApi && e.status === 404 ? 'indisponivel' : 'erro' }))
   }, [])
-  useEffect(() => {
+  useCarrega(() => {
     procura()
   }, [procura])
   if (busca.estado === 'indisponivel') return null

@@ -1,4 +1,8 @@
-import { type ComponentProps, useEffect, useId, useRef, useState } from 'react'
+import { type ComponentProps, useId, useRef, useState } from 'react'
+import { useAoDesmontar } from '../ganchos/ciclo'
+import { useEvento } from '../ganchos/evento'
+import { useSincroniza } from '../ganchos/sincroniza'
+import { useDepois } from '../ganchos/tempo'
 import { CampoMensagem } from '../ui/Chat'
 import { type ChaveRascunho, chaveDe, ESPERA_MS, quandoFoi } from './rascunho'
 import { rascunhos } from './rascunhoNoAparelho'
@@ -63,8 +67,7 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
   }
 
   // abrir outra conversa ou thread: guarda o que ficou e traz o rascunho de lá
-  // biome-ignore lint/correctness/useExhaustiveDependencies: muda só quando a chave muda
-  useEffect(() => {
+  useSincroniza(() => {
     clearTimeout(relogio.current)
     const r = rascunhos.troca(pendente.current ? anterior.current : null, ultimo.current, atual.current)
     pendente.current = false
@@ -80,23 +83,15 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
   }, [k])
 
   // saindo da tela: o que ainda não foi guardado, guarda agora
-  useEffect(
-    () => () => {
-      clearTimeout(relogio.current)
-      if (pendente.current && anterior.current) rascunhos.guarda(anterior.current, ultimo.current)
-    },
-    [],
-  )
+  useAoDesmontar(() => {
+    clearTimeout(relogio.current)
+    if (pendente.current && anterior.current) rascunhos.guarda(anterior.current, ultimo.current)
+  })
 
-  useEffect(() => {
-    if (apagado === null) return
-    const t = setTimeout(() => setApagado(null), DESFAZER_MS)
-    return () => clearTimeout(t)
-  }, [apagado])
+  useDepois(() => setApagado(null), apagado === null ? null : DESFAZER_MS, [apagado])
 
   const temLinha = falhou || apagado !== null || linha !== null
-  // biome-ignore lint/correctness/useExhaustiveDependencies: o campo muda junto com a chave
-  useEffect(() => {
+  useSincroniza(() => {
     const el = campo()
     if (!el) return
     if (temLinha) el.setAttribute('aria-describedby', idLinha)
@@ -122,21 +117,11 @@ export function CampoRascunho({ chave, anuncia, envia, ...resto }: Props) {
 
   // ouve o campo de dentro (input e, ao sair dele, focusout: escolher um @agente ou uma
   // /habilidade muda o texto sem digitar). Ouvinte nativo para a div não virar interativa.
-  const ouve = useRef(mudou)
-  ouve.current = mudou
-  useEffect(() => {
-    const el = caixa.current
-    if (!el) return
-    const h = (e: Event) => {
-      if (e.target instanceof HTMLTextAreaElement) ouve.current(e.target.value)
-    }
-    el.addEventListener('input', h)
-    el.addEventListener('focusout', h)
-    return () => {
-      el.removeEventListener('input', h)
-      el.removeEventListener('focusout', h)
-    }
-  }, [])
+  const ouve = (e: Event) => {
+    if (e.target instanceof HTMLTextAreaElement) mudou(e.target.value)
+  }
+  useEvento(caixa, 'input', ouve)
+  useEvento(caixa, 'focusout', ouve)
 
   // agendou: o texto saiu do campo, então o rascunho também sai
   const agenda = resto.agenda
