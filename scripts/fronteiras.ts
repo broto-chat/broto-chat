@@ -1,8 +1,9 @@
 // Fronteiras entre pacotes: cada app e pacote só importa o que a tabela abaixo deixa.
 // A regra está escrita no AGENTS.md ("Fronteiras entre pacotes"). Sem rede, sem dependência.
 // Uso: bun scripts/fronteiras.ts   (sai com 1 se achar import fora da regra)
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
+import { type Catraca, comparaCatraca, type Mudanca } from '../packages/tipos/src/contrato'
 
 // Quem pode importar quem, pelo diretório do workspace. O que não está na lista é proibido.
 export const PERMITIDO: Record<string, string[]> = {
@@ -141,27 +142,215 @@ export function verificar(arquivo: string, texto: string): Violacao[] {
   return violacoes
 }
 
+export interface RegraDePasta {
+  id: string
+  de: string
+  naoImporta: string[]
+  mensagem: string
+}
+
+export const REGRAS_DE_PASTA: RegraDePasta[] = [
+  {
+    id: 'funcao-nao-importa-funcao',
+    de: 'apps/web/src/funcoes/*/',
+    naoImporta: ['apps/web/src/funcoes/*/'],
+    mensagem:
+      'Uma função não importa outra. O que as duas usam vai para cliente/ (dado), primitivas/ (peça de tela) ou ganchos/.',
+  },
+  {
+    id: 'primitiva-nao-importa-cliente-nem-funcao',
+    de: 'apps/web/src/primitivas/',
+    naoImporta: ['apps/web/src/cliente/', 'apps/web/src/funcoes/'],
+    mensagem:
+      'Primitiva é peça de tela sem dado do app: recebe tudo por props. Quem busca o dado é a função que a usa.',
+  },
+  {
+    id: 'cliente-nao-importa-tela',
+    de: 'apps/web/src/cliente/',
+    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/primitivas/', 'apps/web/src/ganchos/'],
+    mensagem: 'O cliente (api, store, rota, eventos) não conhece tela nem React. A tela é que lê o cliente.',
+  },
+  {
+    id: 'gancho-nao-importa-tela',
+    de: 'apps/web/src/ganchos/',
+    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/primitivas/'],
+    mensagem: 'Gancho serve a qualquer tela e não conhece nenhuma. O que é de uma função fica na pasta dela.',
+  },
+  {
+    id: 'ui-nao-importa-telas',
+    de: 'apps/web/src/ui/',
+    naoImporta: ['apps/web/src/telas/'],
+    mensagem:
+      'ui/ é a peça genérica que as telas usam, nunca o contrário. O que a peça precisa da tela chega por props.',
+  },
+  {
+    id: 'ui-nao-importa-cliente',
+    de: 'apps/web/src/ui/',
+    naoImporta: ['apps/web/src/api', 'apps/web/src/store', 'apps/web/src/rota'],
+    mensagem:
+      'Peça de ui/ não busca dado: ela vira primitivas/ na migração. Quem lê api, store ou rota passa o valor por props.',
+  },
+  {
+    id: 'principal-nao-importa-preload',
+    de: 'apps/desktop/src/principal/',
+    naoImporta: ['apps/desktop/src/preload/'],
+    mensagem: 'O processo principal e o preload só conversam por IPC e só dividem tipos, de @broto/tipos.',
+  },
+  {
+    id: 'dominio-nao-importa-index',
+    de: 'packages/tipos/src/',
+    naoImporta: ['packages/tipos/src/index'],
+    mensagem:
+      'Arquivo de domínio dos tipos importa o arquivo do outro domínio, nunca o index.ts, que só reexporta. Falta o tipo num arquivo próprio? Tire-o do index.ts.',
+  },
+]
+
+const ARQUIVO_CATRACA_DE_PASTAS = 'broto.fronteiras.json'
+
+const padraoDePasta = (p: string) =>
+  new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+')}`)
+
+const comecoDe = (padrao: string, caminho: string) => padraoDePasta(padrao).exec(caminho)?.[0]
+
+function quebraDePasta(r: RegraDePasta, origem: string, alvo: string): boolean {
+  return r.naoImporta.some((p) => {
+    if (!p.endsWith('/')) return alvo === p || `${alvo}/index` === p
+    const destino = comecoDe(p, `${alvo}/`)
+    return destino !== undefined && destino !== origem
+  })
+}
+
+export type ViolacaoDePasta = { regra: string; arquivo: string; linha: number; importa: string }
+
+export function verificarPastas(arquivo: string, texto: string, regras = REGRAS_DE_PASTA): ViolacaoDePasta[] {
+  if (/\.test\.tsx?$/.test(arquivo)) return []
+  const aplicaveis = regras.flatMap((r) => {
+    const origem = comecoDe(r.de, arquivo)
+    return origem ? [{ r, origem }] : []
+  })
+  if (!aplicaveis.length) return []
+  const violacoes: ViolacaoDePasta[] = []
+  texto.split('\n').forEach((linha, i) => {
+    const m = IMPORT.exec(linha)
+    const especificador = m?.[1] ?? m?.[2] ?? m?.[3]
+    if (!especificador?.startsWith('.')) return
+    const alvo = normalize(join(dirname(arquivo), especificador)).replace(/\.(tsx?|m?js)$/, '')
+    for (const { r, origem } of aplicaveis)
+      if (quebraDePasta(r, origem, alvo))
+        violacoes.push({ regra: r.id, arquivo, linha: i + 1, importa: especificador })
+  })
+  return violacoes
+}
+
+export function contaPastas(regras: RegraDePasta[], violacoes: ViolacaoDePasta[]): Catraca {
+  const c: Catraca = Object.fromEntries(regras.map((r) => [r.id, {}]))
+  for (const v of violacoes) {
+    const porArquivo = c[v.regra] ?? {}
+    porArquivo[v.arquivo] = (porArquivo[v.arquivo] ?? 0) + 1
+    c[v.regra] = porArquivo
+  }
+  return c
+}
+
+export function desceCatracaDePastas(guardada: Catraca, atual: Catraca, regras: RegraDePasta[]): Catraca {
+  return Object.fromEntries(
+    regras.map(({ id }) => {
+      const g = guardada[id] ?? {}
+      const a = atual[id] ?? {}
+      const fica = Object.keys(g)
+        .sort()
+        .flatMap((arq) => {
+          const n = Math.min(g[arq] ?? 0, a[arq] ?? 0)
+          return n > 0 ? [[arq, n] as const] : []
+        })
+      return [id, Object.fromEntries(fica)]
+    }),
+  )
+}
+
+const ordenada = (c: Catraca): Catraca =>
+  Object.fromEntries(
+    Object.keys(c)
+      .sort()
+      .map((id) => [
+        id,
+        Object.fromEntries(Object.entries(c[id] ?? {}).sort(([x], [y]) => x.localeCompare(y))),
+      ]),
+  )
+
+const descreve = (m: Mudanca) => `${m.arquivo}: ${m.antes} na catraca, ${m.agora} agora (${m.regra})`
+
 if (import.meta.main) {
+  const argumentos = process.argv.slice(2)
   const lista = Bun.spawnSync(['git', 'ls-files', '-z', 'apps', 'packages'])
     .stdout.toString()
     .split('\0')
-    .filter((f) => /\.(ts|tsx|mts|js|mjs)$/.test(f))
+    .filter((f) => /\.(ts|tsx|mts|js|mjs)$/.test(f) && existsSync(f))
   const desconhecidos = new Set<string>()
   const violacoes: Violacao[] = []
+  const dePasta: ViolacaoDePasta[] = []
   for (const f of lista) {
     const ws = workspaceDe(f)
     if (ws && !(ws in PERMITIDO)) desconhecidos.add(ws)
-    violacoes.push(...verificar(f, readFileSync(f, 'utf8')))
+    const texto = readFileSync(f, 'utf8')
+    violacoes.push(...verificar(f, texto))
+    dePasta.push(...verificarPastas(f, texto))
+  }
+  const caminhoDaCatraca = join(import.meta.dir, '..', ARQUIVO_CATRACA_DE_PASTAS)
+  const guardada: Catraca = existsSync(caminhoDaCatraca)
+    ? JSON.parse(readFileSync(caminhoDaCatraca, 'utf8'))
+    : {}
+  const atual = contaPastas(REGRAS_DE_PASTA, dePasta)
+  const adotar = argumentos.includes('--adotar') ? argumentos[argumentos.indexOf('--adotar') + 1] : undefined
+  if (adotar !== undefined) {
+    if (!REGRAS_DE_PASTA.some((r) => r.id === adotar)) {
+      console.error(`Não há regra de pasta "${adotar}" em scripts/fronteiras.ts.`)
+      process.exit(2)
+    }
+    const nova = desceCatracaDePastas({ ...guardada, [adotar]: atual[adotar] ?? {} }, atual, REGRAS_DE_PASTA)
+    writeFileSync(caminhoDaCatraca, `${JSON.stringify(ordenada(nova), null, 2)}\n`)
+    console.log(
+      `Regra de pasta ${adotar} adotada com ${Object.keys(nova[adotar] ?? {}).length} arquivo(s) na catraca.`,
+    )
+    process.exit(0)
+  }
+  let comp = comparaCatraca(guardada, atual)
+  if (argumentos.includes('--descer') && !comp.piorou.length) {
+    const nova = desceCatracaDePastas(guardada, atual, REGRAS_DE_PASTA)
+    writeFileSync(caminhoDaCatraca, `${JSON.stringify(ordenada(nova), null, 2)}\n`)
+    comp = comparaCatraca(nova, atual)
   }
   const vencidas = excecoesVencidas(EXCECOES, new Date().toISOString().slice(0, 10))
   for (const ws of desconhecidos) console.error(`${ws}: pacote novo fora da tabela de fronteiras`)
   for (const v of vencidas) console.error(v)
   for (const v of violacoes) console.error(`${v.arquivo}:${v.linha} importa ${v.importa} (${v.destino})`)
-  if (violacoes.length || desconhecidos.size || vencidas.length) {
+  for (const r of REGRAS_DE_PASTA) {
+    const piores = comp.piorou.filter((m) => m.regra === r.id)
+    if (!piores.length) continue
+    for (const m of piores) {
+      for (const v of dePasta.filter((x) => x.regra === r.id && x.arquivo === m.arquivo))
+        console.error(`${v.arquivo}:${v.linha} importa ${v.importa} (${r.id})`)
+      console.error(`  ${descreve(m)}`)
+    }
+    console.error(`  ${r.mensagem}`)
+  }
+  if (comp.melhorou.length)
+    console.error(
+      `A catraca das pastas está acima do código:\n${comp.melhorou.map((m) => `  ${descreve(m)}`).join('\n')}\nRode "bun scripts/fronteiras.ts --descer" e mande o ${ARQUIVO_CATRACA_DE_PASTAS} junto.`,
+    )
+  if (
+    violacoes.length ||
+    desconhecidos.size ||
+    vencidas.length ||
+    comp.piorou.length ||
+    comp.melhorou.length
+  ) {
     console.error(
       '\nFora da regra de fronteiras (AGENTS.md). Ajuste o import ou a tabela em scripts/fronteiras.ts.',
     )
     process.exit(1)
   }
-  console.log(`Fronteiras ok em ${lista.length} arquivos.`)
+  console.log(
+    `Fronteiras ok em ${lista.length} arquivos, ${dePasta.length} import(s) de pasta antigos na catraca.`,
+  )
 }
