@@ -362,6 +362,32 @@ para `rotas/` com o tempo.
   agendada espera em vez de sair pela metade; ela é marcada antes de enviar, para só um servidor
   enviar, e a que já saiu continua enviada mesmo que o resto do envio falhe. A área devolve
   `enviaAgendadas`.
+- `rotas/reunioes.ts` (`/reunioes/*`, `/agenda/*` e `/api/agenda/google/volta`): a agenda do
+  Google de cada pessoa é só leitura, com a chave cifrada por pessoa; a volta do Google é pública
+  (quem volta é o navegador) e o state vale uma vez e só no mesmo navegador. Agenda desligada ou
+  fora do ar não trava a reunião. As reuniões são gravadas pelo app de computador, transcritas aos
+  trechos e resumidas no fim. A reunião dos outros nem aparece. O resumo de antes de um evento
+  (das reuniões anteriores da mesma série, com o mesmo título ou com alguém em comum, últimos 90
+  dias, até 5) fica guardado por 1 hora e vira o começo das notas se a pessoa abriu. A pergunta
+  avulsa vai ao agente principal sem ferramentas e dá null sem IA de verdade; sem IA, o resumo
+  junta as notas e as falas. O que o motor de voz ainda não transcreveu tem uma última chance
+  antes das notas. O título sugerido pela IA só substitui o automático, nunca o da pessoa. Cada
+  formato guarda a sua versão, os próximos passos viram ações (e tarefas, se a pessoa quiser), e o
+  formato usado da última vez na série vale de novo. Na hora da reunião, quem tem a agenda ligada é
+  avisado e o app oferece gravar com um toque (a área devolve `avisaReunioesComecando`); gravando
+  um evento, a reunião leva o nome, o link e os participantes dele. Marcar uma ação feita também
+  marca no texto das notas; a ação vira tarefa do quadro, que os agentes veem. Pedir uma mudança
+  nas notas devolve a proposta sem salvar, para a pessoa ver a diferença e aplicar; trocar um nome
+  que a transcrição errou troca na transcrição e nas notas e põe no dicionário; notas editadas
+  levam os próximos passos junto. Cada trecho é WAV do microfone (eu) ou do som da chamada
+  (outros), guardado antes de transcrever; se o motor falhar, fica pendente e é tentado de novo a
+  cada minuto, até `TENTATIVAS_DO_TRECHO`. O que o motor inventa no silêncio sai antes de tudo; sem
+  fone, o microfone repete o alto-falante, e sai só o eco, palavra por palavra, contra o som da
+  chamada da mesma hora. O fim do que cada lado disse dá contexto e língua ao motor. Refazer a
+  transcrição roda em segundo plano, em ordem e com a mesma limpeza, e só troca a antiga se a nova
+  não perder demais. O servidor que caiu no meio de um resumo termina na subida. O áudio fica
+  `DIAS_DO_AUDIO_DA_REUNIAO` dias depois do fim. Acabar para de aceitar trechos e começa o resumo.
+  As `/reunioes/acoes` vêm antes de `/reunioes/:id` dentro da área.
 
 ## Consequências
 
