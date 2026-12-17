@@ -1725,6 +1725,7 @@ export function criaApp(d: Dependencias) {
     previas,
     usoDaPessoa,
     porTokenIp,
+    doApp,
     ...permissoesDoPedido,
   })
 

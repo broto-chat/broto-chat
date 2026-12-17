@@ -95,6 +95,7 @@ export interface Contexto extends Permissoes {
     noLimite: LimitesPessoa['noLimite']
   }
   porTokenIp: Limitador
+  doApp: (c: Context) => void
 }
 
 export type Area = (ctx: Contexto) => unknown
