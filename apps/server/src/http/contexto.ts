@@ -1,7 +1,7 @@
 import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
-import type { GanchosGestao, Motor } from '@broto/motor'
-import type { Agente, Aviso, Id, Pessoa, SituacaoVoz, Workspace } from '@broto/tipos'
+import type { Apps, GanchosGestao, Motor } from '@broto/motor'
+import type { Agente, Aviso, Conexao, Id, Pessoa, SituacaoVoz, Workspace } from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
@@ -43,6 +43,8 @@ export interface Contexto extends Permissoes {
   tokenGithub: (ws: Id) => Promise<string | null>
   maquinas: CentralMaquinas
   nuvens: ProvedorNuvem[]
+  apps: Apps
+  liga: (conexao: Conexao) => Promise<{ conexao: Conexao; entrar: string | null }>
 }
 
 export type Area = (ctx: Contexto) => void
