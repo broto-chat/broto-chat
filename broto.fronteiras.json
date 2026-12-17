@@ -12,7 +12,6 @@
     "packages/tipos/src/operacao.ts": 1,
     "packages/tipos/src/papeis.ts": 1,
     "packages/tipos/src/skill.ts": 1,
-    "packages/tipos/src/time.ts": 1,
     "packages/tipos/src/visibilidade.ts": 1
   },
   "funcao-nao-importa-funcao": {},

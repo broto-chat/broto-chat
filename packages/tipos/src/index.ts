@@ -17,7 +17,7 @@ import {
   type QuemFala,
   type Setor,
 } from './equipe'
-import { type Mudanca, type Proposta, sugereNomes } from './gestao'
+import type { Mudanca, Proposta } from './gestao'
 import type { Id } from './id'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
@@ -209,44 +209,6 @@ export type EstadoAgente =
   | 'dormindo'
 
 /** estado do agente → estado do <broto-pet> */
-/** Expressões de repouso que um agente pode ter (nomes do motor do Broto). */
-export const EXPRESSOES_BROTO = [
-  'neutre',
-  'attentif',
-  'surpris',
-  'excite',
-  'heureux',
-  'hilare',
-  'colere',
-  'triste',
-  'effraye',
-  'mefiant',
-  'confus',
-  'curieux',
-  'fier',
-  'timide',
-  'blase',
-  'somnolent',
-] as const
-
-export const NOME_EXPRESSAO: Record<(typeof EXPRESSOES_BROTO)[number], string> = {
-  neutre: 'Neutro',
-  attentif: 'Atento',
-  surpris: 'Surpreso',
-  excite: 'Animado',
-  heureux: 'Feliz',
-  hilare: 'Às gargalhadas',
-  colere: 'Bravo',
-  triste: 'Triste',
-  effraye: 'Assustado',
-  mefiant: 'Desconfiado',
-  confus: 'Confuso',
-  curieux: 'Curioso',
-  fier: 'Orgulhoso',
-  timide: 'Tímido',
-  blase: 'Entediado',
-  somnolent: 'Sonolento',
-}
 
 export const ESTADO_BROTO: Record<EstadoAgente, string> = {
   parado: 'idle',
@@ -1296,136 +1258,6 @@ export function acessoEfetivo(
   return GRUPOS_FERRAMENTAS.find((g) => g.id === grupo)?.padrao ?? 'nenhum'
 }
 
-/**
- * Cores do Broto: as 13 do broto-chat-mascot (src/motor/cores.ts), com os mesmos ids e na mesma
- * ordem. O código do mascote decide; não acrescentar nem renomear aqui sem mudar lá.
- */
-export const CORES_BROTO = [
-  'ouro',
-  'bleu',
-  'vert',
-  'violet',
-  'orange',
-  'ambre',
-  'rose',
-  'turquoise',
-  'rouge',
-  'brun',
-  'gris',
-  'creme',
-  'encre',
-] as const
-export type CorBroto = (typeof CORES_BROTO)[number]
-
-/** Chapéus que o app oferece: só os do mascote original (nenhum, natal, bruxa). Os demais não contam (#917). */
-export const CHAPEUS_BROTO = ['nenhum', 'natal', 'bruxa'] as const
-export type ChapeuBroto = (typeof CHAPEUS_BROTO)[number]
-
-export const NOME_CHAPEU: Record<ChapeuBroto, string> = {
-  nenhum: 'Nenhum',
-  natal: 'Gorro de Natal',
-  bruxa: 'Chapéu de bruxa',
-}
-
-/**
- * Rostos de repouso que o agente pode ganhar sozinho: os que têm temperamento próprio. Ficam de fora
- * os que não servem de cara de todo dia (bravo, triste, assustado, às gargalhadas, surpreso, confuso).
- */
-export const EXPRESSOES_AUTOMATICAS = [
-  'neutre',
-  'heureux',
-  'attentif',
-  'curieux',
-  'excite',
-  'fier',
-  'timide',
-  'mefiant',
-  'blase',
-  'somnolent',
-] as const
-
-/**
- * O rosto de um agente novo é automático: um dos menos usados no workspace, sorteado entre eles,
- * para o time não ficar com caras repetidas. Ninguém escolhe isso à mão.
- */
-export function expressaoAutomatica(
-  usadas: readonly string[],
-  aleatorio: () => number = Math.random,
-): string {
-  const conta = new Map<string, number>(EXPRESSOES_AUTOMATICAS.map((e) => [e, 0]))
-  for (const u of usadas) if (conta.has(u)) conta.set(u, (conta.get(u) ?? 0) + 1)
-  const menor = Math.min(...conta.values())
-  const livres = EXPRESSOES_AUTOMATICAS.filter((e) => conta.get(e) === menor)
-  return livres[Math.floor(aleatorio() * livres.length)] ?? 'neutre'
-}
-
-/**
- * Aparência padrão de um agente novo (#888, #910): o primeiro par chapéu + cor que nenhum
- * outro agente do workspace usa. Só entram chapéus de verdade; se todos os pares estiverem
- * ocupados, repete o primeiro.
- */
-export function aparenciaAutomatica(usados: { chapeu: string; cor: string }[]): {
-  chapeu: ChapeuBroto
-  cor: CorBroto
-} {
-  const chapeus = CHAPEUS_BROTO.filter((c) => c !== 'nenhum')
-  const ocupados = new Set(usados.map((u) => `${u.chapeu}|${u.cor}`))
-  // anda nos dois eixos juntos, para agentes vizinhos não parecerem iguais
-  for (let k = 0; k < chapeus.length * CORES_BROTO.length; k++) {
-    const chapeu = chapeus[k % chapeus.length] as ChapeuBroto
-    const cor = CORES_BROTO[
-      (Math.floor(k / chapeus.length) + (k % chapeus.length)) % CORES_BROTO.length
-    ] as CorBroto
-    if (!ocupados.has(`${chapeu}|${cor}`)) return { chapeu, cor }
-  }
-  return { chapeu: chapeus[0] as ChapeuBroto, cor: CORES_BROTO[0] }
-}
-
-/**
- * Um Broto sorteado para o agente novo: nome livre, uma das cores menos usadas, chapéu (às vezes
- * nenhum; em dezembro o gorro aparece mais) e o rosto automático. Tudo dá para trocar antes de criar.
- */
-export function sorteiaBroto(
-  usados: { nome: string; cor: string; chapeu: string; expressao: string }[],
-  aleatorio: () => number = Math.random,
-  mes: number = new Date().getMonth(),
-): { nome: string; cor: CorBroto; chapeu: ChapeuBroto; expressao: string } {
-  const nome =
-    sugereNomes(
-      usados.map((u) => u.nome),
-      1,
-      aleatorio,
-    )[0] ?? 'Novo'
-  const conta = new Map<string, number>(CORES_BROTO.map((c) => [c, 0]))
-  for (const u of usados) if (conta.has(u.cor)) conta.set(u.cor, (conta.get(u.cor) ?? 0) + 1)
-  const menor = Math.min(...conta.values())
-  const cores = CORES_BROTO.filter((c) => conta.get(c) === menor)
-  const cor = cores[Math.floor(aleatorio() * cores.length)] ?? CORES_BROTO[0]
-  const pesos: [ChapeuBroto, number][] = [
-    ['nenhum', 4],
-    ['natal', mes === 11 ? 4 : 1],
-    ['bruxa', mes === 9 ? 4 : 2],
-  ]
-  let x = aleatorio() * pesos.reduce((s, [, p]) => s + p, 0)
-  let chapeu: ChapeuBroto = 'nenhum'
-  for (const [c, p] of pesos) {
-    x -= p
-    if (x < 0) {
-      chapeu = c
-      break
-    }
-  }
-  return {
-    nome,
-    cor,
-    chapeu,
-    expressao: expressaoAutomatica(
-      usados.map((u) => u.expressao),
-      aleatorio,
-    ),
-  }
-}
-
 /** Habilidades prontas: as três primeiras entram em todo workspace novo; as outras ficam na Loja. */
 export const HABILIDADES_PRONTAS: Pick<Habilidade, 'nome' | 'titulo' | 'descricao' | 'instrucao'>[] = [
   {
@@ -1473,6 +1305,7 @@ export const HABILIDADES_PRONTAS: Pick<Habilidade, 'nome' | 'titulo' | 'descrica
 ]
 
 export * from './ambiente'
+export * from './aparencia'
 export * from './apps'
 export * from './autonomia'
 export * from './caixa'

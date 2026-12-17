@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from '../packages/tipos/src/index'
+import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from '../packages/tipos/src/aparencia'
 import { comparaIds } from './confere-mascote'
 
 const igual = {

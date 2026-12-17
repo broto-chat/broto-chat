@@ -3,8 +3,9 @@
  * do pacote que outros gerenciadores de agentes exportam. Funções puras, sem Bun nem DOM: rodam
  * no navegador (prévia) e no servidor (que confere de novo antes de criar).
  */
+
+import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from './aparencia'
 import { valida } from './cron'
-import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from './index'
 import { redige } from './logSeguro'
 
 export const FORMATO_TIME = 'broto.time'

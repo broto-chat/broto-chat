@@ -1,13 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  CHAPEUS_BROTO,
-  CORES_BROTO,
-  EXPRESSOES_AUTOMATICAS,
-  NOMES_DE_AGENTE,
-  problemaDoNome,
-  sorteiaBroto,
-  sugereNomes,
-} from './index'
+import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_AUTOMATICAS, sorteiaBroto } from './aparencia'
+import { NOMES_DE_AGENTE, problemaDoNome, sugereNomes } from './index'
 
 /** Gerador com semente, para o teste ser sempre igual. */
 const semente = (s: number) => () => {
