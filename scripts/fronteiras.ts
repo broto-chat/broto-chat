@@ -165,8 +165,6 @@ export const REGRAS_DE_PASTA: RegraDePasta[] = [
       'apps/web/src/funcoes/',
       'apps/web/src/comum/',
       'apps/web/src/casca/',
-      'apps/web/src/telas/',
-      'apps/web/src/ui/',
     ],
     mensagem:
       'Primitiva é peça de tela sem dado do app: recebe tudo por props. Quem busca o dado é a função que a usa.',
@@ -180,8 +178,6 @@ export const REGRAS_DE_PASTA: RegraDePasta[] = [
       'apps/web/src/ganchos/',
       'apps/web/src/comum/',
       'apps/web/src/casca/',
-      'apps/web/src/telas/',
-      'apps/web/src/ui/',
     ],
     mensagem: 'O cliente (api, store, rota, eventos) não conhece tela nem React. A tela é que lê o cliente.',
   },
@@ -193,31 +189,22 @@ export const REGRAS_DE_PASTA: RegraDePasta[] = [
       'apps/web/src/primitivas/',
       'apps/web/src/comum/',
       'apps/web/src/casca/',
-      'apps/web/src/telas/',
-      'apps/web/src/ui/',
     ],
     mensagem: 'Gancho serve a qualquer tela e não conhece nenhuma. O que é de uma função fica na pasta dela.',
   },
   {
     id: 'comum-nao-importa-funcao',
     de: 'apps/web/src/comum/',
-    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/casca/', 'apps/web/src/telas/'],
+    naoImporta: ['apps/web/src/funcoes/', 'apps/web/src/casca/'],
     mensagem:
       'comum/ é o que mais de uma função usa e não conhece nenhuma. O que é de uma função só fica na pasta dela; o que ela precisa da tela chega por props.',
   },
   {
-    id: 'ui-nao-importa-telas',
-    de: 'apps/web/src/ui/',
-    naoImporta: ['apps/web/src/telas/'],
+    id: 'casca-nao-importa-funcao',
+    de: 'apps/web/src/casca/',
+    naoImporta: ['apps/web/src/funcoes/*/'],
     mensagem:
-      'ui/ é a peça genérica que as telas usam, nunca o contrário. O que a peça precisa da tela chega por props.',
-  },
-  {
-    id: 'ui-nao-importa-cliente',
-    de: 'apps/web/src/ui/',
-    naoImporta: ['apps/web/src/cliente/'],
-    mensagem:
-      'Peça de ui/ não busca dado: ela vira primitivas/ na migração. Quem lê o cliente (api, store, rota) passa o valor por props.',
+      'A casca acha as funções pela lista gerada (funcoes/indice.ts, bun run funcoes). O que a função põe na casca vai no rota.tsx dela (faixas, fundo, useNaCasca); o que a casca e uma função usam vai para comum/.',
   },
   {
     id: 'principal-nao-importa-preload',

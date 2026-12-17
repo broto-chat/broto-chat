@@ -17,7 +17,8 @@ migração anda, PR a PR, e as decisões que ela pediu no caminho.
 
 ### Ordem
 
-Cada PR sai da `main` atualizada e entra nela antes do próximo começar.
+Os dois primeiros passos entraram na `main` um de cada vez. A pedido do dono do projeto, o resto
+(passos 2 a 4) entrou de uma vez, num PR só, em commits pequenos.
 
 1. `cliente/`: api, store, rota e o rascunho deste aparelho.
 2. `primitivas/`: o genérico de `ui/`; as peças que buscavam dado recebem por props ou vão para a
@@ -129,6 +130,37 @@ como pasta.
 
 Fica para depois: o trilho da casca (os botões da esquerda) ainda é fixo na casca.
 
+### 4. As funções nas pastas delas, e o fim de `telas/` e `ui/`
+
+As telas foram para `funcoes/<funcao>/` em quatro commits (novo agente, reuniões, trabalho e
+biblioteca; equipe e agente; conversa e caixa; ajustes), com os ajudantes que só cada uma usa. O
+que duas funções usavam desceu, sem mudar lógica, só tirado do arquivo de origem:
+
+| O quê | De | Para | Quem usa |
+| --- | --- | --- | --- |
+| `NovaRotina`, `EditorHorario`, `UrlUmaVez` | `Trabalho.tsx` | `comum/NovaRotina.tsx` | trabalho, aba de rotinas do agente |
+| `ComQuem` | `telas/equipe` | `comum/` | equipe, agente |
+| `ComputadorAba` | `telas/agente` | `comum/` | agente, painel da conversa |
+| `pedeVoce`, `naoVistos`, `entregasNovas` | `Caixa.tsx` | `comum/contagemDaCaixa.ts` | casca, caixa |
+| `PerguntasDeOutroLugar`, `AcaoNaCaixa` | `Caixa.tsx` | `comum/PerguntasDeOutroLugar.tsx` | caixa, conversa |
+| `parear`, `permissoesDasSecoes` | `telas/` | `comum/` | casca (entrada, busca), ajustes |
+| `EscolheCor` | `equipe/Lista.tsx` | `primitivas/` | equipe, cargos |
+| `IconeApp` | `Apps.tsx` | `primitivas/` | ajustes, acesso do agente |
+| `Linha` | `Conta.tsx` | `primitivas/` | ajustes, aparência do agente |
+
+O caso de catraca que estava no trecho tirado (a cor do ícone de app sem logo, o `biome-ignore` das
+bolinhas de cor) foi junto, com o mesmo número; o arquivo de origem desceu o mesmo tanto.
+
+A casca tem `App.tsx`, `Casca.tsx`, a lista lateral, a busca (⌘K), os atalhos, a faixa sem HTTPS e as
+telas de antes de entrar (entrar, esqueci a senha, senha nova, parear o celular, trocar de servidor).
+A raiz de `src` guarda só `main.tsx`, `mascoteNoStore.ts`, os `.css`, os `.d.ts` e a demonstração.
+
+**Regras no fim.** `casca-nao-importa-funcao`: a casca acha as funções só pela lista gerada. As
+regras `ui-nao-importa-telas` e `ui-nao-importa-cliente` saíram com as pastas, e as listas de
+`naoImporta` não citam mais `telas/` nem `ui/`. Um teste (`scripts/comum.test.ts`) confere que cada
+arquivo de `comum/` serve a ao menos dois donos (funções ou a casca), direto ou por outro arquivo de
+`comum/` (o `tracoBusca` serve ao `DetalheExecucao`, que serve à conversa e ao agente).
+
 ## Consequências
 
 - Ramos abertos que mexem em `api.ts`, `store.ts` ou `rota.ts` terão conflito de renome; o git acha
@@ -187,3 +219,25 @@ Fica para depois: o trilho da casca (os botões da esquerda) ainda é fixo na ca
 - **Casca.** Na lista lateral o rascunho deste aparelho aparece na prévia (#683), mas o pedido de ok
   ganha dele.
 - **Equipe.** O gasto do mês contra o limite é verde, amarelo aos 80% e vermelho no limite.
+- **Casca.** O número da Caixa é um só em todo o app (aprovações e revisões que pedem você); o resto
+  é só um ponto. A lista de conversas fica sempre ao lado; só Ajustes e Equipe têm navegação própria.
+  A faixa sem HTTPS (#460) é só para o dono e só quando o servidor avisa. Parear o celular por link
+  (#1049) só mostra "Entrar como …?": a sessão nasce no botão Entrar. Bilhete do QR (#481) e token de
+  senha nova (#717) vêm no hash, para nunca ir a log de servidor, proxy ou Referer.
+- **Caixa.** As entregas moram na Biblioteca; a Caixa (ADR 0086) tem o que pede você no topo e o
+  resto por dia. Andar pelo teclado tira o destaque do último clique. Falhas repetidas viram uma linha
+  (×N), e "sem conta" agrupa por si.
+- **Conversa.** O campo guarda o rascunho 400 ms depois de parar de digitar (#683). A miniatura da
+  tela do agente troca a foto só depois de carregada, um pedido por vez, só visível, e nunca liga a
+  tela; assumir a tela é para quem cuida do agente ou gerencia máquinas (ADR 0059). O resumo de volta
+  é um pedido por workspace e por página e só marca a visita quando a resposta chega.
+- **Ajustes.** A busca acha seções e ajustes de dentro delas, só do que a pessoa pode abrir. Modelos
+  locais: Ollama e LM Studio descobertos só quando a tela abre; teste que falha volta a "não testado".
+  A URL do webhook de rotina só existe na resposta que a cria (no banco fica o hash). Este computador
+  conta a volta de versão ao servidor uma vez (#692), sem pessoa, pasta ou endereço. No Cofre,
+  desmarcar o último deixa a chave sem ninguém, nunca com todos. A rotina sugerida (ADR 0069) manda o
+  relatório na conversa de quem criou. Na lista de integrações, o filtro fica fora do seletor da
+  store, senão a tela renderiza sem fim.
+- **Reuniões.** A captura vem antes de abrir a janela: o navegador só libera o som da chamada com um
+  gesto da pessoa, e abrir a janela gastaria esse gesto.
+- **Biblioteca.** Os agentes recebem só um índice curto do cérebro e buscam o resto.

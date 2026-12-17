@@ -1,4 +1,5 @@
 {
+  "casca-nao-importa-funcao": {},
   "cliente-nao-importa-tela": {},
   "comum-nao-importa-funcao": {},
   "dominio-nao-importa-index": {
@@ -17,7 +18,5 @@
   "funcao-nao-importa-funcao": {},
   "gancho-nao-importa-tela": {},
   "primitiva-nao-importa-cliente-nem-funcao": {},
-  "principal-nao-importa-preload": {},
-  "ui-nao-importa-cliente": {},
-  "ui-nao-importa-telas": {}
+  "principal-nao-importa-preload": {}
 }
