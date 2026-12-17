@@ -1,6 +1,6 @@
 import { SEGURAR_MIN_MS } from '@broto/tipos'
 import { type KeyboardEvent, useId, useRef, useState } from 'react'
-import { useQuadros } from '../ganchos/quadros'
+import { useEspera } from '../ganchos/espera'
 import { useQuandoMuda } from '../ganchos/quandoMuda'
 import { hora } from './base'
 import { Icone } from './Icone'
@@ -80,9 +80,9 @@ export function BotaoAprovar({
   const ocupado = enviando || decidido
 
   const parado = ocupado || Boolean(disabled)
-  const quadros = useQuadros(parado)
+  const espera = useEspera(parado)
   const para = () => {
-    quadros.para()
+    espera.para()
     setSegurando(false)
   }
   useQuandoMuda([parado], () => {
@@ -91,25 +91,19 @@ export function BotaoAprovar({
   useQuandoMuda([estado], () => setErrou(estado === 'erro'))
 
   const comeca = (como: 'segurar' | 'segurar_teclado') => {
-    if (quadros.andando() || disabled || ocupado) return
+    if (espera.andando() || disabled || ocupado) return
     origem.current = como
     inicio.current = performance.now()
     setSegurando(true)
     setDica(false)
     setErrou(false)
-    const passo = () => {
-      const ms = performance.now() - inicio.current
-      if (ms >= SEGURAR_MIN_MS) {
-        para()
-        aprova.current({ metodo: origem.current, segurouMs: Math.round(ms) })
-        return
-      }
-      quadros.pede(passo)
-    }
-    quadros.pede(passo)
+    espera.agenda(() => {
+      para()
+      aprova.current({ metodo: origem.current, segurouMs: Math.round(performance.now() - inicio.current) })
+    }, SEGURAR_MIN_MS)
   }
   const solta = () => {
-    if (!quadros.andando()) return
+    if (!espera.andando()) return
     para()
     setDica(true)
   }

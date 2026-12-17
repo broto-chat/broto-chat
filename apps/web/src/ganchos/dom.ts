@@ -95,18 +95,12 @@ export function useRolaAte(
   alvo: Alvo<Element | Iterable<Element>>,
   chaves: readonly unknown[],
   opcoes?: ScrollIntoViewOptions,
-  noProximoQuadro = false,
 ) {
   const acha = useEffectEvent(alvo)
   const como = useEffectEvent(() => opcoes)
   useEffect(() => {
-    const rola = () => {
-      for (const el of listaDe(acha())) el.scrollIntoView(como())
-    }
-    if (!noProximoQuadro) return rola()
-    const q = requestAnimationFrame(rola)
-    return () => cancelAnimationFrame(q)
-  }, [noProximoQuadro, ...chaves])
+    for (const el of listaDe(acha())) el.scrollIntoView(como())
+  }, [...chaves])
 }
 
 export function useAtributo(

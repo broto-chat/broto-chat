@@ -487,10 +487,9 @@ export function HoraEscolha({
   const minutos = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b)
   // ao abrir, as colunas rolam até a hora e o minuto escolhidos
   useRolaAte(
-    () => (aberto ? balao.current?.querySelectorAll('.hora-coluna .sel') : null),
-    [aberto],
+    () => (aberto && pos ? balao.current?.querySelectorAll('.hora-coluna .sel') : null),
+    [aberto, pos === null],
     { block: 'center' },
-    true,
   )
   const poe = (hh: number, mm: number) => muda(`${doisDig(hh)}:${doisDig(mm)}`)
   const coluna = (titulo: string, itens: number[], atual: number, f: (n: number) => void) => (

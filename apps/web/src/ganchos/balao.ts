@@ -45,9 +45,7 @@ export function usePosicaoDoBalao(
       return
     }
     posiciona()
-    const q = requestAnimationFrame(posiciona)
-    return () => cancelAnimationFrame(q)
-  }, [aberto, posiciona])
+  }, [aberto, posiciona, pos === null])
   useEvento(
     'janela',
     'scroll',

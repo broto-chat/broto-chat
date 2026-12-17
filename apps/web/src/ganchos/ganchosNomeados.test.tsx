@@ -5,6 +5,7 @@ import { useLembraPendentes } from './aprovacoes'
 import { useCancelaEntradaAoSair } from './contas'
 import { useAoAbrirConversa, useRolagemDaConversa } from './conversa'
 import { useAvisoDeDigitacao, useDigitacao } from './digitacao'
+import { useEspera } from './espera'
 import { useFocoDaJanela } from './janela'
 import {
   useEntregaElemento,
@@ -15,7 +16,6 @@ import {
   useVagaDoMascote,
 } from './mascote'
 import { useSoltaMicrofoneAoSair } from './microfone'
-import { useQuadros } from './quadros'
 import { useGuardaRascunhoAoSair, useTrocaDeRascunho } from './rascunho'
 import { useMiniaturaDaTela, useTelaVnc } from './telaRemota'
 
@@ -41,7 +41,7 @@ function Tela() {
   usePonteiroNoElemento(ref, () => null, [])
   useReacaoPedida('feliz', () => true, conta)
   useSoltaMicrofoneAoSair(conta)
-  const q = useQuadros(false)
+  const q = useEspera(false)
   useTrocaDeRascunho('k', conta)
   useGuardaRascunhoAoSair(conta)
   const estado = useTelaVnc(ref, { url: 'ws://x', assumir: false, demo: false })

@@ -164,6 +164,7 @@
     "apps/mobile/src/ui/Broto.tsx": 6,
     "apps/mobile/src/ui/Esqueleto.tsx": 1
   },
+  "gancho-generico-so-em-ganchos": {},
   "todo-sem-dono": {},
   "sem-comentario": {
     "apps/broto/src/doctor.ts": 1,
@@ -276,7 +277,7 @@
     "apps/server/src/voz.ts": 9,
     "apps/server/src/vozLocal.ts": 19,
     "apps/server/src/webpush.ts": 12,
-    "apps/web/src/App.tsx": 2,
+    "apps/web/src/App.tsx": 1,
     "apps/web/src/Casca.tsx": 23,
     "apps/web/src/FaixaSemHttps.tsx": 3,
     "apps/web/src/api.ts": 76,
@@ -379,7 +380,7 @@
     "apps/web/src/telas/linhaDoBuild.ts": 2,
     "apps/web/src/telas/lugar.ts": 7,
     "apps/web/src/telas/maquinas/Cofre.tsx": 5,
-    "apps/web/src/telas/maquinas/ComputadorDoAgente.tsx": 6,
+    "apps/web/src/telas/maquinas/ComputadorDoAgente.tsx": 5,
     "apps/web/src/telas/maquinas/DetalheMaquina.tsx": 2,
     "apps/web/src/telas/maquinas/NovaNaNuvem.tsx": 2,
     "apps/web/src/telas/maquinas/comum.tsx": 3,
@@ -412,7 +413,7 @@
     "apps/web/src/ui/Chat.tsx": 35,
     "apps/web/src/ui/Delegacao.tsx": 1,
     "apps/web/src/ui/DetalheExecucao.tsx": 3,
-    "apps/web/src/ui/Dicas.tsx": 5,
+    "apps/web/src/ui/Dicas.tsx": 1,
     "apps/web/src/ui/DiscoCheio.tsx": 3,
     "apps/web/src/ui/ErroConta.tsx": 1,
     "apps/web/src/ui/Escolha.tsx": 26,
@@ -581,10 +582,7 @@
   "remendo-de-ordem": {
     "apps/web/src/telas/apps/Hub.tsx": 1,
     "apps/web/src/telas/cerebro/Editor.tsx": 1,
-    "apps/web/src/telas/maquinas/ComputadorDoAgente.tsx": 1,
-    "apps/web/src/ui/BotaoAprovar.tsx": 2,
     "apps/web/src/ui/BotaoDitar.tsx": 1,
-    "apps/web/src/ui/Escolha.tsx": 2,
     "apps/web/src/ui/Menu.tsx": 1
   },
   "alocacao-no-quadro": {},
@@ -595,15 +593,15 @@
     "apps/web/src/demo/servidor.ts": 6108,
     "apps/web/src/telas/Ajustes.tsx": 973,
     "apps/web/src/telas/Caixa.tsx": 997,
-    "apps/web/src/telas/Computador.tsx": 874,
+    "apps/web/src/telas/Computador.tsx": 867,
     "apps/web/src/telas/Conta.tsx": 1385,
-    "apps/web/src/telas/Conversa.tsx": 877,
-    "apps/web/src/telas/Reunioes.tsx": 1309,
+    "apps/web/src/telas/Conversa.tsx": 874,
+    "apps/web/src/telas/Reunioes.tsx": 1305,
     "apps/web/src/telas/Trabalho.tsx": 1157,
-    "apps/web/src/telas/apps/Hub.tsx": 829,
+    "apps/web/src/telas/apps/Hub.tsx": 827,
     "apps/web/src/telas/equipe/Lista.tsx": 898,
-    "apps/web/src/ui/Chat.tsx": 1295,
-    "apps/web/src/ui/pecas.tsx": 878,
+    "apps/web/src/ui/Chat.tsx": 1290,
+    "apps/web/src/ui/pecas.tsx": 875,
     "packages/db/src/index.ts": 5100,
     "packages/db/src/migracoes.ts": 1088,
     "packages/mascote/src/motor/reacoes.ts": 997,
@@ -612,6 +610,5 @@
     "packages/motor/src/gestao.ts": 974,
     "packages/motor/src/motor.ts": 3615,
     "packages/tipos/src/index.ts": 1237
-  },
-  "gancho-generico-so-em-ganchos": {}
+  }
 }

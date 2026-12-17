@@ -25,7 +25,7 @@ function Tela() {
   useAlturaDoTexto(ref, 'oi', 240)
   useFoco(() => ref.current, [])
   useRolaAte(() => ref.current, [], { block: 'nearest' })
-  useRolaAte(() => [], [], { block: 'center' }, true)
+  useRolaAte(() => [], [], { block: 'center' })
   useAtributo(() => ref.current, 'aria-describedby', 'x', [])
   useSegueOFim(ref, 3)
   return <textarea ref={ref} value={`${largo} ${visivel}`} readOnly />

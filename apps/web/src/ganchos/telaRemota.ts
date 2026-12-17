@@ -66,6 +66,7 @@ export function useMiniaturaDaTela({ url, aCada, temConteudo }: PedidoDeMiniatur
     let vivo = true
     let ocupado = false
     let atual: string | null = null
+    let anterior: string | null = null
     const pega = async () => {
       if (ocupado || document.visibilityState !== 'visible') return
       ocupado = true
@@ -80,10 +81,10 @@ export function useMiniaturaDaTela({ url, aCada, temConteudo }: PedidoDeMiniatur
           URL.revokeObjectURL(novo)
           return
         }
-        const velho = atual
+        if (anterior) URL.revokeObjectURL(anterior)
+        anterior = atual
         atual = novo
         setFoto(novo)
-        if (velho) requestAnimationFrame(() => URL.revokeObjectURL(velho))
       } catch {
       } finally {
         ocupado = false
@@ -98,6 +99,7 @@ export function useMiniaturaDaTela({ url, aCada, temConteudo }: PedidoDeMiniatur
       clearInterval(t)
       document.removeEventListener('visibilitychange', volta)
       if (atual) URL.revokeObjectURL(atual)
+      if (anterior) URL.revokeObjectURL(anterior)
     }
   }, [url, aCada])
   return foto
