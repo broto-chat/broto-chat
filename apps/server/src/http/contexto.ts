@@ -52,6 +52,7 @@ export interface Contexto extends Permissoes {
   relogios: Relogios
   loginsClaude: LoginsClaude
   buscaLocal: typeof fetch | undefined
+  txt: ((nome: string) => Promise<string[][]>) | undefined
 }
 
 export type Area = (ctx: Contexto) => unknown

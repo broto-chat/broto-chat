@@ -5240,6 +5240,7 @@ export function criaApp(d: Dependencias) {
     relogios,
     loginsClaude,
     buscaLocal: d.buscaLocal,
+    txt: d.txt,
     ...permissoesDoPedido,
   })
 
