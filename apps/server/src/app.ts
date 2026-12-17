@@ -199,6 +199,7 @@ import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
 import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
+import { registraRotas } from './http/registro'
 import { aplica, cerebroDosImportados, contagem, planeja } from './importaTime'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
@@ -8811,6 +8812,8 @@ export function criaApp(d: Dependencias) {
     c.header('content-disposition', 'attachment; filename="broto-relatorio-de-erros.json"')
     return c.json(erros.relatorio(VERSAO, c.get('workspace').id))
   })
+
+  registraRotas({ app, w, cfg, db, cifra, log, erros, avisa, ...permissoesDoPedido })
 
   app.route('/api/w/:ws', w)
 
