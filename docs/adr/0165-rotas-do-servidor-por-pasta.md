@@ -135,8 +135,9 @@ Uma área com relógio ou com algo que o `main.ts` chama (conferir contas na sub
 agendadas) devolve esse trabalho num objeto: `return { confereEnderecosContasIa }`. O relógio em
 si passa pelo `relogios` do `Contexto`, o mesmo que o `encerra()` de `criaApp` para. O
 `registraRotas` junta o que as áreas devolvem e devolve para `criaApp`, que repassa como antes. A
-lista gerada é `[...] satisfies Area[]`, para o tipo do que cada área devolve chegar a `criaApp`
-(`Fundo`): um nome que nenhuma área devolve quebra o typecheck.
+lista gerada é uma tupla, `[...] as const satisfies readonly Area[]`, para o tipo do que cada área
+devolve chegar a `criaApp` (`Fundo`): num array comum o TypeScript reduz a união e fica só com a
+área que não devolve nada. Um nome que nenhuma área devolve quebra o typecheck.
 
 ### Ordem de registro
 

@@ -3,6 +3,7 @@ import { rotas as auditoria } from './auditoria'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as conexoes } from './conexoes'
+import { rotas as contasIa } from './contasIa'
 import { rotas as convites } from './convites'
 import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
@@ -32,6 +33,7 @@ export const AREAS = [
   claudeCode,
   cofre,
   conexoes,
+  contasIa,
   convites,
   disco,
   entregas,
@@ -55,4 +57,4 @@ export const AREAS = [
   voz,
   wiki,
   zeladoria,
-] satisfies Area[]
+] as const satisfies readonly Area[]
