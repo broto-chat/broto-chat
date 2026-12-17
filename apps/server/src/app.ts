@@ -52,7 +52,6 @@ import {
   type ContaIa,
   type Conversa,
   cabecalhoInvalido,
-  caminhoDoClaudeCode,
   casaComRotina,
   chaveApp,
   contaEnquete,
@@ -62,7 +61,6 @@ import {
   DELEGACAO_ABERTA,
   DESFAZER_ESCOPO_MS,
   DIAS_DO_AUDIO_DA_REUNIAO,
-  deSkillMd,
   descreveErro,
   destinoDoPedido,
   EMOJIS_DE_REACAO,
@@ -70,17 +68,13 @@ import {
   type EventoGithub,
   type Execucao,
   expressaoAutomatica,
-  filtraPassos,
   GRUPOS_FERRAMENTAS,
   HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
   type Integracao,
   inicioDoMes,
-  instrucaoDosPassos,
-  LIMITES_PACOTE,
   leEventoGithub,
-  lePacote,
   leQuandoGithub,
   limiteDe,
   type Mensagem,
@@ -96,8 +90,6 @@ import {
   PROVEDORES,
   type Preferencias,
   type Provedor,
-  pacoteDoClaudeCode,
-  paraSkillMd,
   permissoesDe,
   podeAprovar,
   podeReduzir,
@@ -113,7 +105,6 @@ import {
   type SituacaoVoz,
   simboloDeWorkspaceValido,
   TENTATIVAS_DO_TRECHO,
-  TIPOS_DE_PASSO,
   TODAS_PERMISSOES,
   type TrechoReuniao,
   urlSemSegredo,
@@ -152,6 +143,7 @@ import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './cop
 import { criaEnviador, type Enviador } from './email'
 import {
   ipPrivadoLiberado,
+  laco,
   MOTIVO_ENDERECO_CONTA,
   recusaEnderecoLocal,
   recusaEnderecoNuvem,
@@ -164,12 +156,12 @@ import {
   VALIDADE_TICKET_MS,
 } from './entradaLocal'
 import { Central } from './eventos'
-import { exportaTime } from './exportaTime'
 import { rotasGithubApp } from './githubApp'
 import { cabecalhosDeArquivo, nomeDeAnexo, tipoDeAnexo } from './http/arquivo'
 import {
   comDescricao,
   esquemaAgente,
+  esquemaHabilidade,
   esquemaPolitica,
   esquemaPoliticaWs,
   esquemaSso,
@@ -183,7 +175,6 @@ import {
 import { type ComQuem, corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
-import { aplica, cerebroDosImportados, contagem, planeja } from './importaTime'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { type Entrada, LoginsClaude, pastaDaConta } from './loginClaude'
@@ -239,7 +230,6 @@ import {
   type UltimaCopia,
 } from './saude'
 import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
-import { achaSkills, arquivosDoGithub, leLinkDoGithub } from './skillsDoGithub'
 import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { contextoDoLado, limpaTranscricao, tiraEco, valeTrocar } from './transcricaoDaReuniao'
@@ -297,8 +287,6 @@ export interface Dependencias {
 }
 
 const hashDe = (x: string) => createHash('sha256').update(x).digest()
-
-const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
 
 /** o maior corpo que a API aceita (10 MB); mais que isso volta 413 */
 const LIMITE_CORPO = 10 * 1024 * 1024
@@ -2076,111 +2064,6 @@ export function criaApp(d: Dependencias) {
   })
 
   // ---- exportar tudo (backup) e apagar o workspace
-
-  // ---- trazer e levar o time: o arquivo é lido aqui de novo, nunca só no navegador
-
-  const esquemaTime = z.object({
-    arquivo: z.unknown(),
-    escolha: z.array(z.string().max(500)).max(20_000).optional(),
-    cerebro: z
-      .object({
-        provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
-        modelo: z.string().trim().min(1).max(120),
-      })
-      .optional(),
-  })
-  const leTime = (arquivo: unknown) => {
-    const r = lePacote(arquivo)
-    if (!r.ok) throw new ErroPedido(400, r.erro)
-    const p = r.pacote
-    if (
-      p.agentes.length > LIMITES_PACOTE.agentes ||
-      p.habilidades.length > LIMITES_PACOTE.habilidades ||
-      p.canais.length > LIMITES_PACOTE.canais ||
-      p.rotinas.length > LIMITES_PACOTE.rotinas ||
-      p.memorias.length > LIMITES_PACOTE.memorias
-    )
-      throw new ErroPedido(400, 'O arquivo passa dos limites de uma importação (200 agentes, 1.000 rotinas).')
-    return r
-  }
-  const depsImporta = {
-    db,
-    direta: (wsId: string, pessoaId: string, a: Agente) => motor.direta(wsId, pessoaId, a),
-    avisa: avisa as never,
-  }
-
-  w.post('/time/previa', async (c) => {
-    exige(c, 'agentes.criar')
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaTime)
-    const r = leTime(b.arquivo)
-    const itens = planeja(depsImporta, ws, c.get('pessoa').id, { pacote: r.pacote, escolha: b.escolha })
-    return c.json({
-      de: r.de,
-      origem: r.pacote.origem,
-      pacote: r.pacote,
-      itens,
-      deFora: r.pacote.deFora,
-      cerebro: cerebroDosImportados(db, ws),
-    })
-  })
-
-  // o time do Claude Code de um repositório do GitHub (.claude/agents, skills, commands e o
-  // CLAUDE.md): vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time
-  w.post('/time/claude-code/github', async (c) => {
-    exige(c, 'agentes.criar')
-    const b = await corpo(c, z.object({ url: z.string().trim().min(1).max(500) }))
-    const link = leLinkDoGithub(b.url)
-    if (!link) throw new ErroPedido(400, 'Cole o link de um repositório do GitHub (github.com/dono/repo).')
-    let lido: Awaited<ReturnType<typeof arquivosDoGithub>>
-    try {
-      lido = await arquivosDoGithub(link, caminhoDoClaudeCode, 100, d.buscaGithub ?? fetch)
-    } catch (erro) {
-      throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
-    }
-    const pacote = pacoteDoClaudeCode(lido.arquivos, { ref: lido.fonte, nome: `${link.dono}/${link.repo}` })
-    if (!pacote.agentes.length && !pacote.habilidades.length)
-      throw new ErroPedido(
-        404,
-        `Nenhum agente ou habilidade do Claude Code em ${lido.fonte} (procurei em .claude/).`,
-      )
-    return c.json({ pacote, falhas: lido.falhas, cortadas: lido.cortadas })
-  })
-
-  w.post('/time/importar', async (c) => {
-    exige(c, 'agentes.criar')
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaTime)
-    const r = leTime(b.arquivo)
-    const itens = aplica(depsImporta, ws, c.get('pessoa').id, {
-      pacote: r.pacote,
-      escolha: b.escolha,
-      cerebro: b.cerebro,
-    })
-    return c.json({ itens, contagem: contagem(itens) })
-  })
-
-  w.get('/time/importados', (c) => {
-    exige(c, 'agentes.criar')
-    return c.json({ pacotes: db.pacotesImportados(c.get('workspace').id) })
-  })
-
-  w.get('/time/exportar', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const dia = new Date().toISOString().slice(0, 10)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'time.exportado',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Exportou o time',
-      dados: {},
-    })
-    return c.json(exportaTime(db, ws), 200, {
-      'content-disposition': `attachment; filename="time-${dia}.broto.json"`,
-    })
-  })
 
   w.get('/exportar', (c) => {
     exige(c, 'workspace.ajustes')
@@ -5134,290 +5017,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
-  // ---- habilidades
-
-  const esquemaHabilidade = z.object({
-    nome: z
-      .string()
-      .trim()
-      .min(1)
-      .max(60)
-      .transform((n) => nomeDeHabilidade(n))
-      .refine((n) => n.length > 0, 'nome inválido'),
-    titulo: z.string().trim().min(1).max(120),
-    descricao: z.string().trim().max(300).default(''),
-    instrucao: z.string().trim().min(1).max(20_000),
-    agenteId: z.string().nullable().default(null),
-  })
-
-  w.get('/habilidades', (c) => c.json(db.habilidades(c.get('workspace').id, true)))
-
-  w.post('/habilidades', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaHabilidade)
-    if (b.agenteId) doWs(db.agente(b.agenteId), ws)
-    if (db.habilidadePorNome(ws.id, b.nome, true))
-      throw new ErroPedido(409, `Já existe a habilidade /${b.nome}.`)
-    const h = db.criaHabilidade({ workspaceId: ws.id, ...b })
-    avisa(ws.id, { tipo: 'habilidade', habilidade: h })
-    return c.json(h, 201)
-  })
-
-  w.patch('/habilidades/:id', async (c) => {
-    const ws = c.get('workspace')
-    const h = doWs(db.habilidade(c.req.param('id')), ws)
-    const b = await corpo(c, esquemaHabilidade.partial())
-    if (b.nome && b.nome !== h.nome && db.habilidadePorNome(ws.id, b.nome, true))
-      throw new ErroPedido(409, `Já existe a habilidade /${b.nome}.`)
-    const enviado = (await c.req.json().catch(() => ({}))) as Record<string, unknown>
-    const mudancas = Object.fromEntries(Object.entries(b).filter(([k]) => k in enviado))
-    const nova = db.atualizaHabilidade(h.id, mudancas)
-    if (nova) avisa(ws.id, { tipo: 'habilidade', habilidade: nova })
-    return c.json(nova)
-  })
-
-  // formato SKILL.md: a mesma habilidade serve para outros agentes (Claude Code e afins)
-  w.get('/habilidades/:id/skill', (c) => {
-    const h = doWs(db.habilidade(c.req.param('id')), c.get('workspace'))
-    c.header('content-type', 'text/markdown; charset=utf-8')
-    c.header('content-disposition', `attachment; filename="${h.nome}.SKILL.md"`)
-    return c.body(paraSkillMd(h))
-  })
-
-  w.post('/habilidades/importar', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(
-      c,
-      z.object({ texto: z.string().min(1).max(60_000), agenteId: z.string().nullable().default(null) }),
-    )
-    if (b.agenteId) doWs(db.agente(b.agenteId), ws)
-    let lida: ReturnType<typeof deSkillMd>
-    try {
-      lida = deSkillMd(b.texto)
-    } catch (erro) {
-      throw new ErroPedido(400, `Não deu para ler a skill: ${(erro as Error).message}.`)
-    }
-    const nome = nomeDeHabilidade(lida.nome)
-    if (db.habilidadePorNome(ws.id, nome, true)) throw new ErroPedido(409, `Já existe a habilidade /${nome}.`)
-    const h = db.criaHabilidade({ workspaceId: ws.id, ...lida, nome, agenteId: b.agenteId })
-    avisa(ws.id, { tipo: 'habilidade', habilidade: h })
-    return c.json(h, 201)
-  })
-
-  const linkDeSkills = (url: string) => {
-    const link = leLinkDoGithub(url)
-    if (!link)
-      throw new ErroPedido(
-        400,
-        'Cole o link de um repositório, pasta ou SKILL.md do GitHub (github.com/dono/repo).',
-      )
-    return link
-  }
-  const achaNoGithub = async (url: string) => {
-    try {
-      return await achaSkills(linkDeSkills(url), d.buscaGithub ?? fetch)
-    } catch (erro) {
-      if (erro instanceof ErroPedido) throw erro
-      throw new ErroPedido(502, `Não deu para ler o GitHub: ${(erro as Error).message}.`)
-    }
-  }
-  const esquemaLinkSkills = z.object({ url: z.string().trim().min(1).max(500) })
-
-  w.post('/habilidades/github/previa', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaLinkSkills)
-    const a = await achaNoGithub(b.url)
-    return c.json({
-      fonte: a.fonte,
-      cortadas: a.cortadas,
-      falhas: a.falhas,
-      skills: a.skills.map((s) => {
-        const nome = nomeDeHabilidade(s.nome)
-        return {
-          caminho: s.caminho,
-          nome,
-          titulo: s.titulo,
-          descricao: s.descricao,
-          existe: Boolean(db.habilidadePorNome(ws.id, nome, true)),
-        }
-      }),
-    })
-  })
-
-  w.post('/habilidades/github/importar', async (c) => {
-    const ws = c.get('workspace')
-    const b = await corpo(
-      c,
-      esquemaLinkSkills.extend({
-        caminhos: z.array(z.string().max(500)).min(1).max(50),
-        agenteId: z.string().nullable().default(null),
-      }),
-    )
-    if (b.agenteId) doWs(db.agente(b.agenteId), ws)
-    const a = await achaNoGithub(b.url)
-    const querem = new Set(b.caminhos)
-    const criadas: ReturnType<typeof db.criaHabilidade>[] = []
-    const puladas: { nome: string; motivo: string }[] = []
-    for (const s of a.skills) {
-      if (!querem.has(s.caminho)) continue
-      const nome = nomeDeHabilidade(s.nome)
-      if (db.habilidadePorNome(ws.id, nome, true)) {
-        puladas.push({ nome, motivo: 'já existe' })
-        continue
-      }
-      const { caminho: _caminho, ...lida } = s
-      const h = db.criaHabilidade({ workspaceId: ws.id, ...lida, nome, agenteId: b.agenteId })
-      avisa(ws.id, { tipo: 'habilidade', habilidade: h })
-      criadas.push(h)
-    }
-    if (criadas.length)
-      db.registra({
-        workspaceId: ws.id,
-        tipo: 'habilidade.importada',
-        atorTipo: 'pessoa',
-        atorId: c.get('pessoa').id,
-        resumo: `${criadas.length === 1 ? 'Habilidade importada' : `${criadas.length} habilidades importadas`} de ${a.fonte}`,
-        dados: { fonte: a.fonte, nomes: criadas.map((h) => h.nome) },
-      })
-    return c.json({ criadas, puladas }, criadas.length ? 201 : 200)
-  })
-
-  w.delete('/habilidades/:id', (c) => {
-    const ws = c.get('workspace')
-    const h = doWs(db.habilidade(c.req.param('id')), ws)
-    db.apagaHabilidade(h.id)
-    avisa(ws.id, { tipo: 'habilidade', habilidade: h, removida: true })
-    return c.json({ ok: true })
-  })
-
-  // ---- gravar tarefa e propor habilidade (#277, ADR 0031): só local, filtro de segredos no servidor
-
-  const soLocal = () => {
-    let host = ''
-    try {
-      host = new URL(cfg.PUBLIC_URL).hostname
-    } catch {}
-    if (!laco(host)) throw new ErroPedido(403, 'Gravar uma tarefa só vale no servidor desta máquina.')
-  }
-
-  const esquemaGravacao = z.object({
-    titulo: z.string().trim().min(1).max(120),
-    passos: z
-      .array(
-        z.object({
-          tipo: z.enum(TIPOS_DE_PASSO),
-          alvo: z.string().trim().max(500),
-          valor: z.string().max(2000).optional(),
-          campo: z.string().max(40).optional(),
-          autocompletar: z.string().max(80).optional(),
-        }),
-      )
-      .min(1)
-      .max(200),
-  })
-
-  const gravacaoDaPessoa = (c: Context, id: string) => {
-    const g = db.gravacao(id)
-    if (!g || g.workspaceId !== c.get('workspace').id || g.pessoaId !== c.get('pessoa').id)
-      throw new ErroPedido(404, 'Gravação não encontrada (ela some sozinha em 24 horas).')
-    return g
-  }
-
-  w.post('/gravacoes', async (c) => {
-    soLocal()
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaGravacao)
-    const passos = filtraPassos(b.passos)
-    const g = db.criaGravacao({
-      workspaceId: ws.id,
-      pessoaId: c.get('pessoa').id,
-      titulo: redige(b.titulo),
-      passos,
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'gravacao.criada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Gravou uma tarefa (${passos.length} passos, ${passos.filter((p) => p.sensivel).length} sensíveis)`,
-      dados: { gravacaoId: g.id },
-    })
-    return c.json(g, 201)
-  })
-
-  w.get('/gravacoes/:id', (c) => {
-    soLocal()
-    return c.json(gravacaoDaPessoa(c, c.req.param('id')))
-  })
-
-  // aprovar guarda só a habilidade (proposta, versão 1) e apaga o bruto
-  w.post('/gravacoes/:id/aprovar', async (c) => {
-    soLocal()
-    const ws = c.get('workspace')
-    const g = gravacaoDaPessoa(c, c.req.param('id'))
-    const b = await corpo(
-      c,
-      z.object({
-        nome: esquemaHabilidade.shape.nome,
-        titulo: z.string().trim().min(1).max(120).optional(),
-        descricao: z.string().trim().max(300).default(''),
-      }),
-    )
-    if (db.habilidadePorNome(ws.id, b.nome, true))
-      throw new ErroPedido(409, `Já existe a habilidade /${b.nome}.`)
-    const h = db.aprovaGravacao(g.id, {
-      nome: b.nome,
-      titulo: redige(b.titulo ?? g.titulo),
-      descricao: redige(b.descricao),
-      instrucao: instrucaoDosPassos(g.passos),
-    })
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'gravacao.aprovada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Aprovou a gravação como habilidade proposta /${b.nome}`,
-      dados: { habilidadeId: h?.id },
-    })
-    if (h) avisa(ws.id, { tipo: 'habilidade', habilidade: h })
-    return c.json(h, 201)
-  })
-
-  // descartar apaga o bruto; a trilha guarda quem e quando, sem conteúdo
-  w.delete('/gravacoes/:id', (c) => {
-    soLocal()
-    const ws = c.get('workspace')
-    const g = gravacaoDaPessoa(c, c.req.param('id'))
-    db.apagaGravacao(g.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'gravacao.descartada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Descartou uma gravação',
-      dados: { gravacaoId: g.id },
-    })
-    return c.json({ ok: true })
-  })
-
-  // ativar: a pessoa revisou a proposta; passa a valer para os agentes
-  w.post('/habilidades/:id/ativar', (c) => {
-    const ws = c.get('workspace')
-    const h = doWs(db.habilidade(c.req.param('id')), ws)
-    if (h.estado !== 'proposta') throw new ErroPedido(409, 'Esta habilidade já está ativa.')
-    const nova = db.ativaHabilidade(h.id)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'habilidade.ativada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Ativou a habilidade /${h.nome} (versão ${h.versao ?? 1})`,
-      dados: { habilidadeId: h.id },
-    })
-    if (nova) avisa(ws.id, { tipo: 'habilidade', habilidade: nova })
-    return c.json(nova)
-  })
-
   // ---- máquinas
 
   const comandoMaquina = (token: string) =>
@@ -6862,6 +6461,7 @@ export function criaApp(d: Dependencias) {
     precoDe,
     donoDe,
     validaOrganizacao,
+    buscaGithub: d.buscaGithub,
     ...permissoesDoPedido,
   })
 

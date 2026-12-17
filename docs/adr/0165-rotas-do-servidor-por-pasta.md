@@ -201,6 +201,15 @@ para `rotas/` com o tempo.
   pessoa traz pedidos, gasto, agentes mais usados, de quantos cuida e quantos criou, com o limite
   de cada um; sem "ver gastos de todos", só a própria linha. `/agentes/lote` não casa com nenhuma
   rota de `/agentes/:id` (não há POST de dois segmentos).
+- `rotas/habilidades.ts`: o formato SKILL.md deixa a mesma habilidade servir para outros agentes
+  (Claude Code e afins). Ativar uma proposta é a pessoa dizer que revisou; daí em diante vale para
+  os agentes.
+- `rotas/gravacoes.ts` (#277, ADR 0031): gravar uma tarefa só vale no servidor desta máquina, e o
+  filtro de segredos roda no servidor. Aprovar guarda só a habilidade (proposta, versão 1) e apaga
+  o bruto; descartar apaga o bruto, e a trilha guarda quem e quando, sem conteúdo.
+- `rotas/time.ts` (`/time/*`): trazer e levar o time lê o arquivo de novo no servidor, nunca só no
+  navegador. O time do Claude Code de um repositório do GitHub (`.claude/agents`, skills, commands e
+  o `CLAUDE.md`) vira um pacote do broto, que a tela manda à prévia como qualquer arquivo de time.
 
 ## Consequências
 

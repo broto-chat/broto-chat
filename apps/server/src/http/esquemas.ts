@@ -1,4 +1,4 @@
-import { descreve } from '@broto/motor'
+import { descreve, nomeDeHabilidade } from '@broto/motor'
 import {
   type AjustesSso,
   type CategoriaAcao,
@@ -186,3 +186,17 @@ export function validaModeloReserva(
     vistos.add(k)
   }
 }
+
+export const esquemaHabilidade = z.object({
+  nome: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .transform((n) => nomeDeHabilidade(n))
+    .refine((n) => n.length > 0, 'nome inválido'),
+  titulo: z.string().trim().min(1).max(120),
+  descricao: z.string().trim().max(300).default(''),
+  instrucao: z.string().trim().min(1).max(20_000),
+  agenteId: z.string().nullable().default(null),
+})

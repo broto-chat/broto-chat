@@ -3,9 +3,12 @@ import { rotas as auditoria } from './auditoria'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as convites } from './convites'
+import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
 import { rotas as equipe } from './equipe'
 import { rotas as erros } from './erros'
+import { rotas as gravacoes } from './gravacoes'
+import { rotas as habilidades } from './habilidades'
 import { rotas as memorias } from './memorias'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
@@ -15,6 +18,7 @@ import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
+import { rotas as time } from './time'
 import { rotas as uso } from './uso'
 import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
@@ -25,9 +29,12 @@ export const AREAS: Area[] = [
   claudeCode,
   cofre,
   convites,
+  disco,
   entregas,
   equipe,
   erros,
+  gravacoes,
+  habilidades,
   memorias,
   mudancas,
   notas,
@@ -37,6 +44,7 @@ export const AREAS: Area[] = [
   push,
   tarefas,
   telegram,
+  time,
   uso,
   voz,
   wiki,

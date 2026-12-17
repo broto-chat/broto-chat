@@ -9,6 +9,7 @@ import { Broto } from '../primitivas/Broto'
 import { Icone } from '../primitivas/Icone'
 import { Menu } from '../primitivas/Menu'
 import { ItemComPonteiro } from '../primitivas/ponteiro'
+import { CartaoDoDisco } from './CartaoDoDisco'
 import { AGRUPAMENTOS, type Agrupamento, agrupa, podeAgruparPorSetor, setorDoCanal } from './listaAgrupa'
 import { SeletorWorkspace } from './Workspaces'
 
@@ -498,6 +499,7 @@ export function ListaLateral({
           </p>
         )}
       </div>
+      {!compacta && <CartaoDoDisco ws={ws} />}
     </aside>
   )
 }
