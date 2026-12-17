@@ -171,6 +171,47 @@ export const CATALOGO_APPS: AppCatalogo[] = [
     cor: '#a78bfa',
   },
   {
+    id: 'launchdarkly',
+    nome: 'LaunchDarkly',
+    descricao: 'Feature flags, quem vê cada uma e o que mudou nelas.',
+    categoria: 'código',
+    transporte: 'http',
+    url: 'https://mcp.launchdarkly.com/mcp?toolsets=flags,observability&writes=none',
+    autenticacao: 'oauth',
+    ajudaOauth:
+      'Entra com a sua conta do LaunchDarkly. O endereço começa só lendo flags e observabilidade; para mudar flags, troque writes=none por writes=additive nas opções avançadas.',
+    guia: {
+      indice: 'Feature flags do LaunchDarkly: estado, regras de cada ambiente e histórico.',
+      uso: 'Diga o projeto e o ambiente (production, staging). Antes de afirmar que algo está ligado, leia a flag e as regras daquele ambiente. O endereço padrão só lê (writes=none) e liga os grupos flags e observability; outros grupos entram por ?toolsets= no endereço.',
+    },
+    docs: 'https://launchdarkly.com/docs/home/getting-started/mcp-hosted',
+    cor: '#7084ff',
+  },
+  {
+    id: 'cloudflare',
+    nome: 'Cloudflare',
+    descricao: 'DNS, Workers, zonas e o resto da API da sua conta Cloudflare.',
+    categoria: 'código',
+    transporte: 'http',
+    url: 'https://mcp.cloudflare.com/mcp',
+    autenticacao: 'oauth',
+    ajudaOauth: 'Entra com a sua conta da Cloudflare e escolhe as permissões na própria Cloudflare.',
+    modosToken: [
+      {
+        id: 'token',
+        rotulo: 'Token de API',
+        ajuda:
+          'Token de API da Cloudflare (My Profile › API Tokens) com só o que o time precisa, como Zone › DNS › Read na zona do produto.',
+      },
+    ],
+    guia: {
+      indice: 'API da Cloudflare: DNS, zonas, Workers, R2 e o resto da conta.',
+      uso: 'O servidor tem duas ferramentas: busque a operação da API (search) e depois execute (execute). Diga a conta e a zona. Leia o registro de DNS antes de mudar, e não apague nem troque registro sem o ok de quem pediu.',
+    },
+    docs: 'https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/',
+    cor: '#f38020',
+  },
+  {
     id: 'context7',
     nome: 'Context7',
     descricao: 'Documentação atual de bibliotecas, para o agente não inventar API.',
