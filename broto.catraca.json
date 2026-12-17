@@ -153,7 +153,7 @@
     "packages/tipos/src/caixa.ts": 4,
     "packages/tipos/src/cartao.ts": 1,
     "packages/tipos/src/gravacao.ts": 1,
-    "packages/tipos/src/index.ts": 21,
+    "packages/tipos/src/index.ts": 18,
     "packages/tipos/src/logSeguro.ts": 1,
     "packages/tipos/src/maquina.ts": 3,
     "packages/tipos/src/notch.ts": 1,
@@ -540,7 +540,7 @@
     "packages/tipos/src/gravacao.ts": 11,
     "packages/tipos/src/horario.ts": 6,
     "packages/tipos/src/icone.ts": 9,
-    "packages/tipos/src/index.ts": 278,
+    "packages/tipos/src/index.ts": 247,
     "packages/tipos/src/instalarServidor.ts": 6,
     "packages/tipos/src/lacoProjeto.ts": 8,
     "packages/tipos/src/leituraDeApp.ts": 3,
@@ -607,6 +607,6 @@
     "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974,
     "packages/motor/src/motor.ts": 3615,
-    "packages/tipos/src/index.ts": 2441
+    "packages/tipos/src/index.ts": 1729
   }
 }
