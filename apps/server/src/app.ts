@@ -4576,6 +4576,7 @@ export function criaApp(d: Dependencias) {
     txt: d.txt,
     central,
     avisoRotinaGithub,
+    disco: d.disco,
     ...permissoesDoPedido,
   })
 
