@@ -157,6 +157,7 @@ para `rotas/` com o tempo.
   atualiza pelo endereço da nota.
 - `rotas/tarefas.ts`: arquivar as feitas mexe só nas tarefas do escopo da pessoa, como a lista
   (#700). Começar de novo zera as voltas sozinho: a pessoa olhou e mandou seguir.
+- `rotas/entregas.ts`: a entrega de quem não a vê dá 404, no arquivo e no fixar (#675).
 
 ## Consequências
 

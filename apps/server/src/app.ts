@@ -6888,35 +6888,6 @@ export function criaApp(d: Dependencias) {
     avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
     return c.json(volta)
   })
-
-  // ---- entregas
-
-  w.get('/entregas', (c) => c.json(db.entregas(c.get('workspace').id, 100).filter(entregasPara(c))))
-
-  /** A entrega do pedido, ou 404 para quem não a vê (#675). */
-  const entregaDoPedido = (c: Context<{ Variables: Vars }>) => {
-    const e = doWs(db.entrega(c.req.param('id') ?? ''), c.get('workspace'))
-    if (!entregasPara(c)(e)) throw new ErroPedido(404, 'Não encontrado.')
-    return e
-  }
-
-  w.post('/entregas/:id/fixar', async (c) => {
-    const ws = c.get('workspace')
-    const e = entregaDoPedido(c)
-    const b = await corpo(c, z.object({ fixada: z.boolean() }))
-    const nova = db.fixaEntrega(e.id, b.fixada)
-    if (nova) avisa(ws.id, { tipo: 'entrega', entrega: nova })
-    return c.json(nova)
-  })
-
-  w.get('/entregas/:id/arquivo', async (c) => {
-    const e = entregaDoPedido(c)
-    const alvo = dentro(pastaDoAgente(cfg.DATA_DIR, e.agenteId), e.caminho)
-    const conteudo = await readFile(alvo).catch(() => null)
-    if (!conteudo) throw new ErroPedido(404, 'O arquivo não está mais no computador do agente.')
-    return new Response(conteudo, { headers: cabecalhosDeArquivo(e.caminho, conteudo, e.titulo) })
-  })
-
   // ---- conexões com apps (MCP)
 
   w.get('/integracoes', (c) => {
