@@ -23,6 +23,7 @@ export interface Contexto extends Permissoes {
   avisa: (ws: Id, a: Aviso) => void
   motor: Motor
   eu: (c: Context) => Pessoa
+  buscaAuditoria: typeof fetch
 }
 
 export type Area = (ctx: Contexto) => void
