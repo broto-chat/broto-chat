@@ -8,6 +8,7 @@ import {
   type ResultadoAchar,
   type ResultadoBusca,
   trecho,
+  trocaNoTexto,
 } from '@broto/tipos/codigo'
 import { arquivosDe, type Contexto, dentro, type Ferramenta } from './ferramentas'
 
@@ -132,6 +133,34 @@ export const FERRAMENTAS_DE_CODIGO: Ferramenta[] = [
     titulo: (a) => `Achar ${texto(a.padrao)}`,
     async executa(ctx, a) {
       return mostraAchar(await achaNaPasta(ctx, texto(a.pasta, '.'), texto(a.padrao)))
+    },
+  },
+  {
+    nome: 'editar_arquivo',
+    grupo: 'arquivos',
+    nivel: 'escrever',
+    descricao:
+      'Troca um trecho exato de um arquivo de texto por outro, sem reescrever o resto. Use para mudar parte de um arquivo; escrever_arquivo é para criar ou substituir inteiro. O trecho tem de aparecer uma vez só: inclua linhas em volta até ele ficar único.',
+    parametros: objeto(
+      {
+        caminho: str('caminho relativo à sua pasta'),
+        trocar: str('o trecho como está no arquivo, com espaços e quebras de linha'),
+        por: str('o trecho novo'),
+        todas: { type: 'boolean', description: 'troca todas as vezes que o trecho aparece' },
+      },
+      ['caminho', 'trocar', 'por'],
+    ),
+    risco: () => 'baixo',
+    titulo: (a) => `Editar ${texto(a.caminho)}`,
+    async executa(ctx, a) {
+      const arquivos = arquivosDe(ctx)
+      const caminho = texto(a.caminho)
+      const atual = (await arquivos.ler(caminho)).toString('utf8')
+      const r = trocaNoTexto(atual, texto(a.trocar), texto(a.por), a.todas === true)
+      await arquivos.escrever(caminho, Buffer.from(r.texto, 'utf8'))
+      return r.trocas === 1
+        ? `Editei ${caminho} na linha ${r.linhas[0]}.`
+        : `Editei ${caminho}: ${r.trocas} trocas (linhas ${r.linhas.slice(0, 10).join(', ')}).`
     },
   },
 ]

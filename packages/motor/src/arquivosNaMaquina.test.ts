@@ -103,6 +103,21 @@ describe('ferramentas de arquivo com máquina', () => {
     expect(c.ordens.at(-1)).toMatchObject({ acao: 'achar', caminho: 'projeto', padrao: '**/*.md' })
   })
 
+  test('editar troca um trecho na máquina e não mexe no resto', async () => {
+    const c = cena()
+    c.naMaquina.set('app.ts', Buffer.from('const a = 1\nconst b = 2\n'))
+    expect(
+      await roda('editar_arquivo', c.ctx, { caminho: 'app.ts', trocar: 'const b = 2', por: 'const b = 3' }),
+    ).toBe('Editei app.ts na linha 2.')
+    expect(c.naMaquina.get('app.ts')?.toString()).toBe('const a = 1\nconst b = 3\n')
+    await expect(
+      roda('editar_arquivo', c.ctx, { caminho: 'app.ts', trocar: 'const', por: 'let' }),
+    ).rejects.toThrow('aparece 2 vezes')
+    expect(
+      await roda('editar_arquivo', c.ctx, { caminho: 'app.ts', trocar: 'const', por: 'let', todas: true }),
+    ).toBe('Editei app.ts: 2 trocas (linhas 1, 2).')
+  })
+
   test('máquina com programa antigo: a busca diz o que fazer enquanto ele não se atualiza', async () => {
     const c = cena(true, true)
     await expect(roda('buscar_no_codigo', c.ctx, { padrao: 'x' })).rejects.toThrow(

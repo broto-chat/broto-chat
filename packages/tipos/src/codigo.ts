@@ -436,3 +436,38 @@ export function trecho(texto: string, maxChars: number, deLinha?: number, quanta
   const continua = ultima < total ? `\n[continua: ler_arquivo com de_linha ${ultima + 1}]` : ''
   return `${cabeca}\n${saida.join('\n')}${continua}`
 }
+
+function linhasDe(texto: string, alvo: string): number[] {
+  const linhas: number[] = []
+  let de = texto.indexOf(alvo)
+  while (de >= 0) {
+    linhas.push(texto.slice(0, de).split('\n').length)
+    de = texto.indexOf(alvo, de + Math.max(1, alvo.length))
+  }
+  return linhas
+}
+
+export function trocaNoTexto(texto: string, trocar: string, por: string, todas = false) {
+  if (!trocar) throw new Error('diga o trecho a trocar, como está no arquivo')
+  if (trocar === por) throw new Error('o trecho novo é igual ao antigo')
+  let antigo = trocar
+  let novo = por
+  if (!texto.includes(antigo) && texto.includes('\r\n')) {
+    antigo = trocar.replace(/\r?\n/g, '\r\n')
+    novo = por.replace(/\r?\n/g, '\r\n')
+  }
+  const onde = linhasDe(texto, antigo)
+  if (!onde.length)
+    throw new Error(
+      'o trecho não está no arquivo: copie-o exatamente como está (espaços e quebras de linha), lendo o arquivo com ler_arquivo ou achando com buscar_no_codigo',
+    )
+  if (onde.length > 1 && !todas)
+    throw new Error(
+      `o trecho aparece ${onde.length} vezes (linhas ${onde.slice(0, 10).join(', ')}): inclua mais linhas em volta para ele ficar único, ou use todas para trocar todos`,
+    )
+  return {
+    texto: todas ? texto.split(antigo).join(novo) : texto.replace(antigo, () => novo),
+    trocas: onde.length,
+    linhas: onde,
+  }
+}
