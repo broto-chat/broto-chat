@@ -42,6 +42,7 @@ export interface EstadoComputador {
     recusadas?: string[]
     /** a última volta automática; `avisada` quando a página já contou ao servidor do workspace */
     desfeita?: { de: string; para: string; em: number; avisada: boolean } | null
+    baixando?: { versao: string; feitos: number; total: number } | null
   }
   naoDormir: boolean
   acordado: boolean

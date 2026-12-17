@@ -24,5 +24,6 @@ export interface Funcao {
   rotas: RotaDaFuncao[]
   faixas?: ComponentType<{ rota: string }>[]
   fundo?: ComponentType[]
+  rodapeDaLista?: ComponentType[]
   useNaCasca?: () => void
 }

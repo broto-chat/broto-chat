@@ -424,7 +424,7 @@
   },
   "alocacao-no-quadro": {},
   "arquivo-grande": {
-    "apps/desktop/src/principal/inicio/main.ts": 1173,
+    "apps/desktop/src/principal/inicio/main.ts": 1166,
     "apps/server/src/app.ts": 6577,
     "apps/web/src/cliente/api.ts": 1027,
     "apps/web/src/comum/pecas.tsx": 851,

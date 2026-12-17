@@ -3,6 +3,7 @@ import { type CSSProperties, useMemo, useState } from 'react'
 import { api, type MapaEquipe } from '../cliente/api'
 import { useRascunhosDaLista } from '../cliente/rascunhoNoAparelho'
 import { alternaConversa, recarrega, useEstado } from '../cliente/store'
+import { FUNCOES } from '../funcoes/indice'
 import { useCarrega } from '../ganchos/carga'
 import { usePreferencia } from '../ganchos/preferencia'
 import { Broto } from '../primitivas/Broto'
@@ -33,6 +34,11 @@ interface Item {
 }
 
 const ocupadoAgente = (e?: string) => e === 'pensando' || e === 'trabalhando'
+
+const RODAPE = FUNCOES.flatMap((f) => f.rodapeDaLista ?? []).map((Rodape, i) => ({
+  chave: `rodape-${i}`,
+  Rodape,
+}))
 
 export function ListaLateral({
   compacta,
@@ -500,6 +506,7 @@ export function ListaLateral({
         )}
       </div>
       {!compacta && <CartaoDoDisco ws={ws} />}
+      {!compacta && RODAPE.map(({ chave, Rodape }) => <Rodape key={chave} />)}
     </aside>
   )
 }
