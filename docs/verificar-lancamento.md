@@ -33,6 +33,14 @@ Tem que sair `Verification succeeded!`. Um arquivo sem atestado, ou com atestado
 repositório, não saiu do nosso lançamento: não instale. Os lançamentos feitos antes do ADR 0146
 não têm atestado.
 
+O atestado também vem dentro da release (ADR 0168): `broto-chat.intoto.jsonl` cobre os arquivos de
+Windows, Linux e servidor, e `broto-chat-mac.intoto.jsonl` os do Mac. Com ele a conferência não
+precisa da API do GitHub:
+
+```sh
+gh attestation verify broto.chat-0.2.20-windows-x64-setup.exe --repo broto-chat/broto-chat --bundle broto-chat.intoto.jsonl
+```
+
 ## Conferir a assinatura do SHA256SUMS
 
 Quando o lançamento traz `SHA256SUMS.minisig` (ADR 0072), a soma foi assinada com a chave do projeto.

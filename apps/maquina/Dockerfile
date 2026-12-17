@@ -4,9 +4,9 @@
 #   docker build -f apps/maquina/Dockerfile -t broto-maquina .
 # Sem sudo para os agentes (pacotes do sistema ficam como estão):
 #   docker build -f apps/maquina/Dockerfile --build-arg SUDO_AGENTE=nao -t broto-maquina .
-FROM node:22-bookworm-slim AS node
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS node
 
-FROM oven/bun:1-debian
+FROM oven/bun:1-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa
 ARG SUDO_AGENTE=sim
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       tigervnc-standalone-server openbox xdotool imagemagick x11-xserver-utils \
