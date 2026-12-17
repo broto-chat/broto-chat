@@ -272,6 +272,11 @@ para `rotas/` com o tempo.
   registro que sumiu duas vezes seguidas solta o domínio; erro de rede não solta, para o DNS fora
   do ar não derrubar o SSO de ninguém. Sem registro (ENOTFOUND, ENODATA) conta como registro
   errado.
+- `rotas/eventos.ts` (`/eventos`, o tempo real): a visão de quem ouve segue a mesma regra das rotas
+  (#593) e é refeita quando passa algo que a muda, ou a cada 30 s. Quem saiu do time para de
+  receber na hora e a conexão fecha; na dúvida, não entrega. Ouvir e pegar o que faltou acontecem
+  no mesmo instante e de forma síncrona, sem aviso novo no meio do reenvio: nada some e nada repete
+  (#694). O contrato do painel que a web relê está no ADR 0051.
 
 ## Consequências
 

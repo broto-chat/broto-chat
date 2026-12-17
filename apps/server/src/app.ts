@@ -105,7 +105,6 @@ import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from 'hono/bun'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
-import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
@@ -125,7 +124,7 @@ import {
   passoTotp,
   pessoaDoPedido,
 } from './auth'
-import { avisoVisivel, entregaVisivel, MUDA_VISAO, type VisaoDoAviso } from './avisoVisivel'
+import { entregaVisivel } from './avisoVisivel'
 import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
@@ -4839,95 +4838,6 @@ export function criaApp(d: Dependencias) {
     }
     return { conexao: await apps.testa(conexao), entrar: null }
   }
-
-  // ---- tempo real
-
-  w.get('/eventos', (c) => {
-    const ws = c.get('workspace')
-    const eu = c.get('pessoa').id
-    // a mesma regra das rotas (#593): a visão é refeita quando algo que a muda passa, ou a cada 30 s
-    let vista: { v: VisaoDoAviso; em: number } | null = null
-    const visaoAgora = () => {
-      if (!vista || Date.now() - vista.em > 30_000) {
-        const v = visao(c)
-        vista = {
-          em: Date.now(),
-          v: {
-            pessoaId: eu,
-            tudo: v.escopo === 'tudo',
-            ve: v.ve,
-            setores: new Set(v.setores.map((x) => x.id)),
-            auditoria: permissoes(c).has('auditoria.ver'),
-            decide: leitor(c).decide,
-          },
-        }
-      }
-      return vista.v
-    }
-    const participa = (id: Id) => {
-      const conv = db.conversa(id)
-      if (!conv || conv.workspaceId !== ws.id) return null
-      return db.participantes(id).some((x) => x.tipo === 'pessoa' && x.id === eu)
-    }
-    return streamSSE(c, async (s) => {
-      const fila: { a: Aviso; id: string }[] = []
-      let acorda: (() => void) | null = null
-      // quem saiu do time para de receber na hora, e a conexão fecha
-      let fora = false
-      const entrega = (a: Aviso, id: string) => {
-        if (fora) return
-        if (!db.membro(ws.id, eu)) {
-          fora = true
-          acorda?.()
-          return
-        }
-        if (MUDA_VISAO.has(a.tipo)) vista = null
-        let filtrado: Aviso | null = null
-        try {
-          filtrado = avisoVisivel(a, visaoAgora(), participa, conversaDaExecucao)
-        } catch {
-          // na dúvida, não entrega
-        }
-        if (!filtrado) return
-        fila.push({ a: filtrado, id })
-        acorda?.()
-      }
-      // ouvir e pegar o que faltou no mesmo instante: nada some e nada repete (#694)
-      const para = central.ouve(ws.id, entrega)
-      const falta = central.desde(ws.id, c.req.header('last-event-id'))
-      const avisosFaltantes = 'avisos' in falta ? falta.avisos : []
-      // tudo isso é síncrono: nenhum aviso novo entra no meio do reenvio
-      for (const x of avisosFaltantes) entrega(x.a, x.id)
-      s.onAbort(() => {
-        para()
-        acorda?.()
-      })
-      await s.writeSSE({ event: 'pronto', data: '{}' })
-      if ('motivo' in falta) {
-        // a web relê o painel; o contrato está no ADR 0051
-        await s.writeSSE({ event: 'recarregue', data: JSON.stringify({ motivo: falta.motivo }) })
-      }
-      while (!s.aborted && !fora) {
-        if (!fila.length) {
-          await Promise.race([
-            new Promise<void>((r) => {
-              acorda = r
-            }),
-            Bun.sleep(25_000),
-          ])
-          acorda = null
-          if (fora) break
-          if (!fila.length) {
-            await s.writeSSE({ event: 'ping', data: '{}' })
-            continue
-          }
-        }
-        const x = fila.shift() as { a: Aviso; id: string }
-        await s.writeSSE({ event: 'aviso', id: x.id, data: JSON.stringify(x.a) })
-      }
-      para()
-    })
-  })
 
   // ---- rotinas do GitHub: o webhook e o leitor de eventos entregam aqui
 
