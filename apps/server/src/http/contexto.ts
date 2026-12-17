@@ -14,6 +14,7 @@ import type { Log, RegistroErros } from '../observabilidade'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
+import type { MotorEscolhido } from '../voz'
 import type { VozLocal } from '../vozLocal'
 import type { Vars } from './pedido'
 import type { criaPermissoes } from './permissoes'
@@ -38,7 +39,12 @@ export interface Contexto extends Permissoes {
   chaves: Map<string, string>
   carregaChaves: (ws: Id) => Promise<void>
   ambiente: Record<string, string | undefined>
-  voz: { local: VozLocal; situacao: (ws: Workspace) => SituacaoVoz }
+  voz: {
+    local: VozLocal
+    situacao: (ws: Workspace) => SituacaoVoz
+    motorDoWs: (ws: Workspace) => MotorEscolhido | null
+    transcreve: (ws: Workspace, audio: Uint8Array, mime: string, contexto?: string) => Promise<string | null>
+  }
   telegram: PonteTelegram
   ganchosGestao: GanchosGestao
   precoDe: (ws: Workspace) => (agenteId: Id, entrada: number, saida: number) => number

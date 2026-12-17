@@ -3327,7 +3327,7 @@ export function criaApp(d: Dependencias) {
     chaves,
     carregaChaves,
     ambiente,
-    voz: { local: vozLocal, situacao: situacaoVoz },
+    voz: { local: vozLocal, situacao: situacaoVoz, motorDoWs, transcreve: transcreveNoWs },
     telegram,
     ganchosGestao,
     precoDe,
