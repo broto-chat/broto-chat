@@ -7481,6 +7481,9 @@ export function criaApp(d: Dependencias) {
     voz: { local: vozLocal, situacao: situacaoVoz },
     telegram,
     ganchosGestao,
+    precoDe,
+    donoDe,
+    validaOrganizacao,
     ...permissoesDoPedido,
   })
 
