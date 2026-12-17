@@ -21,13 +21,38 @@ export const PERMITIDO: Record<string, string[]> = {
 }
 
 // Exceções conhecidas, arquivo importado por arquivo. Cada uma precisa de motivo e de issue para sair.
-export const EXCECOES: { de: string; para: string; motivo: string }[] = [
+export interface Excecao {
+  de: string
+  para: string
+  motivo: string
+  ate: string
+}
+
+export const EXCECOES: Excecao[] = [
   {
     de: 'apps/server/src/maquinas.test.ts',
     para: 'apps/maquina/src/',
     motivo: 'teste de ponta a ponta do servidor com o cliente da máquina de verdade',
+    ate: '2027-06-30',
   },
 ]
+
+const dataIso = (s: string) => {
+  const t = Date.parse(`${s}T00:00:00Z`)
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(t) && new Date(t).toISOString().startsWith(s)
+}
+
+export function excecoesVencidas(excecoes: Excecao[], hoje: string): string[] {
+  return excecoes.flatMap((e) => {
+    const qual = `${e.de} importa ${e.para} (${e.motivo})`
+    if (!dataIso(e.ate)) return [`Exceção sem validade em data ISO (AAAA-MM-DD): ${qual}, ate "${e.ate}".`]
+    if (e.ate < hoje)
+      return [
+        `Exceção vencida em ${e.ate}: ${qual}. Resolva o import ou, com motivo na issue, renove a data em EXCECOES.`,
+      ]
+    return []
+  })
+}
 
 // `para` termina em / quando vale para a pasta inteira; senão é o arquivo, sem extensão.
 const casa = (alvo: string, para: string) => (para.endsWith('/') ? alvo.startsWith(para) : alvo === para)
@@ -103,9 +128,11 @@ if (import.meta.main) {
     if (ws && !(ws in PERMITIDO)) desconhecidos.add(ws)
     violacoes.push(...verificar(f, readFileSync(f, 'utf8')))
   }
+  const vencidas = excecoesVencidas(EXCECOES, new Date().toISOString().slice(0, 10))
   for (const ws of desconhecidos) console.error(`${ws}: pacote novo fora da tabela de fronteiras`)
+  for (const v of vencidas) console.error(v)
   for (const v of violacoes) console.error(`${v.arquivo}:${v.linha} importa ${v.importa} (${v.destino})`)
-  if (violacoes.length || desconhecidos.size) {
+  if (violacoes.length || desconhecidos.size || vencidas.length) {
     console.error(
       '\nFora da regra de fronteiras (AGENTS.md). Ajuste o import ou a tabela em scripts/fronteiras.ts.',
     )
