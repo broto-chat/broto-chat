@@ -2,6 +2,8 @@ import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
 import type { Motor } from '@broto/motor'
 import type { Aviso, Id, Pessoa, SituacaoVoz, Workspace } from '@broto/tipos'
+import type { GanchosGestao, Motor } from '@broto/motor'
+import type { Aviso, Id, Pessoa } from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
@@ -33,6 +35,7 @@ export interface Contexto extends Permissoes {
   ambiente: Record<string, string | undefined>
   voz: { local: VozLocal; situacao: (ws: Workspace) => SituacaoVoz }
   telegram: PonteTelegram
+  ganchosGestao: GanchosGestao
 }
 
 export type Area = (ctx: Contexto) => void
