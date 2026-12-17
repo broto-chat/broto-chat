@@ -18,6 +18,7 @@ import { Uso } from '../Ajustes'
 import { ModelosLocais } from '../ModelosLocais'
 import { TopoAjustes } from '../TopoAjustes'
 import { detalheDaConta, SeloConta } from './contas'
+import { VersaoClaudeCode } from './VersaoClaudeCode'
 import { DicionarioDaVoz, VozSecao } from './VozSecao'
 
 const IA: Record<string, { nome: string; cor: string; letra: string }> = {
@@ -314,6 +315,9 @@ function ContasDeIa() {
           </ul>
         )}
       </section>
+      {prov?.claudeCode.instalado && (
+        <VersaoClaudeCode ws={ws} pode={Boolean(podeContas)} logo={<LogoIa provedor="claude-code" />} />
+      )}
 
       {grupos.length > 0 && (
         <section className="grupo-apps">

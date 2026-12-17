@@ -59,3 +59,9 @@ export interface NotasDaVersao {
   passos: PassoDepois[]
   visto: boolean
 }
+
+export interface VersaoClaudeCode {
+  instalada: string | null
+  maisNova: string | null
+  atrasada: boolean
+}
