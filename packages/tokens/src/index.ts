@@ -170,6 +170,22 @@ export const raios = {
 
 export const espacos = [0, 4, 8, 12, 16, 24, 32, 48] as const
 
+export const duracoes = {
+  rapido: '120ms',
+  normal: '180ms',
+  lento: '240ms',
+  entra: '240ms',
+  sai: '160ms',
+  espera: '400ms',
+} as const
+
+export const curvas = {
+  sai: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  idaEVolta: 'cubic-bezier(0.76, 0, 0.24, 1)',
+  mola: 'cubic-bezier(0.32, 1.22, 0.42, 1)',
+  volta: 'cubic-bezier(0.45, 0, 0.2, 1)',
+} as const
+
 export type Papel = keyof typeof escuro
 export type CorDoBroto = (typeof coresDoBroto)[number]
 
