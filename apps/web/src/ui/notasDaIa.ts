@@ -4,9 +4,11 @@ import type { TrechoReuniao } from '@broto/tipos'
 export type Origem = 'pessoa' | 'ia'
 
 export type BlocoDasNotas =
-  | { tipo: 'titulo'; texto: string }
+  | { tipo: 'titulo'; texto: string; linha: number }
   | {
       tipo: 'item' | 'paragrafo'
+      /** a linha do resumo de onde veio: serve de chave estável na tela */
+      linha: number
       texto: string
       /** recuo do tópico: 0, 1, 2… */
       nivel: number
@@ -51,11 +53,11 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
     .filter((p) => p.size >= 1)
   const falas = trechos.map((t) => ({ t, p: palavrasQueContam(t.texto) }))
   const blocos: BlocoDasNotas[] = []
-  for (const linha of resumo.replace(/\r/g, '').split('\n')) {
+  for (const [n, linha] of resumo.replace(/\r/g, '').split('\n').entries()) {
     if (!linha.trim()) continue
     const titulo = linha.match(/^\s*#{1,6}\s+(.+)$/)
     if (titulo?.[1]) {
-      blocos.push({ tipo: 'titulo', texto: titulo[1].trim() })
+      blocos.push({ tipo: 'titulo', texto: titulo[1].trim(), linha: n })
       continue
     }
     const item = linha.match(/^(\s*)[-*•]\s+(?:\[( |x|X)\]\s+)?(.*)$/)
@@ -79,6 +81,7 @@ export function blocosDasNotas(resumo: string, notas: string, trechos: TrechoReu
     }
     blocos.push({
       tipo: item ? 'item' : 'paragrafo',
+      linha: n,
       texto,
       nivel: item ? Math.floor((item[1]?.replace(/\t/g, '  ').length ?? 0) / 2) : 0,
       tarefa: item?.[2] === undefined ? null : item[2].toLowerCase() === 'x',

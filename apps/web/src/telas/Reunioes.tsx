@@ -88,13 +88,20 @@ function Rostos({ pessoas, max = 3 }: { pessoas: Pessoa[]; max?: number }) {
   )
 }
 
+/** As quatro barrinhas, cada uma com a sua altura em relação ao volume. */
+const BARRAS = [
+  ['a', 0.55],
+  ['b', 1],
+  ['c', 0.75],
+  ['d', 0.4],
+] as const
+
 /** Barrinhas que sobem com a voz: o sinal de que está ouvindo. */
 function Ondas({ nivel }: { nivel: number }) {
   return (
     <span className="ondas" aria-hidden="true">
-      {[0.55, 1, 0.75, 0.4].map((f, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: as quatro barras são fixas
-        <span key={i} style={{ transform: `scaleY(${Math.max(0.18, Math.min(1, nivel * f * 1.4))})` }} />
+      {BARRAS.map(([chave, f]) => (
+        <span key={chave} style={{ transform: `scaleY(${Math.max(0.18, Math.min(1, nivel * f * 1.4))})` }} />
       ))}
     </span>
   )
@@ -150,7 +157,8 @@ function BarraPergunta({
   placeholder: string
   antes?: ReactNode
 }) {
-  const [conversa, setConversa] = useState<PerguntaReuniao[]>([])
+  const [conversa, setConversa] = useState<(PerguntaReuniao & { chave: number })[]>([])
+  const contador = useRef(0)
   const [esperando, setEsperando] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
   const fim = useRef<HTMLDivElement>(null)
@@ -164,8 +172,14 @@ function BarraPergunta({
     setTexto('')
     setEsperando(p)
     try {
-      const r = await api.perguntaReuniao(ws, reuniaoId, p, conversa)
-      setConversa((c) => [...c, r])
+      const r = await api.perguntaReuniao(
+        ws,
+        reuniaoId,
+        p,
+        conversa.map(({ pergunta, resposta }) => ({ pergunta, resposta })),
+      )
+      contador.current++
+      setConversa((c) => [...c, { ...r, chave: contador.current }])
     } catch (e) {
       avisa((e as Error).message, { erro: true })
       setTexto(p)
@@ -177,9 +191,8 @@ function BarraPergunta({
     <>
       {(total > 0 || esperando) && (
         <section className="perguntas" aria-label="Perguntas">
-          {conversa.map((c, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a conversa só cresce, na ordem
-            <div key={i} className="pergunta">
+          {conversa.map((c) => (
+            <div key={c.chave} className="pergunta">
               <p className="pergunta-q">{c.pergunta}</p>
               <div className="pergunta-r">
                 <Texto texto={c.resposta} />
@@ -645,16 +658,22 @@ function Notas({ ws, r, gravando }: { ws: string; r: Reuniao; gravando: boolean 
   )
 }
 
-/** **negrito** dentro de uma linha; o resto vai como texto. */
-const comNegrito = (t: string) =>
-  t.split(/(\*\*[^*]+\*\*)/g).map((p, i) =>
-    p.startsWith('**') && p.endsWith('**') ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de uma linha
-      <strong key={i}>{p.slice(2, -2)}</strong>
-    ) : (
-      p.replace(/[*_`]/g, '')
-    ),
-  )
+/** **negrito** dentro de uma linha; o resto vai como texto. A chave é onde o pedaço começa. */
+const comNegrito = (t: string) => {
+  const pedacos: ReactNode[] = []
+  let de = 0
+  for (const p of t.split(/(\*\*[^*]+\*\*)/g)) {
+    pedacos.push(
+      p.startsWith('**') && p.endsWith('**') ? (
+        <strong key={de}>{p.slice(2, -2)}</strong>
+      ) : (
+        p.replace(/[*_`]/g, '')
+      ),
+    )
+    de += p.length
+  }
+  return pedacos
+}
 
 /**
  * As notas da IA: o que veio das suas notas em destaque, o que a IA completou mais suave, e, ao
@@ -664,18 +683,14 @@ function NotasDaIa({ r, trechos, nome }: { r: Reuniao; trechos: TrechoReuniao[];
   const blocos = blocosDasNotas(r.resumo ?? '', r.notas, trechos)
   return (
     <article className="notas-ia">
-      {blocos.map((b, i) =>
+      {blocos.map((b) =>
         b.tipo === 'titulo' ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: o resumo não muda de ordem
-          <h3 key={i}>{b.texto}</h3>
+          <h3 key={b.linha}>{b.texto}</h3>
         ) : (
           <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: o resumo não muda de ordem
-            key={i}
+            key={b.linha}
             className={`linha-nota ${b.tipo} ${b.origem}`}
             style={{ paddingLeft: b.tipo === 'item' ? 18 + b.nivel * 18 : 0 }}
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: dá para ver a fonte pelo teclado
-            tabIndex={b.fonte ? 0 : undefined}
           >
             {b.tipo === 'item' && (
               <span className="marcador" aria-hidden="true">
@@ -683,6 +698,11 @@ function NotasDaIa({ r, trechos, nome }: { r: Reuniao; trechos: TrechoReuniao[];
               </span>
             )}
             <span>{comNegrito(b.texto)}</span>
+            {b.fonte && (
+              <button type="button" className="ver-fonte" aria-label="De onde veio esta linha">
+                <Icone nome="conversa" tamanho={12} />
+              </button>
+            )}
             {b.fonte && (
               <span className="fonte-da-linha" role="tooltip">
                 <span className="fala-quem">

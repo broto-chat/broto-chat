@@ -6762,9 +6762,28 @@ a.meta-chip:hover {
   margin-left: -16px;
   color: var(--texto-fraco);
 }
-.linha-nota[tabindex]:hover,
-.linha-nota[tabindex]:focus-visible {
+.linha-nota:has(.ver-fonte):hover,
+.linha-nota:focus-within {
   background: var(--elevada);
+}
+/* o botão da fonte: some até passar o mouse; pelo teclado, aparece ao focar */
+.ver-fonte {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--texto-fraco);
+  cursor: help;
+  opacity: 0;
+}
+.linha-nota:hover .ver-fonte,
+.ver-fonte:focus-visible {
+  opacity: 1;
 }
 .fonte-da-linha {
   display: none;
@@ -6783,7 +6802,7 @@ a.meta-chip:hover {
   line-height: 1.5;
 }
 .linha-nota:hover > .fonte-da-linha,
-.linha-nota:focus-visible > .fonte-da-linha {
+.linha-nota:focus-within > .fonte-da-linha {
   display: block;
 }
 .fonte-da-linha .fala-quem {
