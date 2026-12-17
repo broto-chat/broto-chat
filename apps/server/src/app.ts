@@ -2600,36 +2600,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ ok: true })
   })
 
-  // ---- preferências desta pessoa (avisos, conversas fixadas e silenciadas)
-
-  w.get('/preferencias', (c) => c.json(db.preferencias(c.get('workspace').id, c.get('pessoa').id)))
-
-  w.put('/preferencias', async (c) => {
-    const hora = z.string().regex(/^\d{2}:\d{2}$/)
-    const b = await corpo(
-      c,
-      z.object({
-        notificacoes: z.object({
-          navegador: z.boolean(),
-          email: z.boolean(),
-          tipos: z.object({
-            aprovacoes: z.boolean(),
-            mencoes: z.boolean(),
-            falhas: z.boolean(),
-            entregas: z.boolean(),
-          }),
-          silencio: z.object({ de: hora, ate: hora }).nullable(),
-        }),
-        conversas: z.object({
-          fixadas: z.array(z.string()).max(500),
-          silenciadas: z.array(z.string()).max(500),
-          arquivadas: z.array(z.string()).max(2000),
-        }),
-      }),
-    )
-    return c.json(db.definePreferencias(c.get('workspace').id, c.get('pessoa').id, b))
-  })
-
   // ---- exportar tudo (backup) e apagar o workspace
 
   // ---- trazer e levar o time: o arquivo é lido aqui de novo, nunca só no navegador
