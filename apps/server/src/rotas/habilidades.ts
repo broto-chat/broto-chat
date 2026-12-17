@@ -1,3 +1,4 @@
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import { nomeDeHabilidade } from '@broto/motor'
 import { deSkillMd, type Id, paraSkillMd } from '@broto/tipos'
 import { z } from 'zod'
@@ -99,6 +100,7 @@ export function rotas({ w, db, avisa, buscaGithub, tokenGithub }: Contexto) {
           nome,
           titulo: s.titulo,
           descricao: s.descricao,
+          anexos: s.anexos.length,
           existe: Boolean(db.habilidadePorNome(ws.id, nome, true)),
         }
       }),
@@ -126,8 +128,9 @@ export function rotas({ w, db, avisa, buscaGithub, tokenGithub }: Contexto) {
         puladas.push({ nome, motivo: 'já existe' })
         continue
       }
-      const { caminho: _caminho, ...lida } = s
+      const { caminho: _caminho, anexos, ...lida } = s
       const h = db.criaHabilidade({ workspaceId: ws.id, ...lida, nome, agenteId: b.agenteId })
+      new TabelaAnexos(db).troca(h.id, anexos)
       avisa(ws.id, { tipo: 'habilidade', habilidade: h })
       criadas.push(h)
     }

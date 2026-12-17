@@ -1,3 +1,4 @@
+import { MIGRACAO_ANEXOS } from './anexosDaHabilidade'
 import { MIGRACAO_PASTAS, MIGRACAO_ZELADORIA } from './zeladoria'
 /**
  * Migrações em SQL puro, aplicadas em ordem na subida. Nunca edite uma que já saiu: crie a
@@ -553,13 +554,11 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE agentes ADD COLUMN limite_execucoes INTEGER;
   `,
-  // conta de IA local (#262): endereço do runtime, rótulo e modelo padrão
   `
   ALTER TABLE contas_ia ADD COLUMN runtime TEXT NOT NULL DEFAULT '';
   ALTER TABLE contas_ia ADD COLUMN endereco_base TEXT NOT NULL DEFAULT '';
   ALTER TABLE contas_ia ADD COLUMN modelo TEXT NOT NULL DEFAULT '';
   `,
-  // onde a aprovação foi decidida (conversa, caixa, celular), #260
   `
   ALTER TABLE aprovacoes ADD COLUMN decidida_onde TEXT;
   `,
@@ -1085,4 +1084,5 @@ export const MIGRACOES: string[] = [
   MIGRACAO_ZELADORIA,
   MIGRACAO_PASTAS,
   'ALTER TABLE paginas ADD COLUMN sempre INTEGER NOT NULL DEFAULT 0;',
+  MIGRACAO_ANEXOS,
 ]

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { rmSync } from 'node:fs'
 import { config } from '@broto/config'
 import { Banco } from '@broto/db'
+import { TabelaAnexos } from '@broto/db/anexosDaHabilidade'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { criaApp } from './app'
 import { criaCifra } from './cifra'
@@ -39,6 +40,8 @@ const falso = (async (url: string | URL | Request, init?: RequestInit) => {
       tree: [
         { path: 'README.md', type: 'blob' },
         { path: 'skills/revisar-pr/SKILL.md', type: 'blob' },
+        { path: 'skills/revisar-pr/scripts/checa.sh', type: 'blob', size: 20 },
+        { path: 'skills/revisar-pr/logo.png', type: 'blob', size: 900 },
         { path: 'skills/escrever-adr/SKILL.md', type: 'blob' },
         { path: 'skills/quebrada/SKILL.md', type: 'blob' },
         { path: 'outras/fora/SKILL.md', type: 'blob' },
@@ -47,6 +50,7 @@ const falso = (async (url: string | URL | Request, init?: RequestInit) => {
     })
   if (u.endsWith('/principal/skills/revisar-pr/SKILL.md'))
     return new Response(skill('revisar-pr', 'Revisa PRs'))
+  if (u.endsWith('/principal/skills/revisar-pr/scripts/checa.sh')) return new Response('gh pr diff "$1"')
   if (u.endsWith('/principal/skills/escrever-adr/SKILL.md')) return new Response(skill('escrever-adr'))
   if (u.endsWith('/principal/skills/quebrada/SKILL.md')) return new Response('---\nname: quebrada\n---\n')
   if (u.endsWith('/principal/outras/fora/SKILL.md')) return new Response(skill('fora'))
@@ -86,7 +90,10 @@ describe('link do GitHub', () => {
   test('acha os SKILL.md da pasta, lê cada um e separa o que falhou', async () => {
     const a = await achaSkills({ dono: 'time', repo: 'skills', ref: '', caminho: 'skills' }, falso)
     expect(a.skills.map((s) => s.nome)).toEqual(['escrever-adr', 'revisar-pr'])
+    expect(a.skills[1]?.anexos).toEqual([{ caminho: 'scripts/checa.sh', conteudo: 'gh pr diff "$1"' }])
+    expect(a.skills[0]?.anexos).toEqual([])
     expect(a.falhas.map((f) => f.caminho)).toEqual(['skills/quebrada/SKILL.md'])
+    expect(pedidos.some((p) => p.endsWith('logo.png'))).toBe(false)
     expect(a.fonte).toBe('github.com/time/skills/skills')
     expect(pedidos.every((p) => /^https:\/\/(api\.github\.com|raw\.githubusercontent\.com)\//.test(p))).toBe(
       true,
@@ -214,6 +221,10 @@ describe('rotas', () => {
     const url = 'https://github.com/time/skills/tree/principal/skills'
     const p = await chama('POST', `${base}/github/previa`, { url })
     expect(p.status).toBe(200)
+    expect(p.dados.skills.map((s) => [s.nome, (s as unknown as { anexos: number }).anexos])).toEqual([
+      ['escrever-adr', 0],
+      ['revisar-pr', 1],
+    ])
     expect(p.dados.skills.map((s) => [s.nome, s.existe])).toEqual([
       ['escrever-adr', false],
       ['revisar-pr', true],
@@ -226,6 +237,17 @@ describe('rotas', () => {
     expect(i.status).toBe(201)
     expect(i.dados.criadas.map((h) => h.nome)).toEqual(['escrever-adr'])
     expect(i.dados.puladas.map((h) => h.nome)).toEqual(['revisar-pr'])
+    const manual = banco.habilidadePorNome(ws as string, 'revisar-pr')
+    expect((await chama('DELETE', `${base}/${manual?.id}`)).status).toBe(200)
+    const outra = await chama('POST', `${base}/github/importar`, {
+      url,
+      caminhos: ['skills/revisar-pr/SKILL.md'],
+    })
+    expect(outra.status).toBe(201)
+    const comAnexo = banco.habilidadePorNome(ws as string, 'revisar-pr')
+    expect(new TabelaAnexos(banco).lista(comAnexo?.id ?? '')).toEqual([
+      { caminho: 'scripts/checa.sh', conteudo: 'gh pr diff "$1"' },
+    ])
 
     const ruim = await chama('POST', `${base}/github/previa`, { url: 'https://exemplo.com/time/skills' })
     expect(ruim.status).toBe(400)

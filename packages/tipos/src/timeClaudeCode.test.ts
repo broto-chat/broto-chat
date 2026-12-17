@@ -24,6 +24,9 @@ describe('time do Claude Code', () => {
     expect(caminhoDoClaudeCode('.claude/agents/.md')).toBe(false)
     expect(caminhoDoClaudeCode('.claude/skills/x/SKILL.md')).toBe(true)
     expect(caminhoDoClaudeCode('.claude/skills/SKILL.md')).toBe(false)
+    expect(caminhoDoClaudeCode('.claude/skills/x/scripts/sobe.sh')).toBe(true)
+    expect(caminhoDoClaudeCode('.claude/skills/x/logo.png')).toBe(false)
+    expect(caminhoDoClaudeCode('.claude/skills/x/.env')).toBe(false)
     expect(caminhoDoClaudeCode('pacote/.claude/settings.json')).toBe(true)
     expect(caminhoDoClaudeCode('.mcp.json')).toBe(true)
     expect(caminhoDoClaudeCode('pacote/.mcp.json')).toBe(false)
@@ -47,6 +50,8 @@ describe('time do Claude Code', () => {
           caminho: '.claude/skills/deploy/SKILL.md',
           conteudo: '---\nname: deploy\ndescription: Publica\n---\n\n1. Rode os testes.',
         },
+        { caminho: '.claude/skills/deploy/scripts/sobe.sh', conteudo: 'echo sobe' },
+        { caminho: '.claude/skills/deploy/logo.png', conteudo: 'png' },
         {
           caminho: '.claude/commands/git/commit.md',
           conteudo: '---\ndescription: Faz o commit\n---\nEscreva a mensagem para $ARGUMENTS.',
@@ -73,6 +78,8 @@ describe('time do Claude Code', () => {
       '.claude/skills/deploy/SKILL.md',
     ])
     expect(p.habilidades[0]?.markdown).toContain('name: git-commit')
+    expect(p.habilidades[1]?.anexos).toEqual([{ caminho: 'scripts/sobe.sh', conteudo: 'echo sobe' }])
+    expect(p.habilidades[0]?.anexos).toBeUndefined()
     expect(p.habilidades[0]?.markdown).toContain('(o que a pessoa pediu)')
     expect(p.memorias[0]?.texto).toContain('Use bun.')
     expect(p.memorias[0]?.sempre).toBe(true)

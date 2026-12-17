@@ -3,6 +3,7 @@ import { rotas as auditoria } from './auditoria'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as conexoes } from './conexoes'
+import { rotas as contasIa } from './contasIa'
 import { rotas as convites } from './convites'
 import { rotas as disco } from './disco'
 import { rotas as entregas } from './entregas'
@@ -19,6 +20,8 @@ import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
 import { rotas as push } from './push'
+import { rotas as scim } from './scim'
+import { rotas as sso } from './sso'
 import { rotas as tarefas } from './tarefas'
 import { rotas as telegram } from './telegram'
 import { rotas as time } from './time'
@@ -27,11 +30,12 @@ import { rotas as voz } from './voz'
 import { rotas as wiki } from './wiki'
 import { rotas as zeladoria } from './zeladoria'
 
-export const AREAS: Area[] = [
+export const AREAS = [
   auditoria,
   claudeCode,
   cofre,
   conexoes,
+  contasIa,
   convites,
   disco,
   entregas,
@@ -48,6 +52,8 @@ export const AREAS: Area[] = [
   preferencias,
   provedores,
   push,
+  scim,
+  sso,
   tarefas,
   telegram,
   time,
@@ -55,4 +61,4 @@ export const AREAS: Area[] = [
   voz,
   wiki,
   zeladoria,
-]
+] as const satisfies readonly Area[]

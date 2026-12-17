@@ -6,9 +6,11 @@ import type { Context, Hono } from 'hono'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { rotasGithubApp } from '../githubApp'
+import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
+import type { Relogios } from '../relogios'
 import type { PonteTelegram } from '../telegram'
 import type { VozLocal } from '../vozLocal'
 import type { Vars } from './pedido'
@@ -47,6 +49,10 @@ export interface Contexto extends Permissoes {
   apps: Apps
   liga: (conexao: Conexao) => Promise<{ conexao: Conexao; entrar: string | null }>
   githubApp: ReturnType<typeof rotasGithubApp>
+  relogios: Relogios
+  loginsClaude: LoginsClaude
+  buscaLocal: typeof fetch | undefined
+  txt: ((nome: string) => Promise<string[][]>) | undefined
 }
 
-export type Area = (ctx: Contexto) => void
+export type Area = (ctx: Contexto) => unknown
