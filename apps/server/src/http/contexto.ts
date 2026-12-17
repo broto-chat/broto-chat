@@ -68,6 +68,7 @@ export interface Contexto extends Permissoes {
   disco: typeof lerDisco | undefined
   travaDeDisco: TravaDeDisco
   agendaGoogle: AgendaGoogle | undefined
+  seguro: boolean
 }
 
 export type Area = (ctx: Contexto) => unknown

@@ -2910,6 +2910,7 @@ export function criaApp(d: Dependencias) {
     disco: d.disco,
     travaDeDisco,
     agendaGoogle: d.agendaGoogle,
+    seguro,
     ...permissoesDoPedido,
   })
 
