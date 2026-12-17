@@ -610,5 +610,12 @@
     "packages/motor/src/gestao.ts": 974,
     "packages/motor/src/motor.ts": 3615,
     "packages/tipos/src/index.ts": 1237
+  },
+  "rota-fora-da-pasta": {
+    "apps/server/src/app.ts": 288,
+    "apps/server/src/githubApp.ts": 8,
+    "apps/server/src/recuperaSenha.ts": 2,
+    "apps/server/src/rotasSso.ts": 7,
+    "apps/server/src/scim.ts": 12
   }
 }

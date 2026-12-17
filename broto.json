@@ -208,6 +208,12 @@
       "mensagem": "useSincroniza, useAoMontar, useAoDesmontar e companhia são useEffect com outro nome e vivem só dentro de apps/web/src/ganchos. Use um gancho nomeado pelo que faz, ou crie um em ganchos/ (com teste) que use o interno por dentro."
     },
     {
+      "id": "rota-fora-da-pasta",
+      "padrao": "(^|[^A-Za-z0-9_])(app|w)\\.(get|post|put|patch|delete|all|use|route|on)\\(",
+      "arquivos": ["apps/server/src/*.ts", ":!apps/server/src/rotas/*", ":!*.test.ts"],
+      "mensagem": "Rota nova do servidor vai num arquivo próprio em apps/server/src/rotas/<area>.ts, que exporta rotas(ctx), e depois bun run rotas. Não edite app.ts para isso."
+    },
+    {
       "id": "todo-sem-dono",
       "padrao": "(TODO|FIXME|XXX)([^A-Za-z]|$)",
       "arquivos": ["apps/*.ts", "apps/*.tsx", "packages/*.ts"],
