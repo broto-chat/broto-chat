@@ -142,6 +142,10 @@ const NOTAS: Record<string, string[]> = {
     'Reconectar a conta de IA não derruba mais quem está trabalhando: o trabalho espera e segue.',
     'No canal, quem você chama responde; os outros ficam quietos.',
   ],
+  '0.2.28': [
+    'No app de computador, o login mostra onde você vai entrar e troca entre este computador e os seus servidores.',
+    'A barra de menu ganha Ir para, com a mesma lista, para trocar sem sair da conta.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
