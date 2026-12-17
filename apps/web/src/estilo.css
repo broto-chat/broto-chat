@@ -322,6 +322,14 @@ broto-pet {
   cursor: pointer;
   white-space: nowrap;
 }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(*) {
+  animation-duration: var(--duracao-lento);
+  animation-timing-function: var(--curva-sai);
+}
 .segmentado button.sel {
   background: var(--elevada);
   color: var(--texto);
