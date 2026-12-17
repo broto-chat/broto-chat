@@ -108,3 +108,5 @@ export function ipPrivadoLiberado(v: string): string | null {
 /** Por que uma conta salva antes da regra de endereço parou (#1019); a tela de IA mostra este texto. */
 export const MOTIVO_ENDERECO_CONTA =
   'O endereço desta conta aponta para a rede interna ou não usa https, e o servidor não aceita mais. Apague a conta e entre como conta local, ou peça a quem cuida do servidor para liberar a rede privada.'
+
+export const laco = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]'
