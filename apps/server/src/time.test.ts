@@ -230,6 +230,34 @@ describe('trazer um time de outro gerenciador', () => {
     expect(banco.agentePorNome(ws, 'Quirino')).toBeNull()
   })
 
+  test('o CLAUDE.md do time chega como regra sempre no contexto', async () => {
+    const { pede, ws } = await cadastra('regras@ex.com')
+    const pacote: PacoteDeTime = {
+      formato: 'broto.time',
+      versao: 1,
+      origem: { app: 'claude-code', ref: 'github.com/time/app', nome: 'time/app' },
+      agentes: [],
+      habilidades: [],
+      canais: [],
+      rotinas: [],
+      memorias: [
+        {
+          chave: 'CLAUDE.md',
+          agente: null,
+          titulo: 'Projeto time/app',
+          texto: 'Commit sem IA.',
+          sempre: true,
+        },
+      ],
+      deFora: [],
+    }
+    const r = await pede('POST', `/api/w/${ws}/time/importar`, { arquivo: pacote })
+    expect(r.status).toBe(200)
+    const regra = banco.paginas(ws).find((n) => n.titulo === 'Projeto time/app')
+    expect(regra?.sempre).toBe(true)
+    expect(regra?.corpo).toContain('Commit sem IA.')
+  })
+
   test('arquivo que não é time volta 400', async () => {
     const { pede, ws } = await cadastra('ruim@ex.com')
     expect((await pede('POST', `/api/w/${ws}/time/previa`, { arquivo: { qualquer: 1 } })).status).toBe(400)

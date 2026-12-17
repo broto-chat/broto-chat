@@ -7,6 +7,7 @@ import {
   linksDe,
   paraMarkdown,
   REGRAS_CEREBRO_PADRAO,
+  regrasSempre,
   saudeDo,
   secoesDe,
 } from './cerebro'
@@ -30,12 +31,39 @@ const nota = (d: Partial<PaginaWiki>): PaginaWiki => ({
   editorTipo: 'pessoa',
   editorId: null,
   fixada: false,
+  sempre: false,
   criadoEm: 0,
   atualizadoEm: 0,
   ...d,
 })
 
 describe('cérebro', () => {
+  test('regras sempre: do time antes do setor, a mais antiga primeiro, e o teto corta o resto', () => {
+    const notas = [
+      nota({ slug: 'vendas', sempre: true, setorId: 's1', corpo: 'v', criadoEm: 1 }),
+      nota({ slug: 'commit', sempre: true, corpo: 'c'.repeat(40), criadoEm: 3 }),
+      nota({ slug: 'fuso', sempre: true, corpo: 'f', criadoEm: 2 }),
+      nota({ slug: 'outro-setor', sempre: true, setorId: 's2', corpo: 'o' }),
+      nota({ slug: 'arquivada', sempre: true, estado: 'arquivada' }),
+      nota({ slug: 'comum', corpo: 'x' }),
+    ]
+    const slugs = (ns: PaginaWiki[]) => ns.map((n) => n.slug)
+    expect(slugs(regrasSempre(notas, 's1').entram)).toEqual(['fuso', 'commit', 'vendas'])
+    expect(slugs(regrasSempre(notas, null).entram)).toEqual(['fuso', 'commit'])
+    expect(slugs(regrasSempre(notas).entram)).toContain('outro-setor')
+    const curto = regrasSempre(notas, 's1', 10)
+    expect(slugs(curto.entram)).toEqual(['fuso'])
+    expect(slugs(curto.cortadas)).toEqual(['commit', 'vendas'])
+  })
+
+  test('regra sempre vai e volta pelo markdown', () => {
+    const r = REGRAS_CEREBRO_PADRAO
+    const md = paraMarkdown(nota({ slug: 'commit', titulo: 'Commit', sempre: true }), r)
+    expect(md.conteudo).toContain('always: true')
+    expect(deMarkdown(md.caminho, md.conteudo, r).sempre).toBe(true)
+    expect(deMarkdown('a.md', '# A\n\ntexto', r).sempre).toBe(false)
+  })
+
   test('o que nunca entra: segredos, documentos, cartão e palavras do time', () => {
     expect(confereSensivel('token ghp_abcdefghijklmnopqrstuvwxyz1234')).toContain('parece um token do GitHub')
     expect(confereSensivel('CPF 123.456.789-09')).toContain('tem um CPF')

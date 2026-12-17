@@ -161,6 +161,7 @@ import { anthropic } from './provedores/anthropic'
 import { claudeCode } from './provedores/claudeCode'
 import { demo } from './provedores/demo'
 import { openai } from './provedores/openai'
+import { regrasDoTime } from './regrasDoTime'
 import { comRepeticao, POLITICA_PADRAO, type PoliticaRepete } from './repete'
 import { lerContextoLocal, orcamentoDeContexto } from './runtimesLocais'
 import { ehStatusSemNovidade } from './status'
@@ -1215,6 +1216,7 @@ export class Motor {
       'Ações arriscadas (rodar comandos, enviar dados) podem pedir o ok de uma pessoa; isso é normal, apenas siga.',
       REGRA_ENVELOPE,
       outros ? `Colegas que você pode chamar: ${outros}.` : '',
+      regrasDoTime(this.db.paginas(agente.workspaceId), agente.setorId),
       agente.instrucoes ? `\nInstruções de quem cuida de você:\n${agente.instrucoes}` : '',
       this.memoriaDe(agente),
       this.habilidadesDe(agente),
@@ -1314,10 +1316,6 @@ export class Motor {
       .join('\n')}`
   }
 
-  /**
-   * O índice do cérebro, curto de propósito: por tipo, só os endereços (até 6 por tipo) e as
-   * fixadas com o resumo. O resto o agente busca com buscar_cerebro e lê por seção.
-   */
   private cerebroDe(agente: Agente) {
     const acesso = agente.acessos.wiki ?? 'nenhum'
     if (acesso === 'nenhum') return ''

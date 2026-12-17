@@ -826,10 +826,10 @@ export interface PaginaWiki {
   proposta: PropostaNota | null
   autorTipo: 'pessoa' | 'agente'
   autorId: Id | null
-  /** quem mexeu por último */
   editorTipo: 'pessoa' | 'agente'
   editorId: Id | null
   fixada: boolean
+  sempre: boolean
   criadoEm: number
   atualizadoEm: number
 }

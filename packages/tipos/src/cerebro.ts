@@ -559,6 +559,7 @@ export function paraMarkdown(n: PaginaWiki, regras: RegrasCerebro): { caminho: s
     `created: ${dia(n.criadoEm)}`,
     `updated: ${dia(n.atualizadoEm)}`,
     `reviewed: ${dia(n.revisadaEm)}`,
+    ...(n.sempre ? ['always: true'] : []),
     '---',
     '',
   ].join('\n')
@@ -575,6 +576,7 @@ export interface NotaImportada {
   resumo: string
   tags: string[]
   corpo: string
+  sempre: boolean
 }
 
 /** Lê um .md (com ou sem frontmatter). O tipo vem do frontmatter ou da pasta. */
@@ -616,5 +618,39 @@ export function deMarkdown(caminho: string, texto: string, regras: RegrasCerebro
     resumo: tira(fm.summary ?? fm.description ?? ''),
     tags,
     corpo: corpo.trim(),
+    sempre: tira(fm.always) === 'true',
   }
 }
+
+export const LIMITE_SEMPRE = 16_000
+
+export function regrasSempre(
+  notas: PaginaWiki[],
+  setorId?: Id | null,
+  limite = LIMITE_SEMPRE,
+): { entram: PaginaWiki[]; cortadas: PaginaWiki[] } {
+  const vale = notas
+    .filter((n) => n.sempre && n.estado === 'ativa')
+    .filter((n) => setorId === undefined || !n.setorId || n.setorId === setorId)
+    .sort((a, b) => Number(Boolean(a.setorId)) - Number(Boolean(b.setorId)) || a.criadoEm - b.criadoEm)
+  const entram: PaginaWiki[] = []
+  const cortadas: PaginaWiki[] = []
+  let usado = 0
+  for (const n of vale) {
+    const custo = n.titulo.length + n.corpo.length
+    if (!cortadas.length && usado + custo <= limite) {
+      entram.push(n)
+      usado += custo
+    } else cortadas.push(n)
+  }
+  return { entram, cortadas }
+}
+
+export type MudancaDaNota = Partial<
+  Pick<
+    PaginaWiki,
+    'titulo' | 'corpo' | 'slug' | 'fixada' | 'sempre' | 'tipo' | 'resumo' | 'tags' | 'setorId'
+  > & {
+    estado: 'ativa' | 'arquivada'
+  }
+>

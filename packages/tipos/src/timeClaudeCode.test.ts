@@ -73,10 +73,12 @@ describe('time do Claude Code', () => {
     expect(p.habilidades[0]?.markdown).toContain('name: git-commit')
     expect(p.habilidades[0]?.markdown).toContain('(o que a pessoa pediu)')
     expect(p.memorias[0]?.texto).toContain('Use bun.')
+    expect(p.memorias[0]?.sempre).toBe(true)
     expect(p.deFora.map((d) => d.tipo).sort()).toEqual(['app', 'ferramentas', 'modelo'])
     // o pacote passa pela leitura de qualquer time
     const lido = lePacote(JSON.parse(JSON.stringify(p)))
     expect(lido.ok && lido.pacote.agentes.length).toBe(1)
+    expect(lido.ok && lido.pacote.memorias[0]?.sempre).toBe(true)
   })
 
   test('frontmatter e nomes', () => {

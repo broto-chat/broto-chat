@@ -607,6 +607,7 @@ const paraPagina = (l: Linha): PaginaWiki => ({
   editorTipo: s(l.editor_tipo) as PaginaWiki['editorTipo'],
   editorId: ou(l.editor_id),
   fixada: Boolean(l.fixada),
+  sempre: Boolean(l.sempre),
   tipo: s(l.tipo) || 'nota',
   resumo: s(l.resumo),
   tags: json<string[]>(l.tags, []),
@@ -4421,18 +4422,16 @@ export class Banco {
     this.roda('DELETE FROM habilidades WHERE id = ?', id)
   }
 
-  // ---- wiki
-
   criaPagina(
     d: Pick<PaginaWiki, 'workspaceId' | 'slug' | 'titulo' | 'corpo' | 'autorTipo' | 'autorId'> &
-      Partial<Pick<PaginaWiki, 'tipo' | 'resumo' | 'tags' | 'setorId' | 'estado'>>,
+      Partial<Pick<PaginaWiki, 'tipo' | 'resumo' | 'tags' | 'setorId' | 'estado' | 'sempre'>>,
   ): PaginaWiki {
     const id = novoId()
     const agora = Date.now()
     this.roda(
       `INSERT INTO paginas (id, workspace_id, slug, titulo, corpo, autor_tipo, autor_id, editor_tipo, editor_id,
-        criado_em, atualizado_em, tipo, resumo, tags, setor_id, estado, revisada_em)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        criado_em, atualizado_em, tipo, resumo, tags, setor_id, estado, revisada_em, sempre)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       d.workspaceId,
       d.slug,
@@ -4450,13 +4449,13 @@ export class Banco {
       d.setorId ?? null,
       d.estado ?? 'ativa',
       agora,
+      d.sempre ? 1 : 0,
     )
     const p = this.pagina(id) as PaginaWiki
     this.indexa(p)
     return p
   }
 
-  /** Mantém a busca em dia com a nota (a tabela de busca não tem gatilho próprio). */
   private indexa(p: PaginaWiki | null, apaga = false) {
     if (!p) return
     this.roda('DELETE FROM paginas_busca WHERE id = ?', p.id)
@@ -4518,7 +4517,6 @@ export class Banco {
     return l ? paraPagina(l) : null
   }
 
-  /** Fixadas primeiro, depois as mexidas por último. */
   paginas(workspaceId: Id): PaginaWiki[] {
     return this.todos(
       'SELECT * FROM paginas WHERE workspace_id = ? ORDER BY fixada DESC, atualizado_em DESC',
@@ -4526,7 +4524,6 @@ export class Banco {
     ).map(paraPagina)
   }
 
-  /** Busca simples (a busca rápida da tela): a mesma do cérebro, só as notas. */
   buscaPaginas(workspaceId: Id, termo: string, limite = 8): PaginaWiki[] {
     return this.buscaCerebro(workspaceId, termo, { limite }).map((x) => x.nota)
   }
@@ -4540,6 +4537,7 @@ export class Banco {
         | 'titulo'
         | 'corpo'
         | 'fixada'
+        | 'sempre'
         | 'tipo'
         | 'resumo'
         | 'tags'
@@ -4561,7 +4559,8 @@ export class Banco {
     const conteudo = d.corpo !== undefined || d.titulo !== undefined || d.resumo !== undefined
     this.roda(
       `UPDATE paginas SET slug = ?, titulo = ?, corpo = ?, fixada = ?, editor_tipo = ?, editor_id = ?,
-        atualizado_em = ?, tipo = ?, resumo = ?, tags = ?, setor_id = ?, estado = ?, revisada_em = ?, proposta = ?
+        atualizado_em = ?, tipo = ?, resumo = ?, tags = ?, setor_id = ?, estado = ?, revisada_em = ?, proposta = ?,
+        sempre = ?
         WHERE id = ?`,
       x.slug,
       x.titulo,
@@ -4577,6 +4576,7 @@ export class Banco {
       x.estado,
       d.revisadaEm ?? (conteudo ? Date.now() : x.revisadaEm),
       x.proposta ? JSON.stringify(x.proposta) : null,
+      x.sempre ? 1 : 0,
       id,
     )
     const nova = this.pagina(id)

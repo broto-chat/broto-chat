@@ -129,6 +129,7 @@ export function pacoteDoClaudeCode(
           agente: null,
           titulo: `Projeto ${origem.nome || ''}`.trim(),
           texto,
+          sempre: true,
         })
     } else if (/\.mcp\.json$/i.test(a.caminho)) {
       let nomes: string[] = []

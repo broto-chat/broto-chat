@@ -58,6 +58,7 @@ export interface MemoriaDoPacote {
   agente: string | null
   titulo?: string | null
   texto: string
+  sempre?: boolean
 }
 
 export interface ItemDeFora {
@@ -170,6 +171,7 @@ function normaliza(b: Record<string, unknown>): PacoteDeTime {
         agente: typeof m.agente === 'string' ? m.agente : null,
         titulo: txt(m.titulo, 300) || null,
         texto: txt(m.texto, 100_000),
+        ...(m.sempre === true && m.agente == null ? { sempre: true } : {}),
       })),
     deFora: lista(b.deFora)
       .filter(obj)

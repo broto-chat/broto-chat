@@ -3042,7 +3042,7 @@ FERRAMENTAS.push(
           `não guardei: ${sensivel.join('; ')}. Tire essa parte e tente de novo, ou não registre.`,
         )
       const motivo = texto(a.motivo).trim().slice(0, 300)
-      const revisa = t.escrita === 'revisao'
+      const revisa = t.escrita === 'revisao' || Boolean(existe?.sempre)
       let n: PaginaWiki | null
       if (existe) {
         n =

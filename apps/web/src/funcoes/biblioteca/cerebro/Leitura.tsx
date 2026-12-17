@@ -1,4 +1,13 @@
-import { linksDe, type PaginaWiki, type RegrasCerebro, secoesDe, tipoDe, tokensDe } from '@broto/tipos'
+import {
+  LIMITE_SEMPRE,
+  linksDe,
+  type PaginaWiki,
+  type RegrasCerebro,
+  regrasSempre,
+  secoesDe,
+  tipoDe,
+  tokensDe,
+} from '@broto/tipos'
 import { type MouseEvent, useState } from 'react'
 import { api } from '../../../cliente/api'
 import { useEstado } from '../../../cliente/store'
@@ -38,6 +47,7 @@ export function Leitura({
   )
   const diasDesde = Math.floor((Date.now() - nota.revisadaEm) / 86_400_000)
   const vencida = nota.estado === 'ativa' && tipo.revisarDias !== null && diasDesde > tipo.revisarDias
+  const foraDoTeto = nota.sempre && regrasSempre(notas, nota.setorId).cortadas.some((n) => n.id === nota.id)
   const age = async (f: () => Promise<unknown>) => {
     setErro('')
     try {
@@ -74,6 +84,18 @@ export function Leitura({
             onClick={() => age(() => api.mudaPagina(ws, nota.id, { fixada: !nota.fixada }))}
           >
             <Icone nome="fixar" tamanho={15} />
+          </button>
+          <button
+            type="button"
+            className={`botao-icone ${nota.sempre ? 'ativo' : ''}`}
+            aria-pressed={nota.sempre}
+            aria-label={
+              nota.sempre ? 'Tirar das regras do time' : 'Regra do time: todo agente lê a nota inteira'
+            }
+            title={nota.sempre ? 'Tirar das regras do time' : 'Regra do time: todo agente lê a nota inteira'}
+            onClick={() => age(() => api.mudaPagina(ws, nota.id, { sempre: !nota.sempre }))}
+          >
+            <Icone nome="regras" tamanho={15} />
           </button>
           <Botao pequeno tipo="secundario" icone="lapis" onClick={edita}>
             Editar
@@ -134,6 +156,15 @@ export function Leitura({
           <Botao pequeno tipo="fantasma" onClick={edita}>
             Atualizar
           </Botao>
+        </Aviso>
+      )}
+      {nota.sempre && (
+        <Aviso icone="regras" papel={foraDoTeto ? 'atencao' : 'ia'}>
+          <span>
+            {foraDoTeto
+              ? `As regras do time passam de ${fmt.format(Math.ceil(LIMITE_SEMPRE / 4))} tokens. Esta não cabe: os agentes só veem o endereço dela. Encurte as regras ou tire alguma.`
+              : `Regra do time: todo agente ${setor ? `de ${setor.nome}` : 'do time'} lê esta nota inteira em todo trabalho. Mudança de um agente espera o seu ok.`}
+          </span>
         </Aviso>
       )}
       {erro && (

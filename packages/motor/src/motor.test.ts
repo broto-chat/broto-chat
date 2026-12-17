@@ -409,6 +409,53 @@ describe('cron', () => {
     expect(String(await roda('buscar_cerebro', { consulta: 'deploy' }))).toContain('Nada no cérebro')
   })
 
+  test('regras do time entram inteiras mesmo sem o cérebro, e o agente só propõe mudança nelas', async () => {
+    let sistema = ''
+    const espia: Provedor = {
+      async responde(p) {
+        sistema = p.sistema
+        return { texto: 'ok', chamadas: [], uso: { entrada: 1, saida: 1 } }
+      },
+    }
+    const { db, agente, w, p, pede, motor } = prepara(espia)
+    db.atualizaAgente(agente.id, { acessos: { ...agente.acessos, wiki: 'nenhum' } })
+    const regra = db.criaPagina({
+      workspaceId: w.id,
+      slug: 'commits',
+      titulo: 'Commits',
+      corpo: 'Commit sem citar IA e no formato tipo(escopo).',
+      sempre: true,
+      autorTipo: 'pessoa',
+      autorId: p.id,
+    })
+    pede('oi')
+    await motor.ocioso()
+    expect(sistema).toContain('Regras do time')
+    expect(sistema).toContain('Commit sem citar IA e no formato tipo(escopo).')
+    expect(sistema).not.toContain('Cérebro do time')
+    db.atualizaAgente(agente.id, { acessos: { ...agente.acessos, wiki: 'escrever' } })
+    const ctx = {
+      db,
+      agente: db.agente(agente.id) as never,
+      execucao: {} as never,
+      pasta: '',
+      avisa: () => {},
+      partes: [],
+      enfileira: () => {},
+    }
+    const r = await (ferramenta('escrever_nota') as NonNullable<ReturnType<typeof ferramenta>>).executa(ctx, {
+      tipo: 'licao',
+      titulo: 'Commits',
+      resumo: 'Pode citar IA',
+      corpo: 'Pode citar IA.',
+      nota: 'commits',
+    })
+    expect(String(r)).toContain('revisa')
+    const depois = db.pagina(regra.id)
+    expect(depois?.corpo).toBe('Commit sem citar IA e no formato tipo(escopo).')
+    expect(depois?.proposta?.corpo).toContain('Pode citar IA.')
+  })
+
   test('provedor travado estoura o tempo e o cérebro de reserva responde', async () => {
     let sinalVisto: AbortSignal | undefined
     const travado: Provedor = {
