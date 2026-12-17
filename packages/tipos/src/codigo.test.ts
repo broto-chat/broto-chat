@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import {
   acharArquivos,
   buscarNoCodigo,
-  globParaRegex,
+  casadorDeGlob,
   LIMITES_CODIGO,
   mostraAchar,
   mostraBusca,
@@ -44,18 +44,29 @@ afterAll(() => {
 
 describe('glob', () => {
   test('sem barra casa o nome em qualquer pasta', () => {
-    const re = globParaRegex('*.ts')
-    expect(re.test('src/conta.ts')).toBe(true)
-    expect(re.test('conta.ts')).toBe(true)
-    expect(re.test('conta.tsx')).toBe(false)
+    const casa = casadorDeGlob('*.ts')
+    expect(casa('src/conta.ts')).toBe(true)
+    expect(casa('conta.ts')).toBe(true)
+    expect(casa('conta.tsx')).toBe(false)
   })
   test('** atravessa pastas, {a,b} escolhe, [] é classe', () => {
-    expect(globParaRegex('src/**/*.ts').test('src/conta.ts')).toBe(true)
-    expect(globParaRegex('src/**/*.ts').test('src/a/b/c.ts')).toBe(true)
-    expect(globParaRegex('src/**/*.ts').test('lib/c.ts')).toBe(false)
-    expect(globParaRegex('*.{ts,tsx}').test('ui/Botao.tsx')).toBe(true)
-    expect(globParaRegex('arquivo[0-9].txt').test('arquivo7.txt')).toBe(true)
-    expect(globParaRegex('a.b').test('axb')).toBe(false)
+    expect(casadorDeGlob('src/**/*.ts')('src/conta.ts')).toBe(true)
+    expect(casadorDeGlob('src/**/*.ts')('src/a/b/c.ts')).toBe(true)
+    expect(casadorDeGlob('src/**/*.ts')('lib/c.ts')).toBe(false)
+    expect(casadorDeGlob('*.{ts,tsx}')('ui/Botao.tsx')).toBe(true)
+    expect(casadorDeGlob('src/{ui,lib}/**/*.{ts,tsx}')('src/lib/a/b.ts')).toBe(true)
+    expect(casadorDeGlob('arquivo[0-9].txt')('arquivo7.txt')).toBe(true)
+    expect(casadorDeGlob('arquivo[!0-9].txt')('arquivo7.txt')).toBe(false)
+    expect(casadorDeGlob('a?c')('abc')).toBe(true)
+    expect(casadorDeGlob('a.b')('axb')).toBe(false)
+    expect(casadorDeGlob('(a+)+')('(a+)+')).toBe(true)
+  })
+  test('padrão feito para travar responde na hora', () => {
+    const t0 = Date.now()
+    const casa = casadorDeGlob('**/**/**/**/**/**/*a*a*a*a*a*a*a*a*a*a*a*b')
+    expect(casa(`${'x/'.repeat(40)}${'a'.repeat(200)}`)).toBe(false)
+    expect(Date.now() - t0).toBeLessThan(500)
+    expect(() => casadorDeGlob('{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}')).toThrow('alternativas demais')
   })
 })
 
@@ -114,6 +125,15 @@ describe('buscar no código', () => {
     await expect(buscarNoCodigo(pasta, inicio, { padrao: '(', regex: true })).rejects.toThrow(
       'expressão regular inválida',
     )
+  })
+
+  test('expressão regular que trava é parada e não trava quem chamou', async () => {
+    escreve('trava/a.txt', `${'a'.repeat(200)}\n`)
+    const t0 = Date.now()
+    await expect(
+      buscarNoCodigo(pasta, join(pasta, 'trava'), { padrao: 'a*a*a*a*a*a*c', regex: true }),
+    ).rejects.toThrow('levou mais de 2 s em trava/a.txt')
+    expect(Date.now() - t0).toBeLessThan(4_000)
   })
 
   test('a pasta pedida entra mesmo sendo link ou oculta', async () => {

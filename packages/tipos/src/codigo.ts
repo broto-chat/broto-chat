@@ -36,42 +36,116 @@ export const LIMITES_CODIGO = {
 
 export const nomeDeSegredo = (nome: string) => NOME_DE_SEGREDO.test(nome)
 
+/** Um glob vira até tantas alternativas com `{a,b}`; passou disto, o padrão é recusado. */
+const MAX_ALTERNATIVAS = 64
+
+/** Expande `{a,b}` (inclusive dentro de outro) nas alternativas que ele descreve. */
+function expandeChaves(glob: string): string[] {
+  const abre = glob.indexOf('{')
+  if (abre < 0) return [glob]
+  let nivel = 0
+  const cortes: number[] = []
+  let fecha = -1
+  for (let i = abre; i < glob.length; i++) {
+    if (glob[i] === '{') nivel++
+    else if (glob[i] === '}' && --nivel === 0) {
+      fecha = i
+      break
+    } else if (glob[i] === ',' && nivel === 1) cortes.push(i)
+  }
+  if (fecha < 0) return [glob]
+  const partes: string[] = []
+  let de = abre + 1
+  for (const c of [...cortes, fecha]) {
+    partes.push(glob.slice(de, c))
+    de = c + 1
+  }
+  const saida: string[] = []
+  for (const parte of partes)
+    for (const resto of expandeChaves(glob.slice(0, abre) + parte + glob.slice(fecha + 1))) {
+      saida.push(resto)
+      if (saida.length > MAX_ALTERNATIVAS) throw new Error('padrão com alternativas demais')
+    }
+  return saida
+}
+
+/** Um nome contra um pedaço do glob, com `*`, `?` e `[abc]` (`[!abc]` nega). */
+function casaNome(padrao: string, nome: string): boolean {
+  // programação dinâmica: tempo proporcional a padrão × nome, nunca exponencial
+  let atual = new Array<boolean>(nome.length + 1).fill(false)
+  atual[0] = true
+  for (let p = 0; p < padrao.length; p++) {
+    const c = padrao[p]
+    const prox = new Array<boolean>(nome.length + 1).fill(false)
+    if (c === '*') {
+      let algum = false
+      for (let n = 0; n <= nome.length; n++) {
+        algum = algum || (atual[n] as boolean)
+        prox[n] = algum
+      }
+    } else {
+      let classe: ((x: string) => boolean) | null = null
+      if (c === '[') {
+        const fim = padrao.indexOf(']', p + 2)
+        if (fim > 0) {
+          const dentro = padrao.slice(p + 1, fim)
+          const nega = dentro.startsWith('!') || dentro.startsWith('^')
+          const corpo = nega ? dentro.slice(1) : dentro
+          classe = (x) => {
+            let tem = false
+            for (let k = 0; k < corpo.length; k++) {
+              if (corpo[k + 1] === '-' && k + 2 < corpo.length) {
+                if (x >= (corpo[k] as string) && x <= (corpo[k + 2] as string)) tem = true
+                k += 2
+              } else if (corpo[k] === x) tem = true
+            }
+            return tem !== nega
+          }
+          p = fim
+        }
+      }
+      for (let n = 0; n < nome.length; n++) {
+        if (!atual[n]) continue
+        const x = nome[n] as string
+        if (classe ? classe(x) : c === '?' || c === x) prox[n + 1] = true
+      }
+    }
+    atual = prox
+  }
+  return atual[nome.length] as boolean
+}
+
+/** Os segmentos de um caminho contra os do glob; `**` vale por zero ou mais pastas. */
+function casaSegmentos(glob: string[], caminho: string[]): boolean {
+  const memo = new Map<number, boolean>()
+  const casa = (g: number, c: number): boolean => {
+    const chave = g * (caminho.length + 1) + c
+    const visto = memo.get(chave)
+    if (visto !== undefined) return visto
+    let r: boolean
+    if (g === glob.length) r = c === caminho.length
+    else if (glob[g] === '**') r = casa(g + 1, c) || (c < caminho.length && casa(g, c + 1))
+    else r = c < caminho.length && casaNome(glob[g] as string, caminho[c] as string) && casa(g + 1, c + 1)
+    memo.set(chave, r)
+    return r
+  }
+  return casa(0, 0)
+}
+
 /**
  * Um glob como o do terminal: `*` e `?` dentro de um nome, `**` atravessa pastas, `{a,b}` e
- * `[abc]`. Sem `/`, vale para o nome em qualquer pasta (`*.ts`).
+ * `[abc]`. Sem `/`, vale para o nome em qualquer pasta (`*.ts`). Devolve quem confere um caminho.
  */
-export function globParaRegex(glob: string): RegExp {
-  let r = ''
-  let chaves = 0
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i] as string
-    if (c === '*') {
-      if (glob[i + 1] === '*') {
-        i++
-        if (glob[i + 1] === '/') {
-          i++
-          r += '(?:.*/)?'
-        } else r += '.*'
-      } else r += '[^/]*'
-    } else if (c === '?') r += '[^/]'
-    else if (c === '{') {
-      chaves++
-      r += '(?:'
-    } else if (c === '}' && chaves > 0) {
-      chaves--
-      r += ')'
-    } else if (c === ',' && chaves > 0) r += '|'
-    else if (c === '[') {
-      const fim = glob.indexOf(']', i + 1)
-      if (fim < 0) r += '\\['
-      else {
-        const dentro = glob.slice(i + 1, fim).replace(/\\/g, '\\\\')
-        r += `[${dentro.startsWith('!') ? `^${dentro.slice(1)}` : dentro}]`
-        i = fim
-      }
-    } else r += c.replace(/[.+^$()|\\/]/g, '\\$&')
+export function casadorDeGlob(glob: string): (caminho: string) => boolean {
+  if (glob.length > 300) throw new Error('padrão de nome longo demais')
+  const alternativas = expandeChaves(glob).map((g) => {
+    const segs = g.split('/').filter((x, i, todos) => x !== '' && !(x === '**' && todos[i - 1] === '**'))
+    return g.includes('/') ? segs : ['**', ...segs]
+  })
+  return (caminho) => {
+    const partes = caminho.split('/')
+    return alternativas.some((segs) => casaSegmentos(segs, partes))
   }
-  return new RegExp(glob.includes('/') ? `^${r}$` : `(?:^|/)${r}$`)
 }
 
 interface Caminhada {
@@ -171,20 +245,104 @@ const inteiro = (v: number | undefined, padrao: number, max: number) =>
 /** Procura `padrao` nos arquivos debaixo de `inicio` (já resolvido dentro da pasta do agente). */
 export async function buscarNoCodigo(pasta: string, inicio: string, o: OpcoesBusca): Promise<ResultadoBusca> {
   if (!o.padrao) throw new Error('diga o que procurar')
-  let casa: (linha: string) => number
-  if (o.regex) {
-    let re: RegExp
-    try {
-      re = new RegExp(o.padrao, o.ignorarMaiusculas ? 'i' : '')
-    } catch (erro) {
-      throw new Error(`expressão regular inválida: ${(erro as Error).message}`)
-    }
-    casa = (linha) => linha.search(re)
-  } else if (o.ignorarMaiusculas) {
-    const alvo = o.padrao.toLowerCase()
-    casa = (linha) => linha.toLowerCase().indexOf(alvo)
-  } else casa = (linha) => linha.indexOf(o.padrao)
-  const filtro = o.arquivos ? globParaRegex(o.arquivos) : null
+  const procura = o.regex ? await procuraPorRegex(o.padrao, o.ignorarMaiusculas === true) : procuraPorTexto(o)
+  try {
+    return await busca(pasta, inicio, o, procura.acha)
+  } finally {
+    procura.fecha()
+  }
+}
+
+/** Onde, num arquivo já em linhas, o padrão aparece: `[linha, coluna]`, até `limite`. */
+type Acha = (linhas: string[], limite: number, caminho: string) => Promise<[number, number][]>
+
+function procuraPorTexto(o: OpcoesBusca): { acha: Acha; fecha: () => void } {
+  const alvo = o.ignorarMaiusculas ? o.padrao.toLowerCase() : o.padrao
+  const em = o.ignorarMaiusculas
+    ? (l: string) => l.toLowerCase().indexOf(alvo)
+    : (l: string) => l.indexOf(alvo)
+  return {
+    acha: async (linhas, limite) => {
+      const saida: [number, number][] = []
+      for (let n = 0; n < linhas.length && saida.length < limite; n++) {
+        const c = em(linhas[n] as string)
+        if (c >= 0) saida.push([n, c])
+      }
+      return saida
+    },
+    fecha: () => {},
+  }
+}
+
+/** Quanto uma expressão regular pode levar num arquivo antes de ser parada. */
+export const REGEX_MS_POR_ARQUIVO = 2_000
+
+/**
+ * A expressão regular vem do modelo e pode levar um tempo sem fim em certos textos. Ela roda num
+ * worker à parte, parado quando passa do tempo, para nunca travar o processo dos agentes.
+ */
+const CODIGO_DO_WORKER = `let re
+self.onmessage = (e) => {
+  const d = e.data
+  if (d.padrao !== undefined) {
+    try { re = new RegExp(d.padrao, d.flags); postMessage({ ok: true }) } catch (x) { postMessage({ erro: String(x && x.message) }) }
+    return
+  }
+  const saida = []
+  for (let n = 0; n < d.linhas.length && saida.length < d.limite; n++) {
+    const c = d.linhas[n].search(re)
+    if (c >= 0) saida.push([n, c])
+  }
+  postMessage({ achados: saida })
+}`
+
+async function procuraPorRegex(
+  padrao: string,
+  ignorarMaiusculas: boolean,
+): Promise<{ acha: Acha; fecha: () => void }> {
+  if (typeof Worker === 'undefined')
+    throw new Error('busca por expressão regular indisponível aqui: use o texto exato')
+  const url = URL.createObjectURL(new Blob([CODIGO_DO_WORKER], { type: 'application/javascript' }))
+  const worker = new Worker(url)
+  const fecha = () => {
+    worker.terminate()
+    URL.revokeObjectURL(url)
+  }
+  const pede = <T>(msg: unknown, onde: string) =>
+    new Promise<T>((ok, falha) => {
+      const tempo = setTimeout(() => {
+        fecha()
+        falha(
+          new Error(
+            `a expressão regular levou mais de ${REGEX_MS_POR_ARQUIVO / 1000} s ${onde}: simplifique ou use o texto exato`,
+          ),
+        )
+      }, REGEX_MS_POR_ARQUIVO)
+      worker.onmessage = (e: MessageEvent) => {
+        clearTimeout(tempo)
+        ok(e.data as T)
+      }
+      worker.postMessage(msg)
+    })
+  try {
+    const pronto = await pede<{ ok?: true; erro?: string }>(
+      { padrao, flags: ignorarMaiusculas ? 'i' : '' },
+      'para começar',
+    )
+    if (pronto.erro) throw new Error(`expressão regular inválida: ${pronto.erro}`)
+  } catch (erro) {
+    fecha()
+    throw erro
+  }
+  return {
+    acha: async (linhas, limite, caminho) =>
+      (await pede<{ achados: [number, number][] }>({ linhas, limite }, `em ${caminho}`)).achados,
+    fecha,
+  }
+}
+
+async function busca(pasta: string, inicio: string, o: OpcoesBusca, acha: Acha): Promise<ResultadoBusca> {
+  const filtro = o.arquivos ? casadorDeGlob(o.arquivos) : null
   const max = inteiro(o.max, LIMITES_CODIGO.achados, LIMITES_CODIGO.achadosMax) || 1
   const contexto = inteiro(o.contexto, 0, LIMITES_CODIGO.contexto)
   const achados: Achado[] = []
@@ -193,13 +351,11 @@ export async function buscarNoCodigo(pasta: string, inicio: string, o: OpcoesBus
   for await (const { rel, abs } of c.arquivos) {
     const nome = rel.slice(rel.lastIndexOf('/') + 1)
     if (nomeDeSegredo(nome)) continue
-    if (filtro && !filtro.test(doInicio(rel))) continue
+    if (filtro && !filtro(doInicio(rel))) continue
     const texto = await textoDe(abs)
     if (texto === null) continue
     const linhas = texto.split(/\r?\n/)
-    for (let n = 0; n < linhas.length; n++) {
-      const em = casa(linhas[n] as string)
-      if (em < 0) continue
+    for (const [n, em] of await acha(linhas, max + 1 - achados.length, rel)) {
       if (achados.length === max) return { achados, cortado: true, parou: null }
       const achado: Achado = { caminho: rel, linha: n + 1, texto: corta(linhas[n] as string, em) }
       if (contexto) {
@@ -235,13 +391,13 @@ export interface ResultadoAchar {
 /** Os arquivos debaixo de `inicio` cujo caminho casa com o glob. */
 export async function acharArquivos(pasta: string, inicio: string, glob: string): Promise<ResultadoAchar> {
   if (!glob) throw new Error('diga o padrão do nome, como **/*.ts')
-  const re = globParaRegex(glob)
+  const casa = casadorDeGlob(glob)
   const ocultos = /(^|\/)\./.test(glob)
   const caminhos: string[] = []
   const c = caminha(pasta, inicio, ocultos)
   const doInicio = relativoAoInicio(pasta, inicio)
   for await (const { rel } of c.arquivos) {
-    if (!re.test(doInicio(rel))) continue
+    if (!casa(doInicio(rel))) continue
     if (caminhos.length === LIMITES_CODIGO.caminhos) return { caminhos, cortado: true, parou: null }
     caminhos.push(rel)
   }
