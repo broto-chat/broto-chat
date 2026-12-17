@@ -23,6 +23,7 @@ import { rotas as memorias } from './memorias'
 import { rotas as mensagens } from './mensagens'
 import { rotas as mudancas } from './mudancas'
 import { rotas as notas } from './notas'
+import { rotas as oauth } from './oauth'
 import { rotas as pessoas } from './pessoas'
 import { rotas as preferencias } from './preferencias'
 import { rotas as provedores } from './provedores'
@@ -65,6 +66,7 @@ export const AREAS = [
   mensagens,
   mudancas,
   notas,
+  oauth,
   pessoas,
   preferencias,
   provedores,

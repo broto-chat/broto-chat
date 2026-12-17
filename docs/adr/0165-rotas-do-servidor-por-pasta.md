@@ -395,6 +395,8 @@ para `rotas/` com o tempo.
   backup leva o cofre sem os valores, que só existem cifrados neste servidor. Apagar para antes o
   que estiver rodando. As prévias de link (ADR 0063) ficam em `app.ts`, que monta o leitor sem
   rede interna, e chegam pelo `Contexto`.
+- `rotas/oauth.ts` (`/api/oauth/retorno`): a volta da entrada por OAuth de uma conexão é pública,
+  porque quem volta é o navegador.
 
 ## Consequências
 
