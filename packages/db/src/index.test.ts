@@ -352,3 +352,44 @@ describe('segredo do endereço do webhook (#1089)', () => {
     expect(db.rotinaPorToken('novo')?.id).toBe(r.id)
   })
 })
+
+test('usos das conexões: registro, resumo da semana e 90 dias', () => {
+  const { b, w } = prepara()
+  const c = b.criaConexao({
+    workspaceId: w.id,
+    app: 'mcp',
+    nome: 'Issues',
+    slug: 'issues',
+    transporte: 'http',
+    url: 'http://localhost:1/mcp',
+    args: [],
+    autenticacao: 'nenhuma',
+  })
+  const base = {
+    workspaceId: w.id,
+    conexaoId: c.id,
+    ferramenta: 'buscar',
+    titulo: 'Issues: Buscar',
+    agenteId: 'a1',
+    execucaoId: 'e1',
+    conversaId: null,
+    nivel: 'ler' as const,
+    duracaoMs: 120,
+  }
+  const agora = Date.now()
+  b.anotaUsoDeConexao({ ...base, ok: true, erro: null, em: agora - 10 * 86_400_000 })
+  b.anotaUsoDeConexao({ ...base, ok: true, erro: null, em: agora - 1000 })
+  b.anotaUsoDeConexao({ ...base, ok: false, erro: 'caiu', em: agora })
+  expect(b.usosDaConexao(c.id).map((u) => [u.ok, u.erro])).toEqual([
+    [false, 'caiu'],
+    [true, null],
+    [true, null],
+  ])
+  expect(b.resumoDeUsos(w.id, agora - 7 * 86_400_000)[c.id]).toEqual({ ultimo: agora, usos: 2, falhas: 1 })
+  // passou de 90 dias: sai na próxima anotação
+  b.anotaUsoDeConexao({ ...base, ok: true, erro: null, em: agora + 91 * 86_400_000 })
+  expect(b.usosDaConexao(c.id)).toHaveLength(1)
+  // a conexão apagada leva o registro junto
+  b.apagaConexao(c.id)
+  expect(b.usosDaConexao(c.id)).toHaveLength(0)
+})

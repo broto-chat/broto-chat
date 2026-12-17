@@ -7366,3 +7366,53 @@ a.meta-chip:hover {
   gap: 4px;
   font-size: 13px;
 }
+
+/* o que os agentes fizeram por uma conexão */
+.titulo-com-acao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.titulo-com-acao h3 {
+  margin: 0;
+}
+.lista-usos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lista-usos li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--linha);
+}
+.lista-usos li:last-child {
+  border-bottom: 0;
+}
+.lista-usos .item-sub {
+  white-space: normal;
+}
+.uso-estado {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--elevada);
+}
+.uso-muda {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--texto-suave);
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  padding: 1px 7px;
+  vertical-align: 1px;
+}

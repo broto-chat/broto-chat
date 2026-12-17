@@ -12,6 +12,7 @@ import {
   chaveApp,
   type FerramentaApp,
   type Id,
+  type UsoDeConexao,
   valeLeitura,
 } from '@broto/tipos'
 import { auth, type OAuthClientProvider, UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
@@ -26,7 +27,7 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike, Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { buscaSegura, type OpcoesRede } from './destinoSeguro'
-import type { Ferramenta } from './ferramentas'
+import type { Contexto, Ferramenta } from './ferramentas'
 
 /** Onde ficam os segredos das conexões (o servidor cifra; o motor só lê e grava texto). */
 export interface Cofre {
@@ -391,6 +392,24 @@ export class Apps {
     return texto
   }
 
+  /** O registro do uso nunca derruba a chamada: se o banco falhar, a ação segue. */
+  private anotaUso(
+    ctx: Contexto,
+    d: Omit<UsoDeConexao, 'id' | 'em' | 'agenteId' | 'execucaoId' | 'conversaId'>,
+  ) {
+    try {
+      this.o.db.anotaUsoDeConexao({
+        ...d,
+        workspaceId: ctx.agente.workspaceId,
+        agenteId: ctx.agente.id,
+        execucaoId: ctx.execucao.id,
+        conversaId: ctx.execucao.conversaId,
+      })
+    } catch {
+      // sem registro, a ação vale do mesmo jeito
+    }
+  }
+
   /**
    * Ferramentas de apps que este agente pode usar: as conexões ligadas em que ele tem acesso.
    * Anotação do servidor nunca libera nem baixa o risco (ADR 0047): "ler" só libera o que a pessoa
@@ -415,10 +434,28 @@ export class Apps {
           risco: () => (t.destrutiva ? 'alto' : leitura ? 'baixo' : 'medio'),
           titulo: () => `${c.nome}: ${t.titulo}`,
           deFora: () => `app ${c.nome}`,
-          executa: async (_ctx, args) => {
+          executa: async (ctx, args) => {
             const atual = this.o.db.conexao(c.id)
             if (!atual || atual.estado === 'desligada') throw new Error(`a conexão ${c.nome} foi desligada`)
-            return this.chama(atual, t.nome, args)
+            const inicio = Date.now()
+            const anota = (erro: string | null) =>
+              this.anotaUso(ctx, {
+                conexaoId: c.id,
+                ferramenta: t.nome,
+                titulo: `${c.nome}: ${t.titulo}`,
+                nivel: leitura ? 'ler' : 'escrever',
+                ok: erro == null,
+                erro,
+                duracaoMs: Date.now() - inicio,
+              })
+            try {
+              const r = await this.chama(atual, t.nome, args)
+              anota(null)
+              return r
+            } catch (e) {
+              anota(e instanceof Error ? e.message : String(e))
+              throw e
+            }
           },
         })
       }
