@@ -129,6 +129,16 @@ O glob em tempo de execução foi descartado pela restrição do binário. Um pl
 gerasse a lista na hora resolveria o binário, mas não o `bun src/main.ts` sem build, e seria uma peça
 a mais em cada empacotamento.
 
+### Trabalho de fundo de uma área
+
+Uma área com relógio ou com algo que o `main.ts` chama (conferir contas na subida, enviar as
+agendadas) devolve esse trabalho num objeto: `return { confereEnderecosContasIa }`. O relógio em
+si passa pelo `relogios` do `Contexto`, o mesmo que o `encerra()` de `criaApp` para. O
+`registraRotas` junta o que as áreas devolvem e devolve para `criaApp`, que repassa como antes. A
+lista gerada é uma tupla, `[...] as const satisfies readonly Area[]`, para o tipo do que cada área
+devolve chegar a `criaApp` (`Fundo`): num array comum o TypeScript reduz a união e fica só com a
+área que não devolve nada. Um nome que nenhuma área devolve quebra o typecheck.
+
 ### Ordem de registro
 
 O roteador do Hono roda os handlers na ordem em que foram registrados, e um caminho com parâmetro
@@ -242,6 +252,24 @@ para `rotas/` com o tempo.
   pessoa decide que uma ferramenta de app só lê; a anotação do servidor não decide (ADR 0047).
   `liga` ficou em `app.ts` e entra no `Contexto`, porque a volta do OAuth e o app do GitHub também
   ligam conexões.
+- `rotas/contasIa.ts` (`/contas-ia/*`, ADR 0028, 0029 e 0053): várias contas por pessoa; a
+  credencial vai para o cofre de segredos e nunca volta, e só os 4 últimos caracteres aparecem
+  quando a chave é longa o bastante para não vazar demais. Uma conta removida pode voltar por 10
+  minutos; depois a credencial é apagada de vez (e a conta de login sai do `claude` e perde a
+  pasta). Conta compatível com OpenAI salva antes da regra de endereço (#1017) para com um motivo
+  em português se o endereço hoje seria recusado, e volta sozinha se a regra afrouxar; só mexe nas
+  que nós mesmos paramos. O login de cada conta Claude é conferido no máximo a cada 10 minutos,
+  porque a conferência roda o `claude`. O login é o do próprio `claude`, na página da Anthropic.
+  A área devolve `confereEnderecosContasIa`, que `criaApp` roda na subida.
+- `rotas/scim.ts` (`/scim` e `/scim/token` do workspace): o token do SCIM aparece uma vez só;
+  guardamos o hash. As rotas `/scim/v2` de `scim.ts` entram nesta área quando o módulo antigo
+  mudar.
+- `rotas/sso.ts` (`/sso/*`, #688, ADR 0046): o segredo do cliente fica cifrado; o teste confere a
+  descoberta do emissor. A prova de domínio é um registro TXT. A área devolve
+  `reverificaDominiosSso`, que confere de novo o TXT dos domínios provados (#712) a cada 6 horas:
+  registro que sumiu duas vezes seguidas solta o domínio; erro de rede não solta, para o DNS fora
+  do ar não derrubar o SSO de ninguém. Sem registro (ENOTFOUND, ENODATA) conta como registro
+  errado.
 
 ## Consequências
 

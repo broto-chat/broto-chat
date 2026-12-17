@@ -1,5 +1,4 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { resolveTxt } from 'node:dns/promises'
 import { mkdirSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { totalmem } from 'node:os'
@@ -19,7 +18,6 @@ import {
   type CodigoErroConta,
   caminhoDoAnexo,
   dentro,
-  descobreRuntimes,
   type ErroDeConta,
   ErroDecisao,
   ErroHabilidade,
@@ -31,7 +29,6 @@ import {
   Motor,
   pastaDoAgente,
   proxima,
-  testaCapacidade,
   valida,
 } from '@broto/motor'
 import {
@@ -133,13 +130,7 @@ import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
 import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
-import {
-  ipPrivadoLiberado,
-  laco,
-  MOTIVO_ENDERECO_CONTA,
-  recusaEnderecoLocal,
-  recusaEnderecoNuvem,
-} from './enderecoLocal'
+import { ipPrivadoLiberado, laco, recusaEnderecoLocal } from './enderecoLocal'
 import {
   Bilhetes,
   DURACAO_ENTRADA_LOCAL_MS,
@@ -169,7 +160,7 @@ import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
 import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
-import { type Entrada, LoginsClaude, pastaDaConta } from './loginClaude'
+import { LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
 import { catalogoDaPessoa, respondeMcp } from './mcp'
 import { criaNuvens, type ProvedorNuvem } from './nuvem'
@@ -212,7 +203,7 @@ import {
   sistemaDoResumo,
   transcricaoEmTexto,
 } from './reunioes'
-import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
+import { rotasSso, workspacesDoDominio } from './rotasSso'
 import {
   type EstadoVersao,
   type lerDisco,
@@ -221,8 +212,8 @@ import {
   registraVersao,
   type UltimaCopia,
 } from './saude'
-import { hashTokenScim, novoTokenScim, rotasScim } from './scim'
-import { aleatorio, descobre } from './sso'
+import { rotasScim } from './scim'
+import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
 import { contextoDoLado, limpaTranscricao, tiraEco, valeTrocar } from './transcricaoDaReuniao'
 import { emGb, passaTravado, TravaDeDisco, textoDaTrava } from './travaDeDisco'
@@ -4525,178 +4516,6 @@ export function criaApp(d: Dependencias) {
     return c.json(motor.para(e.id))
   })
 
-  // ---- SSO: o segredo do cliente fica cifrado; o teste confere a descoberta do emissor
-
-  // ---- SCIM: o token aparece uma vez só; guardamos o hash
-  w.get('/scim', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const t = db.tokenScim(ws.id)
-    return c.json({
-      url: `${cfg.PUBLIC_URL}/scim/v2/${ws.id}`,
-      token: t ? { criadoEm: t.criadoEm, usadoEm: t.usadoEm } : null,
-    })
-  })
-
-  w.post('/scim/token', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const token = novoTokenScim()
-    db.defineTokenScim(ws.id, hashTokenScim(token))
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'scim.token',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Gerou um novo token SCIM (o anterior parou de valer)',
-      dados: {},
-    })
-    return c.json({ token, url: `${cfg.PUBLIC_URL}/scim/v2/${ws.id}` }, 201)
-  })
-
-  w.delete('/scim/token', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    db.defineTokenScim(ws.id, null)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'scim.token',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Revogou o token SCIM',
-      dados: {},
-    })
-    return c.json({ ok: true })
-  })
-
-  w.get('/sso', (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    return c.json({
-      segredoGuardado: Boolean(db.segredo(ws.id, SEGREDO_SSO)),
-      volta: `${cfg.PUBLIC_URL}/api/sso/${ws.id}/volta`,
-      entrar: `${cfg.PUBLIC_URL}/api/sso/${ws.id}/inicio`,
-    })
-  })
-
-  // ---- prova de domínio do SSO por DNS (#688, ADR 0046)
-  const registroDoDominio = (dominio: string) => `_broto-chat.${dominio}`
-  const valorDoDominio = (token: string) => `broto-chat-verificacao=${token}`
-  const consultaTxt = d.txt ?? ((nome: string) => resolveTxt(nome))
-  const dominiosDoSso = (ws: Workspace) =>
-    ws.ajustes.sso.dominios.map((dominio) => {
-      const x = db.dominioSso(ws.id, dominio, () => aleatorio(16))
-      return {
-        dominio: x.dominio,
-        registro: registroDoDominio(x.dominio),
-        valor: valorDoDominio(x.token),
-        provado: x.provado,
-      }
-    })
-
-  /**
-   * Confere de novo o TXT dos domínios provados (#712). Registro que sumiu duas vezes seguidas solta
-   * o domínio; erro de rede não solta (o DNS fora do ar não derruba o SSO de ninguém).
-   */
-  const faltas = new Map<string, number>()
-  const reverificaDominiosSso = async () => {
-    for (const x of db.dominiosProvadosSso()) {
-      const chave = `${x.workspaceId}:${x.dominio}`
-      let registros: string[][] | null = null
-      try {
-        registros = await consultaTxt(registroDoDominio(x.dominio))
-      } catch (e) {
-        const codigo = (e as { code?: string }).code
-        if (codigo === 'ENOTFOUND' || codigo === 'ENODATA') registros = []
-      }
-      if (!registros) continue
-      if (registros.some((partes) => partes.join('') === valorDoDominio(x.token))) {
-        faltas.delete(chave)
-        continue
-      }
-      const n = (faltas.get(chave) ?? 0) + 1
-      if (n < 2) {
-        faltas.set(chave, n)
-        continue
-      }
-      faltas.delete(chave)
-      db.soltaProvaDominioSso(x.workspaceId, x.dominio)
-      db.registra({
-        workspaceId: x.workspaceId,
-        tipo: 'sso.dominio',
-        atorTipo: 'sistema',
-        atorId: null,
-        resumo: `O registro TXT de ${x.dominio} sumiu: o domínio deixou de valer para o SSO`,
-        dados: { dominio: x.dominio },
-      })
-    }
-  }
-  relogios.aCada(() => void reverificaDominiosSso(), 6 * 60 * 60_000)
-
-  w.get('/sso/dominios', (c) => {
-    exige(c, 'workspace.ajustes')
-    return c.json(dominiosDoSso(c.get('workspace')))
-  })
-
-  w.post('/sso/dominios/provar', async (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const b = await corpo(c, z.object({ dominio: z.string().trim().toLowerCase().max(253) }))
-    const x = dominiosDoSso(ws).find((y) => y.dominio === b.dominio)
-    if (!x) throw new ErroPedido(404, 'Esse domínio não está no SSO deste workspace.')
-    if (x.provado) return c.json(x)
-    let registros: string[][] = []
-    try {
-      registros = await consultaTxt(x.registro)
-    } catch {
-      // sem registro (ENOTFOUND, ENODATA) é o mesmo que registro errado
-    }
-    if (!registros.some((partes) => partes.join('') === x.valor))
-      throw new ErroPedido(
-        400,
-        `Não achei o registro TXT ${x.registro} com ${x.valor}. O DNS pode levar alguns minutos.`,
-      )
-    if (!db.provaDominioSso(ws.id, x.dominio))
-      throw new ErroPedido(409, 'Outro workspace já provou esse domínio.')
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'sso.dominio',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Provou o domínio ${x.dominio} para o SSO`,
-      dados: { dominio: x.dominio },
-    })
-    return c.json({ ...x, provado: true })
-  })
-
-  w.put('/sso/segredo', async (c) => {
-    exige(c, 'workspace.ajustes')
-    const ws = c.get('workspace')
-    const b = await corpo(c, z.object({ valor: z.string().max(2000) }))
-    if (b.valor) db.guardaSegredo(ws.id, SEGREDO_SSO, await cifra.cifra(b.valor))
-    else db.apagaSegredo(ws.id, SEGREDO_SSO)
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'sso.segredo',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: b.valor ? 'Guardou o segredo do SSO' : 'Apagou o segredo do SSO',
-      dados: {},
-    })
-    return c.json({ segredoGuardado: Boolean(b.valor) })
-  })
-
-  w.post('/sso/testar', async (c) => {
-    exige(c, 'workspace.ajustes')
-    const b = await corpo(c, z.object({ emissor: z.url() }))
-    try {
-      const d = await descobre(b.emissor)
-      return c.json({ ok: true, emissor: d.issuer, autorizacao: d.authorization_endpoint })
-    } catch (e) {
-      return c.json({ ok: false, erro: (e as Error).message })
-    }
-  })
-
   // ---- pedidos entre agentes
 
   w.get('/delegacoes', (c) => {
@@ -5011,371 +4830,7 @@ export function criaApp(d: Dependencias) {
 
   const nuvens = d.nuvens ?? criaNuvens()
 
-  // ---- contas de IA (ADR 0028): várias por pessoa; a credencial vai para o cofre de segredos e nunca volta
-
-  const PROVEDORES_CONTA = ['anthropic', 'openai', 'ollama', 'claude-code'] as const
-  const nomeSegredoConta = (id: Id) => `conta-ia:${id}`
-  /** quanto tempo uma conta removida pode voltar antes de a credencial ser apagada de vez */
-  const VOLTA_CONTA_MS = 10 * 60_000
-  const purgaContas = () => {
-    for (const velha of db.purgaContasIaRemovidas(Date.now() - VOLTA_CONTA_MS)) {
-      db.apagaSegredo(velha.workspaceId, nomeSegredoConta(velha.id))
-      // conta de login: sai do login do `claude` e apaga a pasta dela
-      if (velha.provedor === 'claude-code') void loginsClaude.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
-    }
-  }
-  /**
-   * Conta compatível com OpenAI salva antes da regra de endereço (#1017): se o endereço hoje seria
-   * recusado, ela para com um motivo em português e o aviso aparece na tela de IA (#1019). Se a
-   * regra afrouxar (rede privada liberada pelo admin), ela volta sozinha. Só mexe nas contas que
-   * nós mesmos paramos (pelo texto do motivo): conta parada por outro motivo fica como está.
-   */
-  const confereEnderecosContasIa = (ws: Id) => {
-    for (const conta of db.contasIa(ws)) {
-      if (conta.provedor !== 'openai' || !conta.enderecoBase || conta.estado === 'desativada') continue
-      const recusa = recusaEnderecoNuvem(conta.enderecoBase, { redePrivada: cfg.CONTAS_IA_REDE_PRIVADA })
-      const nossa = conta.estado === 'invalida' && conta.motivo === MOTIVO_ENDERECO_CONTA
-      if (recusa && conta.estado !== 'invalida') {
-        db.atualizaContaIa(conta.id, { estado: 'invalida', limiteAte: null, motivo: MOTIVO_ENDERECO_CONTA })
-        db.registra({
-          workspaceId: ws,
-          tipo: 'conta_ia.endereco_recusado',
-          atorTipo: 'sistema',
-          atorId: null,
-          resumo: `A conta de IA ${conta.apelido} parou: o endereço dela não é aceito mais`,
-          dados: { contaId: conta.id },
-        })
-        avisa(ws, { tipo: 'contas_ia', workspaceId: ws })
-      } else if (!recusa && nossa) {
-        db.atualizaContaIa(conta.id, { estado: 'ativa', motivo: null })
-        avisa(ws, { tipo: 'contas_ia', workspaceId: ws })
-      }
-    }
-  }
-  /** a última conferência do login de cada conta Claude (a conferência roda o `claude`, então no máximo a cada 10 min) */
-  const conferidaEm = new Map<Id, number>()
-  const confereLogins = (ws: Id) => {
-    for (const conta of db.contasIa(ws)) {
-      if (conta.provedor !== 'claude-code' || conta.estado === 'desativada') continue
-      if (Date.now() - (conferidaEm.get(conta.id) ?? 0) < 10 * 60_000) continue
-      conferidaEm.set(conta.id, Date.now())
-      void loginsClaude.status(pastaDaConta(cfg.DATA_DIR, conta.id)).then((st) => {
-        if (st.incerto) return
-        const atual = db.contaIa(conta.id)
-        if (!atual || atual.removidaEm) return
-        if (!st.logado && atual.estado !== 'invalida')
-          db.atualizaContaIa(conta.id, { estado: 'invalida', limiteAte: null, motivo: st.motivo ?? null })
-        else if (st.logado && atual.estado === 'invalida') db.atualizaContaIa(conta.id, { estado: 'ativa' })
-        else return
-        avisa(ws, { tipo: 'contas_ia', workspaceId: ws })
-      })
-    }
-  }
-  relogios.aCada(purgaContas, 60_000)
   relogios.aCada(() => db.expiraGravacoes(), 60_000)
-  /** só mostra os 4 últimos caracteres quando a chave é longa o bastante para não vazar demais */
-  const ultimos4De = (credencial?: string) =>
-    credencial && credencial.length >= 12 ? credencial.slice(-4) : ''
-  const exigeVagaConta = (workspaceId: Id) => {
-    if (db.contasIa(workspaceId).length >= cfg.MAX_CONTAS_IA)
-      throw new ErroPedido(
-        409,
-        `Cada espaço pode ter até ${cfg.MAX_CONTAS_IA} contas de IA. Remova alguma antes de adicionar outra.`,
-      )
-  }
-  const eventoConta = (c: Context<{ Variables: Vars }>, tipo: string, resumo: string, contaId: Id) =>
-    db.registra({
-      workspaceId: c.get('workspace').id,
-      tipo,
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo,
-      dados: { contaId },
-    })
-  const esquemaConta = z.object({
-    provedor: z.enum(PROVEDORES_CONTA),
-    apelido: z.string().trim().min(1).max(80),
-    email: z.string().trim().max(200).default(''),
-    plano: z.string().trim().max(80).default(''),
-    credencial: z.string().trim().min(1).max(20_000).optional(),
-    /** só conta local (ollama): runtime, endereço compatível com OpenAI e modelo padrão */
-    runtime: z.enum(['ollama', 'lmstudio', 'outro']).optional(),
-    enderecoBase: z.string().trim().max(500).optional(),
-    modelo: z.string().trim().max(120).optional(),
-  })
-  /** recusa o endereço de uma conta local fora da regra (loopback; rede privada só com opção) */
-  const recusaEndereco = (v: string) => recusaEnderecoLocal(v, { redePrivada: cfg.CONTAS_IA_REDE_PRIVADA })
-
-  w.get('/contas-ia', (c) => {
-    exige(c, 'chaves.ia')
-    purgaContas()
-    confereLogins(c.get('workspace').id)
-    confereEnderecosContasIa(c.get('workspace').id)
-    return c.json(db.contasIa(c.get('workspace').id))
-  })
-
-  // ---- contas Claude por login (ADR 0053): o login é o do próprio `claude`, na página da Anthropic
-
-  /** Começa a entrada de uma conta Claude nova ou de uma que precisa entrar de novo. */
-  w.post('/contas-ia/claude/entrar', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const b = await corpo(c, z.object({ contaId: z.string().max(80).optional() }))
-    if (b.contaId) {
-      const conta = doWs(db.contaIa(b.contaId), ws)
-      if (conta.removidaEm || conta.provedor !== 'claude-code') throw new ErroPedido(404, 'Não encontrado.')
-    } else exigeVagaConta(ws.id)
-    try {
-      const e = await loginsClaude.comeca(ws.id, c.get('pessoa').id, b.contaId ?? null)
-      return c.json({ id: e.id, url: e.url, estado: e.estado }, 201)
-    } catch (erro) {
-      throw new ErroPedido(409, (erro as Error).message)
-    }
-  })
-
-  /** A entrada de quem pede, neste workspace (outra pessoa não vê nem continua a entrada de ninguém). */
-  const entradaDe = (c: Context<{ Variables: Vars }>) => {
-    const e = loginsClaude.entrada(c.req.param('entrada') ?? '')
-    if (!e || e.workspaceId !== c.get('workspace').id || e.pessoaId !== c.get('pessoa').id)
-      throw new ErroPedido(404, 'Essa entrada não existe mais. Comece de novo.')
-    return e
-  }
-
-  w.get('/contas-ia/claude/entradas/:entrada', (c) => {
-    exige(c, 'chaves.ia')
-    const e = entradaDe(c)
-    return c.json({ id: e.id, url: e.url, estado: e.estado, erro: e.erro ?? null })
-  })
-
-  w.delete('/contas-ia/claude/entradas/:entrada', (c) => {
-    exige(c, 'chaves.ia')
-    loginsClaude.cancela(entradaDe(c).id)
-    return c.json({ ok: true })
-  })
-
-  /** O código da página da Anthropic: vai direto para o `claude` e não fica em lugar nenhum. */
-  w.post('/contas-ia/claude/entradas/:entrada/codigo', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const e = entradaDe(c)
-    const b = await corpo(
-      c,
-      z.object({ codigo: z.string().min(1).max(2000), apelido: z.string().trim().min(1).max(80).optional() }),
-    )
-    let feita: Entrada
-    try {
-      feita = await loginsClaude.codigo(e.id, b.codigo)
-    } catch (erro) {
-      throw new ErroPedido(400, (erro as Error).message)
-    }
-    if (feita.estado !== 'pronta' || !feita.status)
-      throw new ErroPedido(400, feita.erro ?? 'A entrada falhou.')
-    const email = feita.status.email ?? ''
-    // a mesma conta Claude duas vezes não soma limite: recusa e desfaz a entrada
-    const repetida = email
-      ? db
-          .contasIa(ws.id)
-          .find(
-            (x) =>
-              x.provedor === 'claude-code' &&
-              x.id !== feita.contaId &&
-              x.email.toLowerCase() === email.toLowerCase(),
-          )
-      : undefined
-    if (repetida) {
-      if (!feita.contaId) await loginsClaude.remove(feita.pasta)
-      loginsClaude.fecha(e.id)
-      throw new ErroPedido(409, `Essa conta Claude já está conectada como ${repetida.apelido}.`)
-    }
-    let conta: ContaIa
-    if (feita.contaId) {
-      conta = db.atualizaContaIa(feita.contaId, {
-        estado: 'ativa',
-        limiteAte: null,
-        ...(email ? { email } : {}),
-        ...(feita.status.plano ? { plano: feita.status.plano } : {}),
-      }) as ContaIa
-      eventoConta(c, 'conta_ia.entrou', `Entrou de novo na conta Claude ${conta.apelido}`, conta.id)
-    } else {
-      const base = b.apelido || (email ? `Claude ${email.split('@')[0]}` : 'Claude')
-      let apelido = base
-      for (let i = 2; db.contasIa(ws.id).some((x) => x.apelido.toLowerCase() === apelido.toLowerCase()); i++)
-        apelido = `${base} ${i}`
-      conta = db.criaContaIa({
-        workspaceId: ws.id,
-        provedor: 'claude-code',
-        apelido,
-        email,
-        plano: feita.status.plano ?? '',
-        ultimos4: '',
-        criadoPor: c.get('pessoa').id,
-      })
-      loginsClaude.fixaPasta(e.id, conta.id)
-      eventoConta(c, 'conta_ia.criada', `Conectou a conta Claude ${conta.apelido}`, conta.id)
-    }
-    loginsClaude.fecha(e.id)
-    conferidaEm.set(conta.id, Date.now())
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json(conta, feita.contaId ? 200 : 201)
-  })
-
-  /**
-   * Runtimes locais (Ollama, LM Studio) achados em 127.0.0.1. Só lê a lista de modelos, e só
-   * quando a tela de contas pede (nada roda em segundo plano).
-   */
-  w.get('/contas-ia/locais', async (c) => {
-    exige(c, 'chaves.ia')
-    const runtimes = await descobreRuntimes(d.buscaLocal ? { busca: d.buscaLocal } : {})
-    return c.json({ runtimes })
-  })
-
-  const esquemaTesteLocal = z.object({
-    base: z.string().trim().max(500),
-    modelo: z.string().trim().min(1).max(120),
-  })
-  /** teste de capacidade: uma chamada de ferramenta inofensiva, só em endereço desta máquina */
-  w.post('/contas-ia/locais/testar', async (c) => {
-    exige(c, 'chaves.ia')
-    const b = await corpo(c, esquemaTesteLocal)
-    if (recusaEnderecoLocal(b.base, { redePrivada: false }))
-      throw new ErroPedido(400, 'O teste só vale para um modelo nesta máquina (127.0.0.1).')
-    const capacidade = await testaCapacidade(b.base, b.modelo, d.buscaLocal ? { busca: d.buscaLocal } : {})
-    return c.json({ capacidade })
-  })
-
-  w.post('/contas-ia', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const b = await corpo(c, esquemaConta)
-    if (b.provedor === 'claude-code')
-      throw new ErroPedido(
-        400,
-        'Conta Claude entra pelo login da Anthropic: use Adicionar conta › Conta Claude.',
-      )
-    if ((b.provedor === 'anthropic' || b.provedor === 'openai') && !b.credencial)
-      throw new ErroPedido(400, 'Falta a chave da conta.')
-    if (b.provedor === 'ollama') {
-      if (!b.enderecoBase) throw new ErroPedido(400, 'Falta o endereço do modelo local.')
-      const recusa = recusaEndereco(b.enderecoBase)
-      if (recusa) throw new ErroPedido(400, recusa)
-    } else if (b.provedor === 'openai' && b.enderecoBase) {
-      // compatível com OpenAI (OpenRouter, Groq…): só https público; local entra como conta local
-      const recusa = recusaEnderecoNuvem(b.enderecoBase, { redePrivada: cfg.CONTAS_IA_REDE_PRIVADA })
-      if (recusa) throw new ErroPedido(400, recusa)
-      if (b.runtime || b.modelo) throw new ErroPedido(400, 'Runtime e modelo valem só para conta local.')
-    } else if (b.enderecoBase || b.runtime || b.modelo)
-      throw new ErroPedido(400, 'Endereço, runtime e modelo valem só para conta local.')
-    if (db.contasIa(ws.id).some((x) => x.apelido.toLowerCase() === b.apelido.toLowerCase()))
-      throw new ErroPedido(409, `Já existe uma conta chamada ${b.apelido}.`)
-    exigeVagaConta(ws.id)
-    const { credencial, enderecoBase, ...resto } = b
-    const conta = db.criaContaIa({
-      workspaceId: ws.id,
-      ...resto,
-      ...(enderecoBase ? { enderecoBase: enderecoBase.replace(/\/+$/, '') } : {}),
-      ultimos4: ultimos4De(credencial),
-      criadoPor: c.get('pessoa').id,
-    })
-    if (credencial) db.guardaSegredo(ws.id, nomeSegredoConta(conta.id), await cifra.cifra(credencial))
-    await carregaChaves(ws.id)
-    eventoConta(c, 'conta_ia.criada', `Adicionou a conta de IA ${conta.apelido}`, conta.id)
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json(conta, 201)
-  })
-
-  w.patch('/contas-ia/reordenar', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const b = await corpo(c, z.object({ ids: z.array(z.string()).max(200) }))
-    if (!db.reordenaContasIa(ws.id, b.ids))
-      throw new ErroPedido(400, 'A nova ordem tem de trazer todas as contas, uma vez cada.')
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'conta_ia.reordenada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: 'Mudou a ordem de uso das contas de IA',
-      dados: { ids: b.ids },
-    })
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json(db.contasIa(ws.id))
-  })
-
-  w.patch('/contas-ia/:id', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const conta = doWs(db.contaIa(c.req.param('id')), ws)
-    if (conta.removidaEm) throw new ErroPedido(404, 'Não encontrado.')
-    const b = await corpo(
-      c,
-      z.object({
-        apelido: esquemaConta.shape.apelido.optional(),
-        email: esquemaConta.shape.email.optional(),
-        plano: esquemaConta.shape.plano.optional(),
-        estado: z.enum(['ativa', 'desativada']).optional(),
-      }),
-    )
-    if (
-      b.apelido &&
-      db
-        .contasIa(ws.id)
-        .some((x) => x.id !== conta.id && x.apelido.toLowerCase() === b.apelido?.toLowerCase())
-    )
-      throw new ErroPedido(409, `Já existe uma conta chamada ${b.apelido}.`)
-    if (b.estado === 'ativa' && conta.estado === 'invalida' && conta.motivo === MOTIVO_ENDERECO_CONTA)
-      throw new ErroPedido(409, MOTIVO_ENDERECO_CONTA)
-    if (b.estado === 'ativa' && conta.estado === 'invalida')
-      throw new ErroPedido(409, 'A credencial desta conta não vale mais. Troque a credencial para reativar.')
-    const nova = db.atualizaContaIa(conta.id, b)
-    eventoConta(c, 'conta_ia.alterada', `Mudou a conta de IA ${conta.apelido}`, conta.id)
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json(nova)
-  })
-
-  w.put('/contas-ia/:id/credencial', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const conta = doWs(db.contaIa(c.req.param('id')), ws)
-    if (conta.removidaEm) throw new ErroPedido(404, 'Não encontrado.')
-    if (conta.provedor === 'claude-code' || (conta.provedor === 'ollama' && !conta.enderecoBase))
-      throw new ErroPedido(400, 'Esta conta não usa chave.')
-    const b = await corpo(c, z.object({ credencial: esquemaConta.shape.credencial.unwrap() }))
-    db.guardaSegredo(ws.id, nomeSegredoConta(conta.id), await cifra.cifra(b.credencial))
-    const nova = db.trocaCredencialContaIa(conta.id, ultimos4De(b.credencial))
-    await carregaChaves(ws.id)
-    eventoConta(
-      c,
-      'conta_ia.credencial_trocada',
-      `Trocou a credencial da conta de IA ${conta.apelido}`,
-      conta.id,
-    )
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json(nova)
-  })
-
-  w.delete('/contas-ia/:id', (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const conta = doWs(db.contaIa(c.req.param('id')), ws)
-    if (conta.removidaEm) throw new ErroPedido(404, 'Não encontrado.')
-    db.removeContaIa(conta.id)
-    eventoConta(c, 'conta_ia.removida', `Tirou a conta de IA ${conta.apelido}`, conta.id)
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json({ ok: true, voltaAte: Date.now() + VOLTA_CONTA_MS })
-  })
-
-  w.post('/contas-ia/:id/restaurar', (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const conta = doWs(db.contaIa(c.req.param('id')), ws)
-    if (!conta.removidaEm || conta.removidaEm < Date.now() - VOLTA_CONTA_MS)
-      throw new ErroPedido(404, 'Não encontrado.')
-    exigeVagaConta(ws.id)
-    const volta = db.restauraContaIa(conta.id)
-    eventoConta(c, 'conta_ia.restaurada', `Trouxe de volta a conta de IA ${conta.apelido}`, conta.id)
-    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
-    return c.json(volta)
-  })
   /** Liga a conexão: OAuth devolve o endereço de entrada; o resto testa e lista as ferramentas. */
   const liga = async (conexao: Conexao) => {
     if (conexao.autenticacao === 'oauth') {
@@ -5580,7 +5035,7 @@ export function criaApp(d: Dependencias) {
     void liga(conexao).catch(() => {})
   }
 
-  registraRotas({
+  const fundo = registraRotas({
     app,
     w,
     cfg,
@@ -5609,6 +5064,10 @@ export function criaApp(d: Dependencias) {
     apps,
     liga,
     githubApp,
+    relogios,
+    loginsClaude,
+    buscaLocal: d.buscaLocal,
+    txt: d.txt,
     ...permissoesDoPedido,
   })
 
@@ -5688,7 +5147,7 @@ export function criaApp(d: Dependencias) {
 
   /** Na subida: conta de IA com endereço que a regra nova recusa para e avisa (#1019). */
   const confereContasIaAntigas = () => {
-    for (const w of db.todosWorkspaces()) confereEnderecosContasIa(w.id)
+    for (const w of db.todosWorkspaces()) fundo.confereEnderecosContasIa(w.id)
   }
 
   /** As máquinas "neste servidor" voltam junto com ele. */
@@ -5717,7 +5176,7 @@ export function criaApp(d: Dependencias) {
     avisaReunioesComecando,
     entregaGithub,
     avisa,
-    reverificaDominiosSso,
+    reverificaDominiosSso: fundo.reverificaDominiosSso,
     telegram,
   }
 }
