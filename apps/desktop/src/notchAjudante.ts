@@ -20,6 +20,7 @@
 import {
   type AgenteNotch,
   type BracoNotch,
+  type ConviteNotch,
   type EntradaNotch,
   type EstadoFalaNotch,
   type ExecucaoNotch,
@@ -29,12 +30,13 @@ import {
   type PedidoNotch,
   type ReacaoNotch,
   type ResultadoDecisaoNotch,
+  type ReuniaoNotch,
   type SaidaNotch,
   VERSAO_NOTCH,
 } from '@broto/tipos'
 
 export type VistaNotch = 'recolhido' | 'aviso' | 'aberto'
-export type AbaNotch = 'pede' | 'conversa'
+export type AbaNotch = 'pede' | 'conversa' | 'reuniao'
 
 /** As medidas da ilha flutuante (a mesma página do Mac, sem a faixa do notch). */
 export const MEDIDAS_FLUTUANTE = {
@@ -65,6 +67,10 @@ export type PedidoDaPagina =
   | { tipo: 'abreNotch' }
   | { tipo: 'falar'; texto: string }
   | { tipo: 'mouse'; dentro: boolean }
+  | { tipo: 'gravar'; id: string | null; entrar: boolean }
+  | { tipo: 'terminar' }
+  | { tipo: 'abrirReuniao' }
+  | { tipo: 'dispensar'; id: string }
 
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/
 
@@ -93,7 +99,17 @@ export function lePedidoDaPagina(x: unknown): PedidoDaPagina | null {
     case 'fechar':
       return { tipo: 'fechar' }
     case 'aba':
-      return o.aba === 'pede' || o.aba === 'conversa' ? { tipo: 'aba', aba: o.aba } : null
+      return o.aba === 'pede' || o.aba === 'conversa' || o.aba === 'reuniao'
+        ? { tipo: 'aba', aba: o.aba }
+        : null
+    case 'gravar':
+      return { tipo: 'gravar', id: id ?? null, entrar: o.entrar === true }
+    case 'terminar':
+      return { tipo: 'terminar' }
+    case 'abrirReuniao':
+      return { tipo: 'abrirReuniao' }
+    case 'dispensar':
+      return id ? { tipo: 'dispensar', id } : null
     case 'foco':
       return typeof o.sim === 'boolean' ? { tipo: 'foco', sim: o.sim } : null
     case 'texto':
@@ -145,6 +161,10 @@ export class AjudanteNotch {
   temTexto = false
   /** em quais telas a ilha aparece; null: em todas */
   telas: number[] | null = null
+  /** a reunião que o app está gravando */
+  reuniao: ReuniaoNotch | null = null
+  /** o convite para gravar: segura o aviso até a pessoa decidir */
+  convite: ConviteNotch | null = null
   /** a tela da ilha aberta */
   dono: string | null = null
   avisoAtivo = false
@@ -174,7 +194,7 @@ export class AjudanteNotch {
 
   get vista(): VistaNotch {
     if (this.aberto) return 'aberto'
-    return this.avisoAtivo ? 'aviso' : 'recolhido'
+    return this.avisoAtivo || this.convite ? 'aviso' : 'recolhido'
   }
 
   /** Só com texto escrito no campo o mouse que sai não recolhe (o texto se perderia). */
@@ -255,6 +275,20 @@ export class AjudanteNotch {
         this.telas = m.ids
         this.deps.telas?.(m.ids)
         return
+      case 'reuniao': {
+        const comecou = !this.reuniao && m.reuniao
+        this.reuniao = m.reuniao
+        // gravando, o convite já foi atendido e o aberto mostra a reunião
+        if (comecou) {
+          this.convite = null
+          this.aba = 'reuniao'
+        } else if (!m.reuniao && this.aba === 'reuniao' && !this.convite) this.aba = 'pede'
+        return
+      }
+      case 'convite':
+        this.convite = this.reuniao ? null : m.convite
+        if (this.convite) this.aba = 'reuniao'
+        return
       case 'encerrar':
         this.encerrado = true
         this.conversa = []
@@ -298,6 +332,26 @@ export class AjudanteNotch {
         return
       case 'falar':
         return this.falar(p.texto)
+      case 'gravar': {
+        if (this.reuniao) return
+        if (p.id === null) return this.manda({ v: 1, tipo: 'gravar', id: null, entrar: false })
+        const c = this.convite
+        if (c?.id !== p.id) return
+        this.convite = null
+        this.muda()
+        return this.manda({ v: 1, tipo: 'gravar', id: p.id, entrar: p.entrar && c.link })
+      }
+      case 'terminar':
+        if (this.reuniao?.estado !== 'gravando') return
+        return this.manda({ v: 1, tipo: 'terminar' })
+      case 'abrirReuniao':
+        if (!this.reuniao) return
+        return this.manda({ v: 1, tipo: 'abrirReuniao' })
+      case 'dispensar':
+        if (this.convite?.id !== p.id) return
+        this.convite = null
+        this.muda()
+        return this.manda({ v: 1, tipo: 'dispensar', id: p.id })
       case 'abrir':
         if (p.id !== null && !this.pedidos.some((x) => x.id === p.id)) return
         return this.manda({ v: 1, tipo: 'abrir', id: p.id })
@@ -393,7 +447,7 @@ export class AjudanteNotch {
   vistaDe(quem: string): VistaNotch {
     const v = this.vista
     if (v !== 'aberto' || quem === this.dono) return v
-    return this.avisoAtivo ? 'aviso' : 'recolhido'
+    return this.avisoAtivo || this.convite ? 'aviso' : 'recolhido'
   }
 
   /** A área de uma tela, nas coordenadas da janela dela. */
@@ -438,6 +492,8 @@ export class AjudanteNotch {
     if (this.braco) c.braco = this.braco
     if (this.ultimaFalha) c.falha = this.ultimaFalha
     if (this.ultimoResultado) c.resultado = this.ultimoResultado
+    if (this.reuniao) c.reuniao = this.reuniao
+    if (this.convite) c.convite = this.convite
     return c
   }
 

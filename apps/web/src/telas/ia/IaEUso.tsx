@@ -17,6 +17,7 @@ import { Uso } from '../Ajustes'
 import { ModelosLocais } from '../ModelosLocais'
 import { TopoAjustes } from '../TopoAjustes'
 import { detalheDaConta, SeloConta } from './contas'
+import { VozSecao } from './VozSecao'
 
 /** Nome da IA de cada provedor, como a pessoa reconhece. */
 const IA: Record<string, { nome: string; cor: string; letra: string }> = {
@@ -73,17 +74,17 @@ const nomes = (as: Agente[]) =>
 export function IaSecao({ sub }: { sub?: string | undefined }) {
   const ws = useEstado((e) => e.ws) as string
   const podeUso = useEstado((e) => e.painel?.permissoes.includes('custos.ver'))
-  const aba = sub === 'uso' ? 'uso' : 'contas'
+  const aba = sub === 'uso' ? 'uso' : sub === 'voz' ? 'voz' : 'contas'
   return (
     <>
       <TopoAjustes titulo="IA e uso" texto="Com que os agentes pensam, em que ordem, e quanto já usaram." />
       <nav className="abas-pagina" aria-label="IA e uso">
         {(
-          [['contas', 'Contas de IA', ''], ...(podeUso ? [['uso', 'Uso', '/uso']] : [])] as [
-            string,
-            string,
-            string,
-          ][]
+          [
+            ['contas', 'Contas de IA', ''],
+            ['voz', 'Voz', '/voz'],
+            ...(podeUso ? [['uso', 'Uso', '/uso']] : []),
+          ] as [string, string, string][]
         ).map(([k, t, r]) => (
           <button
             key={k}
@@ -96,7 +97,7 @@ export function IaSecao({ sub }: { sub?: string | undefined }) {
           </button>
         ))}
       </nav>
-      {aba === 'uso' ? <Uso semTopo /> : <ContasDeIa />}
+      {aba === 'uso' ? <Uso semTopo /> : aba === 'voz' ? <VozSecao /> : <ContasDeIa />}
     </>
   )
 }

@@ -206,7 +206,8 @@ const [saida] = await packager({
     ...(notchWeb ? [notchWeb] : []),
   ],
   extendInfo: {
-    NSMicrophoneUsageDescription: 'Para ditar mensagens aos agentes.',
+    NSMicrophoneUsageDescription: 'Para ditar mensagens aos agentes e transcrever as suas reuniões.',
+    NSAudioCaptureUsageDescription: 'Para transcrever o que os outros dizem nas suas reuniões.',
     NSAppleEventsUsageDescription: 'Para os agentes usarem os apps deste Mac quando você deixar.',
     LSMinimumSystemVersion: '12.0',
     NSHumanReadableCopyright: 'broto.chat · AGPL-3.0',

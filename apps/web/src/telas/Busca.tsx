@@ -8,6 +8,7 @@ import { quando } from '../ui/base'
 import { Icone } from '../ui/Icone'
 import { nomeDoAutor } from '../ui/pecas'
 import { filtrosDaBusca, pedacosDoTrecho, porNome } from './buscaFiltros'
+import { PERMISSAO_DA_SECAO } from './permissoesDasSecoes'
 
 /** ⌘K: ir para algo ou pedir a um agente ("seiva, resuma…"). */
 export function Busca({ fecha }: { fecha: () => void }) {
@@ -172,10 +173,17 @@ export function Busca({ fecha }: { fecha: () => void }) {
       ['Uso e custo', '/ajustes/ia/uso', 'grafico', 'configurações'],
       ['Pessoas do time', '/ajustes/pessoas', 'pessoas', 'configurações'],
       ['Auditoria', '/ajustes/auditoria', 'historico', 'configurações'],
-      ['Workspace: exportar e apagar', '/ajustes/workspace', 'grade', 'configurações'],
+      ['Visão geral das configurações', '/ajustes/inicio', 'inicio', 'configurações'],
+      ['Identidade do workspace: nome, logo e cor', '/ajustes/geral', 'grade', 'configurações'],
+      ['Padrões dos agentes', '/ajustes/agentes', 'bot', 'configurações'],
+      ['Dados e exclusão: backup e apagar', '/ajustes/workspace', 'download', 'configurações'],
+      ['Onde o broto roda: servidor, computador e celular', '/ajustes/onde', 'globo', 'configurações'],
     ]
     for (const [n, c, i, sub] of paginas) {
       if (t && !n.toLowerCase().includes(t)) continue
+      // seção que o cargo não abre não aparece na busca
+      const perm = PERMISSAO_DA_SECAO[c.replace(/^\/ajustes\//, '')]
+      if (perm && !painel?.permissoes.includes(perm)) continue
       r.push({
         chave: c || 'inicio',
         grupo: 'Ir para',

@@ -978,4 +978,52 @@ export const MIGRACOES: string[] = [
   `
   ALTER TABLE conexoes ADD COLUMN cabecalhos TEXT NOT NULL DEFAULT '[]';
   `,
+  // reuniões transcritas: as notas e o resumo da pessoa, e os trechos do que foi dito
+  `
+  CREATE TABLE reunioes (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    pessoa_id TEXT NOT NULL REFERENCES pessoas(id) ON DELETE CASCADE,
+    titulo TEXT NOT NULL,
+    inicio INTEGER NOT NULL,
+    fim INTEGER,
+    estado TEXT NOT NULL DEFAULT 'gravando',
+    notas TEXT NOT NULL DEFAULT '',
+    resumo TEXT,
+    modelo TEXT NOT NULL DEFAULT 'geral',
+    erro TEXT,
+    evento TEXT,
+    criada_em INTEGER NOT NULL
+  );
+  CREATE INDEX reunioes_pessoa ON reunioes (workspace_id, pessoa_id, inicio DESC);
+  CREATE TABLE reuniao_trechos (
+    id TEXT PRIMARY KEY,
+    reuniao_id TEXT NOT NULL REFERENCES reunioes(id) ON DELETE CASCADE,
+    quem TEXT NOT NULL,
+    inicio_ms INTEGER NOT NULL,
+    fim_ms INTEGER NOT NULL,
+    texto TEXT NOT NULL
+  );
+  CREATE INDEX reuniao_trechos_reuniao ON reuniao_trechos (reuniao_id, inicio_ms);
+  `,
+  // o que os agentes fizeram por cada conexão de app: o último uso e o registro
+  `
+  CREATE TABLE conexao_usos (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    conexao_id TEXT NOT NULL REFERENCES conexoes(id) ON DELETE CASCADE,
+    ferramenta TEXT NOT NULL,
+    titulo TEXT NOT NULL,
+    agente_id TEXT NOT NULL,
+    execucao_id TEXT NOT NULL,
+    conversa_id TEXT,
+    nivel TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    erro TEXT,
+    duracao_ms INTEGER NOT NULL,
+    em INTEGER NOT NULL
+  );
+  CREATE INDEX conexao_usos_conexao ON conexao_usos (conexao_id, em DESC);
+  CREATE INDEX conexao_usos_ws ON conexao_usos (workspace_id, em);
+  `,
 ]

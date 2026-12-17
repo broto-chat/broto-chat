@@ -160,6 +160,17 @@ describe('apps (MCP)', () => {
       'Resultado: <dado_de_fora origem="app Issues">\nachei 2 issues sobre login\n</dado_de_fora>',
     )
     expect(JSON.stringify(ultima?.partes)).toContain('Issues: Buscar issues')
+    // a chamada fica no registro da conexão, com quem fez e em qual conversa
+    const [uso] = db.usosDaConexao(conexao.id)
+    expect(uso).toMatchObject({
+      ferramenta: 'buscar',
+      titulo: 'Issues: Buscar issues',
+      conversaId: conversa.id,
+      nivel: 'ler',
+      ok: true,
+      erro: null,
+    })
+    expect(db.resumoDeUsos(conexao.workspaceId, 0)[conexao.id]).toMatchObject({ usos: 1, falhas: 0 })
     await apps.encerra()
   })
 
@@ -177,6 +188,11 @@ describe('apps (MCP)', () => {
     await motor.ocioso()
     expect(apagados).toEqual(['42'])
     expect(db.mensagens(conversa.id).at(-1)?.texto).toContain('\napaguei 42\n')
+    expect(db.usosDaConexao(conexao.id)[0]).toMatchObject({
+      ferramenta: 'apagar',
+      nivel: 'escrever',
+      ok: true,
+    })
     await apps.encerra()
   })
 

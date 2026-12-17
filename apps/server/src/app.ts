@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { resolveTxt } from 'node:dns/promises'
+import { mkdirSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { totalmem } from 'node:os'
 import { isAbsolute, join } from 'node:path'
@@ -49,6 +50,7 @@ import {
   type Agente,
   type AjustesSso,
   type Aprovacao,
+  AVISO_REUNIAO_ANTES_MS,
   type Aviso,
   agentesVisiveis,
   aparenciaAutomatica,
@@ -83,6 +85,7 @@ import {
   EMOJIS_DE_REACAO,
   type Entrega,
   type Evento,
+  type EventoAgenda,
   type EventoGithub,
   EXPRESSOES_BROTO,
   type Execucao,
@@ -107,6 +110,9 @@ import {
   limiteDe,
   type Mensagem,
   type MensagemAgendada,
+  MODELOS_REUNIAO,
+  MODELOS_VOZ_LOCAIS,
+  type ModeloReuniao,
   type Mudanca,
   marcadosNoTexto,
   montaCaixa,
@@ -132,9 +138,12 @@ import {
   quemRespondeSemMarca,
   type RespostaLaco,
   type RespostaSaude,
+  type Reuniao,
   type Rotina,
   redige,
   type Setor,
+  type SituacaoAgenda,
+  type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
   setoresVisiveis,
@@ -150,9 +159,11 @@ import {
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from 'hono/bun'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { secureHeaders } from 'hono/secure-headers'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
+import { AgendaDesligada, AgendaGoogle, ehReuniao, type LigacaoGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
 import { emJsonLines, enviaAuditoria, eventoExportado, periodoDaAuditoria } from './auditoria-exporta'
 import {
@@ -179,6 +190,7 @@ import {
   type VisaoDoAviso,
 } from './avisoVisivel'
 import type { Cifra } from './cifra'
+import { apagaCopiasAntigas, nomeDaCopia, ocupacao, pastaDasCopias } from './copiasDoServidor'
 import { criaEnviador, type Enviador } from './email'
 import {
   ipPrivadoLiberado,
@@ -222,6 +234,17 @@ import {
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import {
+  ehEco,
+  materialDaReuniao,
+  materialDeVarias,
+  pedidoDePergunta,
+  pedidoDeResumo,
+  resumoSemIa,
+  SISTEMA_PERGUNTA_REUNIAO,
+  separaTitulo,
+  sistemaDoResumo,
+} from './reunioes'
 import { rotasSso, SEGREDO_SSO, workspacesDoDominio } from './rotasSso'
 import {
   type EstadoVersao,
@@ -237,7 +260,8 @@ import { aleatorio, descobre } from './sso'
 import { PonteTelegram } from './telegram'
 import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
-import { motorDeVoz, transcreve } from './voz'
+import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
+import { lePcm, VozLocal } from './vozLocal'
 import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
 
 type Vars = { pessoa: Pessoa; workspace: Workspace; cargo: string }
@@ -276,6 +300,10 @@ export interface Dependencias {
   buscaAtualizacao?: typeof fetch
   /** fetch do motor de transcrição das mensagens de voz (os testes trocam) */
   buscaVoz?: typeof fetch
+  /** os modelos de voz que rodam neste servidor (os testes trocam) */
+  vozLocal?: VozLocal
+  /** a agenda do Google das Reuniões (nos testes, com o Google de mentira) */
+  agendaGoogle?: AgendaGoogle
   /** fetch para api.telegram.org (os testes trocam) */
   fetchTelegram?: typeof fetch
   /** prévias de link nas mensagens (testes trocam a rede) */
@@ -1779,6 +1807,24 @@ export function criaApp(d: Dependencias) {
     const b = await corpo(c, z.object({ automatica: z.boolean() }))
     return c.json(atualizador.mudaAutomatica(b.automatica))
   })
+  // a cópia e o disco do servidor (a saúde aponta para cá): só quem é dono dele
+  app.post('/api/servidor/copia', (c) => {
+    exigeDonoDoServidor(c)
+    const pasta = pastaDasCopias(cfg.DATA_DIR)
+    mkdirSync(pasta, { recursive: true, mode: 0o700 })
+    const destino = join(pasta, nomeDaCopia())
+    db.copia(destino)
+    registraCopia(db, destino)
+    return c.json({ destino })
+  })
+  app.get('/api/servidor/disco', (c) => {
+    exigeDonoDoServidor(c)
+    return c.json({ ...ocupacao(cfg.DATA_DIR), disco: lerDisco(cfg.DATA_DIR) })
+  })
+  app.post('/api/servidor/disco/copias-antigas', (c) => {
+    exigeDonoDoServidor(c)
+    return c.json(apagaCopiasAntigas(pastaDasCopias(cfg.DATA_DIR), 2))
+  })
   app.post('/api/servidor/atualizacao/aplicar', (c) => {
     const p = exigeDonoDoServidor(c)
     try {
@@ -1973,6 +2019,61 @@ export function criaApp(d: Dependencias) {
       const msg = (erro as Error).message.slice(0, 300)
       db.atualizaConexao(antes.id, { estado: 'erro', erro: msg })
       return destino(antes.workspaceId, `erro=${encodeURIComponent(msg)}`)
+    }
+  })
+
+  // ---- a agenda do Google de cada pessoa (Reuniões): só leitura, a chave cifrada por pessoa
+
+  const agenda =
+    d.agendaGoogle ??
+    new AgendaGoogle({
+      clienteId: cfg.GOOGLE_CLIENT_ID,
+      segredo: cfg.GOOGLE_CLIENT_SECRET,
+      publicUrl: cfg.PUBLIC_URL,
+    })
+  const segredoAgenda = (pessoaId: Id) => `agenda-google:${pessoaId}`
+  const cookieAgenda = (state: string) => `broto_agenda_${state.slice(0, 10)}`
+  const ligacaoDe = async (wsId: Id, pessoaId: Id): Promise<LigacaoGoogle | null> => {
+    const v = db.segredo(wsId, segredoAgenda(pessoaId))
+    if (!v) return null
+    try {
+      return JSON.parse(await cifra.decifra(v)) as LigacaoGoogle
+    } catch {
+      return null
+    }
+  }
+
+  // volta do Google (pública: quem volta é o navegador; o state vale uma vez e só neste navegador)
+  app.get('/api/agenda/google/volta', async (c) => {
+    const state = c.req.query('state') ?? ''
+    const preso = state ? (getCookie(c, cookieAgenda(state)) ?? '') : ''
+    if (state) deleteCookie(c, cookieAgenda(state), { path: '/api/agenda' })
+    const erro = (ws: string | null, m: string) =>
+      c.redirect(ws ? `/w/${ws}/reunioes?agenda=erro&motivo=${encodeURIComponent(m)}` : '/')
+    if (!state || preso !== state) return erro(null, 'A ligação expirou.')
+    const code = c.req.query('code')
+    const ondeVolta = agenda.ondeVolta(state)
+    try {
+      if (!code)
+        throw new Error(
+          c.req.query('error') === 'access_denied'
+            ? 'Você não autorizou a agenda.'
+            : 'O Google recusou a ligação.',
+        )
+      const { workspaceId, pessoaId, ligacao } = await agenda.termina(state, code)
+      db.guardaSegredo(workspaceId, segredoAgenda(pessoaId), await cifra.cifra(JSON.stringify(ligacao)))
+      db.registra({
+        workspaceId,
+        tipo: 'agenda.ligada',
+        atorTipo: 'pessoa',
+        atorId: pessoaId,
+        resumo: 'Ligou o Google Agenda às Reuniões',
+        dados: {},
+      })
+      return c.redirect(`/w/${workspaceId}/reunioes?agenda=ligada`)
+    } catch (e) {
+      log.warn('agenda do Google não ligou', { erro: String(e) })
+      return erro(ondeVolta, (e as Error).message)
     }
   })
 
@@ -4046,11 +4147,485 @@ export function criaApp(d: Dependencias) {
     })
   })
 
-  // se as mensagens de voz deste workspace viram texto (ADR 0077): a tela avisa quando não
-  w.get('/voz', (c) => {
+  // ---- voz: ditado no campo e mensagens de voz viram texto
+
+  const vozLocal = d.vozLocal ?? new VozLocal({ dataDir: cfg.DATA_DIR, log })
+  const motorDoWs = (ws: Workspace): MotorEscolhido | null =>
+    escolheMotorDeVoz({
+      motor: ws.ajustes.voz,
+      chave: (n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined,
+      contas: db.contasIa(ws.id),
+      chaveDaConta: (id) => chaves.get(`${ws.id}:conta-ia:${id}`) || '',
+    })
+  /** O que foi dito, ou null sem motor, com o modelo local ainda por baixar ou sem nada entendido. */
+  const transcreveNoWs = async (ws: Workspace, audio: Uint8Array, mime: string): Promise<string | null> => {
+    const m = motorDoWs(ws)
+    if (!m) return null
+    if (m.tipo === 'local') {
+      // o modelo local só lê WAV PCM; o ditado da tela já manda assim
+      const pcm = lePcm(audio)
+      if (!pcm || !vozLocal.pronto(m.modelo)) return null
+      return vozLocal.transcreve(m.modelo, pcm)
+    }
+    const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
+    return transcreve(m, audio, mime, { nomes, ...(d.buscaVoz ? { busca: d.buscaVoz } : {}) })
+  }
+  const situacaoVoz = (ws: Workspace): SituacaoVoz => {
+    const m = motorDoWs(ws)
+    const transcreve = m ? m.tipo === 'api' || vozLocal.pronto(m.modelo) : false
+    return {
+      transcreve,
+      motor: ws.ajustes.voz ?? null,
+      usando: m && transcreve ? m.descricao : null,
+      local: transcreve && m?.tipo === 'local',
+      localDisponivel: vozLocal.disponivel,
+      locais: vozLocal.modelos.map((id) => ({ id, situacao: vozLocal.situacao(id) })),
+      chaveGuardada: Boolean(chaves.get(`${ws.id}:VOZ_API_KEY`)),
+    }
+  }
+
+  // se a fala vira texto neste workspace, com que motor, e como andam os modelos locais
+  w.get('/voz', (c) => c.json(situacaoVoz(c.get('workspace'))))
+
+  const esquemaMotorVoz = z.discriminatedUnion('tipo', [
+    z.object({ tipo: z.literal('local'), modelo: z.enum(['parakeet-tdt-v3', 'whisper-small']) }),
+    z.object({
+      tipo: z.literal('conta'),
+      contaId: z.string().min(1).max(80),
+      modelo: z.string().trim().min(1).max(120),
+    }),
+    z.object({
+      tipo: z.literal('chave'),
+      provedor: z.enum(['openai', 'groq', 'outro']),
+      url: z
+        .url({ protocol: /^https?$/ })
+        .max(500)
+        .optional(),
+      modelo: z.string().trim().min(1).max(120),
+    }),
+  ])
+
+  /** Escolhe o motor de voz; quem pode é quem cuida das chaves de IA, como em VOZ_URL. */
+  w.put('/voz', async (c) => {
+    exige(c, 'chaves.ia')
+    const antes = c.get('workspace')
+    const b = await corpo(
+      c,
+      z.object({
+        motor: esquemaMotorVoz.nullable(),
+        // só no modo chave: o texto troca a chave guardada; null apaga; sem o campo, fica a que há
+        chave: z.string().trim().min(1).max(2000).nullable().optional(),
+      }),
+    )
+    const motor = b.motor
+    if (motor?.tipo === 'conta') {
+      const conta = doWs(db.contaIa(motor.contaId), antes)
+      if (conta.removidaEm || conta.provedor !== 'openai')
+        throw new ErroPedido(400, 'Essa conta não transcreve. Use uma conta da OpenAI ou do Groq.')
+    }
+    if (motor?.tipo === 'chave' && motor.provedor === 'outro' && !motor.url)
+      throw new ErroPedido(400, 'Falta o endereço do serviço.')
+    if (motor?.tipo === 'local' && !vozLocal.disponivel)
+      throw new ErroPedido(409, 'Este servidor não roda modelos de voz locais.')
+    if (b.chave) db.guardaSegredo(antes.id, 'VOZ_API_KEY', await cifra.cifra(b.chave))
+    else if (b.chave === null) db.apagaSegredo(antes.id, 'VOZ_API_KEY')
+    if (b.chave !== undefined) await carregaChaves(antes.id)
+    const ws = db.atualizaWorkspace(antes.id, { ajustes: { voz: motor } }) ?? antes
+    db.registra({
+      workspaceId: antes.id,
+      tipo: 'voz.motor',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: motor
+        ? `Escolheu o motor de voz: ${motorDoWs(ws)?.descricao ?? motor.tipo}`
+        : 'Voltou a voz ao automático',
+      dados: {
+        tipo: motor?.tipo ?? 'automatico',
+        chave: b.chave === undefined ? 'mantida' : b.chave ? 'trocada' : 'apagada',
+      },
+    })
+    avisa(antes.id, { tipo: 'workspace' })
+    return c.json(situacaoVoz(ws))
+  })
+
+  w.post('/voz/local/:modelo', (c) => {
+    exige(c, 'chaves.ia')
+    const id = MODELOS_VOZ_LOCAIS.find((x) => x.id === c.req.param('modelo'))?.id
+    if (!id) throw new ErroPedido(404, 'Modelo de voz desconhecido.')
+    try {
+      vozLocal.baixa(id)
+    } catch (e) {
+      throw new ErroPedido(409, (e as Error).message)
+    }
+    return c.json(situacaoVoz(c.get('workspace')), 202)
+  })
+
+  w.delete('/voz/local/:modelo', async (c) => {
+    exige(c, 'chaves.ia')
     const ws = c.get('workspace')
-    const m = motorDeVoz((n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined)
-    return c.json({ transcreve: Boolean(m) })
+    const id = MODELOS_VOZ_LOCAIS.find((x) => x.id === c.req.param('modelo'))?.id
+    if (!id) throw new ErroPedido(404, 'Modelo de voz desconhecido.')
+    // o modelo é do servidor inteiro: não apaga o que outro workspace está usando
+    const emUso = db
+      .todosWorkspaces()
+      .filter((x) => x.id !== ws.id && x.ajustes.voz?.tipo === 'local' && x.ajustes.voz.modelo === id)
+    if (emUso.length) throw new ErroPedido(409, 'Outro espaço deste servidor usa este modelo.')
+    await vozLocal.apaga(id).catch((e) => {
+      throw new ErroPedido(409, (e as Error).message)
+    })
+    return c.json(situacaoVoz(ws))
+  })
+
+  /** Ditado: o áudio em WAV vira texto, que volta para o campo. Nada é gravado. */
+  w.post('/voz/transcreve', async (c) => {
+    const ws = c.get('workspace')
+    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    // corpo cru de áudio: um formulário de outro site não consegue mandar este tipo sem pré-voo
+    if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
+    const m = motorDoWs(ws)
+    if (!m)
+      throw new ErroPedido(
+        409,
+        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
+      )
+    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
+      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
+    const audio = new Uint8Array(await c.req.arrayBuffer())
+    if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
+    try {
+      return c.json({ texto: (await transcreveNoWs(ws, audio, tipo)) ?? '' })
+    } catch (e) {
+      log.warn('ditado falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
+    }
+  })
+
+  // ---- reuniões: gravadas pelo app de computador, transcritas aos trechos e resumidas no fim
+
+  /** A reunião, se é de quem pede: a dos outros nem aparece. */
+  const minhaReuniao = (c: Context<{ Variables: Vars }>) => {
+    const r = db.reuniao(c.req.param('id') ?? '')
+    if (!r || r.workspaceId !== c.get('workspace').id || r.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Reunião não encontrada.')
+    return r
+  }
+  /**
+   * Uma pergunta avulsa ao agente principal do workspace, sem ferramentas. Null quando não há IA de
+   * verdade (o agente da demonstração, ou nenhum principal).
+   */
+  const pedeAoPrincipal = async (ws: Workspace, sistema: string, texto: string): Promise<string | null> => {
+    const agente = ws.ajustes.principalId ? db.agente(ws.ajustes.principalId) : null
+    if (!agente || agente.provedor === 'demo') return null
+    const r = await motor.provedor(agente).responde({
+      sistema,
+      turnos: [{ papel: 'usuario', texto }],
+      ferramentas: [],
+      modelo: agente.modelo,
+      esforco: 'baixo',
+      pasta: pastaDoAgente(cfg.DATA_DIR, agente.id),
+    })
+    return r.texto.trim()
+  }
+  const resumindoReuniao = new Set<Id>()
+  /** Escreve o resumo com o agente principal do workspace; sem IA, junta as notas e as falas. */
+  const resumeReuniao = async (wsId: Id, id: Id) => {
+    if (resumindoReuniao.has(id)) return
+    resumindoReuniao.add(id)
+    try {
+      const r = db.reuniao(id)
+      const ws = db.workspace(wsId)
+      if (!r || !ws) return
+      const nome = db.pessoa(r.pessoaId)?.nome ?? 'Eu'
+      const trechos = db.trechosDa(id)
+      const muda = (d: Parameters<typeof db.mudaReuniao>[1]) => {
+        const nova = db.mudaReuniao(id, d)
+        if (nova) avisa(wsId, { tipo: 'reuniao', reuniao: nova })
+      }
+      if (!trechos.length && !r.notas.trim())
+        return muda({ estado: 'falhou', erro: 'Nada foi dito nem anotado nesta reunião.' })
+      try {
+        const texto = await pedeAoPrincipal(ws, sistemaDoResumo(r.modelo), pedidoDeResumo(r, trechos, nome))
+        if (texto === null)
+          return muda({ estado: 'pronta', erro: null, resumo: resumoSemIa(r, trechos, nome) })
+        const { resumo, titulo } = separaTitulo(texto)
+        if (!resumo) throw new Error('resumo vazio')
+        // o título que a IA sugere só entra no lugar do automático, nunca do que a pessoa escreveu
+        const automatico = /^Reunião de \d{2}\/\d{2}/.test(r.titulo)
+        muda({ estado: 'pronta', erro: null, resumo, ...(titulo && automatico ? { titulo } : {}) })
+      } catch (e) {
+        log.warn('resumo da reunião falhou', { erro: String(e) })
+        muda({ estado: 'falhou', erro: 'A IA não conseguiu escrever o resumo. Tente de novo.' })
+      }
+    } finally {
+      resumindoReuniao.delete(id)
+    }
+  }
+  // o servidor caiu no meio de um resumo: termina agora
+  for (const r of db.reunioesEm('resumindo')) void resumeReuniao(r.workspaceId, r.id)
+
+  /** Os eventos da agenda da pessoa, ou nenhum: agenda desligada ou fora do ar não trava a reunião. */
+  const eventosDaPessoa = async (wsId: Id, pessoaId: Id): Promise<EventoAgenda[]> => {
+    const l = await ligacaoDe(wsId, pessoaId)
+    if (!l || !agenda.disponivel) return []
+    return agenda.eventos(l).catch(() => [])
+  }
+
+  w.get('/agenda', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const l = await ligacaoDe(ws.id, pessoa.id)
+    const base: SituacaoAgenda = {
+      disponivel: agenda.disponivel,
+      conectada: Boolean(l),
+      email: l?.email || null,
+      eventos: [],
+      erro: null,
+    }
+    if (!l || !agenda.disponivel) return c.json(base)
+    try {
+      const gravadas = new Map(
+        db
+          .reunioesDa(ws.id, pessoa.id, 100)
+          .filter((r) => r.evento)
+          .map((r) => [r.evento?.id, r.id]),
+      )
+      const eventos = (await agenda.eventos(l)).map((e) => ({ ...e, reuniaoId: gravadas.get(e.id) ?? null }))
+      return c.json({ ...base, eventos })
+    } catch (e) {
+      return c.json({
+        ...base,
+        erro: e instanceof AgendaDesligada ? e.message : 'A agenda não respondeu agora.',
+      })
+    }
+  })
+
+  w.post('/agenda/google/ligar', async (c) => {
+    if (!agenda.disponivel)
+      throw new ErroPedido(409, 'Este servidor ainda não tem o app do Google configurado.')
+    const { url, state } = await agenda.comeca(c.get('workspace').id, c.get('pessoa').id)
+    setCookie(c, cookieAgenda(state), state, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: seguro,
+      path: '/api/agenda',
+      maxAge: 600,
+    })
+    return c.json({ url })
+  })
+
+  w.delete('/agenda/google', async (c) => {
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    const l = await ligacaoDe(ws.id, pessoa.id)
+    if (l) await agenda.desliga(l)
+    db.apagaSegredo(ws.id, segredoAgenda(pessoa.id))
+    return c.body(null, 204)
+  })
+
+  // na hora da reunião, avisa quem tem a agenda ligada: o app oferece gravar com um toque
+  const jaAvisadas = new Map<string, number>()
+  const avisaReunioesComecando = async (agora = Date.now()) => {
+    if (!agenda.disponivel) return
+    for (const [k, ate] of jaAvisadas) if (ate < agora) jaAvisadas.delete(k)
+    for (const ws of db.todosWorkspaces()) {
+      const pessoas = db
+        .nomesDeSegredos(ws.id)
+        .filter((n) => n.startsWith('agenda-google:'))
+        .map((n) => n.slice('agenda-google:'.length))
+      for (const pessoaId of pessoas) {
+        const proximas = (await eventosDaPessoa(ws.id, pessoaId)).filter(
+          (e) => ehReuniao(e) && e.inicio - AVISO_REUNIAO_ANTES_MS <= agora && agora < e.inicio + 5 * 60_000,
+        )
+        if (!proximas.length) continue
+        const gravadas = new Set(db.reunioesDa(ws.id, pessoaId, 50).map((r) => r.evento?.id))
+        for (const evento of proximas) {
+          const chave = `${ws.id}:${pessoaId}:${evento.id}:${evento.inicio}`
+          if (jaAvisadas.has(chave) || gravadas.has(evento.id)) continue
+          jaAvisadas.set(chave, evento.fim + 3_600_000)
+          avisa(ws.id, { tipo: 'reuniao-comecando', pessoaId, evento })
+        }
+      }
+    }
+  }
+  setInterval(
+    () =>
+      void avisaReunioesComecando().catch((e) => log.warn('aviso de reunião falhou', { erro: String(e) })),
+    30_000,
+  ).unref()
+
+  w.get('/reunioes', (c) => c.json(db.reunioesDa(c.get('workspace').id, c.get('pessoa').id)))
+
+  w.post('/reunioes', async (c) => {
+    const b = await corpo(
+      c,
+      z.object({ titulo: z.string().trim().min(1).max(200), eventoId: z.string().max(1024).optional() }),
+    )
+    const ws = c.get('workspace')
+    const pessoa = c.get('pessoa')
+    // gravando um evento da agenda: a reunião leva o nome, o link e os participantes dele
+    const ev = b.eventoId
+      ? (await eventosDaPessoa(ws.id, pessoa.id)).find((e) => e.id === b.eventoId)
+      : undefined
+    const r = db.criaReuniao({
+      workspaceId: ws.id,
+      pessoaId: pessoa.id,
+      titulo: ev?.titulo ?? b.titulo,
+      inicio: Date.now(),
+      evento: ev ? { id: ev.id, provedor: 'google', link: ev.link, participantes: ev.participantes } : null,
+    })
+    avisa(ws.id, { tipo: 'reuniao', reuniao: r })
+    return c.json(r, 201)
+  })
+
+  w.get('/reunioes/:id', (c) => {
+    const r = minhaReuniao(c)
+    return c.json({ reuniao: r, trechos: db.trechosDa(r.id) })
+  })
+
+  w.patch('/reunioes/:id', async (c) => {
+    const r = minhaReuniao(c)
+    const b = await corpo(
+      c,
+      z.object({
+        titulo: z.string().trim().min(1).max(200).optional(),
+        notas: z.string().max(100_000).optional(),
+        resumo: z.string().max(100_000).optional(),
+      }),
+    )
+    const nova = db.mudaReuniao(r.id, b) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    return c.json(nova)
+  })
+
+  w.delete('/reunioes/:id', (c) => {
+    const r = minhaReuniao(c)
+    db.apagaReuniao(r.id)
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: r, removida: true })
+    return c.body(null, 204)
+  })
+
+  // um trecho do que foi dito: WAV do microfone (eu) ou do som da chamada (outros)
+  w.post('/reunioes/:id/trechos', async (c) => {
+    const r = minhaReuniao(c)
+    const ws = c.get('workspace')
+    if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
+    const q = z
+      .object({
+        quem: z.enum(['eu', 'outros']),
+        inicio: z.coerce.number().int().min(0),
+        fim: z.coerce.number().int().min(0),
+      })
+      .safeParse(c.req.query())
+    if (!q.success || q.data.fim < q.data.inicio) throw new ErroPedido(400, 'Diga quem falou e quando.')
+    const tipo = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!tipo.startsWith('audio/')) throw new ErroPedido(415, 'Envie o áudio como audio/wav.')
+    const m = motorDoWs(ws)
+    if (!m)
+      throw new ErroPedido(
+        409,
+        'Ninguém transcreve a voz neste espaço. Escolha um motor em Ajustes › IA e uso › Voz.',
+      )
+    if (m.tipo === 'local' && !vozLocal.pronto(m.modelo))
+      throw new ErroPedido(409, 'O modelo de voz ainda está sendo baixado. Tente daqui a pouco.')
+    const audio = new Uint8Array(await c.req.arrayBuffer())
+    if (!audio.length) throw new ErroPedido(400, 'O áudio veio vazio.')
+    let texto: string
+    try {
+      texto = ((await transcreveNoWs(ws, audio, tipo)) ?? '').trim()
+    } catch (e) {
+      log.warn('trecho de reunião falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'O motor de voz não respondeu. Tente de novo.')
+    }
+    const novo = { reuniaoId: r.id, quem: q.data.quem, inicioMs: q.data.inicio, fimMs: q.data.fim, texto }
+    if (!texto) return c.json({ trecho: null })
+    // sem fone, o microfone repete o que saiu do alto-falante: fica só o lado do sistema
+    const outros = db.trechosDa(r.id).filter((t) => t.quem !== novo.quem)
+    if (novo.quem === 'eu' && outros.some((t) => ehEco(novo, t))) return c.json({ trecho: null })
+    const trecho = db.criaTrecho(novo)
+    if (novo.quem === 'outros')
+      for (const t of outros)
+        if (ehEco(t, trecho)) {
+          db.apagaTrecho(t.id)
+          avisa(ws.id, {
+            tipo: 'reuniao-trecho',
+            reuniaoId: r.id,
+            pessoaId: r.pessoaId,
+            trecho: t,
+            removido: true,
+          })
+        }
+    avisa(ws.id, { tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho })
+    return c.json({ trecho }, 201)
+  })
+
+  // acabou: para de aceitar trechos e começa o resumo
+  w.post('/reunioes/:id/termina', (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado !== 'gravando') return c.json(r)
+    const nova = db.mudaReuniao(r.id, { estado: 'resumindo', fim: Date.now(), erro: null }) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    void resumeReuniao(r.workspaceId, r.id)
+    return c.json(nova)
+  })
+
+  // perguntas sobre as reuniões: uma só (com a transcrição) ou as recentes (pelos resumos)
+  const esquemaPergunta = z.object({
+    pergunta: z.string().trim().min(1).max(2000),
+    historico: z
+      .array(z.object({ pergunta: z.string().max(2000), resposta: z.string().max(20_000) }))
+      .max(10)
+      .default([]),
+  })
+  const responde = async (c: Context<{ Variables: Vars }>, material: string) => {
+    const b = await corpo(c, esquemaPergunta)
+    try {
+      const resposta = await pedeAoPrincipal(
+        c.get('workspace'),
+        SISTEMA_PERGUNTA_REUNIAO,
+        pedidoDePergunta(material, b.historico, b.pergunta),
+      )
+      return c.json({
+        pergunta: b.pergunta,
+        resposta:
+          resposta ?? 'Para perguntar sobre as reuniões, ligue um provedor de IA em Ajustes › IA e uso.',
+      })
+    } catch (e) {
+      log.warn('pergunta sobre reunião falhou', { erro: String(e) })
+      throw new ErroPedido(502, 'A IA não respondeu agora. Tente de novo.')
+    }
+  }
+  w.post('/reunioes/:id/pergunta', (c) => {
+    const r = minhaReuniao(c)
+    return responde(c, materialDaReuniao(r, db.trechosDa(r.id), c.get('pessoa').nome))
+  })
+  w.post('/reunioes/pergunta', (c) =>
+    responde(
+      c,
+      materialDeVarias(
+        db.reunioesDa(c.get('workspace').id, c.get('pessoa').id, 30).filter((r) => r.estado !== 'gravando'),
+      ),
+    ),
+  )
+
+  // refaz o resumo (falhou, a pessoa mudou as notas ou escolheu outro modelo)
+  w.post('/reunioes/:id/resume', async (c) => {
+    const r = minhaReuniao(c)
+    if (r.estado === 'gravando') throw new ErroPedido(409, 'Termine a reunião antes do resumo.')
+    if (resumindoReuniao.has(r.id)) return c.json(r)
+    const b = await corpo(
+      c,
+      z.object({
+        modelo: z.enum(MODELOS_REUNIAO.map((m) => m.id) as [ModeloReuniao, ...ModeloReuniao[]]).optional(),
+      }),
+    ).catch(() => ({ modelo: undefined }))
+    const nova = db.mudaReuniao(r.id, {
+      estado: 'resumindo',
+      erro: null,
+      ...(b.modelo ? { modelo: b.modelo } : {}),
+    }) as Reuniao
+    avisa(r.workspaceId, { tipo: 'reuniao', reuniao: nova })
+    void resumeReuniao(r.workspaceId, r.id)
+    return c.json(nova)
   })
 
   /**
@@ -4065,7 +4640,7 @@ export function criaApp(d: Dependencias) {
       threadId: string | null
       onde?: 'conversa' | 'notch' | undefined
       anexos: string[]
-      voz?: { anexo: string; duracaoMs: number } | undefined
+      voz?: { anexo: string; duracaoMs: number; transcricao?: string | undefined } | undefined
       /** logo depois de gravar, antes do resto: quem chama guarda o id mesmo que o resto falhe */
       aoGravar?: ((mensagemId: Id) => void) | undefined
     },
@@ -4089,16 +4664,12 @@ export function criaApp(d: Dependencias) {
       const audio = anexos.find((a) => a.id === b.voz?.anexo)
       if (!audio || !audio.mime.startsWith('audio/'))
         throw new ErroPedido(400, 'O áudio da mensagem de voz não veio.')
-      const motorVoz = motorDeVoz((n) => chaves.get(`${ws.id}:${n}`) || ambiente[n] || undefined)
-      let dito: string | null = null
-      if (motorVoz) {
+      // a tela já transcreveu pelo ditado (o modelo local só lê WAV); senão, o servidor tenta
+      let dito: string | null = b.voz.transcricao?.trim() || null
+      if (!dito) {
         const dados = await readFile(caminhoDoAnexo(cfg.DATA_DIR, ws.id, audio.id)).catch(() => null)
-        const nomes = [...db.agentes(ws.id).map((a) => a.nome), ...db.canais(ws.id).map((x) => x.nome)]
         if (dados)
-          dito = await transcreve(motorVoz, new Uint8Array(dados), audio.mime, {
-            nomes,
-            ...(d.buscaVoz ? { busca: d.buscaVoz } : {}),
-          }).catch((e) => {
+          dito = await transcreveNoWs(ws, new Uint8Array(dados), audio.mime).catch((e) => {
             log.warn('transcrição falhou', { erro: String(e) })
             return null
           })
@@ -4244,7 +4815,12 @@ export function criaApp(d: Dependencias) {
         anexos: z.array(z.string().min(1).max(40)).max(10).default([]),
         // mensagem de voz (ADR 0077): o áudio é um dos anexos; o texto vem da transcrição
         voz: z
-          .object({ anexo: z.string().min(1).max(40), duracaoMs: z.number().int().min(0).max(900_000) })
+          .object({
+            anexo: z.string().min(1).max(40),
+            duracaoMs: z.number().int().min(0).max(900_000),
+            // o que o ditado da tela já ouviu
+            transcricao: z.string().trim().max(20_000).optional(),
+          })
           .optional(),
       }),
     )
@@ -5764,6 +6340,30 @@ export function criaApp(d: Dependencias) {
     })
   })
 
+  // o preço de cada tamanho, pelo provedor, com a chave do cofre (guardado por uma hora)
+  const precosDaNuvem = new Map<string, { em: number; precos: Record<string, number> }>()
+  w.get('/nuvens/:id/precos', async (c) => {
+    const ws = c.get('workspace')
+    const n = nuvens.find((x) => x.id === c.req.param('id'))
+    if (!n) throw new ErroPedido(404, 'Provedor desconhecido.')
+    const chave = `${ws.id}:${n.id}`
+    const guardado = precosDaNuvem.get(chave)
+    if (guardado && Date.now() - guardado.em < 3_600_000) return c.json(guardado.precos)
+    const token = await chaveDaNuvem(ws.id, n)
+    if (!token) return c.json({})
+    try {
+      const todos = await n.precos(token)
+      const precos = Object.fromEntries(
+        n.tamanhos.flatMap((t) => (Number.isFinite(todos[t.id]) ? [[t.id, todos[t.id] as number]] : [])),
+      )
+      precosDaNuvem.set(chave, { em: Date.now(), precos })
+      return c.json(precos)
+    } catch {
+      // sem preço, a tela segue sem ele
+      return c.json({})
+    }
+  })
+
   /** Espera a VPS ganhar um IP público (uns minutos) e anota na máquina. */
   const esperaIp = async (ws: Id, maquinaId: Id, n: ProvedorNuvem, token: string, idExterno: string) => {
     for (let i = 0; i < 30; i++) {
@@ -5774,9 +6374,31 @@ export function criaApp(d: Dependencias) {
       if (ip) {
         const nova = db.atualizaMaquina(m.id, { nuvem: { ...m.nuvem, ip } })
         if (nova) avisa(ws, { tipo: 'maquina', maquina: nova })
-        return
+        // com IP, a VPS ainda instala e se conecta: sem sinal em 10 minutos, a tela diz o que houve
+        for (let j = 0; j < 30; j++) {
+          await Bun.sleep(20_000)
+          const agora = db.maquina(maquinaId)
+          if (!agora || agora.estado !== 'nova') return
+        }
+        return falhouNaNuvem(
+          ws,
+          maquinaId,
+          `A VPS ligou (${ip}), mas a máquina não se conectou em 10 minutos. Ela precisa alcançar este servidor pelo endereço público dele; confira o firewall, ou remova e crie de novo.`,
+        )
       }
     }
+    falhouNaNuvem(
+      ws,
+      maquinaId,
+      'A VPS não ficou pronta em 5 minutos. Confira no painel do provedor; se ela não aparecer lá, remova e crie de novo.',
+    )
+  }
+  /** A VPS não chegou ao fim: a máquina sai de "criando" e mostra o porquê. */
+  const falhouNaNuvem = (ws: Id, maquinaId: Id, erro: string) => {
+    const m = db.maquina(maquinaId)
+    if (!m || m.estado !== 'nova') return
+    const nova = db.atualizaMaquina(m.id, { estado: 'erro', erro })
+    if (nova) avisa(ws, { tipo: 'maquina', maquina: nova })
   }
 
   w.get('/maquinas', (c) => c.json(db.maquinas(c.get('workspace').id)))
@@ -6614,6 +7236,16 @@ export function criaApp(d: Dependencias) {
 
   w.get('/conexoes', (c) => c.json(db.conexoes(c.get('workspace').id)))
 
+  /** Por conexão: o último uso e quantas chamadas e falhas nos últimos 7 dias. */
+  w.get('/conexoes/usos', (c) => c.json(db.resumoDeUsos(c.get('workspace').id, Date.now() - 7 * 86_400_000)))
+
+  /** O que os agentes fizeram por esta conexão: as últimas chamadas, da mais nova para a mais antiga. */
+  w.get('/conexoes/:id/usos', (c) => {
+    const conexao = doWs(db.conexao(c.req.param('id')), c.get('workspace'))
+    const limite = Number(c.req.query('limite') ?? 50)
+    return c.json(db.usosDaConexao(conexao.id, Number.isFinite(limite) ? limite : 50))
+  })
+
   /** Catálogo que este servidor aceita: sem comando local, os apps stdio ficam de fora (#691). */
   w.get('/catalogo-apps', (c) => {
     const stdio = conexoesStdio(cfg)
@@ -6806,10 +7438,12 @@ export function criaApp(d: Dependencias) {
     })
     await guardaCredenciais(conexao, b)
     if (b.cabecalhos?.length) conexao = await guardaCabecalhos(conexao, b.cabecalhos)
-    // quem pode usar: os agentes escolhidos (ou todos), com leitura e escrita; escrita pede ok
+    // quem pode usar: os agentes escolhidos (ou todos). Começa seguro: o principal lê e escreve
+    // (escrever pede ok), os outros só leem; quem cuida dos apps abre mais em "Quem usa"
     for (const a of db.agentes(ws.id)) {
       if (b.agentes && !b.agentes.includes(a.id)) continue
-      const novo = db.atualizaAgente(a.id, { acessos: { ...a.acessos, [chaveApp(conexao.id)]: 'escrever' } })
+      const nivel = a.id === ws.ajustes.principalId ? 'escrever' : 'ler'
+      const novo = db.atualizaAgente(a.id, { acessos: { ...a.acessos, [chaveApp(conexao.id)]: nivel } })
       if (novo) avisa(ws.id, { tipo: 'agente', agente: novo })
     }
     db.registra({
@@ -7991,6 +8625,7 @@ export function criaApp(d: Dependencias) {
     githubApp,
     vigiaGithub,
     enviaAgendadas,
+    avisaReunioesComecando,
     entregaGithub,
     avisa,
     reverificaDominiosSso,

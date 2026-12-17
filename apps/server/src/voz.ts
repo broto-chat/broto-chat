@@ -2,6 +2,15 @@
  * Transcrição das mensagens de voz (ADR 0077), no formato da API da OpenAI
  * (`/audio/transcriptions`), que também é o do Groq e dos servidores Whisper locais.
  */
+import {
+  type ContaIa,
+  MODELOS_VOZ_LOCAIS,
+  type ModeloVozLocal,
+  type MotorVoz,
+  PROVEDORES_VOZ,
+  provedorVozDoEndereco,
+} from '@broto/tipos'
+
 export interface MotorDeVoz {
   url: string
   chave: string
@@ -61,4 +70,48 @@ export async function transcreve(
   const j = (await r.json().catch(() => ({}))) as { text?: string }
   const t = (j.text ?? '').replace(/\s+/g, ' ').trim()
   return t || null
+}
+
+/** O motor que vai transcrever de fato, com o nome em texto para a tela. */
+export type MotorEscolhido =
+  | ({ tipo: 'api'; descricao: string } & MotorDeVoz)
+  | { tipo: 'local'; modelo: ModeloVozLocal; descricao: string }
+
+const nomeDoProvedor = (url: string) =>
+  PROVEDORES_VOZ.find((p) => p.id === provedorVozDoEndereco(url))?.nome ?? 'Serviço compatível'
+
+/**
+ * O motor do workspace: o escolhido em Ajustes, ou o automático (segredos VOZ_* e a conta
+ * OpenAI ou Groq). Conta removida, pausada ou sem chave, ou chave que falta, não transcrevem.
+ */
+export function escolheMotorDeVoz(o: {
+  motor: MotorVoz | null | undefined
+  chave: (nome: string) => string | undefined
+  contas: ContaIa[]
+  chaveDaConta: (id: string) => string
+}): MotorEscolhido | null {
+  const m = o.motor
+  if (!m) {
+    const auto = motorDeVoz(o.chave)
+    return auto ? { tipo: 'api', ...auto, descricao: `${nomeDoProvedor(auto.url)}, ${auto.modelo}` } : null
+  }
+  if (m.tipo === 'local') {
+    const nome = MODELOS_VOZ_LOCAIS.find((x) => x.id === m.modelo)?.nome
+    return nome ? { tipo: 'local', modelo: m.modelo, descricao: `${nome}, neste servidor` } : null
+  }
+  if (m.tipo === 'conta') {
+    const conta = o.contas.find((c) => c.id === m.contaId)
+    if (!conta || conta.removidaEm || conta.estado === 'desativada' || conta.provedor !== 'openai')
+      return null
+    const url = (conta.enderecoBase || 'https://api.openai.com/v1').replace(/\/+$/, '')
+    const chave = o.chaveDaConta(conta.id)
+    if (!chave || !provedorVozDoEndereco(url)) return null
+    return { tipo: 'api', url, chave, modelo: m.modelo, descricao: `${conta.apelido}, ${m.modelo}` }
+  }
+  const prov = PROVEDORES_VOZ.find((p) => p.id === m.provedor)
+  const url = (m.provedor === 'outro' ? m.url : prov?.url)?.trim().replace(/\/+$/, '')
+  const chave = o.chave('VOZ_API_KEY')?.trim() ?? ''
+  // um servidor compatível do próprio time pode não pedir chave; OpenAI e Groq sempre pedem
+  if (!url || (!chave && m.provedor !== 'outro')) return null
+  return { tipo: 'api', url, chave, modelo: m.modelo, descricao: `${prov?.nome ?? 'Serviço'}, ${m.modelo}` }
 }

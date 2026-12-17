@@ -26,7 +26,13 @@
       "{\"v\":1,\"tipo\":\"fala\",\"n\":3,\"estado\":\"erro\"}",
       "{\"v\":1,\"tipo\":\"telas\",\"ids\":null}",
       "{\"v\":1,\"tipo\":\"telas\",\"ids\":[1,69733378]}",
-      "{\"v\":1,\"tipo\":\"telas\",\"ids\":[]}"
+      "{\"v\":1,\"tipo\":\"telas\",\"ids\":[]}",
+      "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":{\"estado\":\"gravando\",\"titulo\":\"Daily do produto\",\"decorrido\":754,\"nivel\":6,\"chamada\":true,\"falas\":[{\"eu\":false,\"texto\":\"Quinta às dez funciona.\"},{\"eu\":true,\"texto\":\"Fechado, eu escrevo o anúncio.\"}]}}",
+      "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":{\"estado\":\"escrevendo\",\"titulo\":\"Daily do produto\",\"decorrido\":1810,\"nivel\":0,\"chamada\":false,\"falas\":[]}}",
+      "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":null}",
+      "{\"v\":1,\"tipo\":\"convite\",\"convite\":{\"id\":\"evt_daily-1\",\"motivo\":\"agenda\",\"titulo\":\"Daily do produto\",\"detalhe\":\"começa às 10:00 · 6 pessoas\",\"link\":true}}",
+      "{\"v\":1,\"tipo\":\"convite\",\"convite\":{\"id\":\"chamada-1\",\"motivo\":\"chamada\",\"titulo\":\"Parece uma chamada\",\"link\":false}}",
+      "{\"v\":1,\"tipo\":\"convite\",\"convite\":null}"
     ],
     "invalidas": [
       {
@@ -267,6 +273,34 @@
       {
         "linha": "{\"v\":1,\"tipo\":\"telas\",\"ids\":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]}",
         "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":{\"estado\":\"pausada\",\"titulo\":\"Daily\",\"decorrido\":1,\"nivel\":0,\"chamada\":true,\"falas\":[]}}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":{\"estado\":\"gravando\",\"titulo\":\"Daily\",\"decorrido\":1,\"nivel\":11,\"chamada\":true,\"falas\":[]}}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":{\"estado\":\"gravando\",\"titulo\":\"Daily\",\"decorrido\":1,\"nivel\":1,\"chamada\":true,\"falas\":[{\"eu\":true,\"texto\":\"a\"},{\"eu\":true,\"texto\":\"b\"},{\"eu\":true,\"texto\":\"c\"},{\"eu\":true,\"texto\":\"d\"}]}}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"reuniao\",\"reuniao\":{\"estado\":\"gravando\",\"titulo\":\"Daily\",\"decorrido\":1,\"nivel\":1,\"chamada\":true,\"falas\":[],\"audio\":\"x\"}}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"reuniao\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"convite\",\"convite\":{\"id\":\"x y\",\"motivo\":\"agenda\",\"titulo\":\"Daily\",\"link\":true}}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"convite\",\"convite\":{\"id\":\"x\",\"motivo\":\"palpite\",\"titulo\":\"Daily\",\"link\":true}}",
+        "motivo": "invalida"
       }
     ]
   },
@@ -281,7 +315,13 @@
       "{\"v\":1,\"tipo\":\"erro\",\"motivo\":\"invalida\"}",
       "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":0}",
       "{\"v\":1,\"tipo\":\"responder\",\"id\":\"ms_1\",\"opcao\":5}",
-      "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"Qual a mais urgente?\"}"
+      "{\"v\":1,\"tipo\":\"falar\",\"n\":1,\"texto\":\"Qual a mais urgente?\"}",
+      "{\"v\":1,\"tipo\":\"gravar\",\"id\":\"evt_daily-1\",\"entrar\":true}",
+      "{\"v\":1,\"tipo\":\"gravar\",\"id\":null,\"entrar\":false}",
+      "{\"v\":1,\"tipo\":\"terminar\"}",
+      "{\"v\":1,\"tipo\":\"abrirReuniao\"}",
+      "{\"v\":1,\"tipo\":\"dispensar\",\"id\":\"chamada-1\"}",
+      "{\"v\":1,\"tipo\":\"microfone\",\"emUso\":true}"
     ],
     "invalidas": [
       {
@@ -395,6 +435,22 @@
       },
       {
         "linha": "{\"v\":1,\"tipo\":\"fala\",\"n\":1,\"estado\":\"erro\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"gravar\",\"entrar\":true}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"gravar\",\"id\":null,\"entrar\":\"sim\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"terminar\",\"id\":\"x\"}",
+        "motivo": "invalida"
+      },
+      {
+        "linha": "{\"v\":1,\"tipo\":\"microfone\"}",
         "motivo": "invalida"
       }
     ]

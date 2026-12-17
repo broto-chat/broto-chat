@@ -105,6 +105,34 @@ const NOTAS: Record<string, string[]> = {
     'Menos barulho: um pedido de ok por vez dizendo o quê, e a tarefa não volta sozinha em laço quando o agente espera alguém.',
     'Horas sempre no seu fuso, o pedido de ajuda na tela não expira, e o limite da conta de IA retoma sozinho.',
   ],
+  '0.2.21': [
+    'Ditado em qualquer conversa, com o motor de voz escolhido por workspace.',
+    'O campo de pedir fica sempre embaixo do notch aberto, e a conversa some ao trocar de workspace.',
+    'Time na mesma máquina sem derrubá-la: instalar, montar e testar esperam a vez, e o disco é conferido antes.',
+    'Com a conta de IA no limite ou a máquina fora, o trabalho espera e retoma sozinho, sem repetir avisos.',
+  ],
+  '0.2.22': [
+    'Ditado ao vivo: o texto aparece no campo enquanto você fala.',
+    'Reuniões: grave a chamada sem robô, acompanhe a transcrição ao vivo e receba as notas com decisões e próximos passos.',
+    'Pergunte sobre as suas reuniões, escolha o modelo das notas e siga o Google Agenda, com aviso na hora de cada reunião.',
+    'No notch: a gravação em andamento, o lembrete da agenda, a chamada identificada e as notas prontas.',
+  ],
+  '0.2.23': [
+    'Configurações organizadas em Você, Workspace e Agentes, com Visão geral, busca por ajuste e desfazer.',
+    'Onde o broto roda: servidor, este computador, máquinas e celular numa página só.',
+    'Em cada app, o que os agentes fizeram: o último uso, as falhas da semana e cada chamada.',
+    'VPS nova mostra o preço, e o app pergunta o que fazer quando o servidor local não liga.',
+  ],
+  '0.2.24': [
+    'Os agentes leem o quadro de tarefas: a lista com dono e estado, e cada tarefa inteira.',
+    'Menos "continua parado": o status sem novidade sai uma vez só.',
+    'No Mac, o navegador dos agentes funciona sem tela, sem mexer na sua.',
+    'O CI confere o título e o coautor de cada PR.',
+  ],
+  '0.2.25': [
+    'Reuniões no app voltam a ouvir os outros da chamada, não só o seu microfone.',
+    'Sem permissão para o som do computador, a reunião avisa e abre os Ajustes do Mac.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */

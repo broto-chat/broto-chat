@@ -1,4 +1,4 @@
-# 0134. Segurança do repositório: main protegida, versões imutáveis e pipeline de lançamento fechado
+# 0146. Segurança do repositório: main protegida, versões imutáveis e pipeline de lançamento fechado
 
 Data: 16/12/2026 · Estado: aceito
 

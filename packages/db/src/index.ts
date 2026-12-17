@@ -44,6 +44,7 @@ import {
   type ItemCofre,
   type ItemGestao,
   type ItemPlano,
+  type LadoDaFala,
   LIMITES_PADRAO,
   type LugarDecisao,
   type Maquina,
@@ -75,6 +76,8 @@ import {
   type ReducoesConversa,
   type RegistroProgresso,
   type ResultadoAcaoCartao,
+  type ResumoDeUsos,
+  type Reuniao,
   type Rotina,
   type RuntimeLocal,
   reducoesValidas,
@@ -83,6 +86,8 @@ import {
   SSO_PADRAO,
   simboloAleatorio,
   type Tarefa,
+  type TrechoReuniao,
+  type UsoDeConexao,
   type Vigia,
   type Workspace,
 } from '@broto/tipos'
@@ -240,6 +245,31 @@ const paraMensagem = (l: Linha): Mensagem => ({
   execucaoId: ou(l.execucao_id),
   criadoEm: n(l.criado_em),
   ...(l.respostas !== undefined ? { respostas: n(l.respostas) } : {}),
+})
+
+const paraReuniao = (l: Linha): Reuniao => ({
+  id: s(l.id),
+  workspaceId: s(l.workspace_id),
+  pessoaId: s(l.pessoa_id),
+  titulo: s(l.titulo),
+  inicio: n(l.inicio),
+  fim: l.fim === null || l.fim === undefined ? null : n(l.fim),
+  estado: s(l.estado) as Reuniao['estado'],
+  notas: s(l.notas),
+  resumo: ou(l.resumo),
+  modelo: (ou(l.modelo) ?? 'geral') as Reuniao['modelo'],
+  erro: ou(l.erro),
+  evento: json<Reuniao['evento']>(l.evento, null),
+  criadaEm: n(l.criada_em),
+})
+
+const paraTrecho = (l: Linha): TrechoReuniao => ({
+  id: s(l.id),
+  reuniaoId: s(l.reuniao_id),
+  quem: s(l.quem) as LadoDaFala,
+  inicioMs: n(l.inicio_ms),
+  fimMs: n(l.fim_ms),
+  texto: s(l.texto),
 })
 
 const paraAgendada = (l: Linha): MensagemAgendada => ({
@@ -418,6 +448,23 @@ const paraEfeito = (l: Linha): Efeito => ({
   resultado: s(l.resultado),
   criadoEm: n(l.criado_em),
   atualizadoEm: n(l.atualizado_em),
+})
+
+const DIA_MS = 86_400_000
+
+const paraUsoDeConexao = (l: Linha): UsoDeConexao => ({
+  id: s(l.id),
+  conexaoId: s(l.conexao_id),
+  ferramenta: s(l.ferramenta),
+  titulo: s(l.titulo),
+  agenteId: s(l.agente_id),
+  execucaoId: s(l.execucao_id),
+  conversaId: l.conversa_id == null ? null : s(l.conversa_id),
+  nivel: s(l.nivel) === 'escrever' ? 'escrever' : 'ler',
+  ok: n(l.ok) === 1,
+  erro: l.erro == null ? null : s(l.erro),
+  duracaoMs: n(l.duracao_ms),
+  em: n(l.em),
 })
 
 const paraTarefa = (l: Linha): Tarefa => ({
@@ -1349,6 +1396,31 @@ export class Banco {
     }
   }
 
+  /**
+   * Guarda um estado do servidor direto no arquivo, sem abrir o Banco (sem migração): o comando de
+   * cópia da VPS registra a cópia da noite assim, com o servidor ligado ou não. Banco de uma versão
+   * sem a tabela fica como está.
+   */
+  static defineEstadoNoArquivo(arquivo: string, chave: string, valor: unknown, em = Date.now()) {
+    const sql = new Database(arquivo)
+    try {
+      sql.exec('PRAGMA busy_timeout = 5000')
+      const tem = sql
+        .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'servidor_estado'")
+        .get()
+      if (!tem) return false
+      sql
+        .query(
+          `INSERT INTO servidor_estado (chave, valor, atualizado_em) VALUES (?, ?, ?)
+           ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`,
+        )
+        .run(chave, JSON.stringify(valor), em)
+      return true
+    } finally {
+      sql.close()
+    }
+  }
+
   /** Uma cópia consistente do banco inteiro num arquivo novo (o banco segue em uso). */
   copia(destino: string) {
     this.sql.run(`VACUUM INTO '${destino.replaceAll("'", "''")}'`)
@@ -2027,6 +2099,98 @@ export class Banco {
     if (d.disparouEm !== undefined) campos.push('disparou_em = ?') && args.push(d.disparouEm)
     if (campos.length) this.roda(`UPDATE vigias SET ${campos.join(', ')} WHERE id = ?`, ...args, id)
     return this.vigia(id)
+  }
+
+  // ---- reuniões
+
+  criaReuniao(d: Pick<Reuniao, 'workspaceId' | 'pessoaId' | 'titulo' | 'inicio' | 'evento'>): Reuniao {
+    const id = novoId()
+    this.roda(
+      `INSERT INTO reunioes (id, workspace_id, pessoa_id, titulo, inicio, evento, criada_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      d.workspaceId,
+      d.pessoaId,
+      d.titulo,
+      d.inicio,
+      d.evento ? JSON.stringify(d.evento) : null,
+      Date.now(),
+    )
+    return this.reuniao(id) as Reuniao
+  }
+
+  reuniao(id: Id): Reuniao | null {
+    const l = this.um('SELECT * FROM reunioes WHERE id = ?', id)
+    return l ? paraReuniao(l) : null
+  }
+
+  /** As reuniões da pessoa no workspace, da mais nova para a mais antiga. */
+  reunioesDa(workspaceId: Id, pessoaId: Id, limite = 200): Reuniao[] {
+    return this.todos(
+      'SELECT * FROM reunioes WHERE workspace_id = ? AND pessoa_id = ? ORDER BY inicio DESC LIMIT ?',
+      workspaceId,
+      pessoaId,
+      limite,
+    ).map(paraReuniao)
+  }
+
+  /** Reuniões num estado, de todos: na subida, as que ficaram gravando ou resumindo. */
+  reunioesEm(estado: Reuniao['estado']): Reuniao[] {
+    return this.todos('SELECT * FROM reunioes WHERE estado = ?', estado).map(paraReuniao)
+  }
+
+  mudaReuniao(
+    id: Id,
+    d: Partial<Pick<Reuniao, 'titulo' | 'fim' | 'estado' | 'notas' | 'resumo' | 'erro' | 'modelo'>>,
+  ): Reuniao | null {
+    const mapa = {
+      titulo: 'titulo',
+      fim: 'fim',
+      estado: 'estado',
+      notas: 'notas',
+      resumo: 'resumo',
+      erro: 'erro',
+      modelo: 'modelo',
+    } as const
+    const campos: string[] = []
+    const args: unknown[] = []
+    for (const [k, col] of Object.entries(mapa)) {
+      const v = d[k as keyof typeof d]
+      if (v === undefined) continue
+      campos.push(`${col} = ?`)
+      args.push(v)
+    }
+    if (campos.length) this.roda(`UPDATE reunioes SET ${campos.join(', ')} WHERE id = ?`, ...args, id)
+    return this.reuniao(id)
+  }
+
+  apagaReuniao(id: Id) {
+    this.roda('DELETE FROM reunioes WHERE id = ?', id)
+  }
+
+  criaTrecho(d: Omit<TrechoReuniao, 'id'>): TrechoReuniao {
+    const t = { id: novoId(), ...d }
+    this.roda(
+      'INSERT INTO reuniao_trechos (id, reuniao_id, quem, inicio_ms, fim_ms, texto) VALUES (?, ?, ?, ?, ?, ?)',
+      t.id,
+      t.reuniaoId,
+      t.quem,
+      t.inicioMs,
+      t.fimMs,
+      t.texto,
+    )
+    return t
+  }
+
+  trechosDa(reuniaoId: Id): TrechoReuniao[] {
+    return this.todos(
+      'SELECT * FROM reuniao_trechos WHERE reuniao_id = ? ORDER BY inicio_ms, quem',
+      reuniaoId,
+    ).map(paraTrecho)
+  }
+
+  apagaTrecho(id: Id) {
+    this.roda('DELETE FROM reuniao_trechos WHERE id = ?', id)
   }
 
   // ---- mensagens agendadas
@@ -2846,6 +3010,55 @@ export class Banco {
         id,
       ).changes > 0
     )
+  }
+
+  // ---- usos das conexões: o que os agentes fizeram por cada app
+
+  /** Anota uma chamada a uma ferramenta de app. Guarda 90 dias. */
+  anotaUsoDeConexao(d: Omit<UsoDeConexao, 'id' | 'em'> & { workspaceId: Id; em?: number }) {
+    const em = d.em ?? Date.now()
+    this.roda(
+      `INSERT INTO conexao_usos (id, workspace_id, conexao_id, ferramenta, titulo, agente_id, execucao_id,
+        conversa_id, nivel, ok, erro, duracao_ms, em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      novoId(),
+      d.workspaceId,
+      d.conexaoId,
+      d.ferramenta.slice(0, 200),
+      d.titulo.slice(0, 300),
+      d.agenteId,
+      d.execucaoId,
+      d.conversaId,
+      d.nivel,
+      d.ok ? 1 : 0,
+      d.erro ? d.erro.slice(0, 500) : null,
+      Math.max(0, Math.round(d.duracaoMs)),
+      em,
+    )
+    this.roda('DELETE FROM conexao_usos WHERE conexao_id = ? AND em < ?', d.conexaoId, em - 90 * DIA_MS)
+  }
+
+  /** As últimas chamadas a uma conexão, da mais nova para a mais antiga. */
+  usosDaConexao(conexaoId: Id, limite = 50): UsoDeConexao[] {
+    return this.todos(
+      'SELECT * FROM conexao_usos WHERE conexao_id = ? ORDER BY em DESC LIMIT ?',
+      conexaoId,
+      Math.min(Math.max(1, limite), 200),
+    ).map(paraUsoDeConexao)
+  }
+
+  /** Por conexão do workspace: o último uso de sempre, e usos e falhas desde `desde`. */
+  resumoDeUsos(workspaceId: Id, desde: number): Record<Id, ResumoDeUsos> {
+    const saida: Record<Id, ResumoDeUsos> = {}
+    for (const l of this.todos(
+      `SELECT conexao_id, MAX(em) AS ultimo, SUM(CASE WHEN em >= ? THEN 1 ELSE 0 END) AS usos,
+        SUM(CASE WHEN em >= ? AND ok = 0 THEN 1 ELSE 0 END) AS falhas
+        FROM conexao_usos WHERE workspace_id = ? GROUP BY conexao_id`,
+      desde,
+      desde,
+      workspaceId,
+    ))
+      saida[s(l.conexao_id)] = { ultimo: n(l.ultimo), usos: n(l.usos ?? 0), falhas: n(l.falhas ?? 0) }
+    return saida
   }
 
   // ---- efeitos: o que as ferramentas que escrevem já fizeram

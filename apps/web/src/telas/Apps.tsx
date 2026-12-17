@@ -1,8 +1,9 @@
-import { type AppCatalogo, CATALOGO_APPS, type Conexao } from '@broto/tipos'
+import { type AppCatalogo, appOficial, CATALOGO_APPS, type Conexao, valeLeitura } from '@broto/tipos'
 import { type FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, type Ligacao, type NovaConexao } from '../api'
 import { useEstado } from '../store'
+import { avisa } from '../ui/Avisos'
 import { Broto } from '../ui/Broto'
 import { Botao, BotaoIcone, Campo, Etiqueta, Interruptor, type Papel, quando, Segmentado } from '../ui/base'
 import { Escolha } from '../ui/Escolha'
@@ -553,8 +554,8 @@ export function ConectarApp({
                     })}
                   </div>
                   <p className="discreto pequeno">
-                    O que só lê roda direto; o que muda algo no {nomeApp} pede o seu ok, pela regra de
-                    aprovações.
+                    Começam só lendo; o agente principal também pode mudar algo no {nomeApp}, sempre com o seu
+                    ok. Depois, em Quem usa, você abre ou fecha para cada agente.
                   </p>
                 </fieldset>
               )}
@@ -638,24 +639,82 @@ function Resultado({ ligacao, fecha }: { ligacao: Ligacao; fecha: () => void }) 
   )
 }
 
+/**
+ * As ferramentas do app e o que cada uma vale para quem tem acesso "Ler": a mesma regra do
+ * servidor. Fora dos apps oficiais, só conta como leitura o que alguém marcou aqui; ferramenta que
+ * mudou deixa de contar até alguém rever.
+ */
 export function ListaFerramentas({ conexao }: { conexao: Conexao }) {
-  if (!conexao.ferramentas.length) return null
+  const ws = useEstado((e) => e.ws) as string
+  const pode = useEstado((e) => e.painel?.permissoes.includes('apps.conectar') ?? false)
+  const [c, setC] = useState(conexao)
+  const [todas, setTodas] = useState(false)
+  const [marcando, setMarcando] = useState<string | null>(null)
+  useEffect(() => setC(conexao), [conexao])
+  if (!c.ferramentas.length) return null
+  const oficial = appOficial(c)
+  const mudaram = c.ferramentas.filter((f) => f.alterada).length
+  const marca = async (f: Conexao['ferramentas'][number], soLeitura: boolean) => {
+    if (!f.impressao) return
+    setMarcando(f.nome)
+    try {
+      setC(await api.marcaLeitura(ws, c.id, f.nome, soLeitura, f.impressao))
+    } catch (e) {
+      avisa((e as Error).message, { erro: true })
+    } finally {
+      setMarcando(null)
+    }
+  }
+  const vistas = todas ? c.ferramentas : c.ferramentas.slice(0, 60)
   return (
-    <ul className="lista-ferramentas-app">
-      {conexao.ferramentas.slice(0, 60).map((f) => (
-        <li key={f.nome}>
-          <code>{f.nome}</code>
-          <span className="discreto">{f.titulo !== f.nome ? f.titulo : f.descricao.split('.')[0]}</span>
-          <span className="espaco" />
-          {f.destrutiva ? (
-            <Etiqueta papel="risco">pede ok</Etiqueta>
-          ) : f.soLeitura ? (
-            <Etiqueta papel="neutro">só lê</Etiqueta>
-          ) : (
-            <Etiqueta papel="atencao">muda algo</Etiqueta>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      {!oficial && (
+        <p className="discreto pequeno">
+          Este app não é um dos oficiais do catálogo: quem tem acesso <strong>Ler</strong> só usa as
+          ferramentas marcadas como leitura aqui.
+          {pode ? ' Marque as que só consultam.' : ' Quem cuida dos apps marca quais só consultam.'}
+        </p>
+      )}
+      {mudaram > 0 && (
+        <p className="aviso-linha atencao">
+          {mudaram === 1 ? '1 ferramenta mudou' : `${mudaram} ferramentas mudaram`} desde a última revisão e
+          não contam como leitura até alguém conferir.
+        </p>
+      )}
+      <ul className="lista-ferramentas-app">
+        {vistas.map((f) => {
+          const leitura = valeLeitura(c, f)
+          return (
+            <li key={f.nome}>
+              <code>{f.nome}</code>
+              <span className="discreto">{f.titulo !== f.nome ? f.titulo : f.descricao.split('.')[0]}</span>
+              <span className="espaco" />
+              {f.alterada && <Etiqueta papel="atencao">mudou</Etiqueta>}
+              {f.destrutiva ? (
+                <Etiqueta papel="risco">pede ok</Etiqueta>
+              ) : leitura ? (
+                <Etiqueta papel="neutro">só lê</Etiqueta>
+              ) : (
+                <Etiqueta papel="atencao">muda algo</Etiqueta>
+              )}
+              {pode && f.impressao && !f.destrutiva && (
+                <span className="marca-leitura" title="Conta como leitura para quem tem acesso Ler">
+                  <Interruptor
+                    ligado={leitura}
+                    rotulo={`${f.nome} conta como leitura`}
+                    muda={(v) => marcando === null && void marca(f, v)}
+                  />
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {c.ferramentas.length > 60 && !todas && (
+        <button type="button" className="link-botao" onClick={() => setTodas(true)}>
+          Ver as {c.ferramentas.length} ferramentas
+        </button>
+      )}
+    </>
   )
 }

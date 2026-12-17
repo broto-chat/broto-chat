@@ -25,6 +25,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  desktopCapturer,
   dialog,
   type IpcMainInvokeEvent,
   ipcMain,
@@ -71,6 +72,7 @@ import { criaPonteNotch, levaAcaoDoNotch, notchLigado, type PonteNotch, pergunta
 import { AssinanteNotch } from './notchEventos'
 import { processoDaJanela } from './notchJanela'
 import { ServidorDoNotch } from './notchServidor'
+import { type AcaoNaPagina, type EstadoDaPagina, ReuniaoNoNotch } from './reuniaoNoNotch'
 import {
   dados,
   defineEnderecoTailscale,
@@ -107,6 +109,15 @@ function origem(): string {
   const c = config()
   return c.modo === 'local' ? endereco() : c.endereco.replace(/\/$/, '')
 }
+/** O que a página do broto pode pedir ao Chromium. */
+const PERMISSOES_DA_PAGINA: string[] = [
+  'media',
+  'display-capture',
+  'notifications',
+  'clipboard-sanitized-write',
+  'fullscreen',
+]
+
 const daOrigem = (url: string) => {
   const o = origem()
   return Boolean(o) && (url === o || url.startsWith(`${o}/`))
@@ -522,6 +533,8 @@ async function entraEm(modo: 'servidor' | 'nuvem', bruto: string) {
 
 ipcMain.handle('broto:inicio:entra', (_e, endereco: string) => entraEm('servidor', String(endereco)))
 ipcMain.handle('broto:inicio:nuvem', () => entraEm('nuvem', NUVEM))
+// a nuvem do broto.chat já abriu? Fechada, a primeira tela não convida para um caminho sem saída
+ipcMain.handle('broto:inicio:nuvem-aberta', () => ehBroto(normaliza(NUVEM), 4000).catch(() => false))
 ipcMain.handle('broto:inicio:procura', () => encontrados())
 ipcMain.handle('broto:inicio:copia', (_e, t: string) => clipboard.writeText(String(t)))
 ipcMain.handle('broto:inicio:link', (_e, url: string) => {
@@ -704,13 +717,19 @@ trata('copia', () => tenta(() => copiaAgora('pedido').then(avisa)))
 trata('restaura', (caminho: string) =>
   tenta(async () => {
     if (!copias().some((x) => x.caminho === caminho)) throw new Error('essa cópia não é desta pasta')
+    // agente no meio de um trabalho para quando o servidor desliga: a pessoa decide sabendo
+    const ocupados = await trabalhando().catch(() => false)
     const { response } = await dialog.showMessageBox(janela as BrowserWindow, {
       type: 'warning',
       buttons: ['Restaurar', 'Cancelar'],
       defaultId: 1,
       cancelId: 1,
       message: 'Restaurar esta cópia?',
-      detail: 'O broto.chat volta ao que era nessa hora. O de agora vira uma cópia, para dar para voltar.',
+      detail: `O broto.chat volta ao que era nessa hora. O de agora vira uma cópia, para dar para voltar.${
+        ocupados
+          ? '\n\nHá agentes trabalhando agora: eles param no meio e o que faziam fica como estava na cópia.'
+          : ''
+      }`,
     })
     if (response !== 0) throw new Error('cancelado')
     encerraConectores()
@@ -809,6 +828,42 @@ const temNotch = () => temNotchCache
 let ponteNotch: PonteNotch | null = null
 /** O notch ao vivo: o SSE do servidor, pela sessão do app, traduzido para o ajudante (#630). */
 let assinanteNotch: AssinanteNotch | null = null
+
+/**
+ * Roda na página do broto o que o notch pediu sobre reunião. Sem janela, abre uma e espera a
+ * página ficar pronta. Vai como gesto da pessoa: o navegador só libera o som da chamada assim.
+ */
+async function naPagina(a: AcaoNaPagina) {
+  if (!janela || janela.isDestroyed()) abreJanela()
+  for (let i = 0; i < 60; i++) {
+    const w = janela
+    if (w && !w.isDestroyed() && !w.webContents.isLoading()) {
+      const pronta = await w.webContents
+        .executeJavaScript('Boolean(window.__brotoReuniao)')
+        .catch(() => false)
+      if (pronta) {
+        const arg = a.tipo === 'gravar' ? JSON.stringify({ eventoId: a.eventoId, titulo: a.titulo }) : ''
+        await w.webContents.executeJavaScript(`window.__brotoReuniao.${a.tipo}(${arg})`, true).catch((e) => {
+          registra({ tipo: 'app', texto: `Reunião pelo notch não começou: ${String(e).slice(0, 120)}` })
+        })
+        return
+      }
+    }
+    await new Promise((ok) => setTimeout(ok, 250))
+  }
+  registra({ tipo: 'app', texto: 'Reunião pelo notch: a página do broto não abriu a tempo' })
+}
+
+// as reuniões no notch: o que a página grava vai ao notch; o que a pessoa toca, à página
+const reuniaoNotch = new ReuniaoNoNotch({
+  envia: (m) => ponteNotch?.envia(m),
+  pagina: (a) => void naPagina(a),
+  abreLink: (url) => {
+    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+  },
+  abreJanela: () => abreJanela(),
+  registra: (texto) => console.warn(`[notch] ${texto}`),
+})
 const notchAgora = () =>
   notchLigado({ plataforma: process.platform, temAjudante, escolha: config().notch, temNotch: temNotch() })
 
@@ -865,6 +920,7 @@ function aplicaNotch() {
     ajudanteNotch,
     {
       registra: (texto) => console.warn(`[notch] ${texto}`),
+      aoReuniao: (m) => reuniaoNotch.saida(m),
       // o que a pessoa fez no notch vai ao servidor com a sessão do app
       aoAgir: (acao) =>
         void levaAcaoDoNotch(acao, {
@@ -899,6 +955,7 @@ function aplicaNotch() {
     fluxo: (url, init) => session.defaultSession.fetch(url, init),
     envia: (m) => ponte.envia(m),
     registra: (texto) => console.warn(`[notch] ${texto}`),
+    aoReuniaoComecando: (evento) => reuniaoNotch.eventoComecando(evento),
   })
   assinanteNotch.mudaWorkspace(workspaceDaJanela)
   assinanteNotch.liga()
@@ -922,6 +979,18 @@ app.on('before-quit', (e) => {
   assinanteNotch?.desliga()
   ponteNotch?.desliga()
   paraServidor().then(() => app.quit())
+})
+
+// a página conta a reunião que grava (e se usa o microfone): só a página do broto, na janela principal
+ipcMain.on('broto:reuniao:estado', (e, estado: unknown) => {
+  if (!janela || e.sender !== janela.webContents || !daOrigem(e.senderFrame?.url ?? '')) return
+  if (typeof estado !== 'object' || estado === null) return
+  const x = estado as Partial<EstadoDaPagina>
+  reuniaoNotch.estadoDaPagina({
+    reuniao: (x.reuniao ?? null) as EstadoDaPagina['reuniao'],
+    microfone: x.microfone === true,
+    ...(typeof x.pronta === 'string' ? { pronta: x.pronta } : {}),
+  })
 })
 
 ipcMain.on('broto:marca', (_e, n: unknown) => {
@@ -955,12 +1024,25 @@ app.whenReady().then(async () => {
     copyright: 'AGPL-3.0',
     credits: 'Agentes de IA de qualquer provedor, trabalhando com o seu time.',
   })
-  // microfone (ditado) e notificações só para a página do próprio broto
+  // microfone (ditado), som do sistema (reuniões) e notificações só para a página do próprio broto.
+  // O som do sistema chega pelo getDisplayMedia, que pede "display-capture": sem ele, a reunião
+  // só ouve o microfone, por mais que o macOS tenha liberado.
   session.defaultSession.setPermissionRequestHandler((wc, permissao, ok) => {
-    ok(
-      daOrigem(wc.getURL()) &&
-        ['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(permissao),
-    )
+    ok(daOrigem(wc.getURL()) && PERMISSOES_DA_PAGINA.includes(permissao))
+  })
+  // reunião: o som do sistema (os outros da chamada) vai para a página do broto, sem escolher
+  // tela. O Chromium exige um vídeo junto; a página descarta e fica só com o áudio.
+  session.defaultSession.setDisplayMediaRequestHandler(async (pedido, responde) => {
+    if (!daOrigem(pedido.frame?.url ?? '') || !pedido.audioRequested) return responde({})
+    try {
+      const [tela] = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 0, height: 0 },
+      })
+      responde(tela ? { video: tela, audio: 'loopback' } : {})
+    } catch {
+      responde({})
+    }
   })
   montaMenu()
   atualizaBandeja()
@@ -997,13 +1079,47 @@ app.whenReady().then(async () => {
   } catch (erro) {
     registra({ tipo: 'erro', texto: (erro as Error).message })
     if (config().modo === 'local') {
-      dialog.showErrorBox(
-        'O broto.chat não ligou',
-        `${(erro as Error).message}\n\nO registro está em ${join(registros, 'servidor.log')}.`,
-      )
-      saindo = true
-      app.quit()
-      return
+      // o servidor daqui não ligou: em vez de fechar, oferece o que dá para fazer
+      let motivo = (erro as Error).message
+      for (;;) {
+        const ultima = copias()[0]
+        const botoes = [
+          'Tentar de novo',
+          ...(ultima ? ['Restaurar a última cópia'] : []),
+          'Abrir o registro',
+          'Sair',
+        ]
+        const { response } = await dialog.showMessageBox({
+          type: 'error',
+          message: 'O broto.chat não ligou',
+          detail: `${motivo}${
+            ultima
+              ? `\n\nA última cópia é de ${new Date(ultima.em).toLocaleString('pt-BR')}. Restaurar volta os dados àquela hora; o de agora vira uma cópia.`
+              : ''
+          }`,
+          buttons: botoes,
+          defaultId: 0,
+          cancelId: botoes.length - 1,
+        })
+        const escolha = botoes[response]
+        if (escolha === 'Abrir o registro') {
+          await shell.openPath(join(registros, 'servidor.log'))
+          continue
+        }
+        if (escolha === 'Sair' || escolha === undefined) {
+          saindo = true
+          app.quit()
+          return
+        }
+        try {
+          if (escolha === 'Restaurar a última cópia' && ultima) restaura(ultima.caminho)
+          await liga()
+          return
+        } catch (e) {
+          registra({ tipo: 'erro', texto: (e as Error).message })
+          motivo = (e as Error).message
+        }
+      }
     }
     // o servidor de fora não respondeu: as boas-vindas explicam e deixam tentar ou trocar
     janela?.destroy()

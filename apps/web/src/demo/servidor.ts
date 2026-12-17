@@ -27,6 +27,7 @@ import {
   type Escopo,
   type EstadoTela,
   type Evento,
+  type EventoAgenda,
   type Execucao,
   type FerramentaApp,
   GRUPOS_FERRAMENTAS,
@@ -63,20 +64,53 @@ import {
   quandoGithub,
   REGRAS_CEREBRO_PADRAO,
   type Reacao,
+  type ResumoDeUsos,
+  type Reuniao,
   type Risco,
   type Rotina,
   type Sessao,
   type Setor,
+  type SituacaoAgenda,
+  type SituacaoVoz,
   SSO_PADRAO,
   saudeDo,
   somaUsoPorPessoa,
   type Tarefa,
   TODAS_PERMISSOES,
+  type TrechoReuniao,
   trechoDe,
+  type UsoDeConexao,
   verificaPorRegras,
   type Workspace,
 } from '@broto/tipos'
 import { descreve, proxima, valida } from '@broto/tipos/cron'
+
+/** A voz da demonstração: o Parakeet já baixado e em uso. */
+const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando' | 'local'> = {
+  motor: { tipo: 'local', modelo: 'parakeet-tdt-v3' },
+  localDisponivel: true,
+  locais: [
+    { id: 'parakeet-tdt-v3', situacao: { estado: 'pronto' } },
+    { id: 'whisper-small', situacao: { estado: 'ausente' } },
+  ],
+  chaveGuardada: false,
+}
+function situacaoVozDemo(): SituacaoVoz {
+  const m = vozDemo.motor
+  const pronto =
+    m?.tipo !== 'local' || vozDemo.locais.find((l) => l.id === m.modelo)?.situacao.estado === 'pronto'
+  const usando = !m
+    ? 'OpenAI, whisper-1'
+    : m.tipo === 'local'
+      ? `${m.modelo === 'parakeet-tdt-v3' ? 'Parakeet TDT v3' : 'Whisper Small'}, neste servidor`
+      : m.modelo
+  return {
+    ...vozDemo,
+    transcreve: pronto,
+    usando: pronto ? usando : null,
+    local: pronto && m?.tipo === 'local',
+  }
+}
 
 /**
  * Servidor de demonstração: a mesma API do apps/server, em memória, dentro do navegador.
@@ -481,6 +515,66 @@ const discos = new Map<string, Map<string, string>>()
 const memorias: Memoria[] = []
 const habilidades: Habilidade[] = []
 const agendadas: MensagemAgendada[] = []
+
+/** Reuniões da demonstração: uma de ontem, pronta, para a tela ter o que mostrar. */
+const agendaDemo = { conectada: true, avisou: false }
+const reunioesDemo: Reuniao[] = []
+const trechosDemo: TrechoReuniao[] = []
+{
+  const inicio = agora() - DIA - 3 * HORA
+  const r: Reuniao = {
+    id: 'reuniao-1',
+    workspaceId: ws.id,
+    pessoaId: eu.id,
+    titulo: 'Planejamento do lançamento',
+    inicio,
+    fim: inicio + 32 * 60_000,
+    estado: 'pronta',
+    notas: '- data do lançamento\n- quem escreve o anúncio',
+    resumo:
+      'Alinhamento da data e das tarefas do lançamento da nova versão.\n\n### Data\n- Data do lançamento: quinta-feira, 10h, depois da revisão de quarta.\n  - Se a revisão atrasar, passa para a segunda seguinte.\n\n### Anúncio\n- Quem escreve o anúncio: a Seiva, a partir das notas da versão.\n  - Texto curto no blog e no canal #geral.\n\n### Decisões\n- O lançamento não espera o app de celular.\n\n### Próximos passos\n- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)',
+    modelo: 'geral',
+    erro: null,
+    evento: {
+      id: 'demo-lancamento',
+      provedor: 'google',
+      link: 'https://meet.google.com/abc-defg-hij',
+      participantes: [
+        { nome: 'Você', email: 'voce@exemplo.com' },
+        { nome: 'Beto', email: 'beto@exemplo.com' },
+        { nome: 'Carla', email: 'carla@exemplo.com' },
+      ],
+    },
+    criadaEm: inicio,
+  }
+  reunioesDemo.push(r)
+  const falas: [TrechoReuniao['quem'], number, string][] = [
+    ['eu', 4, 'Bom dia, pessoal. Hoje a ideia é fechar a data do lançamento e quem escreve o anúncio.'],
+    ['outros', 11, 'Pela revisão, quinta-feira às dez funciona, se a gente revisar na quarta.'],
+    ['outros', 19, 'E se a revisão atrasar, passa para a segunda seguinte.'],
+    ['eu', 27, 'Fechado. O app de celular entra junto?'],
+    ['outros', 33, 'Não, o lançamento não espera o celular, ele vem depois.'],
+    [
+      'eu',
+      41,
+      'Combinado. A Seiva rascunha o anúncio a partir das notas da versão e eu aprovo na quinta cedo.',
+    ],
+  ]
+  for (const [quem, s, texto] of falas)
+    trechosDemo.push({
+      id: `t-${s}`,
+      reuniaoId: r.id,
+      quem,
+      inicioMs: s * 1000,
+      fimMs: s * 1000 + 6000,
+      texto,
+    })
+}
+const FRASES_DEMO = [
+  'Então fica combinado assim para a próxima semana.',
+  'Eu posso cuidar dessa parte até sexta.',
+  'Vale a gente olhar os números antes de decidir.',
+]
 const segredos = new Set(['ANTHROPIC_API_KEY'])
 const integracoesDemo: import('@broto/tipos').Integracao[] = [
   {
@@ -560,6 +654,8 @@ const f = (nome: string, titulo: string, soLeitura: boolean, destrutiva = false)
   parametros: { type: 'object', properties: {} },
   soLeitura,
   destrutiva,
+  // como num servidor de verdade: a definição tem impressão, e só com ela algo vale como leitura
+  impressao: `demo-${nome}`,
 })
 const FERRAMENTAS_DEMO: Record<string, FerramentaApp[]> = {
   github: [
@@ -640,6 +736,32 @@ function criaConexao(app: string, d: Partial<Conexao> = {}): Conexao {
   }
   conexoes.push(c)
   return c
+}
+
+/** O registro de uso de uma conexão na demonstração: as chamadas dos agentes com acesso. */
+function usosDemo(c: Conexao): UsoDeConexao[] {
+  const quem = agentes.filter((a) => (a.acessos[`app:${c.id}`] ?? 'nenhum') !== 'nenhum')
+  if (!quem.length || !c.ferramentas.length || c.estado !== 'ligada') return []
+  const n = conexoes.indexOf(c)
+  return Array.from({ length: 6 + ((n * 5) % 9) }, (_, i) => {
+    const t = c.ferramentas[i % c.ferramentas.length] as Conexao['ferramentas'][number]
+    const a = quem[i % quem.length] as Agente
+    const falhou = i === 2 + n
+    return {
+      id: `${c.id}-uso-${i}`,
+      conexaoId: c.id,
+      ferramenta: t.nome,
+      titulo: `${c.nome}: ${t.titulo}`,
+      agenteId: a.id,
+      execucaoId: `demo-${i}`,
+      conversaId: null,
+      nivel: t.soLeitura ? 'ler' : 'escrever',
+      ok: !falhou,
+      erro: falhou ? 'O app demorou demais para responder (120 s).' : null,
+      duracaoMs: falhou ? 120_000 : 300 + ((i * 731) % 2400),
+      em: agora() - (i * i * 47 + 12 + n * 95) * 60_000,
+    }
+  })
 }
 
 const conexaoDoApp = (a: Agente, app: string) =>
@@ -2562,7 +2684,7 @@ function semeia() {
   })
 
   // apps conectados: GitHub para o Teo e a Bia, Slack e Notion para todos
-  const github = criaConexao('github', { criadoEm: t0 - 25 * DIA })
+  const github = criaConexao('github', { id: 'cx-github', criadoEm: t0 - 25 * DIA })
   const slack = criaConexao('slack', { criadoEm: t0 - 20 * DIA })
   const notion = criaConexao('notion', { criadoEm: t0 - 8 * DIA })
   criaConexao('linear', {
@@ -5068,7 +5190,31 @@ function trata(p: Pedido): [number, unknown] {
         }
         return [200, conexoes]
       }
+      if (r3 === 'usos' && !r4) {
+        const resumo: Record<string, ResumoDeUsos> = {}
+        for (const cx of conexoes) {
+          const u = usosDemo(cx)
+          const semana = u.filter((x) => x.em > agora() - 7 * 86_400_000)
+          resumo[cx.id] = {
+            ultimo: u[0]?.em ?? null,
+            usos: semana.length,
+            falhas: semana.filter((x) => !x.ok).length,
+          }
+        }
+        return [200, resumo]
+      }
       const c = exige(conexoes.find((x) => x.id === r3))
+      if (r4 === 'usos') return [200, usosDemo(c)]
+      // marcar se uma ferramenta conta como leitura (vale para quem tem acesso Ler)
+      if (r4 === 'ferramentas' && r6 === 'leitura' && m === 'PUT') {
+        c.ferramentas = c.ferramentas.map((x) =>
+          x.nome === decodeURIComponent(r5 ?? '')
+            ? { ...x, leituraDaPessoa: b.soLeitura === true, alterada: false }
+            : x,
+        )
+        avisa({ tipo: 'conexao', conexao: c })
+        return [200, c]
+      }
       if (r4 === 'testar' || r4 === 'reconectar') {
         if (r4 === 'reconectar' && Array.isArray(b.cabecalhos))
           c.cabecalhos = (b.cabecalhos as { nome: string }[]).map((h) => h.nome)
@@ -5378,6 +5524,160 @@ function trata(p: Pedido): [number, unknown] {
           .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
           .slice(0, 100),
       ]
+
+    case 'catalogo-apps':
+      return [200, { stdio: true, apps: CATALOGO_APPS }]
+
+    case 'agenda': {
+      // a agenda da demonstração já vem ligada, com o dia de hoje
+      if (m === 'DELETE') {
+        agendaDemo.conectada = false
+        return [204, null]
+      }
+      if (r3 === 'google' && r4 === 'ligar') {
+        agendaDemo.conectada = true
+        return [200, { url: `${location.pathname}?agenda=ligada` }]
+      }
+      const daqui = (min: number) => Math.round((agora() + min * 60_000) / 300_000) * 300_000
+      const ev = (
+        id: string,
+        titulo: string,
+        min: number,
+        dur: number,
+        link: string | null,
+        n: number,
+      ): EventoAgenda => ({
+        id,
+        titulo,
+        inicio: daqui(min),
+        fim: daqui(min + dur),
+        diaInteiro: false,
+        link,
+        participantes: Array.from({ length: n }, (_, i) => ({ nome: null, email: `p${i}@exemplo.com` })),
+        recusado: false,
+        reuniaoId: null,
+      })
+      const eventos = agendaDemo.conectada
+        ? [
+            ev('demo-daily', 'Daily do produto', 3, 15, 'https://meet.google.com/abc-defg-hij', 6),
+            ev('demo-1a1', '1:1 com o Beto', 90, 30, 'https://acme.zoom.us/j/123456', 2),
+            ev('demo-review', 'Revisão do lançamento', 240, 60, null, 4),
+          ]
+        : []
+      // a daily vai começar: a demonstração mostra o aviso uma vez, como na hora de verdade
+      if (eventos[0] && !agendaDemo.avisou) {
+        agendaDemo.avisou = true
+        const daily = eventos[0]
+        setTimeout(() => avisa({ tipo: 'reuniao-comecando', pessoaId: eu.id, evento: daily }), 1200)
+      }
+      return [
+        200,
+        {
+          disponivel: true,
+          conectada: agendaDemo.conectada,
+          email: agendaDemo.conectada ? 'voce@exemplo.com' : null,
+          erro: null,
+          eventos,
+        } satisfies SituacaoAgenda,
+      ]
+    }
+
+    case 'reunioes': {
+      if (!r3) {
+        if (m === 'POST') {
+          const r: Reuniao = {
+            id: `reuniao-${reunioesDemo.length + 1}`,
+            workspaceId: ws.id,
+            pessoaId: eu.id,
+            titulo: String(b.titulo ?? 'Reunião'),
+            inicio: agora(),
+            fim: null,
+            estado: 'gravando',
+            notas: '',
+            resumo: null,
+            modelo: 'geral',
+            erro: null,
+            evento: null,
+            criadaEm: agora(),
+          }
+          reunioesDemo.unshift(r)
+          avisa({ tipo: 'reuniao', reuniao: r })
+          return [201, r]
+        }
+        return [200, reunioesDemo]
+      }
+      // a demonstração não tem IA: responde com o que dá para tirar das notas da reunião de exemplo
+      const resposta = (pergunta: string) =>
+        /tarefa|prometi|passos/i.test(pergunta)
+          ? '- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)'
+          : /e-mail|email/i.test(pergunta)
+            ? 'Oi, pessoal,\n\nObrigado pela conversa. Fechamos o lançamento para quinta, às 10h, depois da revisão de quarta. A Seiva rascunha o anúncio, o Beto faz a revisão final e eu aprovo o texto na quinta cedo.\n\nAbraço'
+            : 'Na reunião **Planejamento do lançamento**, ficou decidido lançar na quinta, às 10h, sem esperar o app de celular [0:33].'
+      if (r3 === 'pergunta' && m === 'POST')
+        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
+      const r = exige(reunioesDemo.find((x) => x.id === r3))
+      if (r4 === 'pergunta' && m === 'POST')
+        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
+      if (!r4) {
+        if (m === 'DELETE') {
+          reunioesDemo.splice(reunioesDemo.indexOf(r), 1)
+          avisa({ tipo: 'reuniao', reuniao: r, removida: true })
+          return [204, null]
+        }
+        if (m === 'PATCH') {
+          for (const k of ['titulo', 'notas', 'resumo'] as const) if (typeof b[k] === 'string') r[k] = b[k]
+          avisa({ tipo: 'reuniao', reuniao: r })
+        }
+        return [
+          200,
+          m === 'PATCH' ? r : { reuniao: r, trechos: trechosDemo.filter((t) => t.reuniaoId === r.id) },
+        ]
+      }
+      if (r4 === 'trechos') {
+        if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
+        const n = trechosDemo.filter((t) => t.reuniaoId === r.id).length
+        const t: TrechoReuniao = {
+          id: `t-${r.id}-${n}`,
+          reuniaoId: r.id,
+          quem: p.busca.get('quem') === 'outros' ? 'outros' : 'eu',
+          inicioMs: Number(p.busca.get('inicio') ?? 0),
+          fimMs: Number(p.busca.get('fim') ?? 0),
+          texto: FRASES_DEMO[n % FRASES_DEMO.length] as string,
+        }
+        trechosDemo.push(t)
+        avisa({ tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho: t })
+        return [201, { trecho: t }]
+      }
+      if (r4 === 'termina' || r4 === 'resume') {
+        if (r4 === 'termina') r.fim = agora()
+        if (typeof b.modelo === 'string') r.modelo = b.modelo as Reuniao['modelo']
+        if (r.id === 'reuniao-1') {
+          avisa({ tipo: 'reuniao', reuniao: r })
+          return [200, r]
+        }
+        r.estado = 'pronta'
+        r.resumo = `${r.notas.trim() ? `### Suas notas\n${r.notas.trim()}\n\n` : ''}_Resumo da demonstração: ligue um provedor em Ajustes › IA e uso para as decisões e os próximos passos._`
+        avisa({ tipo: 'reuniao', reuniao: r })
+        return [200, r]
+      }
+      break
+    }
+
+    case 'voz': {
+      if (!r3 && m === 'PUT') {
+        vozDemo.motor = (b.motor as SituacaoVoz['motor']) ?? null
+        if (b.chave !== undefined) vozDemo.chaveGuardada = Boolean(b.chave)
+        return [200, situacaoVozDemo()]
+      }
+      if (r3 === 'transcreve')
+        return [200, { texto: 'Teo, revisa o PR da tela de conta e me avisa quando passar.' }]
+      if (r3 === 'local' && r4) {
+        const l = vozDemo.locais.find((x) => x.id === r4)
+        if (l) l.situacao = m === 'DELETE' ? { estado: 'ausente' } : { estado: 'pronto' }
+        return [m === 'POST' ? 202 : 200, situacaoVozDemo()]
+      }
+      return [200, situacaoVozDemo()]
+    }
 
     case 'contas-ia': {
       if (!r3) {

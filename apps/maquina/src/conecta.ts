@@ -48,7 +48,7 @@ async function exec(
   const cmd =
     process.platform === 'win32'
       ? ['powershell', '-NoProfile', '-NonInteractive', '-Command', o.comando]
-      : ['bash', '-lc', o.comando]
+      : ['bash', '-lc', `set -o pipefail\n${o.comando}`]
   const r = await rodaComLimites(
     cmd,
     {

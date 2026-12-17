@@ -2,6 +2,7 @@ import type { AlcanceApp, EstadoComputador, PonteApp } from '@broto/tipos'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { useEstado, usePode } from '../store'
+import { avisa } from '../ui/Avisos'
 import { Broto } from '../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../ui/base'
 import { Icone } from '../ui/Icone'
@@ -41,7 +42,25 @@ export function ComputadorSecao() {
     }
   }, [pc, recarrega])
   if (!pc)
-    return <p className="discreto">Esta seção existe no app do broto.chat para Mac, Windows e Linux.</p>
+    return (
+      <div className="vazio-ajustes">
+        <h2>Este computador</h2>
+        <p className="discreto">
+          No app do broto.chat para Mac, Windows e Linux, aqui ficam as permissões do computador, as pastas
+          que os agentes usam, as cópias, as atualizações e o notch. Neste navegador, o resto das
+          configurações vale igual.
+        </p>
+        <p>
+          <a
+            href="https://github.com/broto-chat/broto-chat/releases/latest"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            Baixar o app
+          </a>
+        </p>
+      </div>
+    )
   if (!e) return <p className="discreto">{erro || 'Carregando…'}</p>
   const abas: { valor: Aba; texto: string }[] = [
     { valor: 'geral', texto: 'Visão geral' },
@@ -464,6 +483,7 @@ function Servidor({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
   const [hora, setHora] = useState(e.copias.hora)
+  const [copiando, setCopiando] = useState(false)
   const muda =
     tipo !== e.alcance.tipo ||
     (tipo === 'endereco' && endereco !== (e.alcance.tipo === 'endereco' ? e.alcance.endereco : ''))
@@ -633,8 +653,20 @@ function Servidor({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
             </Botao>
           </Linha>
           <Linha titulo="Agora" texto="Uma cópia na hora, com os agentes trabalhando ou não.">
-            <Botao pequeno icone="download" onClick={() => pc.copiaAgora()}>
-              Copiar agora
+            <Botao
+              pequeno
+              icone="download"
+              disabled={copiando}
+              onClick={async () => {
+                setCopiando(true)
+                const r = await pc.copiaAgora().catch((x) => ({ ok: false, erro: (x as Error).message }))
+                setCopiando(false)
+                avisa(r.ok ? 'Cópia feita.' : `A cópia não saiu: ${r.erro ?? 'tente de novo'}`, {
+                  erro: !r.ok,
+                })
+              }}
+            >
+              {copiando ? 'Copiando…' : 'Copiar agora'}
             </Botao>
           </Linha>
           {e.copias.lista.slice(0, 7).map((c) => (
@@ -643,7 +675,19 @@ function Servidor({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
               titulo={new Date(c.em).toLocaleString('pt-BR')}
               texto={`${(c.bytes / 1024 / 1024).toFixed(1)} MB`}
             >
-              <Botao pequeno tipo="fantasma" icone="desfazer" onClick={() => pc.restaura(c.caminho)}>
+              <Botao
+                pequeno
+                tipo="fantasma"
+                icone="desfazer"
+                onClick={async () => {
+                  const r = await pc
+                    .restaura(c.caminho)
+                    .catch((x) => ({ ok: false, erro: (x as Error).message }))
+                  if (r.ok) avisa('Cópia restaurada. O broto.chat voltou ao que era nessa hora.')
+                  else if (r.erro !== 'cancelado')
+                    avisa(`Não deu para restaurar: ${r.erro ?? 'tente de novo'}`, { erro: true })
+                }}
+              >
                 Restaurar
               </Botao>
             </Linha>

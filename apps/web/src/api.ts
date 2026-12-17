@@ -1,6 +1,7 @@
 import type {
   Agente,
   AjustesWorkspace,
+  AppCatalogo,
   Aprovacao,
   CabecalhoConexao,
   Cargo,
@@ -25,16 +26,21 @@ import type {
   ItemCofre,
   ItemDeFora,
   ItemDoPlano,
+  LadoDaFala,
   Maquina,
   Memoria,
   Mensagem,
   MensagemAgendada,
+  ModeloReuniao,
+  ModeloVozLocal,
+  MotorVoz,
   Mudanca,
   OrdemRegistrada,
   PacoteDeTime,
   PaginaWiki,
   PainelOperacao,
   Participante,
+  PerguntaReuniao,
   Permissao,
   Pessoa,
   PROVEDORES,
@@ -44,11 +50,17 @@ import type {
   RegrasCerebro,
   RespostaLaco,
   RespostaSaude,
+  ResumoDeUsos,
+  Reuniao,
   Rotina,
   SaudeServidor,
   Sessao,
   Setor,
+  SituacaoAgenda,
+  SituacaoVoz,
   Tarefa,
+  TrechoReuniao,
+  UsoDeConexao,
   Workspace,
 } from '@broto/tipos'
 import { rascunhos } from './telas/rascunhoNoAparelho'
@@ -260,6 +272,13 @@ export interface NovaConexao {
   clienteSegredo?: string
   agentes?: string[]
 }
+/** O que ocupa a pasta de dados do servidor, e o disco dele. */
+export interface OcupacaoServidor {
+  partes: { id: string; nome: string; bytes: number }[]
+  copiasAntigas: number
+  completo: boolean
+  disco: { livre: number; total: number } | null
+}
 export interface Ligacao {
   conexao: Conexao
   /** OAuth: endereço para a pessoa entrar na conta */
@@ -325,6 +344,11 @@ export const api = {
   aplicaAtualizacao: () => pede<EstadoAtualizacao>('POST', '/servidor/atualizacao/aplicar'),
   /** #483: saúde do servidor (cópia, HTTPS, disco, máquinas); 403 para quem não administra */
   saudeServidor: (ws: string) => pede<SaudeServidor>('GET', w(ws, '/servidor/saude')),
+  /** cópia do banco agora, na pasta de cópias do servidor (só o dono do servidor) */
+  copiaServidor: () => pede<{ destino: string }>('POST', '/servidor/copia'),
+  discoServidor: () => pede<OcupacaoServidor>('GET', '/servidor/disco'),
+  apagaCopiasAntigas: () =>
+    pede<{ apagadas: number; bytes: number }>('POST', '/servidor/disco/copias-antigas'),
   /** #480: o que há de novo na versão em uso e se esta pessoa já viu */
   notasVersao: () => pede<{ versao: string; notas: string[]; visto: boolean }>('GET', '/conta/notas-versao'),
   vistoNotasVersao: () => pede<{ ok: boolean }>('POST', '/conta/notas-versao/visto'),
@@ -538,7 +562,7 @@ export const api = {
     texto: string,
     threadId: string | null = null,
     anexos: string[] = [],
-    voz?: { anexo: string; duracaoMs: number },
+    voz?: { anexo: string; duracaoMs: number; transcricao?: string },
   ) =>
     pede<Mensagem>('POST', w(ws, `/conversas/${id}/mensagens`), {
       texto,
@@ -563,6 +587,65 @@ export const api = {
     return d as { id: string }
   },
   urlAnexo: (ws: string, id: string) => `/api${w(ws, `/anexos/${id}`)}`,
+  /** se a fala vira texto neste espaço, com que motor, e os modelos locais */
+  voz: (ws: string) => pede<SituacaoVoz>('GET', w(ws, '/voz')),
+  escolheVoz: (ws: string, corpo: { motor: MotorVoz | null; chave?: string | null }) =>
+    pede<SituacaoVoz>('PUT', w(ws, '/voz'), corpo),
+  baixaVoz: (ws: string, id: ModeloVozLocal) => pede<SituacaoVoz>('POST', w(ws, `/voz/local/${id}`)),
+  apagaVoz: (ws: string, id: ModeloVozLocal) => pede<SituacaoVoz>('DELETE', w(ws, `/voz/local/${id}`)),
+  /** ditado: o WAV vira texto; nada fica gravado */
+  dita: async (ws: string, wav: Uint8Array<ArrayBuffer>) => {
+    const r = await fetch(`/api${w(ws, '/voz/transcreve')}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'audio/wav' },
+      body: new Blob([wav], { type: 'audio/wav' }),
+    })
+    const d = (await r.json().catch(() => ({}))) as { texto?: string; erro?: string }
+    if (!r.ok) throw new ErroApi(r.status, d.erro ?? 'Não deu para transcrever. Tente de novo.')
+    return d.texto ?? ''
+  },
+  agenda: (ws: string) => pede<SituacaoAgenda>('GET', w(ws, '/agenda')),
+  ligaAgenda: (ws: string) => pede<{ url: string }>('POST', w(ws, '/agenda/google/ligar')),
+  desligaAgenda: (ws: string) => pede('DELETE', w(ws, '/agenda/google')),
+  reunioes: (ws: string) => pede<Reuniao[]>('GET', w(ws, '/reunioes')),
+  reuniao: (ws: string, id: string) =>
+    pede<{ reuniao: Reuniao; trechos: TrechoReuniao[] }>('GET', w(ws, `/reunioes/${id}`)),
+  criaReuniao: (ws: string, titulo: string, eventoId?: string) =>
+    pede<Reuniao>('POST', w(ws, '/reunioes'), { titulo, ...(eventoId ? { eventoId } : {}) }),
+  mudaReuniao: (ws: string, id: string, d: { titulo?: string; notas?: string; resumo?: string }) =>
+    pede<Reuniao>('PATCH', w(ws, `/reunioes/${id}`), d),
+  apagaReuniao: (ws: string, id: string) => pede('DELETE', w(ws, `/reunioes/${id}`)),
+  terminaReuniao: (ws: string, id: string) => pede<Reuniao>('POST', w(ws, `/reunioes/${id}/termina`)),
+  resumeReuniao: (ws: string, id: string, modelo?: ModeloReuniao) =>
+    pede<Reuniao>('POST', w(ws, `/reunioes/${id}/resume`), modelo ? { modelo } : {}),
+  /** pergunta sobre uma reunião, ou sobre as recentes sem o id */
+  perguntaReuniao: (ws: string, reuniaoId: string | null, pergunta: string, historico: PerguntaReuniao[]) =>
+    pede<PerguntaReuniao>(
+      'POST',
+      w(ws, reuniaoId ? `/reunioes/${reuniaoId}/pergunta` : '/reunioes/pergunta'),
+      {
+        pergunta,
+        historico,
+      },
+    ),
+  /** um trecho do que foi dito, em WAV; null quando não deu texto (silêncio ou eco) */
+  trechoReuniao: async (
+    ws: string,
+    id: string,
+    t: { quem: LadoDaFala; inicio: number; fim: number; wav: Uint8Array<ArrayBuffer> },
+  ) => {
+    const q = `quem=${t.quem}&inicio=${Math.round(t.inicio)}&fim=${Math.round(t.fim)}`
+    const r = await fetch(`/api${w(ws, `/reunioes/${id}/trechos`)}?${q}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'audio/wav' },
+      body: new Blob([t.wav], { type: 'audio/wav' }),
+    })
+    const d = (await r.json().catch(() => ({}))) as { trecho?: TrechoReuniao | null; erro?: string }
+    if (!r.ok) throw new ErroApi(r.status, d.erro ?? 'Não deu para transcrever. Tente de novo.')
+    return d.trecho ?? null
+  },
   lida: (ws: string, id: string) => pede('POST', w(ws, `/conversas/${id}/lida`)),
   mudaConversa: (
     ws: string,
@@ -794,6 +877,9 @@ export const api = {
     ),
   maquinas: (ws: string) => pede<Maquina[]>('GET', w(ws, '/maquinas')),
   nuvens: (ws: string) => pede<Nuvens>('GET', w(ws, '/nuvens')),
+  /** quanto custa por mês cada tamanho, em dólares, pelo provedor (vazio: sem chave ou sem resposta) */
+  precosNuvem: (ws: string, provedor: string) =>
+    pede<Record<string, number>>('GET', w(ws, `/nuvens/${provedor}/precos`)),
   criaMaquina: (
     ws: string,
     d: {
@@ -888,6 +974,8 @@ export const api = {
   fixaEntrega: (ws: string, id: string, fixada: boolean) =>
     pede<Entrega>('POST', w(ws, `/entregas/${id}/fixar`), { fixada }),
   conexoes: (ws: string) => pede<Conexao[]>('GET', w(ws, '/conexoes')),
+  /** o catálogo que este servidor roda (sem os de comando local quando ele não permite) */
+  catalogoApps: (ws: string) => pede<{ stdio: boolean; apps: AppCatalogo[] }>('GET', w(ws, '/catalogo-apps')),
   criaConexao: (ws: string, d: NovaConexao) => pede<Ligacao>('POST', w(ws, '/conexoes'), d),
   mudaConexao: (
     ws: string,
@@ -897,6 +985,16 @@ export const api = {
     },
   ) => pede<Conexao>('PATCH', w(ws, `/conexoes/${id}`), d),
   testaConexao: (ws: string, id: string) => pede<Ligacao>('POST', w(ws, `/conexoes/${id}/testar`)),
+  /** por conexão: o último uso e quantas chamadas e falhas nos últimos 7 dias */
+  usosDasConexoes: (ws: string) => pede<Record<string, ResumoDeUsos>>('GET', w(ws, '/conexoes/usos')),
+  /** as últimas chamadas que os agentes fizeram por esta conexão */
+  usosDaConexao: (ws: string, id: string) => pede<UsoDeConexao[]>('GET', w(ws, `/conexoes/${id}/usos`)),
+  /** marca se uma ferramenta conta como leitura (vale para quem tem acesso Ler) */
+  marcaLeitura: (ws: string, id: string, nome: string, soLeitura: boolean, impressao: string) =>
+    pede<Conexao>('PUT', w(ws, `/conexoes/${id}/ferramentas/${encodeURIComponent(nome)}/leitura`), {
+      soLeitura,
+      impressao,
+    }),
   /** entra de novo na conexão (OAuth do zero, token novo, outro app OAuth ou cabeçalhos novos) */
   reconectaConexao: (
     ws: string,

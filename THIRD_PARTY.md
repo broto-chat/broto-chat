@@ -19,3 +19,10 @@ Não usamos o nome Coucou, o Mochi, os ícones nem os sons dele (ver `LICENSE-AS
 original): o mascote é o Broto e os textos são nossos.
 
 A licença MIT do Coucou: https://github.com/Louis-CFM/coucou/blob/main/LICENSE
+
+## Motor de voz local: sherpa-onnx (Apache-2.0) e modelos abertos
+
+O modo "neste servidor" da voz usa o sherpa-onnx (k2-fsa/sherpa-onnx, Apache-2.0), com o ONNX Runtime
+que vem no pacote nativo (MIT). Os modelos são o Parakeet TDT v3 da NVIDIA (CC-BY-4.0, convertido pelo
+projeto sherpa-onnx) e o Whisper Small da OpenAI (MIT). Nenhum deles vem no repositório nem na imagem: o
+servidor baixa na primeira vez, com versão e hash fixos.

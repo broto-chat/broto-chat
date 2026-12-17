@@ -11,7 +11,7 @@ export function InstalacaoGuiada() {
   const comando = comandoDeInstalacao(modo, dominio)
   const errado = modo === 'dominio' && dominio.trim() !== '' && !dominioValido(limpaDominio(dominio))
   return (
-    <section className="grupo-ajustes">
+    <section className="grupo-ajustes" id="instalar-servidor">
       <h3>Instalar em um servidor</h3>
       <div className="lista-ajustes">
         <Linha titulo="Como o time vai entrar" texto="Escolha um. Sem nenhum, só abre por túnel SSH.">

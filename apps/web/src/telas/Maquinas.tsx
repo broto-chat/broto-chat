@@ -23,7 +23,7 @@ export function MaquinasSecao() {
   const [aberta, setAberta] = useState<string | null>(null)
   if (!painel) return null
   const ws = painel.workspace.id
-  const pode = painel.cargo !== 'membro'
+  const pode = painel.permissoes.includes('maquinas.gerenciar')
 
   const cria = async (e: FormEvent) => {
     e.preventDefault()

@@ -25,6 +25,11 @@ import { nomeDoModelo } from '../ui/Modelo'
 import { opcaoAgente } from '../ui/opcoes'
 import { PaginaComNav } from '../ui/Pagina'
 import { AutonomiaSecao } from './AutonomiaSecao'
+import { useAjustaWorkspace } from './ajustes/ajustaWorkspace'
+import { buscaAjustes } from './ajustes/indiceDeAjustes'
+import { OndeRoda } from './ajustes/OndeRoda'
+import { PadroesDosAgentes } from './ajustes/PadroesDosAgentes'
+import { VisaoGeral } from './ajustes/VisaoGeral'
 import { AppsSecao } from './apps/Hub'
 import { ClaudeSecao } from './ClaudeSecao'
 import { ComputadorSecao, ponteDoApp } from './Computador'
@@ -42,6 +47,7 @@ import { HistoricoSecao } from './HistoricoSecao'
 import { IaSecao } from './ia/IaEUso'
 import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
+import { PERMISSAO_DA_SECAO } from './permissoesDasSecoes'
 import { SsoSecao } from './SsoSecao'
 import { ServidorSecao, useAtualizacaoServidor } from './servidor/Atualizacao'
 import { TimeSecao } from './TimeSecao'
@@ -57,49 +63,42 @@ const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
     ],
   },
   {
-    titulo: 'Agentes',
+    titulo: 'Workspace',
     itens: [
-      ['geral', 'Geral', 'ajustes'],
-      ['autonomia', 'Autonomia', 'escudo'],
-      ['ia', 'IA e uso', 'ia'],
-      ['apps', 'Apps', 'tomada'],
-      ['maquinas', 'Máquinas', 'computador'],
-      ['cofre', 'Cofre', 'cadeado'],
-      ['time', 'Trazer e levar o time', 'download'],
-    ],
-  },
-  {
-    titulo: 'Time',
-    itens: [
+      ['inicio', 'Visão geral', 'inicio'],
+      ['geral', 'Identidade', 'grade'],
       ['pessoas', 'Pessoas', 'pessoas'],
       ['cargos', 'Cargos', 'escudo'],
       ['sso', 'Login e SSO', 'cadeado'],
       ['historico', 'Histórico de mudanças', 'desfazer'],
       ['auditoria', 'Auditoria', 'historico'],
-      ['workspace', 'Workspace', 'grade'],
+      ['workspace', 'Dados e exclusão', 'download'],
+    ],
+  },
+  {
+    titulo: 'Agentes',
+    itens: [
+      ['agentes', 'Padrões dos agentes', 'bot'],
+      ['autonomia', 'Autonomia', 'escudo'],
+      ['ia', 'IA e uso', 'ia'],
+      ['apps', 'Apps', 'tomada'],
+      ['maquinas', 'Máquinas', 'computador'],
+      ['cofre', 'Cofre', 'cadeado'],
+      ['time', 'Importar e exportar', 'pilha'],
     ],
   },
 ]
 
-export type Tema = 'sistema' | 'escuro' | 'claro'
-export function aplicaTema(t: Tema) {
-  if (t === 'sistema') document.documentElement.removeAttribute('data-tema')
-  else document.documentElement.setAttribute('data-tema', t)
-}
-export const temaSalvo = (): Tema => {
-  try {
-    return (localStorage.getItem('broto-tema') as Tema | null) ?? 'escuro'
-  } catch {
-    return 'escuro'
-  }
-}
+const PRECISA = PERMISSAO_DA_SECAO
 
-/** Seções que pedem uma permissão para aparecer. */
-const PRECISA: Record<string, Permissao> = {
-  uso: 'custos.ver',
-  auditoria: 'auditoria.ver',
-  contas: 'chaves.ia',
-  time: 'agentes.criar',
+/** O que aparece numa seção que o cargo da pessoa não abre (pelo endereço ou por um link). */
+function SemAcesso() {
+  return (
+    <div className="vazio-ajustes">
+      <h2>Sem acesso a esta seção</h2>
+      <p className="discreto">O seu cargo não abre esta parte. Peça a quem cuida do time, em Pessoas.</p>
+    </div>
+  )
 }
 
 export function Ajustes({
@@ -120,53 +119,99 @@ export function Ajustes({
   // ADR 0058: só o dono de um servidor instalado (VPS ou Docker) vê a seção Servidor
   const servidor = useAtualizacaoServidor().estado
   const comServidor = !!servidor && servidor.modo !== 'nenhum'
+  const [termo, setTermo] = useState('')
+  // a busca acha seções e ajustes de dentro delas, só do que a pessoa pode abrir aqui
+  const podeAbrir = (caminho: string) =>
+    pode(caminho.split('/')[0] as string) &&
+    pode(caminho) &&
+    (caminho !== 'servidor' || comServidor) &&
+    (caminho !== 'computador' || Boolean(ponteDoApp()))
+  const achados = buscaAjustes(termo, podeAbrir)
   return (
     <PaginaComNav
       titulo="Configurações"
+      topo={
+        <input
+          className="busca-ajustes"
+          type="search"
+          value={termo}
+          onChange={(e) => setTermo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setTermo('')
+            if (e.key === 'Enter' && achados[0]) {
+              vai(`/w/${ws}/ajustes/${achados[0].caminho}`)
+              setTermo('')
+            }
+          }}
+          placeholder="Procurar um ajuste"
+          aria-label="Procurar um ajuste"
+        />
+      }
       atual={secao}
       raiz={raiz}
-      ir={(k) => vai(`/w/${ws}/ajustes/${k}`)}
+      ir={(k) => {
+        setTermo('')
+        vai(`/w/${ws}/ajustes/${k}`)
+      }}
       voltar={() => vai(`/w/${ws}/ajustes`)}
       grupos={[
         // no app de computador: a seção do próprio computador
         ...GRUPOS,
-        ...(comServidor
-          ? [{ titulo: 'Servidor', itens: [['servidor', 'Servidor', 'chip']] as [string, string, string][] }]
-          : []),
-        ...(ponteDoApp()
-          ? [
-              {
-                titulo: 'Este computador',
-                itens: [['computador', 'Este computador', 'computador']] as [string, string, string][],
-              },
-            ]
-          : []),
-      ].map((g) => ({
-        ...(g.titulo ? { titulo: g.titulo } : {}),
-        itens: g.itens.filter(([k]) => pode(k)).map(([k, t, i]) => ({ chave: k, rotulo: t, icone: i })),
-      }))}
+        {
+          titulo: 'Onde roda',
+          itens: [
+            ['onde', 'Onde o broto roda', 'globo'],
+            ...(comServidor ? [['servidor', 'Servidor', 'chip']] : []),
+            ...(ponteDoApp() ? [['computador', 'Este computador', 'computador']] : []),
+          ] as [string, string, string][],
+        },
+      ]
+        .map((g) => ({
+          ...(g.titulo ? { titulo: g.titulo } : {}),
+          itens: g.itens.filter(([k]) => pode(k)).map(([k, t, i]) => ({ chave: k, rotulo: t, icone: i })),
+        }))
+        // buscando, a lista vira o que achou
+        .flatMap((g) => (termo.trim() ? [] : [g]))
+        .concat(
+          termo.trim()
+            ? [
+                {
+                  titulo: achados.length ? 'Achados' : 'Nada com esse nome',
+                  itens: achados.map((a) => ({ chave: a.caminho, rotulo: a.titulo, icone: 'filtro' })),
+                },
+              ]
+            : [],
+        )}
     >
       <div className="ajustes-conteudo">
-        {secao === 'conta' && <ContaSecao />}
-        {secao === 'notificacoes' && <NotificacoesSecao />}
-        {secao === 'claude' && <ClaudeSecao />}
-        {secao === 'geral' && <Geral />}
-        {secao === 'autonomia' && <AutonomiaSecao />}
-        {(secao === 'ia' || secao === 'provedores' || secao === 'contas') && <IaSecao sub={sub} />}
-        {secao === 'apps' && <AppsSecao sub={sub} id={id} />}
-        {secao === 'github' && <AppsSecao sub="github" />}
-        {secao === 'maquinas' && <MaquinasSecao />}
-        {secao === 'cofre' && <CofreSecao />}
-        {secao === 'time' && <TimeSecao />}
-        {secao === 'uso' && <IaSecao sub="uso" />}
-        {secao === 'pessoas' && <PessoasSecao />}
-        {secao === 'cargos' && <CargosSecao />}
-        {secao === 'sso' && <SsoSecao />}
-        {secao === 'historico' && <HistoricoSecao />}
-        {secao === 'auditoria' && pode('auditoria') && <Auditoria />}
-        {secao === 'workspace' && <WorkspaceSecao />}
-        {secao === 'computador' && <ComputadorSecao />}
-        {secao === 'servidor' && <ServidorSecao />}
+        {(!pode(secao) || (secao === 'ia' && sub === 'uso' && !pode('ia/uso'))) && <SemAcesso />}
+        {!pode(secao) || (secao === 'ia' && sub === 'uso' && !pode('ia/uso')) ? null : (
+          <>
+            {secao === 'conta' && <ContaSecao />}
+            {secao === 'notificacoes' && <NotificacoesSecao />}
+            {secao === 'claude' && <ClaudeSecao />}
+            {secao === 'inicio' && <VisaoGeral />}
+            {secao === 'onde' && <OndeRoda />}
+            {secao === 'geral' && <Geral />}
+            {secao === 'agentes' && <PadroesDosAgentes />}
+            {secao === 'autonomia' && <AutonomiaSecao />}
+            {(secao === 'ia' || secao === 'provedores' || secao === 'contas') && <IaSecao sub={sub} />}
+            {secao === 'apps' && <AppsSecao sub={sub} id={id} />}
+            {secao === 'github' && <AppsSecao sub="github" />}
+            {secao === 'maquinas' && <MaquinasSecao />}
+            {secao === 'cofre' && <CofreSecao />}
+            {secao === 'time' && <TimeSecao />}
+            {secao === 'uso' && <IaSecao sub="uso" />}
+            {secao === 'pessoas' && <PessoasSecao />}
+            {secao === 'cargos' && <CargosSecao />}
+            {secao === 'sso' && <SsoSecao />}
+            {secao === 'historico' && <HistoricoSecao />}
+            {secao === 'auditoria' && <Auditoria />}
+            {secao === 'workspace' && <WorkspaceSecao />}
+            {secao === 'computador' && <ComputadorSecao />}
+            {secao === 'servidor' && <ServidorSecao />}
+          </>
+        )}
       </div>
     </PaginaComNav>
   )
@@ -239,26 +284,19 @@ function temaAtual(): 'claro' | 'escuro' {
 function Geral() {
   const painel = useEstado((e) => e.painel)
   const [nome, setNome] = useState(painel?.workspace.nome ?? '')
-  const [tema, setTema] = useState<Tema>(temaSalvo())
   const [erro, setErro] = useState('')
   const [escolhendoSimbolo, setEscolhendoSimbolo] = useState(false)
   if (!painel) return null
   const ws = painel.workspace
-  const pode = painel.cargo !== 'membro'
-  const ajusta = async (d: { nome?: string; ajustes?: Partial<AjustesWorkspace> }) => {
-    setErro('')
-    try {
-      await api.ajusta(ws.id, d)
-      await recarrega()
-    } catch (e) {
-      setErro((e as Error).message)
-    }
-  }
+  const pode = painel.permissoes.includes('workspace.ajustes')
+  const ajusta = useAjustaWorkspace(setErro)
   return (
     <>
       <header className="ajustes-topo">
-        <h2>Geral</h2>
+        <h2>Identidade</h2>
+        <p className="discreto">Como o workspace aparece para o time: nome, marca, cor e fuso.</p>
       </header>
+      {!pode && <p className="aviso-linha atencao">Só quem cuida dos ajustes do time muda estas opções.</p>}
       {erro && <p className="erro-texto">{erro}</p>}
       <section className="grupo-ajustes">
         <h3>Identidade</h3>
@@ -268,7 +306,7 @@ function Geral() {
               className="linha"
               onSubmit={(e) => {
                 e.preventDefault()
-                ajusta({ nome })
+                ajusta({ nome }, `Nome mudou para ${nome}`, { nome: ws.nome })
               }}
             >
               <input
@@ -296,13 +334,26 @@ function Geral() {
                     onChange={async (e) => {
                       const f = e.target.files?.[0]
                       e.target.value = ''
-                      if (f) ajusta({ ajustes: { logo: await fotoPequena(f, 128, 'image/png') } })
+                      if (f)
+                        ajusta(
+                          { ajustes: { logo: await fotoPequena(f, 128, 'image/png') } },
+                          'Logo trocada',
+                          {
+                            ajustes: { logo: ws.ajustes.logo ?? null },
+                          },
+                        )
                     }}
                   />
                 </label>
               )}
               {pode && ws.ajustes.logo && (
-                <Botao pequeno tipo="fantasma" onClick={() => ajusta({ ajustes: { logo: null } })}>
+                <Botao
+                  pequeno
+                  tipo="fantasma"
+                  onClick={() =>
+                    ajusta({ ajustes: { logo: null } }, 'Logo tirada', { ajustes: { logo: ws.ajustes.logo } })
+                  }
+                >
                   Tirar
                 </Botao>
               )}
@@ -333,7 +384,9 @@ function Geral() {
               fecha={() => setEscolhendoSimbolo(false)}
               salva={(i) => {
                 setEscolhendoSimbolo(false)
-                ajusta({ ajustes: { simbolo: codigoDoPerfil(i) } })
+                ajusta({ ajustes: { simbolo: codigoDoPerfil(i) } }, 'Símbolo trocado', {
+                  ajustes: { simbolo: ws.ajustes.simbolo ?? null },
+                })
               }}
             />
           )}
@@ -341,30 +394,17 @@ function Geral() {
             <EscolhaCor
               valor={ws.ajustes.cor ?? null}
               desativado={!pode}
-              muda={(cor) => ajusta({ ajustes: { cor } })}
+              muda={(cor) =>
+                ajusta({ ajustes: { cor } }, 'Cor do workspace trocada', {
+                  ajustes: { cor: ws.ajustes.cor ?? null },
+                })
+              }
             />
           </Linha>
-          <Linha titulo="Tema" texto="Escuro é o padrão do app. Fica salvo neste navegador.">
-            <Segmentado<Tema>
-              rotulo="Tema"
-              valor={tema}
-              opcoes={[
-                { valor: 'sistema', texto: 'Sistema' },
-                { valor: 'escuro', texto: 'Escuro' },
-                { valor: 'claro', texto: 'Claro' },
-              ]}
-              muda={(t) => {
-                setTema(t)
-                aplicaTema(t)
-                try {
-                  localStorage.setItem('broto-tema', t)
-                } catch {
-                  // sem armazenamento: o tema vale até recarregar
-                }
-              }}
-            />
-          </Linha>
-          <Linha titulo="Fuso horário" texto="Usado pelas rotinas.">
+          <Linha
+            titulo="Fuso horário"
+            texto="Usado pelas rotinas, pelas horas na tela e pelo silêncio das notificações."
+          >
             <Escolha
               rotulo="Fuso horário"
               desativado={!pode}
@@ -381,39 +421,11 @@ function Geral() {
                 'Europe/Lisbon',
                 'UTC',
               ].map((f) => ({ valor: f, rotulo: NOME_FUSO[f] ?? f }))}
-              muda={(f) => ajusta({ ajustes: { fuso: f } })}
-            />
-          </Linha>
-        </div>
-      </section>
-      <section className="grupo-ajustes">
-        <h3>Agentes</h3>
-        <div className="lista-ajustes">
-          <Linha titulo="Autonomia" texto="Quanto os agentes fazem sozinhos e o que pede o seu ok.">
-            <button type="button" className="link-botao" onClick={() => vai(`/w/${ws.id}/ajustes/autonomia`)}>
-              {nomeModo(ws.ajustes.autonomia.modo)} · {ws.ajustes.autonomia.regras.length} regras
-              <Icone nome="direita" tamanho={13} />
-            </button>
-          </Linha>
-          <Linha
-            titulo="Como os agentes falam com você"
-            texto="Simples evita termos técnicos; técnico mostra comandos e caminhos."
-          >
-            <Segmentado
-              rotulo="Linguagem"
-              valor={ws.ajustes.linguagem}
-              opcoes={[
-                { valor: 'simples', texto: 'Simples' },
-                { valor: 'tecnica', texto: 'Técnico' },
-              ]}
-              muda={(v) => pode && ajusta({ ajustes: { linguagem: v } })}
-            />
-          </Linha>
-          <Linha titulo="Mostrar “Como fiz” aberto" texto="Por padrão, os passos do agente ficam recolhidos.">
-            <Interruptor
-              rotulo="Como fiz aberto"
-              ligado={ws.ajustes.comoFizAberto}
-              muda={(v) => pode && ajusta({ ajustes: { comoFizAberto: v } })}
+              muda={(f) =>
+                ajusta({ ajustes: { fuso: f } }, `Fuso mudou para ${NOME_FUSO[f] ?? f}`, {
+                  ajustes: { fuso: ws.ajustes.fuso },
+                })
+              }
             />
           </Linha>
         </div>

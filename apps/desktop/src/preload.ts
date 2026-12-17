@@ -13,6 +13,10 @@ const pede =
 contextBridge.exposeInMainWorld('brotoApp', {
   plataforma: process.platform,
   marca: (n: number) => ipcRenderer.send('broto:marca', n),
+  /** a reunião que a página grava, para o notch mostrar; o processo principal confere */
+  reuniao: {
+    estado: (e: unknown) => ipcRenderer.send('broto:reuniao:estado', e),
+  },
   entradaLocal: {
     bilhete: pede('entrada-local-bilhete') as () => Promise<string | null>,
   },

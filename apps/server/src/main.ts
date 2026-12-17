@@ -25,6 +25,12 @@ if (process.argv[2] === 'copia') {
     console.error(`cópia falhou: ${e instanceof Error ? e.message : String(e)}`)
     process.exit(1)
   }
+  // a saúde do servidor mostra a última cópia: a da noite conta também
+  try {
+    Banco.defineEstadoNoArquivo(join(c.DATA_DIR, 'broto.db'), 'copia', { em: Date.now(), destino })
+  } catch (e) {
+    console.error(`cópia pronta, mas não deu para registrar: ${e instanceof Error ? e.message : String(e)}`)
+  }
   console.log(`cópia pronta em ${destino}`)
   process.exit(0)
 }

@@ -44,7 +44,8 @@ export function recursosDoComputador() {
   return { tela: x11 && tem('xdotool') && tem('import'), navegador, janelas: x11 ? 'X11' : null }
 }
 
-function acharNavegador(): string | null {
+/** O Chrome (ou Chromium, ou Edge) instalado, onde cada sistema costuma pôr. */
+export function acharNavegador(): string | null {
   const opcoes =
     so === 'darwin'
       ? [

@@ -813,7 +813,7 @@ describe('resiliência', () => {
     )
     const e = x.pede('oi')
     await x.motor.ocioso()
-    // uma falha sem motivo tenta de novo uma vez (ADR 0131); a segunda falha fica
+    // uma falha sem motivo tenta de novo uma vez (ADR 0135); a segunda falha fica
     expect(x.db.execucao(e.id)?.estado).toBe('na_fila')
     expect(x.db.execucao(e.id)?.tentativas).toBe(1)
     x.db.atualizaExecucao(e.id, { tentarEm: Date.now() - 1 })
@@ -1164,5 +1164,21 @@ describe('comoEOComputador', () => {
     const mac = comoEOComputador({ tipo: 'conectada', sistema: { so: 'darwin 25.0.0' } as never })
     expect(mac).toContain('macOS')
     expect(mac).not.toContain('Linux')
+  })
+
+  test('máquina sem área de trabalho não promete tela, e diz que o navegador funciona sem janela', () => {
+    const semTela = comoEOComputador({
+      tipo: 'servidor',
+      sistema: { so: 'darwin 25.0.0', tela: false, navegador: true } as never,
+    })
+    expect(semTela).toContain('roda sem janela')
+    expect(semTela).toContain('navegador_abrir')
+    expect(semTela).not.toContain('computador de verdade')
+    const nada = comoEOComputador({
+      tipo: 'servidor',
+      sistema: { so: 'linux 6.8', tela: false, navegador: false } as never,
+    })
+    expect(nada).toContain('abrir_pagina')
+    expect(nada).not.toContain('tela de 1280')
   })
 })

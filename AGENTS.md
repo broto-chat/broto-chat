@@ -31,7 +31,7 @@ O `broto.json` na raiz é o contrato: portões que definem "pronto" e regras que
 - **Componentes próprios em toda tela** (regra `controle-nativo`).
 - **Texto como o broto escreve:** curto, direto, sem travessão (regra `sem-travessao`), no máximo uma pergunta por vez. Agente tem nome de gente (Lia, Tutu, Max); o cargo vai em "função". Ver `docs/marca-e-escrita.md`.
 - **Código nosso.** Concorrentes são referência de experiência, nunca fonte de código ou arquivo. Commits e PRs não citam concorrentes pelo nome.
-- **Autoria:** tudo que vai ao GitHub (commits e PRs) leva co-author do Claude, e somente dele (`Co-Authored-By: Claude ...`). Nenhum nome de agente como autor ou co-autor. Não reescrever o histórico antigo.
+- **Autoria:** tudo que vai ao GitHub (commits e PRs) leva co-author do Claude, e somente dele (`Co-Authored-By: Claude ...`). Nenhum nome de agente como autor ou co-autor. Não reescrever o histórico antigo. O CI confere isso e o formato do título do PR e de cada commit (`bun scripts/regras-do-pr.ts`, passo "regras do PR").
 - **Teste o fluxo, não só os testes:** caminhos em `docs/como-testar.md`. Nunca digite a senha de alguém.
 
 ## Fronteiras entre pacotes

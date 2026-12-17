@@ -12,6 +12,7 @@ import { CaixaDeEntrada, entregasNovas, Inicio, naoVistos, pedeVoce } from './te
 import { Conversa } from './telas/Conversa'
 import { Equipe } from './telas/Equipe'
 import { NovoAgente } from './telas/NovoAgente'
+import { AvisoReuniaoComecando, LembreteReuniao, Reunioes } from './telas/Reunioes'
 import { rascunhos } from './telas/rascunhoNoAparelho'
 import { FaixaAtualizacao } from './telas/servidor/Atualizacao'
 import { Novidades } from './telas/servidor/Novidades'
@@ -23,6 +24,7 @@ import { Icone } from './ui/Icone'
 import { IconePerfil, lePerfil, PERFIL_PADRAO } from './ui/IconePerfil'
 import { ListaLateral } from './ui/Lista'
 import { ModeloAgente } from './ui/Modelo'
+import { useReuniaoNoApp } from './ui/reuniaoNoApp'
 
 /** Preferência guardada neste navegador (lista recolhida, painel aberto, abas). */
 function usePreferencia<T>(chave: string, inicial: T): [T, (v: T | ((x: T) => T)) => void] {
@@ -152,6 +154,8 @@ export function Casca({ caminho }: { caminho: string }) {
     return () => window.removeEventListener('keydown', atalho)
   }, [ws0, setCompacta, setPainelAberto])
 
+  // no app de computador, a gravação de reunião aparece no notch e responde a ele
+  useReuniaoNoApp()
   if (!painel || !conta?.pessoa) return null
   const ws = painel.workspace.id
   const ir = (c: string) => {
@@ -184,6 +188,8 @@ export function Casca({ caminho }: { caminho: string }) {
     }
     p = casa('/trabalho', rota) ?? casa('/trabalho/:aba', rota)
     if (p) return <Trabalho aba={p.aba === 'rotinas' || p.aba === 'operacao' ? p.aba : 'tarefas'} />
+    p = casa('/reunioes', rota) ?? casa('/reunioes/:id', rota)
+    if (p) return <Reunioes id={p.id} />
     if (rota === '/caixa') return <CaixaDeEntrada />
     if (rota === '/uso') return <Ajustes secao="uso" />
     p =
@@ -191,7 +197,7 @@ export function Casca({ caminho }: { caminho: string }) {
       casa('/ajustes/:secao', rota) ??
       casa('/ajustes/:secao/:sub', rota) ??
       casa('/ajustes/:secao/:sub/:id', rota)
-    if (p) return <Ajustes secao={p.secao ?? 'geral'} raiz={!p.secao} sub={p.sub} id={p.id} />
+    if (p) return <Ajustes secao={p.secao ?? 'inicio'} raiz={!p.secao} sub={p.sub} id={p.id} />
     return <Inicio />
   })()
 
@@ -207,11 +213,13 @@ export function Casca({ caminho }: { caminho: string }) {
             ? 'biblioteca'
             : rota.startsWith('/trabalho')
               ? 'trabalho'
-              : rota.startsWith('/ajustes') || rota === '/uso'
-                ? 'ajustes'
-                : rota === '/caixa'
-                  ? 'caixa'
-                  : 'inicio'
+              : rota.startsWith('/reunioes')
+                ? 'reunioes'
+                : rota.startsWith('/ajustes') || rota === '/uso'
+                  ? 'ajustes'
+                  : rota === '/caixa'
+                    ? 'caixa'
+                    : 'inicio'
   // a lista de conversas fica sempre ao lado, como num app de mensagens; só as Configurações têm
   // navegação própria no lugar dela
   const comLista = pagina !== 'ajustes' && pagina !== 'equipe'
@@ -406,6 +414,14 @@ export function Casca({ caminho }: { caminho: string }) {
           onClick={() => ir('/trabalho')}
         />
         <ItemTrilho
+          icone="mic"
+          rotulo="Reuniões"
+          titulo="Reuniões: grave, transcreva e resuma as suas chamadas"
+          ativo={pagina === 'reunioes' && !listaCelular}
+          onClick={() => ir('/reunioes')}
+          so="largo"
+        />
+        <ItemTrilho
           icone="pessoas"
           rotulo="Equipe"
           titulo="Equipe: agentes, pessoas, setores e governança"
@@ -501,6 +517,7 @@ export function Casca({ caminho }: { caminho: string }) {
           <nav className="menu-mais" aria-label="Mais páginas">
             {(
               [
+                ['mic', 'Reuniões', '/reunioes'],
                 ['biblioteca', 'Biblioteca', '/biblioteca'],
                 ['ajustes', 'Ajustes', '/ajustes'],
                 ['pessoas', 'Sua conta', '/ajustes/conta'],
@@ -539,6 +556,8 @@ export function Casca({ caminho }: { caminho: string }) {
         <main className="app-conteudo">
           <FaixaSemHttps />
           <FaixaAtualizacao />
+          <AvisoReuniaoComecando />
+          <LembreteReuniao rota={rota} />
           {tela}
         </main>
       </div>

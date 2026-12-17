@@ -1,0 +1,260 @@
+/** Taxa que os modelos de voz leem: o áudio do ditado vai assim para o servidor. */
+export const TAXA_DITADO = 16000
+
+/** Amostras de -1 a 1 em WAV PCM de 16 bits, mono. */
+export function codificaWav(amostras: Float32Array, taxa: number): Uint8Array<ArrayBuffer> {
+  const dados = amostras.length * 2
+  const v = new DataView(new ArrayBuffer(44 + dados))
+  const tag = (i: number, t: string) => {
+    for (let k = 0; k < 4; k++) v.setUint8(i + k, t.charCodeAt(k))
+  }
+  tag(0, 'RIFF')
+  v.setUint32(4, 36 + dados, true)
+  tag(8, 'WAVE')
+  tag(12, 'fmt ')
+  v.setUint32(16, 16, true)
+  v.setUint16(20, 1, true)
+  v.setUint16(22, 1, true)
+  v.setUint32(24, taxa, true)
+  v.setUint32(28, taxa * 2, true)
+  v.setUint16(32, 2, true)
+  v.setUint16(34, 16, true)
+  tag(36, 'data')
+  v.setUint32(40, dados, true)
+  for (let i = 0; i < amostras.length; i++) {
+    const x = Math.max(-1, Math.min(1, amostras[i] ?? 0))
+    v.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true)
+  }
+  return new Uint8Array(v.buffer)
+}
+
+/** A gravação do navegador (WebM ou MP4) em WAV mono de 16 kHz, decodificada aqui mesmo. */
+export async function paraWav(audio: Blob): Promise<Uint8Array<ArrayBuffer>> {
+  const bruto = await audio.arrayBuffer()
+  const decodificado = await new OfflineAudioContext(1, 1, TAXA_DITADO).decodeAudioData(bruto).catch(() => {
+    throw new Error('Não deu para ler o áudio gravado. Grave de novo.')
+  })
+  // um contexto de um canal na taxa certa mistura e reamostra sozinho
+  const ctx = new OfflineAudioContext(
+    1,
+    Math.max(1, Math.ceil(decodificado.duration * TAXA_DITADO)),
+    TAXA_DITADO,
+  )
+  const fonte = ctx.createBufferSource()
+  fonte.buffer = decodificado
+  fonte.connect(ctx.destination)
+  fonte.start()
+  const r = await ctx.startRendering()
+  return codificaWav(r.getChannelData(0), TAXA_DITADO)
+}
+
+/**
+ * Põe o ditado onde está o cursor (ou no lugar do que está selecionado), com espaço dos dois lados
+ * quando precisa. Devolve o texto novo e onde o cursor fica.
+ */
+export function insereDitado(
+  texto: string,
+  ditado: string,
+  inicio = texto.length,
+  fim = inicio,
+): { texto: string; cursor: number } {
+  const dito = ditado.trim()
+  if (!dito) return { texto, cursor: fim }
+  const antes = texto.slice(0, inicio)
+  const depois = texto.slice(fim)
+  const abre = antes && !/\s$/.test(antes) ? ' ' : ''
+  const fecha = depois && !/^[\s.,;:!?)]/.test(depois) ? ' ' : ''
+  const meio = `${abre}${dito}${fecha}`
+  return { texto: `${antes}${meio}${depois}`, cursor: antes.length + meio.length }
+}
+
+/** Junta os pedaços já ditos num texto só, um espaço entre eles. */
+export const juntaDitos = (ditos: readonly string[]) =>
+  ditos
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .join(' ')
+
+/**
+ * Passa o som do microfone (44,1 ou 48 kHz) para a taxa do ditado, aos pedaços, sem perder a
+ * posição entre um pedaço e outro. Cada amostra de saída é a média do trecho que ela cobre.
+ */
+export class Reamostrador {
+  private resto = new Float32Array(0)
+  /** onde o resto começa, contando desde o início da gravação */
+  private base = 0
+  /** amostras de saída já entregues */
+  private feitos = 0
+
+  constructor(
+    private readonly de: number,
+    private readonly para = TAXA_DITADO,
+  ) {}
+
+  empurra(entrada: Float32Array): Float32Array {
+    if (this.de === this.para) return entrada.slice()
+    const x = new Float32Array(this.resto.length + entrada.length)
+    x.set(this.resto)
+    x.set(entrada, this.resto.length)
+    // a saída i cobre a entrada de ⌊i·de/para⌋ até antes de ⌊(i+1)·de/para⌋, em contas inteiras
+    const ate = (i: number) => Math.floor((i * this.de) / this.para)
+    const saida: number[] = []
+    while (ate(this.feitos + 1) <= this.base + x.length) {
+      const a = ate(this.feitos) - this.base
+      const b = Math.max(a + 1, ate(this.feitos + 1) - this.base)
+      let s = 0
+      for (let k = a; k < b; k++) s += x[k] ?? 0
+      saida.push(s / (b - a))
+      this.feitos++
+    }
+    const corte = ate(this.feitos)
+    this.resto = x.slice(corte - this.base)
+    this.base = corte
+    return Float32Array.from(saida)
+  }
+}
+
+/** Quadros de 30 ms: a unidade em que o fatiador decide se é fala ou silêncio. */
+const QUADRO = (TAXA_DITADO * 30) / 1000
+
+export interface OpcoesFatiador {
+  /** silêncio depois de falar que fecha o trecho */
+  pausaMs?: number
+  /** trecho mais longo que isso é cortado no ponto mais quieto dos últimos segundos */
+  maximoMs?: number
+  /** som antes da fala que vai junto, para não comer o começo da primeira palavra */
+  antesMs?: number
+}
+
+/**
+ * Corta a fala em trechos nas pausas, para cada um virar texto enquanto a pessoa ainda fala.
+ * Decide pela energia de cada quadro contra o ruído de fundo, que ele mesmo acompanha. Silêncio
+ * sem fala nenhuma não vira trecho.
+ */
+export class Fatiador {
+  private readonly pausa: number
+  private readonly maximo: number
+  private readonly antes: number
+  private quadros: Float32Array[] = []
+  /** posição, em amostras desde o começo, do primeiro quadro guardado */
+  private base = 0
+  private energias: number[] = []
+  private sobra = new Float32Array(0)
+  private falados = 0
+  private quietos = 0
+  /** começa baixo: quem já abre falando não vira "ruído de fundo" */
+  private ruido = 0.003
+
+  constructor(o: OpcoesFatiador = {}) {
+    this.pausa = Math.round((o.pausaMs ?? 700) / 30)
+    this.maximo = Math.round((o.maximoMs ?? 20_000) / 30)
+    this.antes = Math.round((o.antesMs ?? 300) / 30)
+  }
+
+  /** Recebe amostras na taxa do ditado; devolve os trechos que fecharam. */
+  empurra(amostras: Float32Array): Float32Array[] {
+    return this.empurraComPosicao(amostras).map((t) => t.audio)
+  }
+
+  /** Como `empurra`, dizendo em que amostra da gravação cada trecho começa. */
+  empurraComPosicao(amostras: Float32Array): { audio: Float32Array; inicio: number }[] {
+    const x = new Float32Array(this.sobra.length + amostras.length)
+    x.set(this.sobra)
+    x.set(amostras, this.sobra.length)
+    const prontos: { audio: Float32Array; inicio: number }[] = []
+    let i = 0
+    for (; i + QUADRO <= x.length; i += QUADRO) {
+      const t = this.quadro(x.slice(i, i + QUADRO))
+      if (t) prontos.push(t)
+    }
+    this.sobra = x.slice(i)
+    return prontos
+  }
+
+  /** O trecho em andamento, se já tem fala: dá para mostrar um texto provisório dele. */
+  aberto(): Float32Array | null {
+    return this.falados >= 3 ? junta(this.quadros) : null
+  }
+
+  /** Acabou o microfone: devolve o que sobrou, se tinha fala. */
+  fecha(): Float32Array | null {
+    return this.fechaComPosicao()?.audio ?? null
+  }
+
+  fechaComPosicao(): { audio: Float32Array; inicio: number } | null {
+    const audio = this.aberto()
+    const t = audio ? { audio, inicio: this.base } : null
+    this.base += this.quadros.length * QUADRO
+    this.quadros = []
+    this.energias = []
+    this.falados = 0
+    this.quietos = 0
+    this.sobra = new Float32Array(0)
+    return t
+  }
+
+  private quadro(q: Float32Array): { audio: Float32Array; inicio: number } | null {
+    let s = 0
+    for (const v of q) s += v * v
+    const e = Math.sqrt(s / q.length)
+    // o fundo desce na hora e sobe devagar (uns 20 s para chegar à metade): fala longa não vira ruído
+    this.ruido = e < this.ruido ? e : this.ruido + (e - this.ruido) * 0.001
+    const fala = e > Math.max(this.ruido * 3, 0.004)
+    this.quadros.push(q)
+    this.energias.push(e)
+    if (fala) {
+      this.falados++
+      this.quietos = 0
+    } else this.quietos++
+
+    if (this.falados < 3) {
+      // ainda sem fala: guarda só o pedacinho de antes, e um estalo solto não conta
+      if (!fala && this.quietos > this.antes) this.falados = 0
+      if (this.quadros.length > this.antes) {
+        this.base += (this.quadros.length - this.antes) * QUADRO
+        this.quadros.splice(0, this.quadros.length - this.antes)
+        this.energias.splice(0, this.energias.length - this.antes)
+      }
+      return null
+    }
+    if (this.quietos >= this.pausa) {
+      // fecha deixando um respiro depois da última palavra
+      const fim = this.quadros.length - this.quietos + Math.min(this.quietos, 7)
+      const t = { audio: junta(this.quadros.slice(0, fim)), inicio: this.base }
+      this.recomeca(this.quadros.length)
+      return t
+    }
+    if (this.quadros.length >= this.maximo) {
+      // longo demais sem pausa: corta no quadro mais quieto dos últimos 5 segundos
+      const de = Math.max(1, this.quadros.length - Math.round(5000 / 30))
+      let corte = de
+      for (let k = de; k < this.energias.length; k++)
+        if ((this.energias[k] ?? 0) < (this.energias[corte] ?? 0)) corte = k
+      const t = { audio: junta(this.quadros.slice(0, corte)), inicio: this.base }
+      this.recomeca(corte)
+      return t
+    }
+    return null
+  }
+
+  /** Tira os quadros que já foram, mantendo o resto como começo do próximo trecho. */
+  private recomeca(ate: number) {
+    this.base += ate * QUADRO
+    this.quadros = this.quadros.slice(ate)
+    this.energias = this.energias.slice(ate)
+    this.quietos = 0
+    let falados = 0
+    for (const e of this.energias) if (e > Math.max(this.ruido * 3, 0.004)) falados++
+    this.falados = falados
+  }
+}
+
+function junta(partes: Float32Array[]): Float32Array {
+  const r = new Float32Array(partes.reduce((n, p) => n + p.length, 0))
+  let i = 0
+  for (const p of partes) {
+    r.set(p, i)
+    i += p.length
+  }
+  return r
+}

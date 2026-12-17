@@ -10,7 +10,7 @@ import { aplicaItem } from './gestao'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { linhaDeAnexos, Motor, oQueOServidorTem, textoDoPedido } from './motor'
 
-// O que travava o time do MASP (14 a 16/12/2026) e não pode voltar (ADR 0131).
+// O que travava o time do MASP (14 a 16/12/2026) e não pode voltar (ADR 0135).
 
 const pastas: string[] = []
 afterEach(() => {
@@ -391,9 +391,10 @@ describe('o agente sabe o que tem e o que falta', () => {
 describe('terminal do agente', () => {
   test('o que o agente instala na pasta dele entra no PATH, e o npm -g cai lá', () => {
     const env = ambienteLocal('/dados/agentes/a1', { PATH: '/usr/bin', SEGREDO: 'x' }, { GH_TOKEN: 't' })
-    expect(env.PATH?.split(/[:;]/).slice(0, 3)).toEqual([
+    expect(env.PATH?.split(/[:;]/).slice(0, 4)).toEqual([
       join('/dados/agentes/a1', '.ferramentas', 'bin'),
       join('/dados/agentes/a1', '.ferramentas', 'node_modules', '.bin'),
+      join('/dados/agentes/a1', 'compartilhada', '.ferramentas', 'bin'),
       '/usr/bin',
     ])
     expect(env.NPM_CONFIG_PREFIX).toBe(join('/dados/agentes/a1', '.ferramentas'))

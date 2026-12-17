@@ -116,6 +116,18 @@
       "oQue": "O time inteiro de uma vez: capacidade em uso, quem faz o quê, a fila em ordem e os contratos dos projetos, cada um com o seu laço: entregas por semana, reversões e o que falta para juntar sozinho."
     },
     {
+      "id": "reunioes",
+      "nome": "Reuniões",
+      "rota": "/reunioes",
+      "oQue": "As reuniões gravadas da pessoa, por dia, e o botão de gravar a próxima."
+    },
+    {
+      "id": "reuniao",
+      "nome": "Reunião",
+      "rota": "/reunioes/reuniao-1",
+      "oQue": "Uma reunião: as notas e a transcrição ao vivo enquanto grava; depois o resumo, a transcrição e as notas."
+    },
+    {
       "id": "biblioteca-arquivos",
       "nome": "Arquivos",
       "rota": "/biblioteca/arquivos",
@@ -137,7 +149,7 @@
       "id": "ajustes-conta",
       "nome": "Sua conta",
       "rota": "/ajustes/conta",
-      "oQue": "Nome, foto, senha e língua."
+      "oQue": "Nome, foto, senha, língua e o tema."
     },
     {
       "id": "ajustes-notificacoes",
@@ -152,10 +164,22 @@
       "oQue": "Usar o broto de dentro do Claude."
     },
     {
+      "id": "ajustes-inicio",
+      "nome": "Visão geral",
+      "rota": "/ajustes/inicio",
+      "oQue": "O que falta para o workspace ficar pronto e o que pede atenção: o seu uso, as contas de IA e o servidor."
+    },
+    {
+      "id": "ajustes-agentes",
+      "nome": "Padrões dos agentes",
+      "rota": "/ajustes/agentes",
+      "oQue": "O braço direito, como os agentes falam, o Como fiz e o atalho da autonomia."
+    },
+    {
       "id": "ajustes-geral",
-      "nome": "Ajustes gerais",
+      "nome": "Identidade",
       "rota": "/ajustes/geral",
-      "oQue": "Agente principal, tema e língua do time."
+      "oQue": "Nome, logo, símbolo, cor e fuso do workspace, com desfazer em cada mudança."
     },
     {
       "id": "ajustes-autonomia",
@@ -170,10 +194,22 @@
       "oQue": "Contas de IA, ordem de uso e gasto."
     },
     {
+      "id": "ajustes-ia-voz",
+      "nome": "IA e uso: voz",
+      "rota": "/ajustes/ia/voz",
+      "oQue": "Quem transforma a fala em texto: modelo neste servidor, conta de IA ou chave nova."
+    },
+    {
       "id": "ajustes-apps",
       "nome": "Apps",
       "rota": "/ajustes/apps",
       "oQue": "Loja de apps e servidores MCP: conectar várias contas, reconectar, cabeçalhos e quem usa cada um."
+    },
+    {
+      "id": "ajustes-app-detalhe",
+      "nome": "Um app conectado",
+      "rota": "/ajustes/apps/c/cx-github",
+      "oQue": "Quem usa o app, as ferramentas e o que os agentes fizeram por ele: cada chamada, quem fez, quando e se deu certo."
     },
     {
       "id": "ajustes-maquinas",
@@ -225,9 +261,15 @@
     },
     {
       "id": "ajustes-workspace",
-      "nome": "Workspace",
+      "nome": "Dados e exclusão",
       "rota": "/ajustes/workspace",
-      "oQue": "Nome, cor e marca do espaço."
+      "oQue": "Seus workspaces, o backup deste e apagar, com a oferta de baixar o backup antes."
+    },
+    {
+      "id": "ajustes-onde",
+      "nome": "Onde o broto roda",
+      "rota": "/ajustes/onde",
+      "oQue": "O servidor, este computador, as máquinas dos agentes e o celular numa página, com a saúde, o pareamento e o guia de instalação."
     },
     {
       "id": "ajustes-computador",

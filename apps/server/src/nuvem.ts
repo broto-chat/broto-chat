@@ -26,6 +26,8 @@ export interface ProvedorNuvem {
   /** o endereço público, quando a VPS já tiver */
   ip(token: string, idExterno: string): Promise<string | null>
   apaga(token: string, idExterno: string): Promise<void>
+  /** quanto custa por mês cada tamanho, em dólares, pelo provedor agora (sem o tamanho: não disse) */
+  precos(token: string): Promise<Record<string, number>>
 }
 
 type Busca = typeof fetch
@@ -102,6 +104,12 @@ export function criaNuvens(f: Busca = fetch): ProvedorNuvem[] {
       async apaga(token, id) {
         await chama(f, `${DO}/droplets/${id}`, token, { method: 'DELETE' })
       },
+      async precos(token) {
+        const j = (await chama(f, `${DO}/sizes?per_page=200`, token)) as {
+          sizes?: { slug: string; price_monthly: number }[]
+        }
+        return Object.fromEntries((j.sizes ?? []).map((x) => [x.slug, Number(x.price_monthly)]))
+      },
     },
     {
       id: 'hetzner',
@@ -140,6 +148,18 @@ export function criaNuvens(f: Busca = fetch): ProvedorNuvem[] {
       },
       async apaga(token, id) {
         await chama(f, `${HZ}/servers/${id}`, token, { method: 'DELETE' })
+      },
+      async precos(token) {
+        const j = (await chama(f, `${HZ}/server_types?per_page=50`, token)) as {
+          server_types?: { name: string; prices: { price_monthly: { gross: string } }[] }[]
+        }
+        // o preço muda pela região: fica o menor, "a partir de"
+        return Object.fromEntries(
+          (j.server_types ?? []).map((x) => [
+            x.name,
+            Math.min(...x.prices.map((p) => Number(p.price_monthly.gross)).filter(Number.isFinite)),
+          ]),
+        )
       },
     },
   ]

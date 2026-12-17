@@ -6,7 +6,7 @@ import './entrada.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
-import { aplicaTema, temaSalvo } from './telas/Ajustes'
+import { aplicaTema, temaSalvo } from './ui/tema'
 
 aplicaTema(temaSalvo())
 

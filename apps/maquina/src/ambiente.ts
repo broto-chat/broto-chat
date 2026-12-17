@@ -25,6 +25,8 @@ export function ambienteDoAgente(o: {
       join(globais, 'bin'),
       join(o.pasta, '.local', 'bin'),
       join(o.pasta, '.bun', 'bin'),
+      // o que o time instalou uma vez só, na pasta compartilhada deste computador
+      join(o.pasta, 'compartilhada', '.ferramentas', 'bin'),
       base.PATH,
     ]
       .filter(Boolean)

@@ -1,6 +1,8 @@
+import type { ResumoDeUsos } from '@broto/tipos'
 import {
   type Acesso,
   type Agente,
+  type AppCatalogo,
   CATALOGO_APPS,
   CATEGORIAS_APP,
   type CategoriaApp,
@@ -10,6 +12,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { api, type EstadoGithubApp } from '../../api'
 import { vai } from '../../rota'
 import { useEstado } from '../../store'
+import { avisa } from '../../ui/Avisos'
 import { Broto } from '../../ui/Broto'
 import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../../ui/base'
 import { Escolha } from '../../ui/Escolha'
@@ -18,13 +21,37 @@ import { Menu } from '../../ui/Menu'
 import { ConectarApp, ESTADO, IconeApp, ListaFerramentas } from '../Apps'
 import { GithubAppDetalhe } from '../GithubSecao'
 import { TopoAjustes } from '../TopoAjustes'
+import { AtividadeDaConexao } from './Atividade'
 import { Integracoes } from './Integracoes'
 import { RotinaSugerida } from './RotinaSugerida'
+import { falhandoMuito, linhaDeUso } from './usos'
 
 const chaveDe = (c: Conexao) => `app:${c.id}`
+
+/**
+ * O catálogo que este servidor roda: sem os apps de comando local quando o servidor não os
+ * permite. Até a resposta chegar (ou na falta dela), o catálogo inteiro.
+ */
+let catalogoDoServidor: AppCatalogo[] | null = null
+function useCatalogo(ws: string): AppCatalogo[] {
+  const [c, setC] = useState<AppCatalogo[]>(catalogoDoServidor ?? CATALOGO_APPS)
+  useEffect(() => {
+    if (catalogoDoServidor) return
+    api
+      .catalogoApps(ws)
+      .then((r) => {
+        catalogoDoServidor = r.apps
+        setC(r.apps)
+      })
+      .catch(() => {})
+  }, [ws])
+  return c
+}
 /** Conexão que nunca terminou de ligar: sem entrar na conta, ou com erro e nenhuma ferramenta ainda. */
 export const semTerminar = (c: Conexao) =>
   c.estado === 'nova' || c.estado === 'precisa-entrar' || (c.estado === 'erro' && c.ferramentas.length === 0)
+/** Conexão que funcionava e quebrou: com erro, mas já teve ferramentas. Os agentes ficam sem ela. */
+export const quebrada = (c: Conexao) => c.estado === 'erro' && c.ferramentas.length > 0
 const comAcesso = (agentes: Agente[], c: Conexao) =>
   agentes.filter((a) => (a.acessos[chaveDe(c)] ?? 'nenhum') !== 'nenhum')
 
@@ -103,37 +130,65 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const [github, setGithub] = useState<EstadoGithubApp | null>(null)
   const [proprio, setProprio] = useState(false)
+  const [usos, setUsos] = useState<Record<string, ResumoDeUsos>>({})
+  const qtas = conexoes.length
+  useEffect(() => {
+    let vivo = true
+    void qtas
+    api
+      .usosDasConexoes(ws)
+      .then((u) => vivo && setUsos(u))
+      .catch(() => vivo && setUsos({}))
+    return () => {
+      vivo = false
+    }
+  }, [ws, qtas])
   useEffect(() => {
     api
       .githubApp(ws)
       .then(setGithub)
       .catch(() => setGithub(null))
   }, [ws])
-  const aviso = useMemo(() => {
+  // a volta do OAuth chega no endereço: lida uma vez, e o endereço fica limpo (recarregar não repete)
+  const [volta] = useState(() => {
     try {
       const q = new URLSearchParams(location.search)
-      if (q.get('conectado'))
-        return { papel: 'pronto', texto: 'Conta conectada. As ferramentas já estão com os agentes.' }
-      if (q.get('erro')) return { papel: 'erro', texto: `A entrada não deu certo: ${q.get('erro')}` }
+      return { conectado: q.get('conectado'), erro: q.get('erro') }
     } catch {
       // sem endereço (demonstração)
+      return { conectado: null, erro: null }
     }
-    return null
-  }, [])
-  // a conexão que acabou de entrar (volta do OAuth): ganha a rotina sugerida logo abaixo do aviso
-  const recemConectada = useMemo(() => {
-    try {
-      const id = new URLSearchParams(location.search).get('conectado')
-      return id ? (conexoes.find((c) => c.id === id) ?? null) : null
-    } catch {
-      return null
-    }
-  }, [conexoes])
-  const vitrine = CATALOGO_APPS.filter((a) => a.destaque).slice(0, 5)
+  })
+  useEffect(() => {
+    if (volta.conectado || volta.erro) history.replaceState(null, '', location.pathname)
+  }, [volta])
+  const aviso = volta.conectado
+    ? { papel: 'pronto', texto: 'Conta conectada. As ferramentas já estão com os agentes.' }
+    : volta.erro
+      ? { papel: 'erro', texto: `A entrada não deu certo: ${volta.erro}` }
+      : null
+  // a conexão que acabou de entrar: ganha a rotina sugerida logo abaixo do aviso
+  const recemConectada = volta.conectado ? (conexoes.find((c) => c.id === volta.conectado) ?? null) : null
+  const catalogo = useCatalogo(ws)
+  const vitrine = catalogo.filter((a) => a.destaque).slice(0, 5)
   const githubFalta = github && github.estado !== 'instalado'
   // conexão que nunca terminou (OAuth sem entrar, sem ferramentas): fica em Para configurar
   const pendentes = conexoes.filter(semTerminar)
-  const prontas = conexoes.filter((c) => !semTerminar(c))
+  const quebradas = conexoes.filter(quebrada)
+  const prontas = conexoes.filter((c) => !semTerminar(c) && !quebrada(c))
+  const [testando, setTestando] = useState<string | null>(null)
+  const testa = async (c: Conexao) => {
+    setTestando(c.id)
+    try {
+      const { conexao: d } = await api.testaConexao(ws, c.id)
+      const ok = d.estado === 'ligada'
+      avisa(ok ? `${c.nome} voltou a funcionar.` : (d.erro ?? `${c.nome} ainda não responde.`), { erro: !ok })
+    } catch (e) {
+      avisa((e as Error).message, { erro: true })
+    } finally {
+      setTestando(null)
+    }
+  }
   const [terminando, setTerminando] = useState<string | null>(null)
   const [entrarEm, setEntrarEm] = useState<Record<string, string>>({})
   const termina = async (c: Conexao) => {
@@ -164,7 +219,7 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
             <IconeApp key={a.id} app={a.id} nome={a.nome} tamanho={30} />
           ))}
         </span>
-        <strong>{CATALOGO_APPS.length} apps para conectar</strong>
+        <strong>{catalogo.length} apps para conectar</strong>
         <span className="espaco" />
         <Botao pequeno tipo="principal" onClick={() => ir('/loja')}>
           Abrir a loja de apps
@@ -231,6 +286,42 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
         </section>
       )}
 
+      {quebradas.length > 0 && (
+        <section className="grupo-apps">
+          <h3>Pararam de funcionar</h3>
+          <p className="discreto pequeno">
+            Enquanto não voltam, os agentes ficam sem as ferramentas destes apps.
+          </p>
+          <ul className="lista-apps">
+            {quebradas.map((c) => (
+              <li key={c.id} className="linha-conta">
+                <IconeApp app={c.app} nome={c.nome} />
+                <span className="item-textos">
+                  <span className="item-nome">{c.nome}</span>
+                  <span className="item-sub papel-texto-erro">{c.erro ?? 'Parou de responder.'}</span>
+                </span>
+                <Botao pequeno disabled={testando === c.id} onClick={() => testa(c)}>
+                  {testando === c.id ? 'Testando…' : 'Testar de novo'}
+                </Botao>
+                {c.autenticacao === 'oauth' && (
+                  <Botao pequeno tipo="principal" disabled={terminando === c.id} onClick={() => termina(c)}>
+                    Entrar de novo
+                  </Botao>
+                )}
+                <button
+                  type="button"
+                  className="botao-icone"
+                  aria-label={`Abrir ${c.nome}`}
+                  onClick={() => ir(`/c/${c.id}`)}
+                >
+                  <Icone nome="direita" tamanho={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="grupo-apps">
         <h3>Conectados</h3>
         {prontas.length === 0 ? (
@@ -259,6 +350,9 @@ function Conectados({ ir }: { ir: (resto?: string) => void }) {
                       <span className="item-sub">
                         {ondeRoda(c)} · {c.ferramentas.length}{' '}
                         {c.ferramentas.length === 1 ? 'ferramenta' : 'ferramentas'}
+                      </span>
+                      <span className={`item-sub ${falhandoMuito(usos[c.id]) ? 'papel-texto-atencao' : ''}`}>
+                        {linhaDeUso(usos[c.id], quando)}
                       </span>
                     </span>
                     <Brotos agentes={quem} />
@@ -409,8 +503,13 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
   }
   const remove = async () => {
     if (!apagar) return setApagar(true)
-    await api.apagaConexao(ws, c.id)
-    voltar()
+    try {
+      await api.apagaConexao(ws, c.id)
+      voltar()
+    } catch (e) {
+      setApagar(false)
+      avisa((e as Error).message, { erro: true })
+    }
   }
   const renomeia = async (e: FormEvent) => {
     e.preventDefault()
@@ -538,12 +637,18 @@ function DetalheConexao({ id, voltar }: { id: string; voltar: () => void }) {
                 rotulo={`Acesso de ${a.nome} ao ${c.nome}`}
                 valor={a.acessos[chaveDe(c)] ?? 'nenhum'}
                 opcoes={OPCOES_ACESSO.map((o) => ({ valor: o.valor, texto: o.rotulo }))}
-                muda={(v) => api.mudaAgente(ws, a.id, { acessos: { ...a.acessos, [chaveDe(c)]: v } })}
+                muda={(v) =>
+                  void api
+                    .mudaAgente(ws, a.id, { acessos: { ...a.acessos, [chaveDe(c)]: v } })
+                    .catch((e) => avisa((e as Error).message, { erro: true }))
+                }
               />
             </li>
           ))}
         </ul>
       </section>
+
+      <AtividadeDaConexao conexao={c} />
 
       <section className="grupo-apps">
         <h3>
@@ -582,17 +687,18 @@ function Loja({ voltar }: { voltar: () => void }) {
   const [aba, setAba] = useState<Prateleira>('destaques')
   const [busca, setBusca] = useState('')
   const [conectar, setConectar] = useState<string | null>(null)
-  const categorias = CATEGORIAS_APP.filter((c) => CATALOGO_APPS.some((a) => a.categoria === c.id))
+  const catalogo = useCatalogo(ws)
+  const categorias = CATEGORIAS_APP.filter((c) => catalogo.some((a) => a.categoria === c.id))
   const termo = busca.trim().toLowerCase()
   const achados = termo
-    ? CATALOGO_APPS.filter((a) => `${a.nome} ${a.descricao}`.toLowerCase().includes(termo))
+    ? catalogo.filter((a) => `${a.nome} ${a.descricao}`.toLowerCase().includes(termo))
     : []
   const abre = (app: string) => {
     const ja = conexoes.find((c) => c.app === app)
     if (ja) vai(`/w/${ws}/ajustes/apps/c/${ja.id}`)
     else setConectar(app)
   }
-  const destaques = CATALOGO_APPS.filter((a) => a.destaque)
+  const destaques = catalogo.filter((a) => a.destaque)
 
   return (
     <>
@@ -655,7 +761,7 @@ function Loja({ voltar }: { voltar: () => void }) {
             ))}
           </div>
           {categorias.map((c) => {
-            const apps = CATALOGO_APPS.filter((a) => a.categoria === c.id)
+            const apps = catalogo.filter((a) => a.categoria === c.id)
             return (
               <section key={c.id} className="grupo-apps">
                 <div className="linha">
@@ -673,7 +779,7 @@ function Loja({ voltar }: { voltar: () => void }) {
           })}
         </>
       ) : (
-        <ListaLoja apps={CATALOGO_APPS.filter((a) => a.categoria === aba).map((a) => a.id)} abre={abre} />
+        <ListaLoja apps={catalogo.filter((a) => a.categoria === aba).map((a) => a.id)} abre={abre} />
       )}
 
       <section className="grupo-apps">

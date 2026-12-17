@@ -11,10 +11,15 @@ public enum AcaoPessoa: Equatable {
   case abrir(String?)
   /// a opção escolhida numa pergunta
   case responder(String, opcao: Int)
+  /// gravar a reunião do convite (id) ou uma nova (nil); `entrar` abre a chamada junto
+  case gravar(String?, entrar: Bool)
+  case terminar
+  case abrirReuniao
+  case dispensar(String)
 }
 
-/// A aba do notch aberto: o que pede a pessoa ou a conversa com o braço direito.
-public enum Aba: String, Equatable { case pede, conversa }
+/// A aba do notch aberto: o que pede a pessoa, a conversa com o braço direito ou a reunião.
+public enum Aba: String, Equatable { case pede, conversa, reuniao }
 
 /// Uma fala da conversa com o braço direito. Só em memória: some quando o ajudante encerra.
 public struct Fala: Equatable {
@@ -56,6 +61,10 @@ public final class Ajudante {
   public private(set) var temTexto = false
   /// em quais telas o notch aparece (o número de cada tela no sistema); nil: em todas
   public private(set) var telas: [Int]?
+  /// a reunião que o app está gravando; nil, nenhuma
+  public private(set) var reuniao: Reuniao?
+  /// o convite para gravar: segura o aviso na tela até a pessoa gravar ou dispensar
+  public private(set) var convite: Convite?
   /// O mouse precisa ficar este tempo sobre o notch para ele abrir: passar por cima não abre.
   public static let esperaDaEntrada: Double = 0.3
   /// pedidos com uma decisão a caminho do servidor: o botão fica desligado até a resposta (#504)
@@ -100,10 +109,11 @@ public final class Ajudante {
 
   public init() {}
 
-  /// A vista que vale agora: aberto vence aviso, aviso vence recolhido.
+  /// A vista que vale agora: aberto vence aviso, aviso vence recolhido. Um convite para gravar
+  /// é um aviso que fica até a pessoa decidir.
   public var vistaAtual: Vista {
     if abertoPelaPessoa { return .aberto }
-    return avisoAtivo ? .aviso : .recolhido
+    return avisoAtivo || convite != nil ? .aviso : .recolhido
   }
 
   /// Mouse entrou ou saiu da área do notch aberto. Saindo com pedido pendente, recolhe igual:
@@ -247,6 +257,21 @@ public final class Ajudante {
       falando = nil
     case .telas(let l):
       telas = l
+    case .reuniao(let r):
+      let comecou = reuniao == nil && r != nil
+      reuniao = r
+      // gravando, o convite já foi atendido e o aberto mostra a reunião
+      if comecou {
+        convite = nil
+        aba = .reuniao
+      } else if r == nil, aba == .reuniao, convite == nil {
+        aba = .pede
+      }
+      mudaVista(vistaAtual)
+    case .convite(let c):
+      convite = reuniao == nil ? c : nil
+      if convite != nil { aba = .reuniao }
+      mudaVista(vistaAtual)
     case .encerrar:
       encerrado = true
       conversa = []
@@ -282,6 +307,29 @@ public final class Ajudante {
     case .abrir(let id):
       if let id, !pedidos.contains(where: { $0.id == id }) { return nil }
       return escreve(.abrir(id: id))
+    case .gravar(let id, let entrar):
+      // gravar abre o microfone: só por clique ou tecla com o notch em foco, e uma reunião por vez
+      if case .teclado(painelEmFoco: false) = origem { return nil }
+      guard reuniao == nil else { return nil }
+      if let id {
+        guard let c = convite, c.id == id else { return nil }
+        convite = nil
+        atualizaVista()
+        return escreve(.gravar(id: id, entrar: entrar && c.link))
+      }
+      return escreve(.gravar(id: nil, entrar: false))
+    case .terminar:
+      if case .teclado(painelEmFoco: false) = origem { return nil }
+      guard reuniao?.estado == .gravando else { return nil }
+      return escreve(.terminar)
+    case .abrirReuniao:
+      guard reuniao != nil else { return nil }
+      return escreve(.abrirReuniao)
+    case .dispensar(let id):
+      guard convite?.id == id else { return nil }
+      convite = nil
+      atualizaVista()
+      return escreve(.dispensar(id: id))
     }
   }
 

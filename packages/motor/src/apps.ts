@@ -4,6 +4,7 @@ import type { Banco } from '@broto/db'
 import {
   type Agente,
   type Aviso,
+  appOficial,
   CATALOGO_APPS,
   type CabecalhoConexao,
   type Conexao,
@@ -11,6 +12,8 @@ import {
   chaveApp,
   type FerramentaApp,
   type Id,
+  type UsoDeConexao,
+  valeLeitura,
 } from '@broto/tipos'
 import { auth, type OAuthClientProvider, UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -24,7 +27,7 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike, Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { buscaSegura, type OpcoesRede } from './destinoSeguro'
-import type { Ferramenta } from './ferramentas'
+import type { Contexto, Ferramenta } from './ferramentas'
 
 /** Onde ficam os segredos das conexões (o servidor cifra; o motor só lê e grava texto). */
 export interface Cofre {
@@ -90,34 +93,8 @@ function jsonEstavel(v: unknown): string {
   return JSON.stringify(v) ?? 'null'
 }
 
-/**
- * App oficial (ADR 0061): do catálogo e ligado no endereço do próprio fornecedor (GitHub, Atlassian…),
- * ou o GitHub pelo app do broto. Só nele a marcação de leitura do servidor vale sem a pessoa marcar.
- */
-export function appOficial(c: Pick<Conexao, 'app' | 'url' | 'transporte' | 'autenticacao'>): boolean {
-  if (c.autenticacao === 'github-app') return true
-  if (c.transporte !== 'http' || c.app === 'mcp') return false
-  const cat = CATALOGO_APPS.find((x) => x.id === c.app)
-  if (!cat || cat.transporte !== 'http') return false
-  try {
-    const a = new URL(c.url)
-    // o endereço padrão ou um dos regionais do próprio fornecedor (ex.: Datadog EU)
-    const origens = [cat.url, ...(cat.enderecos ?? []).map((e) => e.url)].map((u) => new URL(u).origin)
-    return a.protocol === 'https:' && origens.includes(a.origin)
-  } catch {
-    return false
-  }
-}
-
-/**
- * Vale como leitura: a pessoa marcou, ou o app é oficial e o servidor diz que só lê e não apaga.
- * Desmarcar (leituraDaPessoa false) sempre vence; se a definição mudou (alterada), nada vale como leitura até a pessoa rever.
- */
-export function valeLeitura(c: Conexao, t: FerramentaApp): boolean {
-  if (t.leituraDaPessoa === false || !t.impressao) return false
-  if (t.leituraDaPessoa && !t.alterada) return true
-  return appOficial(c) && t.soLeitura && !t.destrutiva && !t.alterada
-}
+// a regra de leitura é a mesma na tela e aqui
+export { appOficial, valeLeitura } from '@broto/tipos'
 
 /** Impressão (SHA-256) da definição inteira que o servidor mandou (ADR 0047). */
 export const impressaoDaDefinicao = (d: {
@@ -415,6 +392,24 @@ export class Apps {
     return texto
   }
 
+  /** O registro do uso nunca derruba a chamada: se o banco falhar, a ação segue. */
+  private anotaUso(
+    ctx: Contexto,
+    d: Omit<UsoDeConexao, 'id' | 'em' | 'agenteId' | 'execucaoId' | 'conversaId'>,
+  ) {
+    try {
+      this.o.db.anotaUsoDeConexao({
+        ...d,
+        workspaceId: ctx.agente.workspaceId,
+        agenteId: ctx.agente.id,
+        execucaoId: ctx.execucao.id,
+        conversaId: ctx.execucao.conversaId,
+      })
+    } catch {
+      // sem registro, a ação vale do mesmo jeito
+    }
+  }
+
   /**
    * Ferramentas de apps que este agente pode usar: as conexões ligadas em que ele tem acesso.
    * Anotação do servidor nunca libera nem baixa o risco (ADR 0047): "ler" só libera o que a pessoa
@@ -439,10 +434,28 @@ export class Apps {
           risco: () => (t.destrutiva ? 'alto' : leitura ? 'baixo' : 'medio'),
           titulo: () => `${c.nome}: ${t.titulo}`,
           deFora: () => `app ${c.nome}`,
-          executa: async (_ctx, args) => {
+          executa: async (ctx, args) => {
             const atual = this.o.db.conexao(c.id)
             if (!atual || atual.estado === 'desligada') throw new Error(`a conexão ${c.nome} foi desligada`)
-            return this.chama(atual, t.nome, args)
+            const inicio = Date.now()
+            const anota = (erro: string | null) =>
+              this.anotaUso(ctx, {
+                conexaoId: c.id,
+                ferramenta: t.nome,
+                titulo: `${c.nome}: ${t.titulo}`,
+                nivel: leitura ? 'ler' : 'escrever',
+                ok: erro == null,
+                erro,
+                duracaoMs: Date.now() - inicio,
+              })
+            try {
+              const r = await this.chama(atual, t.nome, args)
+              anota(null)
+              return r
+            } catch (e) {
+              anota(e instanceof Error ? e.message : String(e))
+              throw e
+            }
           },
         })
       }

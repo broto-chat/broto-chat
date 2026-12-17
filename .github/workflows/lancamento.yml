@@ -3,7 +3,7 @@ name: lançamento
 # .dmg, -setup.exe e .deb, e o .zip que a atualização automática baixa), o servidor para VPS
 # (x64 e arm64), o SBOM (CycloneDX) e o SHA256SUMS que o app e o instalar.sh conferem.
 # Como conferir: docs/verificar-lancamento.md
-# Segurança do pipeline (ADR 0134): cada job só tem a permissão que usa, toda action fica presa
+# Segurança do pipeline (ADR 0146): cada job só tem a permissão que usa, toda action fica presa
 # por SHA, o build de release não usa cache, cada arquivo e a imagem saem com atestado de
 # procedência e a release nasce como rascunho e só é publicada no fim, já completa (releases
 # imutáveis não aceitam arquivo novo depois de publicadas).

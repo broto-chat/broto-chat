@@ -24,6 +24,60 @@ public enum LimitesNotch {
   public static let falar = 1000
   public static let fala = 600
   public static let n = 1_000_000
+  /// as últimas falas da reunião que o notch mostra
+  public static let falasReuniao = 3
+  /// a reunião mais longa que o notch conta, em segundos (um dia)
+  public static let decorrido = 86_400
+  /// o volume da gravação, de 0 a 10
+  public static let nivel = 10
+}
+
+/// A reunião que o app está gravando. O áudio e o texto inteiro ficam no app.
+public enum EstadoReuniao: String, Equatable { case gravando, terminando, escrevendo }
+
+public struct FalaReuniao: Equatable {
+  public let eu: Bool
+  public let texto: String
+  public init(eu: Bool, texto: String) {
+    self.eu = eu
+    self.texto = texto
+  }
+}
+
+public struct Reuniao: Equatable {
+  public let estado: EstadoReuniao
+  public let titulo: String
+  public let decorrido: Int
+  public let nivel: Int
+  /// se o som da chamada está chegando
+  public let chamada: Bool
+  public let falas: [FalaReuniao]
+  public init(estado: EstadoReuniao, titulo: String, decorrido: Int, nivel: Int, chamada: Bool, falas: [FalaReuniao]) {
+    self.estado = estado
+    self.titulo = titulo
+    self.decorrido = decorrido
+    self.nivel = nivel
+    self.chamada = chamada
+    self.falas = falas
+  }
+}
+
+/// Um convite para gravar: reunião da agenda que vai começar, ou chamada que o Mac notou.
+public enum MotivoConvite: String, Equatable { case agenda, chamada }
+
+public struct Convite: Equatable {
+  public let id: String
+  public let motivo: MotivoConvite
+  public let titulo: String
+  public let detalhe: String?
+  public let link: Bool
+  public init(id: String, motivo: MotivoConvite, titulo: String, detalhe: String?, link: Bool) {
+    self.id = id
+    self.motivo = motivo
+    self.titulo = titulo
+    self.detalhe = detalhe
+    self.link = link
+  }
 }
 
 public enum EstadoBroto: String, Equatable { case trabalhando, esperando, dormindo }
@@ -105,6 +159,10 @@ public enum Entrada: Equatable {
   case telas([Int]?)
   /// o braço direito mudou (outro workspace ou outro agente): a conversa era com o de antes
   case esquecer
+  /// a reunião gravando agora; nil, nenhuma
+  case reuniao(Reuniao?)
+  /// o convite para gravar; nil, nenhum
+  case convite(Convite?)
   case encerrar
 }
 
@@ -118,6 +176,13 @@ public enum Saida: Equatable {
   case responder(id: String, opcao: Int)
   /// o que a pessoa escreveu para o braço direito, sem destino: o app decide para onde vai
   case falar(n: Int, texto: String)
+  /// gravar a reunião do convite (id) ou uma nova (nil); `entrar` abre a chamada junto
+  case gravar(id: String?, entrar: Bool)
+  case terminar
+  case abrirReuniao
+  case dispensar(id: String)
+  /// o microfone deste Mac está em uso por algum app
+  case microfone(emUso: Bool)
   case erro(motivo: MotivoErro, recebida: Int?)
 }
 
@@ -187,6 +252,42 @@ private func lista<T>(_ x: Any?, max: Int, _ item: (Any) -> T?) -> [T]? {
     saida.append(v)
   }
   return saida
+}
+
+private func falaReuniao(_ x: Any) -> FalaReuniao? {
+  guard let o = x as? Obj, soCampos(o, ["eu", "texto"]), let n = o["eu"] as? NSNumber, ehBooleano(n),
+    let t = texto(o["texto"], max: LimitesNotch.texto)
+  else { return nil }
+  return FalaReuniao(eu: n.boolValue, texto: t)
+}
+
+private func booleano(_ x: Any?) -> Bool? {
+  guard let n = x as? NSNumber, ehBooleano(n) else { return nil }
+  return n.boolValue
+}
+
+private func reuniao(_ x: Any?) -> Reuniao? {
+  guard let o = x as? Obj, soCampos(o, ["estado", "titulo", "decorrido", "nivel", "chamada", "falas"]),
+    let e = o["estado"] as? String, let estado = EstadoReuniao(rawValue: e),
+    let titulo = texto(o["titulo"], max: LimitesNotch.nome),
+    let decorrido = inteiro(o["decorrido"], max: LimitesNotch.decorrido),
+    let nivel = inteiro(o["nivel"], max: LimitesNotch.nivel), let chamada = booleano(o["chamada"]),
+    let falas = lista(o["falas"], max: LimitesNotch.falasReuniao, falaReuniao)
+  else { return nil }
+  return Reuniao(estado: estado, titulo: titulo, decorrido: decorrido, nivel: nivel, chamada: chamada, falas: falas)
+}
+
+private func convite(_ x: Any?) -> Convite? {
+  guard let o = x as? Obj, soCampos(o, ["id", "motivo", "titulo", "detalhe", "link"]), let id = ehId(o["id"]),
+    let m = o["motivo"] as? String, let motivo = MotivoConvite(rawValue: m),
+    let titulo = texto(o["titulo"], max: LimitesNotch.nome), let link = booleano(o["link"])
+  else { return nil }
+  var detalhe: String? = nil
+  if let d = o["detalhe"] {
+    guard let t = texto(d, max: LimitesNotch.nome) else { return nil }
+    detalhe = t
+  }
+  return Convite(id: id, motivo: motivo, titulo: titulo, detalhe: detalhe, link: link)
 }
 
 private func agente(_ x: Any) -> Agente? {
@@ -337,6 +438,22 @@ public func leEntrada(_ linha: String) -> Leitura<Entrada> {
     } else { m = nil }
   case "esquecer":
     m = soCampos(o, ["v", "tipo"]) ? .esquecer : nil
+  case "reuniao":
+    if soCampos(o, ["v", "tipo", "reuniao"]), o.keys.contains("reuniao") {
+      if o["reuniao"] is NSNull {
+        m = .reuniao(nil)
+      } else if let r = reuniao(o["reuniao"]) {
+        m = .reuniao(r)
+      } else { m = nil }
+    } else { m = nil }
+  case "convite":
+    if soCampos(o, ["v", "tipo", "convite"]), o.keys.contains("convite") {
+      if o["convite"] is NSNull {
+        m = .convite(nil)
+      } else if let c = convite(o["convite"]) {
+        m = .convite(c)
+      } else { m = nil }
+    } else { m = nil }
   case "encerrar":
     m = soCampos(o, ["v", "tipo"]) ? .encerrar : nil
   default:
@@ -385,6 +502,22 @@ public func leSaida(_ linha: String) -> Leitura<Saida> {
     {
       m = .falar(n: n, texto: t)
     } else { m = nil }
+  case "gravar":
+    if soCampos(o, ["v", "tipo", "id", "entrar"]), o.keys.contains("id"), let entrar = booleano(o["entrar"]) {
+      if o["id"] is NSNull {
+        m = .gravar(id: nil, entrar: entrar)
+      } else if let id = ehId(o["id"]) {
+        m = .gravar(id: id, entrar: entrar)
+      } else { m = nil }
+    } else { m = nil }
+  case "terminar":
+    m = soCampos(o, ["v", "tipo"]) ? .terminar : nil
+  case "abrirReuniao":
+    m = soCampos(o, ["v", "tipo"]) ? .abrirReuniao : nil
+  case "dispensar":
+    if soCampos(o, ["v", "tipo", "id"]), let id = ehId(o["id"]) { m = .dispensar(id: id) } else { m = nil }
+  case "microfone":
+    if soCampos(o, ["v", "tipo", "emUso"]), let b = booleano(o["emUso"]) { m = .microfone(emUso: b) } else { m = nil }
   case "erro":
     let recebida = o["recebida"]
     if soCampos(o, ["v", "tipo", "motivo", "recebida"]), let s = o["motivo"] as? String,
@@ -424,6 +557,16 @@ public func escreve(_ s: Saida) -> String {
     corpo = "\"tipo\":\"responder\",\"id\":\(json(id)),\"opcao\":\(opcao)"
   case .falar(let n, let texto):
     corpo = "\"tipo\":\"falar\",\"n\":\(n),\"texto\":\(json(texto))"
+  case .gravar(let id, let entrar):
+    corpo = "\"tipo\":\"gravar\",\"id\":\(id.map(json) ?? "null"),\"entrar\":\(entrar)"
+  case .terminar:
+    corpo = "\"tipo\":\"terminar\""
+  case .abrirReuniao:
+    corpo = "\"tipo\":\"abrirReuniao\""
+  case .dispensar(let id):
+    corpo = "\"tipo\":\"dispensar\",\"id\":\(json(id))"
+  case .microfone(let emUso):
+    corpo = "\"tipo\":\"microfone\",\"emUso\":\(emUso)"
   case .erro(let motivo, let recebida):
     corpo = "\"tipo\":\"erro\",\"motivo\":\"\(motivo.rawValue)\"" + (recebida.map { ",\"recebida\":\($0)" } ?? "")
   }

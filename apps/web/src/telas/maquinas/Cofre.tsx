@@ -38,7 +38,7 @@ export function CofreSecao() {
     })
   }, [ws])
   if (!painel) return null
-  const pode = painel.cargo !== 'membro'
+  const pode = painel.permissoes.includes('cofre.gerenciar')
   const limpa = () => {
     setTipo(null)
     setNome('')
@@ -70,9 +70,11 @@ export function CofreSecao() {
     }
   }
   const nomeAgentes = (ids: string[] | null) =>
-    ids
-      ? ids.map((id) => painel.agentes.find((a) => a.id === id)?.nome ?? '?').join(', ')
-      : 'todos os agentes'
+    !ids
+      ? 'todos os agentes'
+      : !ids.length
+        ? 'nenhum agente'
+        : ids.map((id) => painel.agentes.find((a) => a.id === id)?.nome ?? '?').join(', ')
 
   return (
     <>
@@ -231,8 +233,8 @@ export function CofreSecao() {
                       onClick={() =>
                         setQuem((q) => {
                           const atual = q ?? []
-                          const novo = sel ? atual.filter((x) => x !== a.id) : [...atual, a.id]
-                          return novo.length ? novo : null
+                          // lista vazia é ninguém; "Todos" é o botão de cima
+                          return sel ? atual.filter((x) => x !== a.id) : [...atual, a.id]
                         })
                       }
                     >
@@ -241,6 +243,9 @@ export function CofreSecao() {
                   )
                 })}
               </div>
+              {quem?.length === 0 && (
+                <p className="discreto pequeno">Nenhum agente pode usar. Escolha quem, ou Todos.</p>
+              )}
               {erro && <p className="erro-texto">{erro}</p>}
               <div className="linha">
                 <span className="espaco" />
@@ -318,8 +323,8 @@ function DetalheCofre({ item: it, pode }: { item: ItemCofre; pode: boolean }) {
               className={`pilula ${sel ? 'sel' : ''}`}
               onClick={() => {
                 const atual = it.agentes ?? []
-                const lista = sel ? atual.filter((x) => x !== a.id) : [...atual, a.id]
-                muda({ agentes: lista.length ? lista : null })
+                // desmarcar o último deixa a chave sem ninguém, nunca com todos
+                muda({ agentes: sel ? atual.filter((x) => x !== a.id) : [...atual, a.id] })
               }}
             >
               <Broto cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={16} /> {a.nome}
@@ -327,6 +332,9 @@ function DetalheCofre({ item: it, pode }: { item: ItemCofre; pode: boolean }) {
           )
         })}
       </div>
+      {it.agentes?.length === 0 && (
+        <p className="discreto pequeno">Nenhum agente pode usar esta chave agora.</p>
+      )}
       {pode && (
         <div className="linha cofre-campos">
           <form
