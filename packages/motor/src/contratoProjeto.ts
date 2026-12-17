@@ -12,11 +12,14 @@ import {
   type ContratoProjeto,
   comandoDaProva,
   comandoDaRegra,
+  comPathDoAmbiente,
   comparaCatraca,
   contaAchados,
   falhasDaProva,
   type Mudanca,
+  pathDoAmbiente,
   relatorioDasRegras,
+  scriptDoAmbiente,
   validaContrato,
 } from '@broto/tipos/contrato'
 import { patchId } from './patchId'
@@ -48,6 +51,7 @@ export interface Verificacao {
   portoes: PortaoRodado[]
   ok: boolean
   patchId?: string | null
+  ambiente?: string[]
 }
 
 /** Tentativas de verificação que falharam no mesmo repositório antes de chamar a pessoa. */
@@ -169,9 +173,20 @@ export async function verificaProjeto(
   const comp = comparaCatraca(guardada, contaAchados(contrato.regras, achados))
 
   const portoes: PortaoRodado[] = []
-  if (comPortoes)
+  let path: string[] = []
+  if (comPortoes && contrato.ambiente) {
+    const r = await rodar(`cd ${aspas(raiz)} || exit 1\n${scriptDoAmbiente(contrato.ambiente)}`, 900)
+    path = pathDoAmbiente(r.saida)
+    if (r.codigo !== 0 || r.estouro)
+      portoes.push({
+        nome: 'ambiente',
+        ok: false,
+        saida: `${r.estouro === 'tempo' ? 'passou do limite de 900 s\n' : ''}${r.saida.slice(-3000)}`,
+      })
+  }
+  if (comPortoes && !portoes.length)
     for (const p of contrato.portoes) {
-      const r = await rodar(`${naRaiz}${p.comando}`, p.segundos ?? 600)
+      const r = await rodar(`${naRaiz}${comPathDoAmbiente(p.comando, path)}`, p.segundos ?? 600)
       portoes.push({
         nome: p.nome,
         ok: r.codigo === 0 && !r.estouro,
@@ -190,8 +205,12 @@ export async function verificaProjeto(
     semExemplos: contrato.regras.filter((r) => !r.exemplos).map((r) => r.id),
     portoes,
     ok: !comp.piorou.length && !falhasDosExemplos.length && portoes.every((p) => p.ok),
+    ...(path.length ? { ambiente: path } : {}),
   }
 }
+
+const textoDoAmbiente = (path: string[]) =>
+  `Este projeto pede o ambiente do broto.json, que o broto preparou. Nos seus comandos aqui, comece por: ${comPathDoAmbiente('', path).replace(/ && $/, '')}`
 
 const semExemplosTexto = (ids: string[]) =>
   `Regra(s) sem exemplos: ${ids.join(', ')}. Acrescente a cada uma "exemplos" com "casa" (o que ela pega) e "naoCasa" (o que ela deixa passar): é como a regra prova que funciona.`
@@ -211,6 +230,7 @@ export function textoDaVerificacao(v: Verificacao, tentativa: number): string {
           : '. Os portões não rodaram desta vez.'),
     )
     if (v.semExemplos.length) partes.push(semExemplosTexto(v.semExemplos))
+    if (v.ambiente?.length) partes.push(textoDoAmbiente(v.ambiente))
     if (v.melhorou.length)
       partes.push(
         `Você limpou casos antigos em ${v.melhorou.length} arquivo(s): desça a catraca no mesmo PR (bun run verificar --descer, ou atualize ${v.contrato.catraca ?? CATRACA_PADRAO}).`,
