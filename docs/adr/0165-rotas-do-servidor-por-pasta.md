@@ -193,6 +193,14 @@ para `rotas/` com o tempo.
   nada fica pela metade. Cada item é conferido de novo na hora, porque pode depender de um
   anterior (criar o setor e pôr alguém nele). O que sai do banco (e-mail, app, máquina) só
   acontece depois que tudo foi gravado.
+- `rotas/equipe.ts` (`/setores`, `/cargos`, `/equipe/*` e `/agentes/lote`): o supervisor do setor
+  faz todos os agentes do setor responderem a ele. A mudança em lote (setor, responsável, cérebro,
+  pausa) deixa como está cada agente que a pessoa não gerencia e o devolve na lista de recusados,
+  com o motivo. O mapa mostra cada canal com os agentes dele e quem pediu ajuda a quem nas últimas
+  24 horas; arrastar no mapa põe o agente num canal e o tira do outro, se veio de lá. O uso por
+  pessoa traz pedidos, gasto, agentes mais usados, de quantos cuida e quantos criou, com o limite
+  de cada um; sem "ver gastos de todos", só a própria linha. `/agentes/lote` não casa com nenhuma
+  rota de `/agentes/:id` (não há POST de dois segmentos).
 
 ## Consequências
 
