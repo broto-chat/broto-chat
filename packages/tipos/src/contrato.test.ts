@@ -10,6 +10,9 @@ import {
   comRegra,
   contaAchados,
   desceCatraca,
+  falhasDaProva,
+  MARCA_DE_ERRO_DA_PROVA,
+  MARCA_DO_FIM_DA_PROVA,
   pedidoDeRegra,
   prontidao,
   type RegraContrato,
@@ -113,6 +116,49 @@ describe('comando e saída', () => {
 
   test('saída vazia é zero achados', () => {
     expect(achadosDaSaida(cor, '')).toEqual([])
+  })
+})
+
+describe('exemplos que provam a regra', () => {
+  const comExemplos = { ...cor, exemplos: { casa: ['color: #ffffff'], naoCasa: ['color: var(--x)'] } }
+
+  test('são opcionais por padrão e obrigatórios quando o projeto exige', () => {
+    expect(validaContrato({ versao: 1, portoes: [], regras: [cor] }).ok).toBe(true)
+    const exigido = validaContrato({ versao: 1, portoes: [], regras: [cor] }, { exigeExemplos: true })
+    expect(exigido.ok).toBe(false)
+    if (!exigido.ok) expect(exigido.erros[0]).toContain('faltam os exemplos')
+    expect(
+      validaContrato({ versao: 1, portoes: [], regras: [comExemplos] }, { exigeExemplos: true }).ok,
+    ).toBe(true)
+  })
+
+  test('apontam exemplo vazio, de várias linhas ou caminho que sai da pasta', () => {
+    const erros = (regra: object) => {
+      const v = validaContrato({ versao: 1, portoes: [], regras: [regra] })
+      return v.ok ? [] : v.erros
+    }
+    expect(erros({ ...cor, exemplos: { casa: [], naoCasa: ['x'] } })).toEqual([
+      'regras[0]: exemplos.casa precisa de ao menos um exemplo',
+    ])
+    expect(erros({ ...cor, exemplos: { casa: ['a\nb'], naoCasa: ['x'] } })[0]).toContain('uma linha')
+    expect(erros({ ...cor, exemplos: ['x'] })[0]).toContain('casa e naoCasa')
+    expect(erros({ ...md, exemplos: { casa: ['../fora.md'], naoCasa: ['/raiz.md'] } })).toHaveLength(2)
+    expect(erros({ ...md, exemplos: { casa: ['a.md'], naoCasa: ['a.md'] } })[0]).toContain('repete')
+  })
+
+  test('a prova lê o que o git pegou e diz qual exemplo não se comporta', () => {
+    const fim = `\n${MARCA_DO_FIM_DA_PROVA}\n`
+    expect(falhasDaProva(comExemplos, `casa/0:1:color: #ffffff${fim}`)).toEqual([])
+    expect(falhasDaProva(comExemplos, fim)).toEqual([
+      'regra cor-so-por-token: o exemplo "color: #ffffff" deveria ser pego e não é',
+    ])
+    expect(falhasDaProva(comExemplos, `casa/0:1:x\nnao-casa/0:1:y${fim}`)).toEqual([
+      'regra cor-so-por-token: o exemplo "color: var(--x)" não deveria ser pego e é',
+    ])
+    expect(falhasDaProva(comExemplos, `${MARCA_DE_ERRO_DA_PROVA} 128 fatal: x${fim}`)[0]).toContain(
+      'o git recusou o padrão',
+    )
+    expect(falhasDaProva(comExemplos, '')[0]).toContain('não rodou')
   })
 })
 

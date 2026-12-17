@@ -10,9 +10,11 @@ import {
   CATRACA_PADRAO,
   type Catraca,
   type ContratoProjeto,
+  comandoDaProva,
   comandoDaRegra,
   comparaCatraca,
   contaAchados,
+  falhasDaProva,
   type Mudanca,
   relatorioDasRegras,
   validaContrato,
@@ -40,6 +42,8 @@ export interface Verificacao {
   piorou: Mudanca[]
   melhorou: Mudanca[]
   relatorioRegras: string
+  falhasDosExemplos: string[]
+  semExemplos: string[]
   portoes: PortaoRodado[]
   ok: boolean
 }
@@ -48,6 +52,19 @@ export interface Verificacao {
 export const MAX_TENTATIVAS = 3
 const VALIDADE_MS = 6 * 3_600_000
 const MARCA = '@@broto-regra '
+const MARCA_DA_PROVA = '@@broto-prova '
+
+function separaPorMarca(saida: string, marca: string): Map<string, string> {
+  const partes = new Map<string, string[]>()
+  let atual: string | null = null
+  for (const linha of saida.split('\n')) {
+    if (linha.startsWith(marca)) {
+      atual = linha.slice(marca.length).trim()
+      partes.set(atual, [])
+    } else if (atual) partes.get(atual)?.push(linha)
+  }
+  return new Map([...partes].map(([id, linhas]) => [id, linhas.join('\n')]))
+}
 
 /** dono/repositório de um endereço do GitHub (https ou ssh). */
 export function repositorioDoRemoto(url: string): string | null {
@@ -96,6 +113,8 @@ export async function verificaProjeto(
     piorou: [],
     melhorou: [],
     relatorioRegras: '',
+    falhasDosExemplos: [],
+    semExemplos: [],
     portoes: [],
     ok: true,
   }
@@ -118,15 +137,17 @@ export async function verificaProjeto(
         120,
       )
     : { codigo: 0, saida: '', estouro: null }
-  const porRegra = new Map<string, string[]>()
-  let atual: string | null = null
-  for (const linha of regras.saida.split('\n')) {
-    if (linha.startsWith(MARCA)) {
-      atual = linha.slice(MARCA.length).trim()
-      porRegra.set(atual, [])
-    } else if (atual) porRegra.get(atual)?.push(linha)
-  }
-  const achados = contrato.regras.flatMap((r) => achadosDaSaida(r, (porRegra.get(r.id) ?? []).join('\n')))
+  const porRegra = separaPorMarca(regras.saida, MARCA)
+  const achados = contrato.regras.flatMap((r) => achadosDaSaida(r, porRegra.get(r.id) ?? ''))
+  const comExemplos = contrato.regras.filter((r) => r.exemplos)
+  const provas = comExemplos.length
+    ? await rodar(
+        comExemplos.map((r) => `echo ${aspas(MARCA_DA_PROVA + r.id)}; ${comandoDaProva(r)}`).join('; '),
+        120,
+      )
+    : { saida: '' }
+  const porProva = separaPorMarca(provas.saida, MARCA_DA_PROVA)
+  const falhasDosExemplos = comExemplos.flatMap((r) => falhasDaProva(r, porProva.get(r.id) ?? ''))
   const lidaCatraca = await rodar(`${naRaiz}cat ${aspas(contrato.catraca ?? CATRACA_PADRAO)} 2>/dev/null`)
   let guardada: Catraca = {}
   try {
@@ -155,10 +176,15 @@ export async function verificaProjeto(
     piorou: comp.piorou,
     melhorou: comp.melhorou,
     relatorioRegras: relatorioDasRegras(contrato.regras, comp, achados),
+    falhasDosExemplos,
+    semExemplos: contrato.regras.filter((r) => !r.exemplos).map((r) => r.id),
     portoes,
-    ok: !comp.piorou.length && portoes.every((p) => p.ok),
+    ok: !comp.piorou.length && !falhasDosExemplos.length && portoes.every((p) => p.ok),
   }
 }
+
+const semExemplosTexto = (ids: string[]) =>
+  `Regra(s) sem exemplos: ${ids.join(', ')}. Acrescente a cada uma "exemplos" com "casa" (o que ela pega) e "naoCasa" (o que ela deixa passar): é como a regra prova que funciona.`
 
 /** Texto para o agente: o que passou, o que falhou e o que fazer. */
 export function textoDaVerificacao(v: Verificacao, tentativa: number): string {
@@ -174,6 +200,7 @@ export function textoDaVerificacao(v: Verificacao, tentativa: number): string {
           ? ` e ${v.portoes.length} portões passaram.`
           : '. Os portões não rodaram desta vez.'),
     )
+    if (v.semExemplos.length) partes.push(semExemplosTexto(v.semExemplos))
     if (v.melhorou.length)
       partes.push(
         `Você limpou casos antigos em ${v.melhorou.length} arquivo(s): desça a catraca no mesmo PR (bun run verificar --descer, ou atualize ${v.contrato.catraca ?? CATRACA_PADRAO}).`,
@@ -182,6 +209,10 @@ export function textoDaVerificacao(v: Verificacao, tentativa: number): string {
   }
   partes.push(`O contrato de ${v.raiz} não passou (tentativa ${tentativa} de ${MAX_TENTATIVAS}).`)
   if (v.relatorioRegras) partes.push(`\nRegras quebradas:\n${v.relatorioRegras}`)
+  if (v.falhasDosExemplos.length)
+    partes.push(
+      `\nRegras que não provam o que dizem (acerte o padrão ou os exemplos no broto.json):\n${v.falhasDosExemplos.map((f) => `- ${f}`).join('\n')}`,
+    )
   for (const p of v.portoes.filter((x) => !x.ok)) partes.push(`\nPortão ${p.nome} falhou:\n${p.saida}`)
   partes.push(
     tentativa >= MAX_TENTATIVAS

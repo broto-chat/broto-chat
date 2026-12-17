@@ -18,9 +18,11 @@ import {
   type Catraca,
   type ContratoProjeto,
   catracaInicial,
+  comandoDaProva,
   comparaCatraca,
   contaAchados,
   desceCatraca,
+  falhasDaProva,
   relatorioDasRegras,
   totalDaCatraca,
   validaContrato,
@@ -35,7 +37,7 @@ export interface ResultadoPortao {
 
 export function leContrato(raiz: string): ContratoProjeto {
   const caminho = join(raiz, ARQUIVO_CONTRATO)
-  const v = validaContrato(JSON.parse(readFileSync(caminho, 'utf8')))
+  const v = validaContrato(JSON.parse(readFileSync(caminho, 'utf8')), { exigeExemplos: true })
   if (!v.ok) throw new Error(`broto.json inválido:\n${v.erros.map((e) => `- ${e}`).join('\n')}`)
   return v.contrato
 }
@@ -49,6 +51,16 @@ export function rodaRegras(raiz: string, contrato: ContratoProjeto): Achado[] {
     achados.push(...achadosDaSaida(r, p.stdout.toString()))
   }
   return achados
+}
+
+export async function provaRegras(contrato: ContratoProjeto): Promise<string[]> {
+  const falhas = await Promise.all(
+    contrato.regras.map(async (r) => {
+      const p = Bun.spawn(['sh', '-c', comandoDaProva(r)], { stdout: 'pipe', stderr: 'pipe' })
+      return falhasDaProva(r, await new Response(p.stdout).text())
+    }),
+  )
+  return falhas.flat()
 }
 
 export function leCatraca(raiz: string, contrato: ContratoProjeto): Catraca {
@@ -101,6 +113,13 @@ if (import.meta.main) {
     contrato = leContrato(raiz)
   } catch (e) {
     console.error((e as Error).message)
+    process.exit(2)
+  }
+  const falhasDasProvas = await provaRegras(contrato)
+  if (falhasDasProvas.length) {
+    console.error(
+      `Regra que não prova o que diz não entra no contrato:\n${falhasDasProvas.map((f) => `- ${f}`).join('\n')}\nAcerte o padrão ou os exemplos no broto.json.`,
+    )
     process.exit(2)
   }
   const achados = rodaRegras(raiz, contrato)

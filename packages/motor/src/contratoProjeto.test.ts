@@ -102,6 +102,42 @@ describe('verificaProjeto', () => {
     expect(v.portoes).toEqual([])
   })
 
+  test('regra sem exemplos passa com aviso; exemplo que não se comporta barra', async () => {
+    const semExemplo = repo('sem-exemplo', contrato('true'), { 'src/a.ts': 'ok\n' })
+    const v1 = await verificaProjeto(rodar, semExemplo, false)
+    expect(v1.ok).toBe(true)
+    expect(v1.semExemplos).toEqual(['sem-cor'])
+    expect(textoDaVerificacao(v1, 1)).toContain('Regra(s) sem exemplos: sem-cor')
+
+    const comExemplo = (casa: string[]) => ({
+      ...contrato('true'),
+      regras: [
+        {
+          id: 'sem-espaco',
+          padrao: 'a[[:space:]]b',
+          arquivos: ['src/*'],
+          mensagem: 'Junte.',
+          exemplos: { casa, naoCasa: ['a:b'] },
+        },
+      ],
+    })
+    const boa = await verificaProjeto(
+      rodar,
+      repo('exemplo-bom', comExemplo(['a b']), { 'src/a.ts': 'ok\n' }),
+      false,
+    )
+    expect(boa.ok).toBe(true)
+    expect(boa.semExemplos).toEqual([])
+    const ruim = await verificaProjeto(
+      rodar,
+      repo('exemplo-ruim', comExemplo(['ab']), { 'src/a.ts': 'ok\n' }),
+      false,
+    )
+    expect(ruim.ok).toBe(false)
+    expect(ruim.falhasDosExemplos).toEqual(['regra sem-espaco: o exemplo "ab" deveria ser pego e não é'])
+    expect(textoDaVerificacao(ruim, 1)).toContain('não provam o que dizem')
+  })
+
   test('contrato inválido não passa', async () => {
     const dir = repo('invalido', { versao: 2 })
     const v = await verificaProjeto(rodar, dir, true)
@@ -124,6 +160,8 @@ describe('registro das verificações', () => {
       piorou: [],
       melhorou: [],
       relatorioRegras: '',
+      falhasDosExemplos: [],
+      semExemplos: [],
       portoes: [],
       ok: false,
     }
@@ -243,6 +281,7 @@ describe('correção vira regra', () => {
         padrao: 'antigo\\(',
         arquivos: ['src/*.ts'],
         mensagem: 'Use o novo.',
+        exemplos: { casa: ['antigo(x)'], naoCasa: ['novo(x)', 'antigo'] },
       }),
     )
     expect(r).toContain('o projeto ganhou um broto.json')
@@ -252,6 +291,24 @@ describe('correção vira regra', () => {
     const v = await verificaProjeto(rodar, dir, false)
     expect(v.ok).toBe(false)
     expect(v.relatorioRegras).toContain('Use o novo.')
+  })
+
+  test('regra sem exemplos ou com exemplo que não se comporta não grava nada', async () => {
+    const dir = repo('regra-sem-prova', contrato('true'), { 'src/a.ts': 'x\n' })
+    const pede = (exemplos?: object) =>
+      adiciona({
+        pasta: 'regra-sem-prova',
+        id: 'sem-x',
+        padrao: 'x\\(',
+        arquivos: ['src/*'],
+        mensagem: 'm',
+        exemplos,
+      })
+    await expect(pede()).rejects.toThrow('exemplos.casa')
+    await expect(pede({ casa: ['x()', 'y()'], naoCasa: ['x'] })).rejects.toThrow(
+      'o exemplo "y()" deveria ser pego e não é',
+    )
+    expect(sh('git status --porcelain', dir).saida.trim()).toBe('')
   })
 
   test('regra inválida não grava nada', async () => {

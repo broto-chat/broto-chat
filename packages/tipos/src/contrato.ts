@@ -23,6 +23,16 @@ export interface RegraContrato {
   mensagem: string
   /** 'conteudo' (padrão) confere as linhas; 'arquivo' confere o caminho dos arquivos versionados */
   tipo?: 'conteudo' | 'arquivo'
+  exemplos?: ExemplosDaRegra
+}
+
+export interface ExemplosDaRegra {
+  casa: string[]
+  naoCasa: string[]
+}
+
+export interface OpcoesDaValidacao {
+  exigeExemplos?: boolean
 }
 
 export interface ProvasContrato {
@@ -113,6 +123,7 @@ const ehTexto = (v: unknown): v is string => typeof v === 'string' && v.trim().l
 /** Confere o JSON lido do broto.json. Devolve o contrato ou a lista do que está errado. */
 export function validaContrato(
   bruto: unknown,
+  opcoes: OpcoesDaValidacao = {},
 ): { ok: true; contrato: ContratoProjeto } | { ok: false; erros: string[] } {
   const erros: string[] = []
   if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto))
@@ -153,6 +164,12 @@ export function validaContrato(
     if (!ehTexto(x?.mensagem)) erros.push(`regras[${i}]: falta a mensagem de como corrigir`)
     if (x?.tipo !== undefined && x.tipo !== 'conteudo' && x.tipo !== 'arquivo')
       erros.push(`regras[${i}]: tipo é "conteudo" ou "arquivo"`)
+    if (x?.exemplos === undefined) {
+      if (opcoes.exigeExemplos)
+        erros.push(`regras[${i}]: faltam os exemplos (casa e naoCasa) que provam que a regra funciona`)
+    } else
+      for (const p of problemasNosExemplos(x.tipo === 'arquivo' ? 'arquivo' : 'conteudo', x.exemplos))
+        erros.push(`regras[${i}]: ${p}`)
   })
   const nivel = (b.confianca as Record<string, unknown> | undefined)?.nivel
   if (b.confianca !== undefined && ![0, 1, 2, 3].includes(nivel as number))
@@ -238,6 +255,108 @@ export function achadosDaSaida(r: RegraContrato, saida: string): Achado[] {
       })
   }
   return out
+}
+
+export function problemasNosExemplos(tipo: 'conteudo' | 'arquivo', bruto: unknown): string[] {
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto))
+    return ['exemplos precisa ser um objeto com casa e naoCasa']
+  const b = bruto as Record<string, unknown>
+  const erros: string[] = []
+  const vistos = new Set<string>()
+  for (const lado of ['casa', 'naoCasa'] as const) {
+    const lista = b[lado]
+    if (!Array.isArray(lista) || !lista.length) {
+      erros.push(`exemplos.${lado} precisa de ao menos um exemplo`)
+      continue
+    }
+    for (const [i, ex] of lista.entries()) {
+      const onde = `exemplos.${lado}[${i}]`
+      if (!ehTexto(ex) || ex.includes('\n')) {
+        erros.push(`${onde} precisa ser um texto de uma linha`)
+        continue
+      }
+      if (tipo === 'arquivo') {
+        if (
+          ex.startsWith('/') ||
+          ex.includes('\\') ||
+          ex.split('/').some((p) => p === '..' || p === '.' || !p)
+        )
+          erros.push(`${onde} precisa ser um caminho relativo, sem . nem ..`)
+        else if (vistos.has(ex)) erros.push(`${onde} repete o caminho "${ex}"`)
+        vistos.add(ex)
+      }
+    }
+  }
+  return erros
+}
+
+export const MARCA_DO_FIM_DA_PROVA = '@@broto-prova-fim'
+export const MARCA_DE_ERRO_DA_PROVA = '@@broto-prova-erro'
+
+interface ArquivoDaProva {
+  caminho: string
+  conteudo: string
+  exemplo: string
+  casa: boolean
+}
+
+export function arquivosDaProva(r: RegraContrato): ArquivoDaProva[] {
+  const ex = r.exemplos ?? { casa: [], naoCasa: [] }
+  const lado = (lista: string[], casa: boolean): ArquivoDaProva[] =>
+    lista.map((exemplo, i) =>
+      r.tipo === 'arquivo'
+        ? { caminho: exemplo, conteudo: '', exemplo, casa }
+        : { caminho: `${casa ? 'casa' : 'nao-casa'}/${i}`, conteudo: `${exemplo}\n`, exemplo, casa },
+    )
+  return [...lado(ex.casa, true), ...lado(ex.naoCasa, false)]
+}
+
+const base64 = (s: string) =>
+  btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(''))
+
+function comandoDoMotorNaProva(r: RegraContrato, arquivos: ArquivoDaProva[]): string {
+  if (r.tipo === 'arquivo') return comandoDaRegra(r)
+  return ['git', 'grep', '--no-index', '-nIE', '-e', r.padrao, '--', ...arquivos.map((a) => a.caminho)]
+    .map(aspas)
+    .join(' ')
+}
+
+export function comandoDaProva(r: RegraContrato): string {
+  const arquivos = arquivosDaProva(r)
+  const escreve = arquivos.map(
+    (a) =>
+      `mkdir -p "$(dirname ${aspas(a.caminho)})" && printf %s ${aspas(base64(a.conteudo))} | base64 -d > ${aspas(a.caminho)}`,
+  )
+  return [
+    '(',
+    'd="$(mktemp -d)" && e="$(mktemp)" && trap \'rm -rf "$d" "$e"\' EXIT && cd "$d" &&',
+    ...(r.tipo === 'arquivo' ? ['git init -q . >/dev/null 2>&1 &&'] : []),
+    ...escreve.map((w) => `${w} &&`),
+    `{ ${comandoDoMotorNaProva(r, arquivos)} 2>"$e"; c=$?;`,
+    `[ "$c" -le 1 ] || echo "${MARCA_DE_ERRO_DA_PROVA} $c $(head -c 300 "$e" | tr '\\n' ' ')";`,
+    `echo ${MARCA_DO_FIM_DA_PROVA}; }`,
+    ')',
+  ].join(' ')
+}
+
+export function falhasDaProva(r: RegraContrato, saida: string): string[] {
+  const linhas = saida.split('\n')
+  const fim = linhas.findIndex((l) => l.trim() === MARCA_DO_FIM_DA_PROVA)
+  if (fim < 0) return [`regra ${r.id}: a prova dos exemplos não rodou`]
+  const erro = linhas.slice(0, fim).find((l) => l.startsWith(MARCA_DE_ERRO_DA_PROVA))
+  if (erro)
+    return [
+      `regra ${r.id}: o git recusou o padrão na prova (${erro.slice(MARCA_DE_ERRO_DA_PROVA.length).trim()})`,
+    ]
+  const pegos = new Set(achadosDaSaida(r, linhas.slice(0, fim).join('\n')).map((a) => a.arquivo))
+  const falhas: string[] = []
+  for (const a of arquivosDaProva(r)) {
+    if (a.casa && !pegos.has(a.caminho))
+      falhas.push(`regra ${r.id}: o exemplo "${a.exemplo}" deveria ser pego e não é`)
+    if (!a.casa && pegos.has(a.caminho))
+      falhas.push(`regra ${r.id}: o exemplo "${a.exemplo}" não deveria ser pego e é`)
+  }
+  return falhas
 }
 
 /** Conta as ocorrências por regra e arquivo. Toda regra aparece, mesmo sem ocorrência. */
