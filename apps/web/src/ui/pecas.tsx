@@ -1,8 +1,11 @@
 import type { Agente, Aprovacao, Mensagem as Msg, Parte, Passo } from '@broto/tipos'
 import { contaEnquete } from '@broto/tipos'
 import type { CSSProperties } from 'react'
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
+import { useAlturaDoTexto } from '../ganchos/dom'
+import { useSincroniza } from '../ganchos/sincroniza'
+import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { recarrega, useEstado } from '../store'
 import { FormAjudaTela } from './AjudaNaTela'
@@ -761,25 +764,11 @@ export function Composer({
       : []
 
   // escrevendo: liga na hora, desliga depois de 1,5 s sem tecla ou com o campo vazio
-  const avisa = useRef(onDigitando)
-  avisa.current = onDigitando
-  useEffect(() => {
-    if (!texto.trim()) {
-      avisa.current?.(false)
-      return
-    }
-    avisa.current?.(true)
-    const t = setTimeout(() => avisa.current?.(false), 1500)
-    return () => clearTimeout(t)
-  }, [texto])
+  const escrevendo = Boolean(texto.trim())
+  useSincroniza(() => onDigitando?.(escrevendo), [texto])
+  useDepois(() => onDigitando?.(false), escrevendo ? 1500 : null, [texto])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a altura acompanha o texto
-  useEffect(() => {
-    const t = ref.current
-    if (!t) return
-    t.style.height = 'auto'
-    t.style.height = `${Math.min(t.scrollHeight, 220)}px`
-  }, [texto])
+  useAlturaDoTexto(ref, texto, 220)
 
   const manda = async () => {
     const t = texto.trim()

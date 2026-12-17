@@ -6,8 +6,13 @@ import {
   EXPRESSOES_BROTO,
   NOME_EXPRESSAO,
 } from '@broto/tipos'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
+import { useAoMontar } from '../ganchos/ciclo'
+import { useVisivel } from '../ganchos/dom'
+import { useEvento } from '../ganchos/evento'
+import { useSincroniza } from '../ganchos/sincroniza'
+import { useDepois } from '../ganchos/tempo'
 import { useEstado } from '../store'
 import { criarOrcamento } from './orcamentoBroto'
 
@@ -194,7 +199,9 @@ export function Broto({
   const estado = acordado && estadoDoAgente === 'dormindo' ? 'parado' : estadoDoAgente
   const ocioso = useOcioso() && estado === 'parado' && !interativo
   const foraDaTela = useRef(false)
-  const [visivel, setVisivel] = useState(true)
+  const visivel = useVisivel(caixa, true, (v) => {
+    foraDaTela.current = !v
+  })
   const [temVez, setTemVez] = useState(false)
   // reação que chegou com o Broto parado: ele ganha a vez e toca quando voltar a se mexer
   const [reagindo, setReagindo] = useState(0)
@@ -205,37 +212,36 @@ export function Broto({
   const pedido = { visivel: visivel && !ocioso, interativo, reagindo: reagindo > 0, ocupado, tamanho }
   const pedidoRef = useRef(pedido)
   pedidoRef.current = pedido
-  useEffect(() => {
+  useAoMontar(() => {
     const v = orcamento.entra(pedidoRef.current, setTemVez)
     vaga.current = v
     return () => {
       v.sai()
       vaga.current = null
     }
-  }, [])
-  useEffect(() => {
-    vaga.current?.muda(pedido)
   })
-  useEffect(() => {
-    if (!reagindo) return
-    const t = setTimeout(() => setReagindo(0), 3000)
-    return () => clearTimeout(t)
-  }, [reagindo])
-  useEffect(() => {
-    if (congela || !pendente.current) return
-    const r = pendente.current
-    pendente.current = null
-    const t = setTimeout(() => ref.current?.reage?.(r), 120)
-    return () => clearTimeout(t)
-  }, [congela])
+  useSincroniza(
+    () => vaga.current?.muda(pedido),
+    [pedido.visivel, pedido.interativo, pedido.reagindo, pedido.ocupado, pedido.tamanho],
+  )
+  useDepois(() => setReagindo(0), reagindo ? 3000 : null, [reagindo])
+  useDepois(
+    () => {
+      const r = pendente.current
+      pendente.current = null
+      if (r) ref.current?.reage?.(r)
+    },
+    congela ? null : 120,
+    [congela],
+  )
   const dados = useRef({ estado, tamanho, congela, expressao: expressaoFinal })
   dados.current = { estado, tamanho, congela, expressao: expressaoFinal }
-  useEffect(() => {
+  useSincroniza(() => {
     aoMontar?.(ref.current)
     return () => aoMontar?.(null)
   }, [aoMontar])
   // reações do agente (eventos, ponteiro, gestos ociosos)
-  useEffect(() => {
+  useSincroniza(() => {
     if (!agenteId) return
     return reator.registra(agenteId, {
       el: caixa.current,
@@ -250,21 +256,8 @@ export function Broto({
       temperamento: () => temperamento(agenteId, dados.current.expressao),
     })
   }, [agenteId])
-  // fora da tela não gasta gesto
-  useEffect(() => {
-    const el = caixa.current
-    if (!el || typeof IntersectionObserver === 'undefined') return
-    const o = new IntersectionObserver((es) => {
-      for (const e of es) {
-        foraDaTela.current = !e.isIntersecting
-        setVisivel(e.isIntersecting)
-      }
-    })
-    o.observe(el)
-    return () => o.disconnect()
-  }, [])
   // gestos ociosos: só Broto de agente, 24 px ou mais e acordado
-  useEffect(() => {
+  useSincroniza(() => {
     if (!agenteId || tamanho < 24 || congela) return
     const v = { agenteId, el: caixa.current }
     vivos.add(v)
@@ -296,39 +289,38 @@ export function Broto({
     }
   }, [agenteId, tamanho, congela])
   // cliques seguidos no Broto: ele fica bravo (gesto `bravo` do catálogo)
-  useEffect(() => {
-    const el = ref.current
-    if (!agenteId || !interativo || !el) return
-    let toques: number[] = []
-    const f = () => {
+  const toques = useRef<number[]>([])
+  useEvento(
+    ref,
+    'broto-toque',
+    () => {
+      if (!agenteId) return
       const t = Date.now()
-      toques = [...toques.filter((x) => t - x < BRAVO_JANELA_MS), t]
-      if (toques.length >= BRAVO_CLIQUES) {
-        toques = []
+      toques.current = [...toques.current.filter((x) => t - x < BRAVO_JANELA_MS), t]
+      if (toques.current.length >= BRAVO_CLIQUES) {
+        toques.current = []
         reage(agenteId, 'bravo', { prioridade: 'evento', so: caixa.current })
       }
-    }
-    el.addEventListener('broto-toque', f)
-    return () => el.removeEventListener('broto-toque', f)
-  }, [agenteId, interativo])
+    },
+    { ligado: Boolean(agenteId && interativo) },
+  )
   // chegada: o primeiro Broto grande e interativo da sessão olha a sala ao abrir
-  useEffect(() => {
-    if (!agenteId || !interativo || tamanho < 40 || chegou) return
-    const t = setTimeout(() => {
-      if (chegou) return
+  useDepois(
+    () => {
+      if (chegou || !agenteId) return
       chegou = true
       reage(agenteId, 'varre-sala', { prioridade: 'ocioso', so: caixa.current })
-    }, 900)
-    return () => clearTimeout(t)
-  }, [agenteId, interativo, tamanho])
-  useEffect(() => {
+    },
+    agenteId && interativo && tamanho >= 40 && !chegou ? 900 : null,
+    [agenteId, interativo, tamanho],
+  )
+  useSincroniza(() => {
     if (!reacao) return
     setReagindo(Date.now())
     if (dados.current.congela) {
       pendente.current = reacao
       return
     }
-    // o elemento termina de montar no próximo quadro
     const t = setTimeout(() => ref.current?.reage?.(reacao), 120)
     return () => clearTimeout(t)
   }, [reacao])

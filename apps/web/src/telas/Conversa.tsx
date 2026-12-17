@@ -8,8 +8,15 @@ import {
 } from '@broto/tipos'
 import { pedidoDeRegra } from '@broto/tipos/contrato'
 import { corAgente } from '@broto/tokens'
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useMemo, useRef, useState } from 'react'
 import { type Agendada, api, ErroApi } from '../api'
+import { useAvisos } from '../ganchos/avisos'
+import { useCarrega } from '../ganchos/carga'
+import { useAoDesmontar } from '../ganchos/ciclo'
+import { useRolaAte } from '../ganchos/dom'
+import { useEvento } from '../ganchos/evento'
+import { useSincroniza, useSincronizaAntesDePintar } from '../ganchos/sincroniza'
+import { useDepois } from '../ganchos/tempo'
 import { vai } from '../rota'
 import { muda, ouveAvisos, pega, useEstado } from '../store'
 import { Broto, reage } from '../ui/Broto'
@@ -73,11 +80,7 @@ export function Conversa({
   const rolagem = useRef<HTMLElement>(null)
   // mensagem aberta por link: fica marcada por um instante
   const [ligada, setLigada] = useState<string | null>(null)
-  useEffect(() => {
-    if (!ligada) return
-    const t = setTimeout(() => setLigada(null), 2600)
-    return () => clearTimeout(t)
-  }, [ligada])
+  useDepois(() => setLigada(null), ligada ? 2600 : null, [ligada])
   const colado = useRef(true)
   // não perder o lugar (#670): linha "Novas", o que chegou longe do fim, resposta longa aberta no começo
   const [novasDesde, setNovasDesde] = useState<string | null>(null)
@@ -93,7 +96,7 @@ export function Conversa({
     setAnunciado('')
     relogioAviso.current = setTimeout(() => setAnunciado(t), 50)
   }
-  useEffect(() => () => clearTimeout(relogioAviso.current), [])
+  useAoDesmontar(() => clearTimeout(relogioAviso.current))
   const abriu = useRef(false)
   // a resposta longa que já abriu no começo: não abre de novo a cada edição, reação ou aprovação
   const abertaNoInicio = useRef<string | null>(null)
@@ -104,7 +107,7 @@ export function Conversa({
     timer: ReturnType<typeof setTimeout> | null
   }>({ n: 0, quem: null, ultimo: 0, timer: null })
 
-  useEffect(() => {
+  useSincroniza(() => {
     muda(() => ({ aberta: id }))
     let vivo = true
     const euAgora = pega().conta?.pessoa?.id ?? ''
@@ -227,8 +230,7 @@ export function Conversa({
 
   // ao abrir: na linha "Novas" se ela está a mais de uma tela do fim; senão no fim.
   // depois: desce sozinho só para quem está no fim; resposta de agente mais alta que a tela para no começo
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rola quando muda o que aparece embaixo
-  useLayoutEffect(() => {
+  useSincronizaAntesDePintar(() => {
     const r = rolagem.current
     if (!r || !mensagens) return
     if (!abriu.current) {
@@ -286,30 +288,23 @@ export function Conversa({
       setChegaram([])
     }
   }
-  const vaiAoFimAgora = useRef(vaiAoFim)
-  vaiAoFimAgora.current = vaiAoFim
 
   const agente = useMemo(
     () => (conversa?.agenteId ? (painel?.agentes.find((a) => a.id === conversa.agenteId) ?? null) : null),
     [conversa, painel],
   )
 
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault()
-        setBusca((b) => b ?? '')
-      }
-      // ⌘↓ vai para o fim sem tirar o foco do campo; dentro do campo o cursor também vai ao fim do texto
-      if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowDown') {
-        const t = e.target as HTMLElement | null
-        if (!t?.closest('textarea, input, [contenteditable="true"]')) e.preventDefault()
-        vaiAoFimAgora.current()
-      }
+  useEvento('janela', 'keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault()
+      setBusca((b) => b ?? '')
     }
-    window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
-  }, [])
+    if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowDown') {
+      const t = e.target as HTMLElement | null
+      if (!t?.closest('textarea, input, [contenteditable="true"]')) e.preventDefault()
+      vaiAoFim()
+    }
+  })
   const termo = busca?.trim().toLowerCase() ?? ''
   const achados = useMemo(
     () =>
@@ -321,11 +316,15 @@ export function Conversa({
   const atual = achados.length
     ? achados[((achado % achados.length) + achados.length) % achados.length]
     : undefined
-  useEffect(() => {
-    if (!atual) return
-    colado.current = false
-    document.getElementById(`msg-${atual}`)?.scrollIntoView({ block: 'center' })
-  }, [atual])
+  useRolaAte(
+    () => {
+      if (!atual) return null
+      colado.current = false
+      return document.getElementById(`msg-${atual}`)
+    },
+    [atual],
+    { block: 'center' },
+  )
   const [fundos] = useFundos(ws)
   if (erro) return <p className="pagina erro-texto">{erro}</p>
   if (!conversa || !mensagens || !painel) return <div className="carregando" aria-busy="true" />
@@ -688,13 +687,11 @@ function Thread({
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
   const comoFiz = useEstado((e) => e.painel?.workspace.ajustes.comoFizAberto ?? false)
   const [ms, setMs] = useState<Msg[]>([])
-  useEffect(() => {
-    api.mensagens(ws, conversaId, threadId).then(setMs)
-    return ouveAvisos((a) => {
-      if (a.tipo === 'mensagem' && a.mensagem.threadId === threadId)
-        setMs((l) => (l.some((m) => m.id === a.mensagem.id) ? l : [...l, a.mensagem]))
-    })
-  }, [ws, conversaId, threadId])
+  useCarrega(() => api.mensagens(ws, conversaId, threadId).then(setMs), [ws, conversaId, threadId])
+  useAvisos((a) => {
+    if (a.tipo === 'mensagem' && a.mensagem.threadId === threadId)
+      setMs((l) => (l.some((m) => m.id === a.mensagem.id) ? l : [...l, a.mensagem]))
+  })
   return (
     <aside className="painel-direito" aria-label="Thread">
       <header className="painel-topo">
@@ -775,24 +772,17 @@ function AgendadasDaConversa({
   threadId: string | null
 }) {
   const [lista, setLista] = useState<Agendada[]>([])
-  useEffect(() => {
-    let vivo = true
-    const carrega = () =>
+  useCarrega(
+    (vivo) =>
       api
         .agendadas(ws)
         .then((l) => {
-          if (vivo) setLista(l)
+          if (vivo()) setLista(l)
         })
-        .catch(() => {})
-    carrega()
-    const para = ouveAvisos((a) => {
-      if (a.tipo === 'agendada') carrega()
-    })
-    return () => {
-      vivo = false
-      para()
-    }
-  }, [ws])
+        .catch(() => {}),
+    [ws],
+    { aviso: (a) => a.tipo === 'agendada' },
+  )
   const daqui = lista.filter(
     (a) =>
       a.conversaId === conversaId &&

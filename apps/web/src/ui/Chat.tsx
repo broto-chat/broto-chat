@@ -11,8 +11,12 @@ import {
   tamanhoLegivel,
 } from '@broto/tipos'
 import { corBroto } from '@broto/tokens'
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react'
 import { api, erroDaDecisao } from '../api'
+import { useAlturaDoTexto } from '../ganchos/dom'
+import { useQuandoMuda } from '../ganchos/quandoMuda'
+import { useSincroniza } from '../ganchos/sincroniza'
+import { useDepois } from '../ganchos/tempo'
 import { recarrega, useEstado } from '../store'
 import { aprovo, cuidaDe } from '../telas/equipe/comum'
 import { FormAjudaTela } from './AjudaNaTela'
@@ -570,7 +574,7 @@ export function PrecisaDeVoce({ aprovacoes }: { aprovacoes: Aprovacao[] }) {
   const [erro, setErro] = useState('')
   const painel = useEstado((e) => e.painel)
   const eu = useEstado((e) => e.conta?.pessoa?.id) ?? ''
-  useEffect(() => {
+  useSincroniza(() => {
     for (const ap of aprovacoes) lembraPendente(ap.id)
   }, [aprovacoes])
   if (!aprovacoes.length) return null
@@ -922,7 +926,7 @@ export function CampoMensagem({
       }),
     [agenteId],
   )
-  useEffect(() => digitacao.para, [digitacao])
+  useSincroniza(() => digitacao.para, [digitacao])
   const mencao = texto.match(/@([\p{L}\d_-]*)$/u)?.[1]
   const sugestoes =
     mencao !== undefined
@@ -937,28 +941,13 @@ export function CampoMensagem({
       : []
   const [sel, setSel] = useState(0)
   const opcoes = sugestoes.length ? sugestoes.length : skills.length
-  // biome-ignore lint/correctness/useExhaustiveDependencies: volta ao primeiro quando a lista muda
-  useEffect(() => setSel(0), [mencao, barra])
+  useQuandoMuda([mencao, barra], () => setSel(0))
 
-  const avisa = useRef(onDigitando)
-  avisa.current = onDigitando
-  useEffect(() => {
-    if (!texto.trim()) {
-      avisa.current?.(false)
-      return
-    }
-    avisa.current?.(true)
-    const t = setTimeout(() => avisa.current?.(false), 1500)
-    return () => clearTimeout(t)
-  }, [texto])
+  const escrevendo = Boolean(texto.trim())
+  useSincroniza(() => onDigitando?.(escrevendo), [texto])
+  useDepois(() => onDigitando?.(false), escrevendo ? 1500 : null, [texto])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a altura acompanha o texto
-  useEffect(() => {
-    const t = ref.current
-    if (!t) return
-    t.style.height = 'auto'
-    t.style.height = `${Math.min(t.scrollHeight, 240)}px`
-  }, [texto])
+  useAlturaDoTexto(ref, texto, 240)
 
   const manda = async () => {
     const t = texto.trim()
