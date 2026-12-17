@@ -6,6 +6,7 @@
 import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs'
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
+import { acharArquivos, buscarNoCodigo, type OpcoesBusca } from '@broto/tipos/codigo'
 
 /** Até quanto um arquivo vai e volta pelo protocolo (base64 dentro do JSON). */
 export const MAX_ARQUIVO = 10 * 1024 * 1024
@@ -44,6 +45,8 @@ export type OrdemArquivo =
   | { acao: 'ler'; caminho: string }
   | { acao: 'escrever'; caminho: string; base64: string }
   | { acao: 'existe'; caminho: string }
+  | ({ acao: 'buscar'; caminho: string } & OpcoesBusca)
+  | { acao: 'achar'; caminho: string; padrao: string }
 
 export async function arquivo(pasta: string, o: OrdemArquivo) {
   const alvo = dentroDaPasta(pasta, o.caminho)
@@ -65,6 +68,12 @@ export async function arquivo(pasta: string, o: OrdemArquivo) {
     if (info.size > MAX_ARQUIVO) throw new Error('arquivo maior que 10 MB')
     return { base64: (await readFile(alvo)).toString('base64'), tamanho: info.size }
   }
+  if (o.acao === 'buscar') {
+    const { acao: _, caminho: __, ...opcoes } = o
+    return buscarNoCodigo(pasta, alvo, opcoes)
+  }
+  if (o.acao === 'achar') return acharArquivos(pasta, alvo, o.padrao)
+  if (o.acao !== 'escrever') throw new Error(`ordem de arquivo desconhecida: ${(o as { acao: string }).acao}`)
   const dados = Buffer.from(o.base64, 'base64')
   if (dados.length > MAX_ARQUIVO) throw new Error('arquivo maior que 10 MB')
   await mkdir(dirname(alvo), { recursive: true })

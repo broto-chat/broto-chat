@@ -8,6 +8,7 @@
     "./comando": "./src/comando.ts",
     "./contrato": "./src/contrato.ts",
     "./cron": "./src/cron.ts",
+    "./codigo": "./src/codigo.ts",
     "./desempenho": "./src/desempenho.ts",
     "./processos": "./src/processos.ts",
     "./temporaria": "./src/temporaria.ts",

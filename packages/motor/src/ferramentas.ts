@@ -79,6 +79,7 @@ import {
   verificaProjeto,
 } from './contratoProjeto'
 import { buscaSegura, conferirDestino, type OpcoesRede, resolverDoSistema } from './destinoSeguro'
+import { FERRAMENTAS_DE_CODIGO } from './ferramentasDeCodigo'
 import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
 import { FERRAMENTAS_ZELADORIA } from './ferramentasZeladoria'
 import { comDiscoConferido, comPipefail, ehPesado, freio, stashBarrado } from './freio'
@@ -888,20 +889,6 @@ export const FERRAMENTAS: Ferramenta[] = [
       const itens = await arquivosDe(ctx).listar(texto(a.pasta, '.'))
       if (!itens.length) return '(pasta vazia)'
       return itens.map((i) => (i.pasta ? `${i.nome}/` : i.nome)).join('\n')
-    },
-  },
-  {
-    nome: 'ler_arquivo',
-    grupo: 'arquivos',
-    nivel: 'ler',
-    descricao: 'Lê um arquivo de texto do seu computador.',
-    parametros: obj({ caminho: str('caminho relativo à sua pasta') }, ['caminho']),
-    risco: () => 'baixo',
-    titulo: (a) => `Ler ${texto(a.caminho)}`,
-    deFora: (a) => `arquivo ${texto(a.caminho)}`,
-    async executa(ctx, a) {
-      const conteudo = (await arquivosDe(ctx).ler(texto(a.caminho))).toString('utf8')
-      return conteudo.length > LIMITE ? `${conteudo.slice(0, LIMITE)}\n…(cortado)` : conteudo
     },
   },
   {
@@ -3916,7 +3903,7 @@ FERRAMENTAS.push({
   },
 })
 
-FERRAMENTAS.push(...FERRAMENTAS_GESTAO, ...FERRAMENTAS_ZELADORIA)
+FERRAMENTAS.push(...FERRAMENTAS_DE_CODIGO, ...FERRAMENTAS_GESTAO, ...FERRAMENTAS_ZELADORIA)
 
 /**
  * Ferramenta que pede uma ação de uma pessoa (assumir a tela, entrar numa conta): o pedido não
