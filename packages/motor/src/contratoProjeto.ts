@@ -19,6 +19,7 @@ import {
   relatorioDasRegras,
   validaContrato,
 } from '@broto/tipos/contrato'
+import { patchId } from './patchId'
 
 export type Rodar = (
   comando: string,
@@ -46,6 +47,7 @@ export interface Verificacao {
   semExemplos: string[]
   portoes: PortaoRodado[]
   ok: boolean
+  patchId?: string | null
 }
 
 /** Tentativas de verificação que falharam no mesmo repositório antes de chamar a pessoa. */
@@ -103,11 +105,19 @@ export async function verificaProjeto(
   )
   if (git.codigo !== 0) throw new Error(`${pasta} não é um repositório git`)
   const [raiz = '', sha = '', ramo = '', remoto = ''] = git.saida.split('\n').map((l) => l.trim())
+  const repositorio = repositorioDoRemoto(remoto)
+  const diff = repositorio
+    ? await rodar(
+        `cd ${aspas(raiz)} && base="$(git merge-base HEAD "$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo origin/main)")" && git diff --no-color --no-ext-diff -M --src-prefix=a/ --dst-prefix=b/ "$base" HEAD`,
+        60,
+      )
+    : null
   const base: Verificacao = {
     raiz,
     sha,
     ramo,
-    repositorio: repositorioDoRemoto(remoto),
+    repositorio,
+    patchId: diff?.codigo === 0 && !diff.estouro ? patchId(diff.saida) : null,
     contrato: null,
     errosDoContrato: [],
     piorou: [],
@@ -229,12 +239,31 @@ interface Registro {
   raiz: string
 }
 
+export interface Veredito {
+  repositorio: string
+  numero: number
+  patchId: string
+  sha: string
+  verificadorId: string
+  verificador: string
+  aprovado: boolean
+  motivo: string
+  em: number
+}
+
+export type ConsultaVeredito =
+  | { ok: true; veredito: Veredito }
+  | { ok: false; falta: 'nenhum' | 'autor' | 'reprovado'; veredito?: Veredito }
+
 /** O que cada agente já verificou: por commit e por repositório e ramo, nesta vida do servidor. */
 export class RegistroVerificacoes {
   private readonly porCommit = new Map<string, Registro>()
   private readonly porRamo = new Map<string, Registro>()
+  private readonly porPatch = new Map<string, Registro>()
   private readonly falhas = new Map<string, number>()
   private readonly comContrato = new Set<string>()
+  private readonly autores = new Map<string, Set<string>>()
+  private readonly vereditos = new Map<string, Veredito[]>()
 
   constructor(private readonly agora: () => number = Date.now) {}
 
@@ -244,6 +273,11 @@ export class RegistroVerificacoes {
     if (v.repositorio) {
       this.porRamo.set(`${agenteId}|${v.repositorio}|${v.ramo}`, r)
       if (v.contrato) this.comContrato.add(v.repositorio)
+      this.marcaAutor(v.repositorio, `ramo:${v.ramo}`, agenteId)
+      if (v.patchId) {
+        this.porPatch.set(`${agenteId}|${v.repositorio}|${v.patchId}`, r)
+        this.marcaAutor(v.repositorio, `patch:${v.patchId}`, agenteId)
+      }
     }
     const chave = `${execucaoId}|${v.raiz}`
     if (v.ok) this.falhas.delete(chave)
@@ -260,6 +294,11 @@ export class RegistroVerificacoes {
     return !!r && r.ok && this.agora() - r.em < VALIDADE_MS
   }
 
+  passouNoPatch(agenteId: string, repositorio: string, patchId: string) {
+    const r = this.porPatch.get(`${agenteId}|${repositorio.toLowerCase()}|${patchId}`)
+    return !!r && r.ok && this.agora() - r.em < VALIDADE_MS
+  }
+
   /** Para o PR aberto pelo app, que não vê a pasta: vale a verificação do mesmo ramo. */
   passouNoRamo(agenteId: string, repositorio: string, ramo: string) {
     const r = this.porRamo.get(`${agenteId}|${repositorio.toLowerCase()}|${ramo}`)
@@ -273,6 +312,44 @@ export class RegistroVerificacoes {
 
   temContrato(repositorio: string) {
     return this.comContrato.has(repositorio.toLowerCase())
+  }
+
+  anotaAutor(repositorio: string, ramo: string, agenteId: string) {
+    this.marcaAutor(repositorio, `ramo:${ramo}`, agenteId)
+  }
+
+  private marcaAutor(repositorio: string, onde: string, agenteId: string) {
+    const chave = `${repositorio.toLowerCase()}|${onde}`
+    const quem = this.autores.get(chave) ?? new Set<string>()
+    quem.add(agenteId)
+    this.autores.set(chave, quem)
+  }
+
+  autoresDe(repositorio: string, ramos: string[], patchId: string | null) {
+    const repo = repositorio.toLowerCase()
+    return new Set([
+      ...ramos.filter(Boolean).flatMap((r) => [...(this.autores.get(`${repo}|ramo:${r}`) ?? [])]),
+      ...(patchId ? (this.autores.get(`${repo}|patch:${patchId}`) ?? []) : []),
+    ])
+  }
+
+  anotaVeredito(v: Omit<Veredito, 'em'>) {
+    const chave = `${v.repositorio.toLowerCase()}|${v.patchId}`
+    const lista = (this.vereditos.get(chave) ?? []).filter((x) => x.verificadorId !== v.verificadorId)
+    lista.push({ ...v, repositorio: v.repositorio.toLowerCase(), em: this.agora() })
+    this.vereditos.set(chave, lista)
+  }
+
+  veredito(repositorio: string, patchId: string, autores: Set<string>): ConsultaVeredito {
+    const validos = (this.vereditos.get(`${repositorio.toLowerCase()}|${patchId}`) ?? [])
+      .filter((v) => this.agora() - v.em < VALIDADE_MS)
+      .sort((a, b) => a.em - b.em)
+    const independentes = validos.filter((v) => !autores.has(v.verificadorId))
+    const ultimo = independentes.at(-1)
+    if (ultimo?.aprovado) return { ok: true, veredito: ultimo }
+    if (ultimo) return { ok: false, falta: 'reprovado', veredito: ultimo }
+    const doAutor = validos.at(-1)
+    return doAutor ? { ok: false, falta: 'autor', veredito: doAutor } : { ok: false, falta: 'nenhum' }
   }
 }
 

@@ -210,6 +210,50 @@ describe('registro das verificações', () => {
   })
 })
 
+describe('autoria e vereditos', () => {
+  test('quem prepara, abre ou confere como autor é autor; o veredito do autor não vale', () => {
+    let agora = 0
+    const r = new RegistroVerificacoes(() => agora)
+    r.anotaAutor('Time/App', 'feat/x', 'preparou')
+    r.anota('ag', 'e1', {
+      raiz: '/r',
+      sha: 'a',
+      ramo: 'feat/y',
+      repositorio: 'time/app',
+      contrato: null,
+      errosDoContrato: [],
+      piorou: [],
+      melhorou: [],
+      relatorioRegras: '',
+      falhasDosExemplos: [],
+      semExemplos: [],
+      portoes: [],
+      ok: true,
+      patchId: 'p1',
+    })
+    expect(r.passouNoPatch('ag', 'Time/App', 'p1')).toBe(true)
+    expect(r.passouNoPatch('ag', 'time/app', 'p2')).toBe(false)
+    expect([...r.autoresDe('time/app', ['feat/x'], null)]).toEqual(['preparou'])
+    expect(r.autoresDe('time/app', ['outro'], 'p1').has('ag')).toBe(true)
+    const autores = r.autoresDe('time/app', ['feat/x'], 'p1')
+    const veredito = {
+      repositorio: 'time/app',
+      numero: 3,
+      patchId: 'p1',
+      sha: 'a',
+      motivo: 'ok',
+    }
+    expect(r.veredito('time/app', 'p1', autores)).toEqual({ ok: false, falta: 'nenhum' })
+    r.anotaVeredito({ ...veredito, verificadorId: 'preparou', verificador: 'Teo', aprovado: true })
+    expect(r.veredito('time/app', 'p1', autores)).toMatchObject({ ok: false, falta: 'autor' })
+    r.anotaVeredito({ ...veredito, verificadorId: 'bia', verificador: 'Bia', aprovado: true })
+    expect(r.veredito('time/app', 'p1', autores)).toMatchObject({ ok: true })
+    expect(r.veredito('time/app', 'p2', autores)).toMatchObject({ ok: false, falta: 'nenhum' })
+    agora = 7 * 3_600_000
+    expect(r.veredito('time/app', 'p1', autores)).toMatchObject({ ok: false, falta: 'nenhum' })
+  })
+})
+
 describe('o PR só sai com o contrato passando', () => {
   const db = new Banco()
   const p = db.criaPessoa('a@b.c', 'Ana', 'x')
@@ -261,6 +305,7 @@ describe('o PR só sai com o contrato passando', () => {
       head: 'outro',
     })
     expect(b).toContain('ainda não passou')
+    expect(verificacoes.autoresDe('time/app', ['outro'], null).has(agente.id)).toBe(true)
     expect(
       await portaoAntesDoPr(ctx, 'github__create_pull_request', { owner: 'x', repo: 'y', head: 'z' }),
     ).toBeNull()
@@ -360,6 +405,7 @@ interface RemotoFalso {
   arquivos: { filename: string; previous_filename?: string }[]
   base?: string
   headSha?: string
+  diff?: string
 }
 
 describe('juntar sozinho só com o que o GitHub diz', () => {
@@ -380,17 +426,30 @@ describe('juntar sozinho só com o que o GitHub diz', () => {
   const remotos = new Map<string, RemotoFalso>()
   const json = (v: unknown, status = 200) =>
     new Response(typeof v === 'string' ? v : JSON.stringify(v), { status })
-  const githubFalso = async (url: string) => {
+  const githubFalso = async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url)
     const m = /^\/repos\/o\/([^/]+)(\/.*)?$/.exec(pathname)
     const r = m ? remotos.get(m[1] as string) : undefined
     if (!r) return json({}, 404)
     const resto = m?.[2] ?? ''
     if (resto === '') return json({ default_branch: 'main' })
+    if (resto === '/pulls/1' && new Headers(init?.headers).get('accept') === 'application/vnd.github.diff')
+      return json(
+        r.diff ??
+          sh(
+            'git diff --no-color --no-ext-diff -M "$(git merge-base refs/remotes/origin/main HEAD)" HEAD',
+            r.dir,
+          ).saida,
+      )
     if (resto === '/pulls/1')
       return json({
-        head: { sha: r.headSha ?? sh('git rev-parse HEAD', r.dir).saida.trim() },
+        head: {
+          sha: r.headSha ?? sh('git rev-parse HEAD', r.dir).saida.trim(),
+          ref: sh('git rev-parse --abbrev-ref HEAD', r.dir).saida.trim(),
+        },
         base: { ref: r.base ?? 'main' },
+        title: 'feat: muda a',
+        body: 'Só muda a.',
       })
     if (resto === '/pulls/1/files') return json(r.arquivos)
     if (resto === '/contents/broto.json') return r.contrato ? json(r.contrato) : json({}, 404)
@@ -416,7 +475,7 @@ describe('juntar sozinho só com o que o GitHub diz', () => {
     const dir = join(pasta, nome)
     mkdirSync(dir, { recursive: true })
     sh(
-      `git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin https://github.com/o/${nome}.git && git commit -q --allow-empty -m inicio`,
+      `git init -q -b main && git config user.email a@b.c && git config user.name a && git remote add origin https://github.com/o/${nome}.git && git commit -q --allow-empty -m inicio && git update-ref refs/remotes/origin/main HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main`,
       dir,
     )
     remotos.set(nome, {
@@ -444,6 +503,34 @@ describe('juntar sozinho só com o que o GitHub diz', () => {
     writeFileSync(join(dir, 'broto.json'), JSON.stringify({ ...contrato('true'), confianca: { nivel } }))
     sh('git add -A && git commit -qm "contrato"', dir)
   }
+  const bia = db.criaAgente(w.id, {
+    nome: 'Bia',
+    funcao: 'QA',
+    cor: 'turquoise',
+    instrucoes: '',
+    provedor: 'demo',
+    modelo: 'demo',
+    responsavelId: p.id,
+  })
+  const ctxBia = {
+    ...ctx,
+    agente: bia,
+    execucao: db.criaExecucao({ workspaceId: w.id, agenteId: bia.id, pedido: 'verificar' }),
+  }
+  const verificaPr = (c: typeof ctx, pastaRel: string, veredito = 'aprova') =>
+    (ferramenta('verificar_pr') as NonNullable<ReturnType<typeof ferramenta>>).executa(c, {
+      pasta: pastaRel,
+      numero: 1,
+      veredito,
+      motivo: veredito === 'aprova' ? 'faz o que diz' : 'muda o que não diz',
+      auditoria: 'src/a.ts muda o texto; a descrição diz o mesmo',
+      prova: 'rodei os testes e passaram',
+    })
+  const copiaDaBia = (nome: string) => {
+    const destino = `${nome}-bia`
+    sh(`git worktree add -q --detach ${join(pasta, destino)} HEAD`, join(pasta, nome))
+    return destino
+  }
 
   test('nível 0 no ramo principal: o agente não junta', async () => {
     projeto('nivel0', 0, 12)
@@ -454,12 +541,106 @@ describe('juntar sozinho só com o que o GitHub diz', () => {
     const dir = projeto('nivel3', 3, 12)
     contratoNoClone(dir, 3)
     await verifica('nivel3', 5)
+    expect(String(await verificaPr(ctxBia, copiaDaBia('nivel3')))).toContain('você aprovou o PR 1')
     expect(await junta('nivel3')).toBeNull()
     expect(await juntaPeloApp('nivel3')).toBeNull()
     expect(db.tarefa(t.id)?.provas.some((x) => x.titulo === 'O contrato do projeto passou')).toBe(true)
     expect(
       db.eventos(w.id, 10, { tipo: 'contrato.verificado', dado: ['repositorio', 'o/nivel3'] }),
-    ).toHaveLength(5)
+    ).toHaveLength(6)
+  })
+
+  test('nível 3 sem verificador independente: não junta e diz o que falta', async () => {
+    const dir = projeto('sem-verificador', 3, 12)
+    contratoNoClone(dir, 3)
+    await verifica('sem-verificador', 5)
+    const r = await junta('sem-verificador')
+    expect(r).toContain('outro agente precisa verificar')
+    expect(r).toContain('verificar_pr')
+  })
+
+  test('o autor não se autoverifica', async () => {
+    const dir = projeto('auto', 2, 12)
+    contratoNoClone(dir, 2)
+    await verifica('auto', 5)
+    db.atualizaTarefa(t.id, {
+      provas: [
+        ...(db.tarefa(t.id)?.provas ?? []),
+        { id: 'prova-auto', tipo: 'saida', titulo: 'Os testes passaram', texto: 'ok', em: 0 },
+      ],
+    })
+    expect(String(await verificaPr(ctx, 'auto'))).toContain('Você não pode verificar o PR 1')
+    expect(String(await verificaPr(ctx, copiaDaBia('auto')))).toContain('Você não pode verificar o PR 1')
+    expect(await junta('auto')).toContain('outro agente precisa verificar')
+  })
+
+  test('rebase limpo mantém o veredito; mudar o conteúdo pede outro', async () => {
+    const dir = projeto('rebase', 3, 12)
+    contratoNoClone(dir, 3)
+    writeFileSync(join(dir, 'src.txt'), 'um\n')
+    sh('git add -A && git commit -qm "feat: um"', dir)
+    await verifica('rebase', 5)
+    const copia = copiaDaBia('rebase')
+    expect(String(await verificaPr(ctxBia, copia))).toContain('você aprovou')
+    expect(await junta('rebase')).toBeNull()
+
+    sh(
+      'git checkout -q -b novo-main refs/remotes/origin/main && echo x > outro.txt && git add -A && git commit -qm "feat: outro" && git update-ref refs/remotes/origin/main HEAD && git checkout -q main && git rebase -q novo-main',
+      dir,
+    )
+    expect(sh('git log --oneline -1 -- outro.txt', dir).saida).toContain('feat: outro')
+    expect(await juntaPeloApp('rebase')).toBeNull()
+    expect(await junta('rebase')).toBeNull()
+
+    writeFileSync(join(dir, 'src.txt'), 'um mudou\n')
+    sh('git add -A && git commit -qm "feat: muda"', dir)
+    expect(await juntaPeloApp('rebase')).toContain('não viu o verificar_projeto')
+    expect(await junta('rebase')).toContain('outro agente precisa verificar')
+  })
+
+  test('o veredito que reprova segura a junção', async () => {
+    const dir = projeto('reprova', 3, 12)
+    contratoNoClone(dir, 3)
+    await verifica('reprova', 5)
+    expect(String(await verificaPr(ctxBia, copiaDaBia('reprova'), 'reprova'))).toContain('reprovado')
+    expect(await junta('reprova')).toContain('Bia reprovou')
+  })
+
+  test('a cópia do verificador tem de estar na ponta do PR', async () => {
+    const dir = projeto('ponta', 3, 12)
+    contratoNoClone(dir, 3)
+    const copia = copiaDaBia('ponta')
+    sh('echo y > novo.txt && git add -A && git commit -qm "feat: depois"', dir)
+    expect(String(await verificaPr(ctxBia, copia))).toContain('Atualize a cópia')
+  })
+
+  test('nível 1: o veredito não muda nada, quem junta é a pessoa', async () => {
+    const dir = projeto('nivel1', 1, 12)
+    contratoNoClone(dir, 1)
+    await verifica('nivel1', 5)
+    expect(String(await verificaPr(ctxBia, copiaDaBia('nivel1')))).toContain('você aprovou')
+    expect(await junta('nivel1')).toContain('quem junta é a pessoa')
+  })
+
+  test('contrato.verificado carrega quem verificou e em que papel', async () => {
+    const dir = projeto('evento', 3, 12)
+    contratoNoClone(dir, 3)
+    await verifica('evento')
+    await verificaPr(ctxBia, copiaDaBia('evento'))
+    const eventos = db.eventos(w.id, 10, { tipo: 'contrato.verificado', dado: ['repositorio', 'o/evento'] })
+    const dados = eventos.map((e) => e.dados as Record<string, unknown>)
+    const doAutor = dados.find((d) => d.papel === 'autor')
+    const doVerificador = dados.find((d) => d.papel === 'verificador')
+    expect(doAutor?.verificadorId).toBe(agente.id)
+    expect(doVerificador).toMatchObject({
+      verificadorId: bia.id,
+      verificador: 'Bia',
+      veredito: 'aprova',
+      numero: 1,
+      ok: true,
+    })
+    expect(doVerificador?.patchId).toBe(doAutor?.patchId)
+    expect(String(doVerificador?.patchId)).toMatch(/^[0-9a-f]{40}$/)
   })
 
   test('forjar refs/remotes/origin/main ou trocar o origin não muda o nível lido', async () => {
@@ -528,7 +709,10 @@ describe('juntar sozinho só com o que o GitHub diz', () => {
   })
 
   test('a conferência tem de ser do commit que o GitHub tem no PR', async () => {
-    const dir = projeto('outro-commit', 3, 12, { headSha: 'a'.repeat(40) })
+    const dir = projeto('outro-commit', 3, 12, {
+      headSha: 'a'.repeat(40),
+      diff: 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+outro\n',
+    })
     contratoNoClone(dir, 3)
     await verifica('outro-commit', 5)
     expect(await junta('outro-commit')).toContain('não passou no commit que o GitHub tem')
