@@ -76,6 +76,102 @@ export interface FuncaoDoMapa {
   rota: string
   /** o que a pessoa faz ali, numa frase */
   oQue: string
+  pilotagem?: PilotagemDaFuncao
+}
+
+export type AlvoPiloto =
+  | { papel: string; nome?: string }
+  | { rotulo: string }
+  | { acao: string }
+  | { texto: string }
+
+export type PassoPiloto =
+  | { clicar: AlvoPiloto }
+  | { digitar: string; em: AlvoPiloto }
+  | { tecla: TeclaPiloto }
+  | { esperar: AlvoPiloto }
+  | { retrato: string }
+
+export const TECLAS_PILOTO = ['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp'] as const
+
+export type TeclaPiloto = (typeof TECLAS_PILOTO)[number]
+
+export const PAPEIS_PILOTO = [
+  'button',
+  'link',
+  'tab',
+  'textbox',
+  'heading',
+  'checkbox',
+  'menuitem',
+  'option',
+] as const
+
+export interface PilotagemDaFuncao {
+  comoChegar: string[]
+  partida?: string
+  passos: PassoPiloto[]
+  efeito: { oQue: string; rota?: string; ver?: AlvoPiloto[] }
+}
+
+export function problemasNoAlvo(bruto: unknown, onde: string): string[] {
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto))
+    return [`${onde}: alvo é um objeto com papel, rotulo, acao ou texto`]
+  const a = bruto as Record<string, unknown>
+  const chaves = ['papel', 'rotulo', 'acao', 'texto'].filter((k) => a[k] !== undefined)
+  if (chaves.length !== 1) return [`${onde}: alvo tem uma só entre papel, rotulo, acao ou texto`]
+  const k = chaves[0] as string
+  if (!ehTexto(a[k])) return [`${onde}.${k} precisa de texto`]
+  if (k === 'papel' && !(PAPEIS_PILOTO as readonly string[]).includes(a.papel as string))
+    return [`${onde}.papel é um de ${PAPEIS_PILOTO.join(', ')}`]
+  if (a.nome !== undefined && (k !== 'papel' || !ehTexto(a.nome))) return [`${onde}.nome só vale com papel`]
+  return []
+}
+
+function problemasNoPasso(bruto: unknown, onde: string): string[] {
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return [`${onde}: passo é um objeto`]
+  const p = bruto as Record<string, unknown>
+  if (p.clicar !== undefined) return problemasNoAlvo(p.clicar, `${onde}.clicar`)
+  if (p.esperar !== undefined) return problemasNoAlvo(p.esperar, `${onde}.esperar`)
+  if (p.digitar !== undefined)
+    return [
+      ...(typeof p.digitar === 'string' ? [] : [`${onde}.digitar precisa do texto`]),
+      ...problemasNoAlvo(p.em, `${onde}.em`),
+    ]
+  if (p.tecla !== undefined)
+    return (TECLAS_PILOTO as readonly unknown[]).includes(p.tecla)
+      ? []
+      : [`${onde}.tecla é uma de ${TECLAS_PILOTO.join(', ')}`]
+  if (p.retrato !== undefined)
+    return ehTexto(p.retrato) && ID.test(p.retrato)
+      ? []
+      : [`${onde}.retrato é um nome em minúsculas com hífen`]
+  return [`${onde}: passo é clicar, digitar, tecla, esperar ou retrato`]
+}
+
+export function problemasNaPilotagem(bruto: unknown, onde: string): string[] {
+  if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return [`${onde}: pilotagem é um objeto`]
+  const p = bruto as Record<string, unknown>
+  const erros: string[] = []
+  if (!Array.isArray(p.comoChegar) || !p.comoChegar.length || !p.comoChegar.every(ehTexto))
+    erros.push(`${onde}.comoChegar é a lista do caminho, do ponto de vista de quem usa`)
+  if (p.partida !== undefined && !(ehTexto(p.partida) && p.partida.startsWith('/')))
+    erros.push(`${onde}.partida começa com /`)
+  if (!Array.isArray(p.passos) || !p.passos.length) erros.push(`${onde}.passos precisa de ao menos um passo`)
+  else for (const [i, x] of p.passos.entries()) erros.push(...problemasNoPasso(x, `${onde}.passos[${i}]`))
+  const e = (p.efeito ?? null) as Record<string, unknown> | null
+  if (!e || !ehTexto(e.oQue)) erros.push(`${onde}.efeito.oQue diz o que se vê no fim`)
+  else {
+    if (e.rota !== undefined && !(ehTexto(e.rota) && e.rota.startsWith('/')))
+      erros.push(`${onde}.efeito.rota começa com /`)
+    if (e.ver !== undefined && !Array.isArray(e.ver)) erros.push(`${onde}.efeito.ver é uma lista de alvos`)
+    else
+      for (const [i, a] of ((e.ver as unknown[]) ?? []).entries())
+        erros.push(...problemasNoAlvo(a, `${onde}.efeito.ver[${i}]`))
+    if (e.rota === undefined && !(e.ver as unknown[] | undefined)?.length)
+      erros.push(`${onde}.efeito precisa de rota ou ver para conferir`)
+  }
+  return erros
 }
 
 export interface MapaFuncoes {
@@ -98,6 +194,7 @@ export function validaMapa(bruto: unknown): { ok: true; mapa: MapaFuncoes } | { 
     if (!ehTexto(x.nome)) erros.push(`funcoes[${i}]: falta o nome`)
     if (!ehTexto(x.rota) || !x.rota.startsWith('/')) erros.push(`funcoes[${i}]: rota começa com /`)
     if (!ehTexto(x.oQue)) erros.push(`funcoes[${i}]: falta o que a pessoa faz ali`)
+    if (x.pilotagem !== undefined) erros.push(...problemasNaPilotagem(x.pilotagem, `funcoes[${i}].pilotagem`))
   }
   if (erros.length) return { ok: false, erros }
   return { ok: true, mapa: b as unknown as MapaFuncoes }
@@ -118,12 +215,14 @@ export interface ContratoProjeto {
   catraca?: string
   /** caminho do mapa de funções */
   mapa?: string
+  desempenho?: string
   provas?: ProvasContrato
   confianca?: { nivel: NivelConfianca }
 }
 
 export const ARQUIVO_CONTRATO = 'broto.json'
 export const CATRACA_PADRAO = 'broto.catraca.json'
+export const DESEMPENHO_PADRAO = 'broto.desempenho.json'
 
 /** Por regra, por arquivo: quantas ocorrências. */
 export type Catraca = Record<string, Record<string, number>>
@@ -198,7 +297,7 @@ export function validaContrato(
   const nivel = (b.confianca as Record<string, unknown> | undefined)?.nivel
   if (b.confianca !== undefined && ![0, 1, 2, 3].includes(nivel as number))
     erros.push('confianca.nivel vai de 0 a 3')
-  for (const k of ['catraca', 'mapa'] as const)
+  for (const k of ['catraca', 'mapa', 'desempenho'] as const)
     if (b[k] !== undefined && !ehTexto(b[k])) erros.push(`${k} precisa ser um caminho`)
   const provas = b.provas as Record<string, unknown> | undefined
   if (provas !== undefined && !ehTexto(provas?.endereco))
@@ -602,12 +701,13 @@ export function prontidao(
  */
 export function arquivoDeConfianca(
   caminho: string,
-  contrato?: Pick<ContratoProjeto, 'catraca' | 'mapa'> | null,
+  contrato?: Pick<ContratoProjeto, 'catraca' | 'mapa' | 'desempenho'> | null,
 ): boolean {
   const c = caminho.replace(/^\.?\//, '').replace(/\\/g, '/')
-  const fixos = [ARQUIVO_CONTRATO, CATRACA_PADRAO, 'docs/mapa-de-funcoes.json']
+  const fixos = [ARQUIVO_CONTRATO, CATRACA_PADRAO, DESEMPENHO_PADRAO, 'docs/mapa-de-funcoes.json']
   if (contrato?.catraca) fixos.push(contrato.catraca.replace(/^\.?\//, ''))
   if (contrato?.mapa) fixos.push(contrato.mapa.replace(/^\.?\//, ''))
+  if (contrato?.desempenho) fixos.push(contrato.desempenho.replace(/^\.?\//, ''))
   return (
     fixos.includes(c) ||
     c.startsWith('.github/') ||
