@@ -2133,6 +2133,7 @@ export function criaApp(d: Dependencias) {
     seguro,
     ipDe,
     previas,
+    usoDaPessoa,
     ...permissoesDoPedido,
   })
 

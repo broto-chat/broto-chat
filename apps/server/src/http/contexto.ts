@@ -1,7 +1,18 @@
 import type { Config } from '@broto/config'
 import type { Banco } from '@broto/db'
 import type { Apps, GanchosGestao, Motor } from '@broto/motor'
-import type { Agente, Aviso, Conexao, Id, Pessoa, Rotina, SituacaoVoz, Workspace } from '@broto/tipos'
+import type {
+  Agente,
+  Aviso,
+  Conexao,
+  Id,
+  LimitesPessoa,
+  limiteDe,
+  Pessoa,
+  Rotina,
+  SituacaoVoz,
+  Workspace,
+} from '@broto/tipos'
 import type { Context, Hono } from 'hono'
 import type { AgendaGoogle } from '../agendaGoogle'
 import type { Cifra } from '../cifra'
@@ -72,6 +83,16 @@ export interface Contexto extends Permissoes {
   seguro: boolean
   ipDe: (c: Context) => string
   previas: PreviasDeLink
+  usoDaPessoa: (
+    ws: Workspace,
+    pessoaId: Id,
+  ) => {
+    gasto: number
+    pedidos: number
+    limite: number | null
+    origem: ReturnType<typeof limiteDe>['origem']
+    noLimite: LimitesPessoa['noLimite']
+  }
 }
 
 export type Area = (ctx: Contexto) => unknown
