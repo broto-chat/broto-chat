@@ -3,20 +3,17 @@ import { useSincroniza } from './interno'
 
 export type EstadoDaTela = 'ligando' | 'ao-vivo' | 'caiu'
 
+const DEMO = import.meta.env.VITE_ROTA === 'memoria'
+
 export function useTelaVnc(
   caixa: RefObject<HTMLElement | null>,
-  {
-    url,
-    assumir,
-    demo,
-    aoCair,
-  }: { url: string; assumir: boolean; demo: boolean; aoCair?: (motivo: string) => void },
+  { url, assumir, aoCair }: { url: string; assumir: boolean; aoCair?: (motivo: string) => void },
 ) {
   const [estado, setEstado] = useState<EstadoDaTela>('ligando')
   const cair = useRef(aoCair)
   cair.current = aoCair
   useSincroniza(() => {
-    if (demo) {
+    if (DEMO) {
       setEstado('ao-vivo')
       return
     }
@@ -49,7 +46,7 @@ export function useTelaVnc(
       vivo = false
       rfb?.disconnect()
     }
-  }, [url, assumir, demo])
+  }, [url, assumir])
   return estado
 }
 

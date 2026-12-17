@@ -44,7 +44,7 @@ function Tela() {
   const q = useEspera(false)
   useTrocaDeRascunho('k', conta)
   useGuardaRascunhoAoSair(conta)
-  const estado = useTelaVnc(ref, { url: 'ws://x', assumir: false, demo: false })
+  const estado = useTelaVnc(ref, { url: 'ws://x', assumir: false })
   const foto = useMiniaturaDaTela({ url: null, aCada: 1000, temConteudo: async () => true })
   return (
     <div ref={ref}>

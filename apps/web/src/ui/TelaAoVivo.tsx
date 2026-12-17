@@ -26,7 +26,6 @@ export function TelaAoVivo({
   const estado = useTelaVnc(caixa, {
     url: api.urlTelaAoVivo(ws, maquinaId, agenteId, assumir),
     assumir,
-    demo: DEMO,
     ...(aoCair ? { aoCair } : {}),
   })
 
