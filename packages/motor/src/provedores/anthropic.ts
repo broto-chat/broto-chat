@@ -115,7 +115,7 @@ const CACHE = { type: 'ephemeral' } as const
  * Tokens de entrada em "equivalentes de entrada", para a conta de custo seguir valendo: gravar
  * no cache custa 1,25× a entrada e ler dele custa 0,1×.
  */
-function entradaDe(u?: {
+export function entradaDe(u?: {
   input_tokens: number
   cache_creation_input_tokens?: number
   cache_read_input_tokens?: number

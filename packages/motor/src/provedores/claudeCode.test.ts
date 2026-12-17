@@ -8,18 +8,19 @@ const dir = pastaTemporaria('broto-cc-')
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 /** Um "claude" de mentira: grava os argumentos e o ambiente que recebeu e responde em JSON. */
-function falso() {
+function falso(uso = '{"input_tokens":3,"output_tokens":4}') {
   const saida = join(dir, 'args.json')
   const bin = join(dir, 'claude')
   writeFileSync(
     bin,
-    `#!/bin/sh\nprintf '%s\\n' "$@" > "${saida}"\nprintf '%s' "$MCP_TOOL_TIMEOUT" > "${saida}.env"\necho '{"result":" oi ","usage":{"input_tokens":3,"output_tokens":4}}'\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$@" > "${saida}"\nprintf '%s' "$MCP_TOOL_TIMEOUT" > "${saida}.env"\nprintf '%s' "$CLAUDE_CODE_AUTO_COMPACT_WINDOW" > "${saida}.teto"\necho '{"result":" oi ","usage":${uso}}'\n`,
   )
   chmodSync(bin, 0o755)
   return {
     bin,
     args: () => readFileSync(saida, 'utf8').split('\n'),
     env: () => readFileSync(`${saida}.env`, 'utf8'),
+    teto: () => readFileSync(`${saida}.teto`, 'utf8'),
   }
 }
 
@@ -51,6 +52,23 @@ describe('provedor Claude Code', () => {
     const mcp = JSON.parse(a[a.indexOf('--mcp-config') + 1] ?? '')
     expect(mcp.mcpServers.broto.headers.Authorization).toBe('Bearer brt_abc')
     expect(f.env()).toBe(String(30 * 60_000 + 30_000))
+  })
+
+  test('teto de contexto de 200K e o cache entra na conta da entrada', async () => {
+    const f = falso(
+      '{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":1000,"cache_read_input_tokens":90000}',
+    )
+    const r = await claudeCode(f.bin).responde(base)
+    expect(f.teto()).toBe('200000')
+    // 10 + 1000 × 1,25 + 90000 × 0,1
+    expect(r.uso).toEqual({ entrada: 10_260, saida: 5 })
+    process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '400k'
+    try {
+      await claudeCode(f.bin).responde(base)
+      expect(f.teto()).toBe('400k')
+    } finally {
+      delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    }
   })
 
   test('sem ponte não passa MCP nem libera ferramenta nenhuma; modelo explícito vai junto', async () => {
