@@ -80,7 +80,7 @@ import {
 import { descreve, proxima, valida } from '@broto/tipos/cron'
 
 /** A voz da demonstração: o Parakeet já baixado e em uso. */
-const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando'> = {
+const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando' | 'local'> = {
   motor: { tipo: 'local', modelo: 'parakeet-tdt-v3' },
   localDisponivel: true,
   locais: [
@@ -98,7 +98,12 @@ function situacaoVozDemo(): SituacaoVoz {
     : m.tipo === 'local'
       ? `${m.modelo === 'parakeet-tdt-v3' ? 'Parakeet TDT v3' : 'Whisper Small'}, neste servidor`
       : m.modelo
-  return { ...vozDemo, transcreve: pronto, usando: pronto ? usando : null }
+  return {
+    ...vozDemo,
+    transcreve: pronto,
+    usando: pronto ? usando : null,
+    local: pronto && m?.tipo === 'local',
+  }
 }
 
 /**

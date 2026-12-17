@@ -311,6 +311,7 @@ describe('ditado e motor escolhido', () => {
       transcreve: true,
       chaveGuardada: true,
       usando: 'OpenAI, gpt-4o-mini-transcribe',
+      local: false,
     })
     expect(JSON.stringify(s)).not.toContain('sk-voz')
     const d = await dita(wav())
@@ -321,12 +322,12 @@ describe('ditado e motor escolhido', () => {
 
   test('modelo local: só transcreve depois de baixar, e lê o WAV do ditado', async () => {
     const r = await voz('PUT', '', { motor: { tipo: 'local', modelo: 'parakeet-tdt-v3' } })
-    expect(await r.json()).toMatchObject({ transcreve: false, usando: null })
+    expect(await r.json()).toMatchObject({ transcreve: false, usando: null, local: false })
     expect((await dita(wav())).status).toBe(409)
     expect((await voz('POST', '/local/parakeet-tdt-v3')).status).toBe(202)
     for (let i = 0; i < 100 && !vozLocal.pronto('parakeet-tdt-v3'); i++) await Bun.sleep(5)
     const s = (await (await voz('GET')).json()) as SituacaoVoz
-    expect(s).toMatchObject({ transcreve: true, usando: 'Parakeet TDT v3, neste servidor' })
+    expect(s).toMatchObject({ transcreve: true, usando: 'Parakeet TDT v3, neste servidor', local: true })
     expect(s.locais.find((x) => x.id === 'parakeet-tdt-v3')?.situacao).toEqual({ estado: 'pronto' })
     const antes = chamadasVoz
     expect(await (await dita(wav())).json()).toEqual({ texto: 'Teo, revisa o PR da tela de conta' })
