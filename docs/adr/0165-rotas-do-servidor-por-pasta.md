@@ -175,6 +175,8 @@ para `rotas/` com o tempo.
   quem é; aceitar pede conta. O limite por IP de `/api/convite/*` continua global, em `app.ts`.
 - `rotas/pessoas.ts` (`/pessoas` e `/membros`): sair do time é sempre possível; tirar outra pessoa
   é para donos e admins.
+- `rotas/telegram.ts` (ADR 0071): quando ligar o bot falha, a mensagem bruta não volta, porque pode
+  trazer a URL com o token.
 
 ## Consequências
 
