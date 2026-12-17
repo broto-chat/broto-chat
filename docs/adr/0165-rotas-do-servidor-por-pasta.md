@@ -204,6 +204,9 @@ para `rotas/` com o tempo.
 - `rotas/habilidades.ts`: o formato SKILL.md deixa a mesma habilidade servir para outros agentes
   (Claude Code e afins). Ativar uma proposta é a pessoa dizer que revisou; daí em diante vale para
   os agentes.
+- `rotas/gravacoes.ts` (#277, ADR 0031): gravar uma tarefa só vale no servidor desta máquina, e o
+  filtro de segredos roda no servidor. Aprovar guarda só a habilidade (proposta, versão 1) e apaga
+  o bruto; descartar apaga o bruto, e a trilha guarda quem e quando, sem conteúdo.
 
 ## Consequências
 
