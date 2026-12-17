@@ -100,7 +100,6 @@ import {
   type Mensagem,
   type MensagemAgendada,
   MODELOS_REUNIAO,
-  MODELOS_VOZ_LOCAIS,
   type ModeloReuniao,
   marcadosNoTexto,
   montaCaixa,
@@ -3717,6 +3716,7 @@ export function criaApp(d: Dependencias) {
       local: transcreve && m?.tipo === 'local',
       localDisponivel: vozLocal.disponivel,
       locais: vozLocal.modelos.map((id) => ({ id, situacao: vozLocal.situacao(id) })),
+      fala: vozLocal.situacao(vozLocal.modeloFala),
       chaveGuardada: Boolean(chaves.get(`${ws.id}:VOZ_API_KEY`)),
     }
   }
@@ -3782,34 +3782,6 @@ export function criaApp(d: Dependencias) {
       },
     })
     avisa(antes.id, { tipo: 'workspace' })
-    return c.json(situacaoVoz(ws))
-  })
-
-  w.post('/voz/local/:modelo', (c) => {
-    exige(c, 'chaves.ia')
-    const id = MODELOS_VOZ_LOCAIS.find((x) => x.id === c.req.param('modelo'))?.id
-    if (!id) throw new ErroPedido(404, 'Modelo de voz desconhecido.')
-    try {
-      vozLocal.baixa(id)
-    } catch (e) {
-      throw new ErroPedido(409, (e as Error).message)
-    }
-    return c.json(situacaoVoz(c.get('workspace')), 202)
-  })
-
-  w.delete('/voz/local/:modelo', async (c) => {
-    exige(c, 'chaves.ia')
-    const ws = c.get('workspace')
-    const id = MODELOS_VOZ_LOCAIS.find((x) => x.id === c.req.param('modelo'))?.id
-    if (!id) throw new ErroPedido(404, 'Modelo de voz desconhecido.')
-    // o modelo é do servidor inteiro: não apaga o que outro workspace está usando
-    const emUso = db
-      .todosWorkspaces()
-      .filter((x) => x.id !== ws.id && x.ajustes.voz?.tipo === 'local' && x.ajustes.voz.modelo === id)
-    if (emUso.length) throw new ErroPedido(409, 'Outro espaço deste servidor usa este modelo.')
-    await vozLocal.apaga(id).catch((e) => {
-      throw new ErroPedido(409, (e as Error).message)
-    })
     return c.json(situacaoVoz(ws))
   })
 
@@ -7770,6 +7742,7 @@ export function criaApp(d: Dependencias) {
     chaves,
     carregaChaves,
     ambiente,
+    voz: { local: vozLocal, situacao: situacaoVoz },
     ...permissoesDoPedido,
   })
 

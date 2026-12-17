@@ -19,6 +19,7 @@ import { ModelosLocais } from '../ModelosLocais'
 import { TopoAjustes } from '../TopoAjustes'
 import { detalheDaConta, SeloConta } from './contas'
 import { VersaoClaudeCode } from './VersaoClaudeCode'
+import { VozFalada } from './VozFalada'
 import { DicionarioDaVoz, VozSecao } from './VozSecao'
 
 const IA: Record<string, { nome: string; cor: string; letra: string }> = {
@@ -97,6 +98,7 @@ export function IaSecao({ sub }: { sub?: string | undefined }) {
       ) : aba === 'voz' ? (
         <>
           <VozSecao />
+          <VozFalada />
           <DicionarioDaVoz />
         </>
       ) : (
