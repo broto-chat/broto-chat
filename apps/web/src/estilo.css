@@ -1640,6 +1640,39 @@ kbd {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  animation: fundo-entra var(--duracao-entra) var(--curva-sai) both;
+}
+.fundo-modal > .modal {
+  animation: modal-entra var(--duracao-entra) var(--curva-sai) both;
+}
+.fundo-modal.saindo {
+  animation: fundo-sai var(--duracao-sai) var(--curva-ida-e-volta) both;
+  pointer-events: none;
+}
+.fundo-modal.saindo > .modal {
+  animation: modal-sai var(--duracao-sai) var(--curva-ida-e-volta) both;
+}
+@keyframes fundo-entra {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fundo-sai {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes modal-entra {
+  from {
+    opacity: 0;
+    transform: translateY(var(--desloca-entra)) scale(var(--escala-entra));
+  }
+}
+@keyframes modal-sai {
+  to {
+    opacity: 0;
+    transform: scale(var(--escala-entra));
+  }
 }
 .modal {
   width: min(1000px, 100%);
