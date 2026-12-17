@@ -291,6 +291,11 @@ para `rotas/` com o tempo.
   preso à impressão que a pessoa viu no pedido (ADR 0047); se a definição mudou até o clique, ou
   não há impressão, aprova só desta vez. "Aprovar sempre" vale também para os pedidos iguais que já
   esperam: mesma ferramenta, mesmo agente, mesma impressão (ADR 0061).
+- `rotas/execucoes.ts`: o detalhe diz por que uma execução rodou e o que fez (eventos da caixa,
+  passos, efeitos e pedidos). É o trabalho inteiro: de conversa alheia, só quem decide os pedidos
+  do agente vê (#662). Salvar a execução como habilidade (#996) cria uma proposta, que a pessoa
+  revisa e ativa, com a mesma regra do detalhe (#675): fora do escopo ou de conversa alheia, como
+  se não existisse.
 
 ## Consequências
 
