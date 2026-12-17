@@ -29,14 +29,7 @@ import {
   shell,
   Tray,
 } from 'electron'
-import {
-  agendaAtualizacao,
-  confereAoAbrir,
-  confirma,
-  instala,
-  procura,
-  tentaDeNovo,
-} from '../atualizacao/atualiza'
+import * as atualiza from '../atualizacao/atualiza'
 import {
   abreAjustesDoSistema,
   acordado,
@@ -257,7 +250,7 @@ async function liga() {
   }
   carrega()
   await ligaMaquinasSalvas()
-  confirma()
+  atualiza.confirma()
   atualizaBandeja()
 }
 
@@ -640,7 +633,7 @@ async function estado(): Promise<EstadoComputador> {
     tailscale: { ...ts, download: DOWNLOAD_TAILSCALE },
     abreAoLigar: abreAoLigar(),
     copias: { ...c.copias, lista: c.modo === 'local' ? copias() : [] },
-    atualizacao: c.atualizacao,
+    atualizacao: { ...c.atualizacao, baixando: atualiza.baixandoAgora() },
     naoDormir: c.naoDormir,
     acordado: acordado(),
     notch: {
@@ -782,7 +775,7 @@ trata('outra-pasta', async () => {
 })
 trata('procura-atualizacao', async () => {
   try {
-    const l = await procura()
+    const l = await atualiza.procura()
     avisa()
     return { versao: l?.versao ?? null }
   } catch (e) {
@@ -791,20 +784,20 @@ trata('procura-atualizacao', async () => {
 })
 trata('atualiza', () =>
   tenta(async () => {
-    const l = await procura()
+    const l = await atualiza.procura()
     if (!l) throw new Error('já está na versão mais nova')
-    await instala(l)
+    await atualiza.instala(l, avisa)
   }),
 )
 trata('tenta-de-novo', (versao: string) =>
   tenta(async () => {
     const v = String(versao).replace(/^v/, '')
     if (!config().atualizacao.recusadas.includes(v)) throw new Error('essa versão não foi desfeita')
-    tentaDeNovo(v)
-    const l = await procura()
+    atualiza.tentaDeNovo(v)
+    const l = await atualiza.procura()
     avisa()
     if (!l) throw new Error('já está na versão mais nova')
-    await instala(l)
+    await atualiza.instala(l, avisa)
   }),
 )
 trata('reinicia', reiniciaServidor)
@@ -1070,7 +1063,7 @@ app.whenReady().then(async () => {
   }
   screen.on('display-added', telasMudaram)
   screen.on('display-removed', telasMudaram)
-  confereAoAbrir()
+  atualiza.confereAoAbrir()
   app.setAboutPanelOptions({
     applicationName: NOME,
     applicationVersion: app.getVersion(),
@@ -1102,7 +1095,7 @@ app.whenReady().then(async () => {
   else aplicaNotch()
   atualizaFerramentas().then(avisa)
   agendaCopias(() => config().modo === 'local' && rodando())
-  agendaAtualizacao(
+  atualiza.agendaAtualizacao(
     async () => !(await trabalhando()),
     (versao) => {
       avisa()

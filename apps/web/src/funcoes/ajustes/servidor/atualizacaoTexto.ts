@@ -41,3 +41,6 @@ export function notasCurtas(notas: string, max = 8): string[] {
     .filter((l) => l && !/^\W*full changelog/i.test(l))
     .slice(0, max)
 }
+
+export const porcentoDe = (b: { feitos: number; total: number } | null) =>
+  b?.total ? Math.min(100, Math.floor((b.feitos / b.total) * 100)) : null
