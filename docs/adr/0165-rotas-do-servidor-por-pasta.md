@@ -180,6 +180,13 @@ para `rotas/` com o tempo.
 - `rotas/memorias.ts` (`/memorias/*` e `/agentes/:id/memoria*`): organizar agora roda a mesma
   curadoria que roda sozinha uma vez por dia. Nenhum caminho dela casa com as outras rotas de
   `/agentes/:id/...`.
+- `rotas/mudancas.ts` (`/mudancas` e `/propostas`, o histórico e as propostas do braço direito):
+  quem vê a auditoria vê todas as mudanças; os outros, as dos agentes que veem, as das rotinas e as
+  feitas nela mesma. Desfazer pede a mesma permissão que fazer. Uma proposta é conferida inteira,
+  com as permissões de quem aplica, e só então aplicada numa transação: se um item falha no meio,
+  nada fica pela metade. Cada item é conferido de novo na hora, porque pode depender de um
+  anterior (criar o setor e pôr alguém nele). O que sai do banco (e-mail, app, máquina) só
+  acontece depois que tudo foi gravado.
 
 ## Consequências
 

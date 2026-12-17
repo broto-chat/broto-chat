@@ -16,15 +16,11 @@ import {
 import type { Banco } from '@broto/db'
 import {
   Apps,
-  aplicaItem,
   type CodigoErroConta,
   caminhoDoAnexo,
-  confereDesfazer,
-  confereItem,
   dentro,
   descobreRuntimes,
   descreve,
-  desfaz,
   type ErroDeConta,
   ErroDecisao,
   ErroHabilidade,
@@ -36,7 +32,6 @@ import {
   Motor,
   nomeDeHabilidade,
   pastaDoAgente,
-  permissaoParaDesfazer,
   proxima,
   STDIO_DESLIGADO,
   segredosDaConexao,
@@ -110,7 +105,6 @@ import {
   type Pessoa,
   PROVEDORES,
   type Preferencias,
-  type Proposta,
   type Provedor,
   pacoteDoClaudeCode,
   paraSkillMd,
@@ -5317,129 +5311,6 @@ export function criaApp(d: Dependencias) {
     const r = doWs(db.rotina(c.req.param('id')), c.get('workspace'))
     db.apagaRotina(r.id)
     return c.json({ ok: true })
-  })
-
-  // ---- memória dos agentes
-
-  // ---- histórico de mudanças e propostas do braço direito
-
-  /** Mudanças de configuração: quem vê a auditoria vê todas; os outros, as dos agentes que veem. */
-  w.get('/mudancas', (c) => {
-    const ws = c.get('workspace')
-    const alvo = c.req.query('alvo')
-    const lista = db.mudancas(ws.id, {
-      ...(alvo ? { alvoId: alvo } : {}),
-      limite: Number(c.req.query('limite')) || 150,
-    })
-    if (permissoes(c).has('auditoria.ver')) return c.json(lista)
-    const v = visao(c)
-    // sem a auditoria: os agentes que a pessoa vê, as rotinas e o que mudou nela mesma
-    const eu = c.get('pessoa').id
-    return c.json(
-      lista.filter(
-        (m) =>
-          (m.alvoTipo === 'agente' && v.ve(m.alvoId)) ||
-          m.alvoTipo === 'rotina' ||
-          (m.alvoTipo === 'pessoa' && m.alvoId === eu),
-      ),
-    )
-  })
-
-  w.post('/mudancas/:id/desfazer', (c) => {
-    const ws = c.get('workspace')
-    const m = db.mudanca(c.req.param('id'))
-    if (!m || m.workspaceId !== ws.id) throw new ErroPedido(404, 'Mudança não encontrada.')
-    // desfazer pede o mesmo que fazer
-    const precisa = permissaoParaDesfazer(m)
-    const cuida = m.alvoTipo === 'agente' && db.agente(m.alvoId)?.responsavelId === c.get('pessoa').id
-    if (!permissoes(c).has(precisa) && !cuida) exige(c, precisa)
-    if (m.antes && 'autonomia' in m.antes) exige(c, 'autonomia.gerenciar')
-    try {
-      confereDesfazer(db, ws, m, c.get('pessoa').id)
-    } catch (erro) {
-      throw new ErroPedido(403, `${(erro as Error).message}.`)
-    }
-    try {
-      return c.json(desfaz(db, m.id, c.get('pessoa').id, (a) => avisa(ws.id, a), ganchosGestao))
-    } catch (erro) {
-      throw new ErroPedido(409, `${(erro as Error).message}.`)
-    }
-  })
-
-  w.get('/propostas', (c) => {
-    const ws = c.get('workspace')
-    const estado = c.req.query('estado') as Proposta['estado'] | undefined
-    return c.json(doEscopo(c, db.propostas(ws.id, estado), (p) => p.agenteId))
-  })
-
-  /**
-   * Aplica uma proposta inteira: confere todos os itens com as permissões de quem aplica e só
-   * então aplica, numa transação. Se um item falhar no meio, nada fica pela metade.
-   */
-  w.post('/propostas/:id/aplicar', (c) => {
-    const ws = c.get('workspace')
-    const p = db.proposta(c.req.param('id'))
-    if (!p || p.workspaceId !== ws.id) throw new ErroPedido(404, 'Proposta não encontrada.')
-    if (p.estado !== 'aberta') throw new ErroPedido(409, 'Esta proposta já foi decidida.')
-    const pessoa = c.get('pessoa')
-    try {
-      for (const item of p.itens) confereItem(db, ws, item, pessoa.id)
-    } catch (erro) {
-      throw new ErroPedido(403, `Não dá para aplicar: ${(erro as Error).message}.`)
-    }
-    const avisos: Aviso[] = []
-    // o que sai do banco (e-mail, app, máquina) só acontece depois que tudo foi gravado
-    const depois: (() => void)[] = []
-    const adiados: GanchosGestao = {
-      convidou: (...x) => depois.push(() => ganchosGestao.convidou?.(...x)),
-      conexaoMudou: (...x) => depois.push(() => ganchosGestao.conexaoMudou?.(...x)),
-      conexaoApagada: (...x) => depois.push(() => ganchosGestao.conexaoApagada?.(...x)),
-      maquinaApagada: (...x) => depois.push(() => ganchosGestao.maquinaApagada?.(...x)),
-    }
-    try {
-      db.transacao(() => {
-        if (!db.decideProposta(p.id, 'aplicada', pessoa.id)) throw new Error('esta proposta já foi decidida')
-        for (const item of p.itens) {
-          const atual = db.workspace(ws.id) as Workspace
-          // o item pode depender de um anterior (criar o setor e pôr alguém nele): confere de novo
-          confereItem(db, atual, item, pessoa.id)
-          aplicaItem(
-            db,
-            atual,
-            item,
-            { tipo: 'pessoa', id: pessoa.id, emNomeDe: pessoa.id, propostaId: p.id, motivo: p.titulo },
-            (a) => avisos.push(a),
-            adiados,
-          )
-        }
-      })
-    } catch (erro) {
-      throw new ErroPedido(409, `Não deu para aplicar: ${(erro as Error).message}.`)
-    }
-    for (const f of depois) f()
-    for (const a of avisos) avisa(ws.id, a)
-    const x = db.proposta(p.id) as Proposta
-    avisa(ws.id, { tipo: 'proposta', proposta: x })
-    return c.json(x)
-  })
-
-  w.post('/propostas/:id/recusar', (c) => {
-    const ws = c.get('workspace')
-    const p = db.proposta(c.req.param('id'))
-    if (!p || p.workspaceId !== ws.id) throw new ErroPedido(404, 'Proposta não encontrada.')
-    if (!db.decideProposta(p.id, 'recusada', c.get('pessoa').id))
-      throw new ErroPedido(409, 'Esta proposta já foi decidida.')
-    db.registra({
-      workspaceId: ws.id,
-      tipo: 'gestao.proposta_recusada',
-      atorTipo: 'pessoa',
-      atorId: c.get('pessoa').id,
-      resumo: `Recusou a proposta: ${p.titulo}`,
-      dados: { propostaId: p.id },
-    })
-    const x = db.proposta(p.id) as Proposta
-    avisa(ws.id, { tipo: 'proposta', proposta: x })
-    return c.json(x)
   })
 
   // ---- habilidades
