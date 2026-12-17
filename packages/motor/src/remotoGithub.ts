@@ -6,6 +6,7 @@
 import { type CommitDoLaco, ehReversao } from '@broto/tipos'
 import { type ContratoProjeto, validaContrato } from '@broto/tipos/contrato'
 import { buscaSegura, type OpcoesRede } from './destinoSeguro'
+import { patchId } from './patchId'
 
 const API = 'https://api.github.com'
 const TRINTA_DIAS_MS = 30 * 86_400_000
@@ -19,6 +20,10 @@ export interface PrNoRemoto {
   base: string
   /** todos os caminhos que o PR toca, inclusive os de origem de renomeações */
   arquivos: string[]
+  patchId: string | null
+  ramo: string
+  titulo: string
+  descricao: string
 }
 
 export interface LeituraRemota {
@@ -73,7 +78,14 @@ export async function lerRemoto(p: PedidoRemoto): Promise<ResultadoRemoto> {
         return { ok: false, motivo: 'não achei um PR aberto só para este ramo: diga o número do PR' }
       numero = (abertos[0] as { number: number }).number
     }
-    const pr = await json<{ head: { sha: string }; base: { ref: string } }>(`/repos/${repo}/pulls/${numero}`)
+    const pr = await json<{
+      head: { sha: string; ref?: string }
+      base: { ref: string }
+      title?: string
+      body?: string | null
+    }>(`/repos/${repo}/pulls/${numero}`)
+    const diff = await pega(`/repos/${repo}/pulls/${numero}`, 'application/vnd.github.diff')
+    const idDoPatch = diff.ok ? patchId(Buffer.from(await diff.arrayBuffer())) : null
 
     const arquivos: string[] = []
     for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
@@ -120,7 +132,16 @@ export async function lerRemoto(p: PedidoRemoto): Promise<ResultadoRemoto> {
         entregas: titulos.length,
         reversoes: titulos.filter(ehReversao).length,
       },
-      pr: { numero, sha: pr.head.sha, base: pr.base.ref, arquivos },
+      pr: {
+        numero,
+        sha: pr.head.sha,
+        base: pr.base.ref,
+        arquivos,
+        patchId: idDoPatch,
+        ramo: pr.head.ref ?? '',
+        titulo: pr.title ?? '',
+        descricao: pr.body ?? '',
+      },
     }
   } catch (e) {
     return { ok: false, motivo: `não consegui ler o GitHub (${e instanceof Error ? e.message : 'erro'})` }
