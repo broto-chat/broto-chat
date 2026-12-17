@@ -4,21 +4,12 @@ import { api } from '../../../cliente/api'
 import { fala } from '../../../cliente/fala'
 import { useEstado } from '../../../cliente/store'
 import { useCarrega } from '../../../ganchos/carga'
-import { usePreferencia } from '../../../ganchos/preferencia'
+import { usePreferenciaDeFala, VELOCIDADES } from '../../../ganchos/preferenciaDeFala'
 import { useIntervalo } from '../../../ganchos/tempo'
 import { avisa } from '../../../primitivas/Avisos'
 import { Botao, Etiqueta, Segmentado } from '../../../primitivas/base'
 import { Escolha } from '../../../primitivas/Escolha'
 import { Icone } from '../../../primitivas/Icone'
-
-export const VELOCIDADES = ['0.75', '1', '1.25', '1.5', '2'] as const
-export type Velocidade = (typeof VELOCIDADES)[number]
-
-export function usePreferenciaDeFala() {
-  const [voz, setVoz] = usePreferencia('fala-voz', 0)
-  const [velocidade, setVelocidade] = usePreferencia<Velocidade>('fala-velocidade', '1')
-  return { voz, setVoz, velocidade, setVelocidade }
-}
 
 const megas = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`
 

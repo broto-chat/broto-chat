@@ -7,10 +7,10 @@ import { useAvisos } from '../../../ganchos/avisos'
 import { useEvento } from '../../../ganchos/evento'
 import { useSoltaMicrofoneAoSair } from '../../../ganchos/microfone'
 import { usePreferencia } from '../../../ganchos/preferencia'
+import { usePreferenciaDeFala } from '../../../ganchos/preferenciaDeFala'
 import { avisa } from '../../../primitivas/Avisos'
 import { Broto } from '../../../primitivas/Broto'
 import { Icone } from '../../../primitivas/Icone'
-import { usePreferenciaDeFala } from '../../ajustes/ia/VozFalada'
 import { type EstadoDaVoz, type ModoDaVoz, SessaoDeVoz, type Toque } from './sessaoDeVoz'
 
 export function textoDoEstado(estado: EstadoDaVoz, modo: ModoDaVoz, nome: string): string {
