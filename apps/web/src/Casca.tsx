@@ -5,6 +5,7 @@ import { useMidia } from './ganchos/dom'
 import { useRotaPelaHash } from './ganchos/endereco'
 import { useEvento } from './ganchos/evento'
 import { useMandaParaOApp } from './ganchos/ponte'
+import { usePreferencia } from './ganchos/preferencia'
 import { useQuandoMuda } from './ganchos/quandoMuda'
 import { useIntervalo } from './ganchos/tempo'
 import { casa, rotaPeloHash, vai } from './rota'
@@ -33,27 +34,6 @@ import { IconePerfil, lePerfil, PERFIL_PADRAO } from './ui/IconePerfil'
 import { ListaLateral } from './ui/Lista'
 import { ModeloAgente } from './ui/Modelo'
 import { useReuniaoNoApp } from './ui/reuniaoNoApp'
-
-/** Preferência guardada neste navegador (lista recolhida, painel aberto, abas). */
-function usePreferencia<T>(chave: string, inicial: T): [T, (v: T | ((x: T) => T)) => void] {
-  const [v, setV] = useState<T>(() => {
-    try {
-      const s = localStorage.getItem(`broto:${chave}`)
-      return s === null ? inicial : (JSON.parse(s) as T)
-    } catch {
-      return inicial
-    }
-  })
-  const muda = (x: T | ((y: T) => T)) =>
-    setV((atual) => {
-      const novo = typeof x === 'function' ? (x as (y: T) => T)(atual) : x
-      try {
-        localStorage.setItem(`broto:${chave}`, JSON.stringify(novo))
-      } catch {}
-      return novo
-    })
-  return [v, muda]
-}
 
 /**
  * A casca: moldura escura com a barra de abas em cima e o trilho de páginas à esquerda; dentro,
