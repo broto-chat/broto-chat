@@ -2325,15 +2325,18 @@ export class Motor {
         this.estado(ws.id, agente.id, 'trabalhando', 'Tentando de novo em instantes')
         return
       }
-      const falha = salva({ estado: 'falhou', erro: msg })
+      const erroConta =
+        erro instanceof ErroDeConta
+          ? { codigo: erro.codigo, conta: erro.provedor, ...(erro.voltaEm ? { voltaEm: erro.voltaEm } : {}) }
+          : null
+      const falha = salva({ estado: 'falhou', erro: msg, erroConta })
       if (falha) this.fechaDelegacao(falha, 'falhou', msg)
       const parteErro: Parte =
-        erro instanceof ErroDeConta
+        erro instanceof ErroDeConta && erroConta
           ? {
               tipo: 'erro',
               texto: mensagemDoErro(erro.codigo, erro.provedor, erro.voltaEm, ws.ajustes.fuso),
-              codigo: erro.codigo,
-              ...(erro.voltaEm ? { voltaEm: erro.voltaEm } : {}),
+              ...erroConta,
             }
           : { tipo: 'erro', texto: msg }
       this.posta(e, agente, '', [...partes, parteErro])

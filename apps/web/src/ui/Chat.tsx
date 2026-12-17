@@ -295,7 +295,19 @@ export function Bolha({
     else if (p.tipo === 'fala') dentro.push(<CartaoFala key={i} parte={p} />)
     else if (p.tipo === 'mudanca') dentro.push(<CartaoMudanca key={i} parte={p} />)
     else if (p.tipo === 'proposta') dentro.push(<CartaoProposta key={i} id={p.propostaId} />)
-    else if (p.tipo === 'erro') dentro.push(<ErroConta key={i} texto={p.texto} codigo={p.codigo} compacto />)
+    else if (p.tipo === 'erro')
+      dentro.push(
+        <ErroConta
+          key={i}
+          texto={p.texto}
+          codigo={p.codigo}
+          conta={p.conta}
+          voltaEm={p.voltaEm}
+          agente={agente?.nome}
+          onde={{ conversaId: m.conversaId, threadId: m.threadId, em: m.criadoEm }}
+          compacto
+        />,
+      )
     else if (p.tipo === 'escolhas') fora.push(<CartaoEscolhas key={i} mensagemId={m.id} parte={p} />)
     else if (p.tipo === 'enquete') fora.push(<CartaoEnquete key={i} mensagemId={m.id} parte={p} />)
     else if (p.tipo === 'anexo') dentro.push(<AnexoNaMensagem key={i} anexo={p} />)

@@ -889,8 +889,13 @@ describe('resiliência', () => {
     const e = x.pede('oi')
     await x.motor.ocioso()
     expect(x.db.execucao(e.id)?.estado).toBe('falhou')
+    expect(x.db.execucao(e.id)?.erroConta).toEqual({ codigo: 'sem_conta', conta: 'Anthropic' })
     const msg = x.db.mensagens(x.conversa.id).at(-1)
-    expect(msg?.partes?.find((p) => p.tipo === 'erro')).toMatchObject({ tipo: 'erro', codigo: 'sem_conta' })
+    expect(msg?.partes?.find((p) => p.tipo === 'erro')).toMatchObject({
+      tipo: 'erro',
+      codigo: 'sem_conta',
+      conta: 'Anthropic',
+    })
   })
 
   test('reinício antes de uma ferramenta que só lê: roda de novo, sem fingir que a pessoa recusou', async () => {

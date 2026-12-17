@@ -700,7 +700,18 @@ export function Mensagem({
           if (p.tipo === 'pagina') return <CartaoPagina key={i} parte={p} />
           if (p.tipo === 'delegacao') return <CartaoDelegacao key={i} delegacaoId={p.delegacaoId} />
           if (p.tipo === 'fala') return <CartaoFala key={i} parte={p} />
-          if (p.tipo === 'erro') return <ErroConta key={i} texto={p.texto} codigo={p.codigo} />
+          if (p.tipo === 'erro')
+            return (
+              <ErroConta
+                key={i}
+                texto={p.texto}
+                codigo={p.codigo}
+                conta={p.conta}
+                voltaEm={p.voltaEm}
+                agente={m.autorTipo === 'agente' ? nome : undefined}
+                onde={{ conversaId: m.conversaId, threadId: m.threadId, em: m.criadoEm }}
+              />
+            )
           return null
         })}
         {abreThread && m.respostas ? (

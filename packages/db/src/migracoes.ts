@@ -1026,4 +1026,8 @@ export const MIGRACOES: string[] = [
   CREATE INDEX conexao_usos_conexao ON conexao_usos (conexao_id, em DESC);
   CREATE INDEX conexao_usos_ws ON conexao_usos (workspace_id, em);
   `,
+  // erro de conta de IA na execução (#136): código, conta e quando volta, para Problemas agrupar
+  `
+  ALTER TABLE execucoes ADD COLUMN erro_conta TEXT;
+  `,
 ]

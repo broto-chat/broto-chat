@@ -1,3 +1,4 @@
+import type { ErroContaIa } from './erroConta'
 import type { Proposta } from './gestao'
 import type {
   Agente,
@@ -52,6 +53,10 @@ export interface ItemCaixa {
     | { tipo: 'enquete'; mensagemId: Id; opcoes: string[]; multipla: boolean; fechaEm: number }
   /** onde aconteceu: "#tarefas", "conversa com a Sol" */
   onde?: string
+  /** falha por causa da conta de IA: o código, a conta e quando volta */
+  erroConta?: ErroContaIa
+  /** o erro como o motor guardou, para o "Ver detalhe" recolhido de Problemas */
+  detalhe?: string
 }
 
 export interface DadosCaixa {
@@ -99,6 +104,23 @@ export function erroLegivel(erro: string): string {
   if (/not logged in|\/login|invalid api key|authentication|unauthori[sz]ed|\b401\b|expired/i.test(erro))
     return 'A conta de IA está desconectada ou o login venceu. Entre de novo em Configurações › Contas de IA.'
   return 'A conta de IA falhou. Tente de novo; se repetir, o motivo está em Configurações › Workspace › Relatório de erros.'
+}
+
+const ERRO_DE_CLI = /saiu com \d+\s*:/i
+const LINHA_CRUA = /^\s*[{[]|"\w+"\s*:|duration_api_ms|session_id|is_error/i
+
+/**
+ * Erro antigo, guardado antes do código: a primeira linha legível, sem JSON, em até 120
+ * caracteres. Saída crua de CLI vira a frase curta de `erroLegivel`.
+ */
+export function erroAntigoLegivel(texto: string): string {
+  if (ERRO_DE_CLI.test(texto)) return erroLegivel(texto)
+  const linha = texto
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l && !LINHA_CRUA.test(l))
+  if (!linha) return 'O motivo ficou no relatório de erros.'
+  return linha.length > 120 ? `${linha.slice(0, 119)}…` : linha
 }
 
 /** Monta a caixa de entrada de uma pessoa, do mais novo para o mais antigo. */
@@ -299,7 +321,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `fl:${e.id}`,
       tipo: 'falha',
       titulo: `${agente(e.agenteId)?.nome ?? 'Um agente'} não conseguiu terminar`,
-      texto: corta(`${e.titulo}${e.erro ? `: ${erroLegivel(e.erro)}` : ''}`),
+      texto: corta(`${e.titulo}${e.erro ? `: ${erroAntigoLegivel(e.erro)}` : ''}`),
       em: e.atualizadoEm,
       agenteId: e.agenteId,
       autor: agente(e.agenteId)?.nome ?? 'Agente',
@@ -307,6 +329,8 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
         ? { tela: 'conversa', conversaId: e.conversaId, threadId: e.threadId }
         : { tela: 'tarefa', tarefaId: e.tarefaId ?? '' },
       pendente: false,
+      ...(e.erroConta ? { erroConta: e.erroConta } : {}),
+      ...(e.erro ? { detalhe: e.erro.slice(0, 600) } : {}),
     })
   }
 

@@ -16,6 +16,7 @@ import {
   type QuemFala,
   type Setor,
 } from './equipe'
+import type { ErroContaIa } from './erroConta'
 import { type Mudanca, type Proposta, sugereNomes } from './gestao'
 import type { EventoAgenda, Reuniao, TrechoReuniao } from './reuniao'
 import type { Escopo } from './visibilidade'
@@ -395,6 +396,8 @@ export type Parte =
       texto: string
       /** erro de conta de IA: sem_conta, conta_desconectada, login_expirado, credito_esgotado, limite_esgotado, falha_do_provedor */
       codigo?: string
+      /** o provedor ou a conta que falhou, como a pessoa conhece (Claude Code, OpenAI) */
+      conta?: string
       /** quando o limite volta (ms desde 1970), se o provedor disse */
       voltaEm?: number
     }
@@ -538,6 +541,8 @@ export interface Execucao {
   modelo: string | null
   /** a conta de IA usada, quando o motor a registra */
   contaId: Id | null
+  /** parou por causa da conta de IA: o código, a conta e quando volta (execuções antigas ficam sem) */
+  erroConta?: ErroContaIa
   /** trabalho em segundo plano (ADR 0084): não segura as mensagens novas do agente */
   segundoPlano?: boolean
   criadoEm: number
@@ -2177,6 +2182,7 @@ export * from './cerebro'
 export * from './computador'
 export * from './conversaMarkdown'
 export * from './equipe'
+export * from './erroConta'
 export * from './escopoConversa'
 export * from './fluxos'
 export * from './gestao'

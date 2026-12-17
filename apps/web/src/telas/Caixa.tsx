@@ -25,6 +25,20 @@ const FILTROS: [string, string, (i: ItemCaixa) => boolean][] = [
 ]
 const DA_CAIXA = (i: ItemCaixa) => i.tipo !== 'entrega' && i.tipo !== 'wiki'
 
+/** Erro de conta de IA que se resolve em Configurações › Contas de IA (não "tentar de novo"). */
+const levaAContas = (i: ItemCaixa | ItemAgrupado) =>
+  'conta' in i && !!i.conta?.acao && i.conta.acao !== 'tentar_de_novo'
+
+/** O erro como o motor guardou, recolhido: só para quem quer ver o detalhe técnico. */
+function DetalheDoErro({ texto }: { texto: string }) {
+  return (
+    <details className="caixa-detalhe">
+      <summary className="discreto pequeno">Ver detalhe</summary>
+      <pre className="caixa-detalhe-texto">{texto}</pre>
+    </details>
+  )
+}
+
 const ICONE: Record<ItemCaixa['tipo'], string> = {
   aprovacao: 'cadeado',
   proposta: 'regras',
@@ -62,6 +76,8 @@ export const entregasNovas = (c: { itens: ItemCaixa[]; vistaEm: number } | null)
 export function Inicio() {
   const ws = useEstado((e) => e.ws) as string
   const caixa = useEstado((e) => e.caixa)
+  const podeContas = useEstado((e) => e.painel?.permissoes.includes('chaves.ia') ?? false)
+  const fuso = useEstado((e) => e.painel?.workspace.ajustes.fuso)
   const conta = useEstado((e) => e.conta)
   const execucoes = useEstado((e) => e.execucoes)
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
@@ -88,8 +104,8 @@ export function Inicio() {
 
   const itens = useMemo(() => {
     const f = FILTROS.find(([k]) => k === filtro)?.[2] ?? (() => true)
-    return agrupaFalhas((caixa?.itens ?? []).filter(DA_CAIXA).filter(f))
-  }, [caixa, filtro])
+    return agrupaFalhas((caixa?.itens ?? []).filter(DA_CAIXA).filter(f), { podeContas, fuso })
+  }, [caixa, filtro, podeContas, fuso])
 
   if (!caixa) return <div className="pagina carregando" />
 
@@ -107,7 +123,7 @@ export function Inicio() {
     if (c) muda(() => ({ caixa: c }))
   }
   const abre = (i: ItemCaixa | ItemAgrupado) => {
-    if ('semConta' in i && i.semConta) return vai(`/w/${ws}/ajustes/ia`)
+    if (levaAContas(i)) return vai(`/w/${ws}/ajustes/ia`)
     const a = i.alvo
     if (a.tela === 'conversa') vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
     else if (a.tela === 'aprovar') {
@@ -160,15 +176,16 @@ export function Inicio() {
             </span>
             <span className="caixa-texto">{i.texto}</span>
           </button>
+          {i.conta && i.detalhe && <DetalheDoErro texto={i.detalhe} />}
           {i.acao && <AcaoNaCaixa acao={i.acao} />}
         </div>
         <span className="discreto pequeno caixa-quando">{quando(i.em)}</span>
         <span className="caixa-lado">
           {i.alvo.tela === 'aprovar' ? (
             <Aprovar id={i.alvo.aprovacaoId} />
-          ) : i.semConta ? (
+          ) : levaAContas(i) ? (
             <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
-              Conectar contas de IA
+              {i.conta?.rotulo}
             </Botao>
           ) : i.acao ? null : i.pendente ? (
             <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
@@ -679,6 +696,8 @@ const NOME_DO_GRUPO = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Nesta semana', an
 export function CaixaDeEntrada() {
   const ws = useEstado((e) => e.ws) as string
   const caixa = useEstado((e) => e.caixa)
+  const podeContas = useEstado((e) => e.painel?.permissoes.includes('chaves.ia') ?? false)
+  const fuso = useEstado((e) => e.painel?.workspace.ajustes.fuso)
   const agentes = useEstado((e) => e.painel?.agentes) ?? []
   const aprovacoes = useEstado((e) => e.painel?.aprovacoes) ?? []
   const [filtro, setFiltro] = useState('tudo')
@@ -701,8 +720,8 @@ export function CaixaDeEntrada() {
 
   const itens = useMemo(() => {
     const f = FILTROS_CAIXA.find(([k]) => k === filtro)?.[2] ?? (() => true)
-    return agrupaFalhas((caixa?.itens ?? []).filter(DA_CAIXA).filter(f))
-  }, [caixa, filtro])
+    return agrupaFalhas((caixa?.itens ?? []).filter(DA_CAIXA).filter(f), { podeContas, fuso })
+  }, [caixa, filtro, podeContas, fuso])
 
   if (!caixa) return <div className="pagina carregando" />
 
@@ -725,7 +744,7 @@ export function CaixaDeEntrada() {
     if (c) muda(() => ({ caixa: c }))
   }
   const abre = (i: ItemCaixa | ItemAgrupado) => {
-    if ('semConta' in i && i.semConta) return vai(`/w/${ws}/ajustes/ia`)
+    if (levaAContas(i)) return vai(`/w/${ws}/ajustes/ia`)
     const a = i.alvo
     if (a.tela === 'conversa') vai(`/w/${ws}/c/${a.conversaId}${a.threadId ? `/t/${a.threadId}` : ''}`)
     else if (a.tela === 'aprovar') {
@@ -768,14 +787,15 @@ export function CaixaDeEntrada() {
             </span>
             {i.texto && i.tipo !== 'enquete' && <span className="caixa-texto">{i.texto}</span>}
           </button>
+          {i.conta && i.detalhe && <DetalheDoErro texto={i.detalhe} />}
           {i.acao && <AcaoNaCaixa acao={i.acao} />}
         </div>
         <span className="caixa-lado">
           {i.alvo.tela === 'aprovar' ? (
             <Aprovar id={i.alvo.aprovacaoId} />
-          ) : i.semConta ? (
+          ) : levaAContas(i) ? (
             <Botao pequeno tipo="secundario" onClick={() => abre(i)}>
-              Conectar contas de IA
+              {i.conta?.rotulo}
             </Botao>
           ) : i.acao ? (
             <Botao pequeno tipo="fantasma" onClick={() => abre(i)}>

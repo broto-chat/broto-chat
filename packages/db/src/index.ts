@@ -23,6 +23,7 @@ import {
   type DevolucaoTela,
   type Efeito,
   type Entrega,
+  type ErroContaIa,
   type Escopo,
   type EstadoAgente,
   type EstadoContaIa,
@@ -35,6 +36,7 @@ import {
   EXPIRA_GRAVACAO_MS,
   type ExcecaoCanal,
   type Execucao,
+  ehCodigoErroConta,
   type Gravacao,
   type Habilidade,
   type Id,
@@ -287,6 +289,21 @@ const paraAgendada = (l: Linha): MensagemAgendada => ({
   enviadaEm: l.enviada_em === null || l.enviada_em === undefined ? null : n(l.enviada_em),
 })
 
+const erroContaGuardado = (e: ErroContaIa | null | undefined) => (e ? JSON.stringify(e) : null)
+
+/** O erro de conta guardado na execução; JSON estranho ou código desconhecido vira nada. */
+function erroContaDe(v: unknown): { erroConta?: ErroContaIa } {
+  const e = json<Partial<ErroContaIa> | null>(v, null)
+  if (!e || !ehCodigoErroConta(e.codigo)) return {}
+  return {
+    erroConta: {
+      codigo: e.codigo,
+      conta: typeof e.conta === 'string' ? e.conta : '',
+      ...(typeof e.voltaEm === 'number' ? { voltaEm: e.voltaEm } : {}),
+    },
+  }
+}
+
 const paraExecucao = (l: Linha): Execucao => ({
   id: s(l.id),
   workspaceId: s(l.workspace_id),
@@ -309,6 +326,7 @@ const paraExecucao = (l: Linha): Execucao => ({
   provedor: ou(l.provedor) as Provedor | null,
   modelo: ou(l.modelo),
   contaId: ou(l.conta_id),
+  ...erroContaDe(l.erro_conta),
   ...(n(l.segundo_plano) ? { segundoPlano: true } : {}),
   criadoEm: n(l.criado_em),
   atualizadoEm: n(l.atualizado_em),
@@ -2556,6 +2574,8 @@ export class Banco {
         | 'modelo'
       >
     > & {
+      /** null apaga: a execução voltou à fila e o erro de conta ficou para trás */
+      erroConta?: ErroContaIa | null
       historico?: unknown[]
       tokens?: { entrada: number; saida: number }
     },
@@ -2564,7 +2584,7 @@ export class Banco {
     if (!e) return null
     this.roda(
       `UPDATE execucoes SET estado = ?, passos = ?, titulo = ?, erro = ?, delegacao_id = ?, tentativas = ?, tentar_em = ?,
-        conta_id = ?, provedor = ?, modelo = ?, historico = coalesce(?, historico),
+        conta_id = ?, provedor = ?, modelo = ?, erro_conta = ?, historico = coalesce(?, historico),
         tokens_entrada = tokens_entrada + ?, tokens_saida = tokens_saida + ?, atualizado_em = ? WHERE id = ?`,
       d.estado ?? e.estado,
       JSON.stringify(d.passos ?? e.passos),
@@ -2576,6 +2596,7 @@ export class Banco {
       d.contaId === undefined ? e.contaId : d.contaId,
       d.provedor === undefined ? e.provedor : d.provedor,
       d.modelo === undefined ? e.modelo : d.modelo,
+      erroContaGuardado(d.erroConta === undefined ? e.erroConta : d.erroConta),
       d.historico ? JSON.stringify(d.historico) : null,
       d.tokens?.entrada ?? 0,
       d.tokens?.saida ?? 0,

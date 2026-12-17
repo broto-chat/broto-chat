@@ -1,17 +1,11 @@
-import { descreveErro, horaNoFuso, quandoNoFuso, redige } from '@broto/tipos'
+import { type CodigoErroConta, descreveErro, horaNoFuso, quandoNoFuso, redige } from '@broto/tipos'
 
 /**
  * Erros de conta de IA com código e dados. O que chega ao chat é só a mensagem curta em
  * português; o texto bruto do provedor (ou a saída do CLI) fica em `bruto`, que não aparece
  * em `message` nem em JSON, e só vai para o log, já sem segredos.
  */
-export type CodigoErroConta =
-  | 'sem_conta'
-  | 'conta_desconectada'
-  | 'login_expirado'
-  | 'credito_esgotado'
-  | 'limite_esgotado'
-  | 'falha_do_provedor'
+export type { CodigoErroConta }
 
 export class ErroDeConta extends Error {
   readonly codigo: CodigoErroConta
