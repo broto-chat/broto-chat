@@ -129,6 +129,10 @@ const NOTAS: Record<string, string[]> = {
     'No Mac, o navegador dos agentes funciona sem tela, sem mexer na sua.',
     'O CI confere o título e o coautor de cada PR.',
   ],
+  '0.2.25': [
+    'Reuniões no app voltam a ouvir os outros da chamada, não só o seu microfone.',
+    'Sem permissão para o som do computador, a reunião avisa e abre os Ajustes do Mac.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
