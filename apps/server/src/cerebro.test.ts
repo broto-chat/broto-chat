@@ -129,4 +129,21 @@ describe('cérebro', () => {
     expect(im.dados.recusadas.length).toBe(1)
     expect(banco.paginaPorSlug(ws, 'deploy')?.tipo).toBe('runbook')
   })
+
+  test('regra do time: a pessoa marca sempre e o markdown leva junto', async () => {
+    const n = await eu('POST', `/api/w/${ws}/wiki`, {
+      titulo: 'Commits',
+      corpo: 'Formato tipo(escopo).',
+      sempre: true,
+    })
+    expect(n.status).toBe(201)
+    expect(n.dados.sempre).toBe(true)
+    const tira = await eu('PATCH', `/api/w/${ws}/wiki/${n.dados.id}`, { sempre: false })
+    expect(tira.dados.sempre).toBe(false)
+    const volta = await eu('PATCH', `/api/w/${ws}/wiki/${n.dados.id}`, { sempre: true })
+    expect(volta.dados.sempre).toBe(true)
+    const ex = (await eu('GET', `/api/w/${ws}/cerebro/exportar`)).dados
+    const md = ex.arquivos.find((a: { caminho: string }) => a.caminho.endsWith('/commits.md'))
+    expect(md.conteudo).toContain('always: true')
+  })
 })

@@ -15,6 +15,7 @@ export function rotas({ w, db, avisa, exige, notasDoEscopo }: Contexto) {
       .transform((s) => nomeDeSlug(s))
       .optional(),
     fixada: z.boolean().optional(),
+    sempre: z.boolean().optional(),
     tipo: z.string().trim().min(1).max(40).optional(),
     resumo: z.string().trim().max(200).optional(),
     tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
@@ -153,6 +154,7 @@ export function rotas({ w, db, avisa, exige, notasDoEscopo }: Contexto) {
         corpo: n.corpo.slice(0, 60_000),
         tipo: n.tipo,
         tags: n.tags.slice(0, 20),
+        ...(n.sempre ? { sempre: true } : {}),
       }
       if (existe) {
         db.atualizaPagina(existe.id, { ...dados, editorTipo: 'pessoa', editorId: p.id })
@@ -193,6 +195,7 @@ export function rotas({ w, db, avisa, exige, notasDoEscopo }: Contexto) {
       resumo: b.resumo ?? '',
       tags: b.tags ?? [],
       setorId: b.setorId ?? null,
+      sempre: b.sempre ?? false,
       autorTipo: 'pessoa',
       autorId: c.get('pessoa').id,
     })
