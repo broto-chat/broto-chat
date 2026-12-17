@@ -158,6 +158,9 @@ para `rotas/` com o tempo.
 - `rotas/tarefas.ts`: arquivar as feitas mexe só nas tarefas do escopo da pessoa, como a lista
   (#700). Começar de novo zera as voltas sozinho: a pessoa olhou e mandou seguir.
 - `rotas/entregas.ts`: a entrega de quem não a vê dá 404, no arquivo e no fixar (#675).
+- `rotas/push.ts` (`/api/push/*`, #478): a chave pública é do servidor; a inscrição é de cada
+  aparelho da pessoa. O app de celular nativo guarda o token do Expo do aparelho com o prefixo
+  `expo:`.
 
 ## Consequências
 

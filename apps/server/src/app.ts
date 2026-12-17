@@ -218,7 +218,7 @@ import {
   VALIDADE_PAREAMENTO_MS,
 } from './pareamento'
 import { PreviasDeLink } from './previaLink'
-import { ehDoApp, enviaPushApp, PREFIXO_APP, tokenDoAppValido } from './pushApp'
+import { ehDoApp, enviaPushApp } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
 import {
@@ -260,7 +260,7 @@ import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
 import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
 import { lePcm, VozLocal } from './vozLocal'
-import { type AvisoPush, chavesVapid, cifraCorpo, endpointValido, enviaPush, type Inscricao } from './webpush'
+import { type AvisoPush, chavesVapid, enviaPush, type Inscricao } from './webpush'
 
 export interface Dependencias {
   config: Config
@@ -1509,51 +1509,6 @@ export function criaApp(d: Dependencias) {
   app.post('/api/conta/notas-versao/visto', (c) => {
     const p = eu(c)
     db.marcaNotaVista(p.id, VERSAO)
-    return c.json({ ok: true })
-  })
-
-  // ---- Web Push (#478): a chave pública é do servidor; a inscrição é de cada aparelho da pessoa
-  app.get('/api/push/chave', async (c) => {
-    eu(c)
-    return c.json({ chave: (await chavesVapid(db, cifra)).publica })
-  })
-  app.post('/api/push/inscricoes', async (c) => {
-    const p = eu(c)
-    const b = await corpo(
-      c,
-      z.object({
-        endpoint: z.string().max(2048),
-        keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
-      }),
-    )
-    if (!endpointValido(b.endpoint))
-      return c.json({ erro: 'Esse endereço de aviso não é de um navegador conhecido.' }, 400)
-    try {
-      cifraCorpo({ endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth }, Buffer.from('x'))
-    } catch {
-      return c.json({ erro: 'As chaves do aparelho não estão certas.' }, 400)
-    }
-    db.guardaPush(p.id, { endpoint: b.endpoint, p256dh: b.keys.p256dh, auth: b.keys.auth })
-    return c.json({ ok: true })
-  })
-  // o app de celular nativo: o token do Expo do aparelho, guardado com o prefixo expo:
-  app.post('/api/push/app', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ token: z.string().trim().max(300) }))
-    if (!tokenDoAppValido(b.token)) return c.json({ erro: 'Esse não é um token de aviso do app.' }, 400)
-    db.guardaPush(p.id, { endpoint: `${PREFIXO_APP}${b.token}`, p256dh: '', auth: '' })
-    return c.json({ ok: true })
-  })
-  app.delete('/api/push/app', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ token: z.string().trim().max(300) }))
-    db.apagaPush(`${PREFIXO_APP}${b.token}`, p.id)
-    return c.json({ ok: true })
-  })
-  app.delete('/api/push/inscricoes', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ endpoint: z.string().max(2048) }))
-    db.apagaPush(b.endpoint, p.id)
     return c.json({ ok: true })
   })
 

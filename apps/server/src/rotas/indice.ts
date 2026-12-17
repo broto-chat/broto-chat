@@ -3,7 +3,8 @@ import { rotas as cofre } from './cofre'
 import { rotas as entregas } from './entregas'
 import { rotas as erros } from './erros'
 import { rotas as preferencias } from './preferencias'
+import { rotas as push } from './push'
 import { rotas as tarefas } from './tarefas'
 import { rotas as wiki } from './wiki'
 
-export const AREAS: Area[] = [cofre, entregas, erros, preferencias, tarefas, wiki]
+export const AREAS: Area[] = [cofre, entregas, erros, preferencias, push, tarefas, wiki]
