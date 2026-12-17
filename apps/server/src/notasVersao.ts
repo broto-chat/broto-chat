@@ -166,6 +166,11 @@ const NOTAS: Record<string, string[]> = {
     'Converse por voz com o agente, e ele responde falando, com a voz deste servidor.',
     'Quando um agente não termina, o motivo aparece claro, com o que fazer.',
   ],
+  '0.2.32': [
+    'A versão nova aparece numa pílula no pé da barra lateral, com a porcentagem do download, e o disco quase cheio ganha um aviso ali.',
+    'IA e uso mostra os provedores no topo: o que cada um tem, quantos agentes usam e o que pede atenção.',
+    'No notch, o botão direito na ilha tira o notch, e o trackpad dá um toque quando chega um pedido.',
+  ],
 }
 
 const PASSOS: Record<string, PassoDepois[]> = {}
