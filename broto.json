@@ -325,6 +325,19 @@
       ],
       "mensagem": "Arquivo com mais de 800 linhas vira colisão entre agentes e contexto desperdiçado. Não faça ele crescer: o trabalho novo vai para um arquivo próprio, do domínio dele. Arquivo grande antigo só diminui; arquivo novo nasce abaixo do limite.",
       "exemplos": { "casa": [801, 1500], "naoCasa": [800, 12] }
+    },
+    {
+      "id": "temporaria-de-teste",
+      "padrao": "mkdtemp(Sync)?\\(",
+      "arquivos": ["*.test.ts", "*.test.tsx"],
+      "mensagem": "Pasta temporária em teste só por pastaTemporaria('prefixo-') de @broto/tipos/temporaria. Ela nasce na pasta da rodada, que o preload dos testes apaga no fim; mkdtemp solto deixava centenas de pastas no temporário do sistema a cada bun test e encheu o disco.",
+      "exemplos": {
+        "casa": [
+          "const dir = mkdtempSync(join(tmpdir(), 'broto-x-'))",
+          "const dir = await mkdtemp(join(tmpdir(), 'x-'))"
+        ],
+        "naoCasa": ["const dir = pastaTemporaria('broto-x-')", "import { mkdtempSync } from 'node:fs'"]
+      }
     }
   ],
   "mapa": "docs/mapa-de-funcoes.json",
