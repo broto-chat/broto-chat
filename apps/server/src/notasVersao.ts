@@ -111,6 +111,12 @@ const NOTAS: Record<string, string[]> = {
     'Time na mesma máquina sem derrubá-la: instalar, montar e testar esperam a vez, e o disco é conferido antes.',
     'Com a conta de IA no limite ou a máquina fora, o trabalho espera e retoma sozinho, sem repetir avisos.',
   ],
+  '0.2.22': [
+    'Ditado ao vivo: o texto aparece no campo enquanto você fala.',
+    'Reuniões: grave a chamada sem robô, acompanhe a transcrição ao vivo e receba as notas com decisões e próximos passos.',
+    'Pergunte sobre as suas reuniões, escolha o modelo das notas e siga o Google Agenda, com aviso na hora de cada reunião.',
+    'No notch: a gravação em andamento, o lembrete da agenda, a chamada identificada e as notas prontas.',
+  ],
 }
 
 /** As notas da versão; lista vazia quando não há nada a contar (a tela não aparece). */
