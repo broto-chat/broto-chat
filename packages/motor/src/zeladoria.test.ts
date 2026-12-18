@@ -311,6 +311,41 @@ describe('Zeladoria', () => {
     expect(x.eventos).toHaveLength(2)
   })
 
+  test('tarefas paradas acordam aos poucos: duas por volta, uma por agente', async () => {
+    const x = cena()
+    const bia = x.db.criaAgente(x.w.id, {
+      nome: 'Bia',
+      funcao: '',
+      cor: 'ouro',
+      instrucoes: '',
+      provedor: 'demo',
+      modelo: 'demo',
+      responsavelId: x.rita.id,
+    })
+    for (const [titulo, agenteId] of [
+      ['A', x.teo.id],
+      ['B', x.teo.id],
+      ['C', bia.id],
+      ['D', bia.id],
+    ] as const) {
+      const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo, agenteId, criadaPor: x.rita.id })
+      x.db.atualizaTarefa(t.id, { estado: 'fazendo' })
+    }
+    x.avanca(PARADA_APOS_MS + HORA)
+    const r1 = await x.z.zela(x.w.id)
+    expect(r1?.cutucados).toBe(2)
+    expect(new Set(x.eventos.map((e) => e.agenteId))).toEqual(new Set([x.teo.id, bia.id]))
+    expect(r1?.perguntados).toBe(0)
+
+    x.avanca(ZELAR_A_CADA_MS)
+    const r2 = await x.z.zela(x.w.id)
+    expect(r2?.cutucados).toBe(2)
+    expect(new Set(x.eventos.map((e) => e.tarefaId)).size).toBe(4)
+
+    x.avanca(ZELAR_A_CADA_MS)
+    expect((await x.z.zela(x.w.id))?.cutucados).toBe(0)
+  })
+
   test('tarefa que voltou a andar resolve o achado', async () => {
     const x = cena()
     const t = x.db.criaTarefa({ workspaceId: x.w.id, titulo: 'X', agenteId: x.teo.id })
