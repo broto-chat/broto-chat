@@ -25,6 +25,11 @@
       "nome": "segredos",
       "comando": "bun scripts/varrer-segredos.ts",
       "segundos": 120
+    },
+    {
+      "nome": "bundle",
+      "comando": "bun run prova --bundle",
+      "segundos": 180
     }
   ],
   "regras": [

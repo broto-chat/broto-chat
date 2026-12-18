@@ -7,6 +7,7 @@ import { type ContratoProjeto, DESEMPENHO_PADRAO } from '../packages/tipos/src/c
 import {
   arredonda,
   type CatracaDesempenho,
+  type Comparacao,
   comparaDesempenho,
   desceDesempenho,
   type MedidaDesempenho,
@@ -86,13 +87,7 @@ export async function provaDeDesempenho(o: {
 }): Promise<number> {
   const { caminho, catraca } = leCatracaDesempenho(o.raiz, o.contrato)
   if (!o.contrato.provas) throw new Error('O broto.json precisa de "provas" para medir o desempenho.')
-  const montou = Bun.spawnSync(['bash', '-lc', catraca.bundle.construir], {
-    cwd: o.raiz,
-    stdout: 'ignore',
-    stderr: 'inherit',
-  })
-  if (montou.exitCode !== 0) throw new Error(`o bundle não montou: ${catraca.bundle.construir}`)
-  const bundle = medeBundle(join(o.raiz, catraca.bundle.pasta))
+  const bundle = montaEMedeBundle(o.raiz, catraca)
   const rodadas = await medeDesempenho({
     endereco: o.contrato.provas.endereco,
     raiz: o.raiz,
@@ -127,6 +122,26 @@ export async function provaDeDesempenho(o: {
     comparacao,
   }
   writeFileSync(join(o.saida, 'desempenho.json'), `${JSON.stringify(relatorio, null, 2)}\n`)
+  return concluiComparacao(caminho, catraca, medidas, comparacao, o.descer)
+}
+
+function montaEMedeBundle(raiz: string, catraca: CatracaDesempenho) {
+  const montou = Bun.spawnSync(['bash', '-lc', catraca.bundle.construir], {
+    cwd: raiz,
+    stdout: 'ignore',
+    stderr: 'inherit',
+  })
+  if (montou.exitCode !== 0) throw new Error(`o bundle não montou: ${catraca.bundle.construir}`)
+  return medeBundle(join(raiz, catraca.bundle.pasta))
+}
+
+function concluiComparacao(
+  caminho: string,
+  catraca: CatracaDesempenho,
+  medidas: Partial<Medidas>,
+  comparacao: Comparacao[],
+  descer: boolean,
+): number {
   for (const c of comparacao)
     console.log(
       `${c.piorou ? 'PIOROU' : c.melhorou ? 'melhor' : 'ok    '} ${c.medida.padEnd(18)} ${c.medido} (referência ${c.referencia}, limite ${Math.round(c.limite * 100) / 100})`,
@@ -138,10 +153,16 @@ export async function provaDeDesempenho(o: {
     )
     return 1
   }
-  if (o.descer) {
-    const nova: CatracaDesempenho = desceDesempenho(catraca, medidas)
-    writeFileSync(caminho, `${JSON.stringify(nova, null, 2)}\n`)
+  if (descer) {
+    writeFileSync(caminho, `${JSON.stringify(desceDesempenho(catraca, medidas), null, 2)}\n`)
     console.log(`\nReferências mais baixas gravadas em ${caminho}.`)
   }
   return 0
+}
+
+export function provaDoBundle(o: { raiz: string; contrato: ContratoProjeto; descer: boolean }): number {
+  const { caminho, catraca } = leCatracaDesempenho(o.raiz, o.contrato)
+  const bundle = montaEMedeBundle(o.raiz, catraca)
+  const medidas = { 'bundle-bytes': bundle.bytes, 'bundle-gzip-bytes': bundle.gzip }
+  return concluiComparacao(caminho, catraca, medidas, comparaDesempenho(catraca, medidas), o.descer)
 }

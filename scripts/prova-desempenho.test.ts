@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { validaMapa } from '../packages/tipos/src/contrato'
 import { pastaTemporaria } from '../packages/tipos/src/temporaria'
-import { leCatracaDesempenho, medeBundle, resumeRodadas } from './prova-desempenho'
+import { leCatracaDesempenho, medeBundle, provaDoBundle, resumeRodadas } from './prova-desempenho'
 import { leContrato } from './verificar'
 
 const RAIZ = join(import.meta.dir, '..')
@@ -51,4 +51,32 @@ test('o resumo das rodadas é a mediana, com o mínimo, o máximo e o espalhamen
   expect(r['abertura-ms']).toEqual({ mediana: 1000, min: 900.12, max: 1100, espalhamento: 0.2 })
   expect(r['digitacao-ms'].mediana).toBe(14)
   expect(r['memoria-js-bytes']).toEqual({ mediana: 11, min: 10, max: 12, espalhamento: 0.182 })
+})
+
+test('a prova do bundle monta, compara com a folga e desce a referência', () => {
+  const raiz = pastaTemporaria('broto-prova-bundle-')
+  try {
+    const catraca = JSON.parse(readFileSync(join(RAIZ, 'broto.desempenho.json'), 'utf8'))
+    catraca.bundle = { construir: "mkdir -p montado && printf '%01000d' 0 > montado/a.js", pasta: 'montado' }
+    const grava = (bytes: number) => {
+      catraca.medidas['bundle-bytes'] = { referencia: bytes, folga: 0.02 }
+      writeFileSync(join(raiz, 'desempenho.json'), JSON.stringify(catraca))
+    }
+    const prova = (descer = false) =>
+      provaDoBundle({
+        raiz,
+        contrato: { versao: 1, portoes: [], regras: [], desempenho: 'desempenho.json' },
+        descer,
+      })
+    grava(990)
+    expect(prova()).toBe(0)
+    grava(970)
+    expect(prova()).toBe(1)
+    grava(5000)
+    expect(prova(true)).toBe(0)
+    const nova = JSON.parse(readFileSync(join(raiz, 'desempenho.json'), 'utf8'))
+    expect(nova.medidas['bundle-bytes'].referencia).toBe(1000)
+  } finally {
+    rmSync(raiz, { recursive: true, force: true })
+  }
 })
