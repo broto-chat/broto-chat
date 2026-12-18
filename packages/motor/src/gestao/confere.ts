@@ -149,7 +149,7 @@ export function confereDados(db: Banco, ws: Workspace, item: ItemGestao) {
     case 'alterar_ajustes':
       return
     case 'convidar_pessoa': {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.dados.email)) throw new Error('e-mail inválido')
+      if (!emailValido(item.dados.email)) throw new Error('e-mail inválido')
       const ja = db.pessoaPorEmail(item.dados.email)
       if (ja && db.cargo(ws.id, ja.id)) throw new Error(`${ja.nome} já está no time`)
       return
@@ -230,3 +230,12 @@ export function confereDados(db: Banco, ws: Workspace, item: ItemGestao) {
 
 export const so = (o: object, chaves: string[]) =>
   Object.fromEntries(chaves.filter((k) => k in o).map((k) => [k, (o as Record<string, unknown>)[k]]))
+
+export function emailValido(email: string) {
+  if (/\s/.test(email)) return false
+  const partes = email.split('@')
+  if (partes.length !== 2) return false
+  const local = partes[0] ?? ''
+  const dominio = partes[1] ?? ''
+  return local.length > 0 && dominio.slice(1, -1).includes('.')
+}
