@@ -1,3 +1,4 @@
+import { binDoCodex } from '@broto/config'
 import { descobreRuntimes, testaCapacidade } from '@broto/motor'
 import type { ContaIa, Id } from '@broto/tipos'
 import type { Context } from 'hono'
@@ -21,14 +22,14 @@ export function rotas({
   exige,
 }: Contexto) {
   const PROVEDORES_CONTA = ['anthropic', 'openai', 'ollama', 'claude-code', 'codex'] as const
-  const loginsCodex = loginsCodexDe({ bin: cfg.CODEX_BIN, dataDir: cfg.DATA_DIR })
+  const loginsCodex = () => loginsCodexDe({ bin: binDoCodex(cfg), dataDir: cfg.DATA_DIR })
   const nomeSegredoConta = (id: Id) => `conta-ia:${id}`
   const VOLTA_CONTA_MS = 10 * 60_000
   const purgaContas = () => {
     for (const velha of db.purgaContasIaRemovidas(Date.now() - VOLTA_CONTA_MS)) {
       db.apagaSegredo(velha.workspaceId, nomeSegredoConta(velha.id))
       if (velha.provedor === 'claude-code') void loginsClaude.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
-      if (velha.provedor === 'codex') void loginsCodex.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
+      if (velha.provedor === 'codex') void loginsCodex().remove(pastaDaConta(cfg.DATA_DIR, velha.id))
     }
   }
   const confereEnderecosContasIa = (ws: Id) => {
@@ -62,7 +63,7 @@ export function rotas({
       conferidaEm.set(conta.id, Date.now())
       const pasta = pastaDaConta(cfg.DATA_DIR, conta.id)
       const confere: Promise<{ logado: boolean; incerto?: boolean; motivo?: string }> =
-        conta.provedor === 'codex' ? loginsCodex.status(pasta) : loginsClaude.status(pasta)
+        conta.provedor === 'codex' ? loginsCodex().status(pasta) : loginsClaude.status(pasta)
       void confere.then((st) => {
         if (st.incerto) return
         const atual = db.contaIa(conta.id)

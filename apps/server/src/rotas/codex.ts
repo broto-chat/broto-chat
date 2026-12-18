@@ -1,24 +1,30 @@
+import { binDoCodex, codexInstalado } from '@broto/config'
 import type { ContaIa } from '@broto/tipos'
 import type { Context } from 'hono'
 import { z } from 'zod'
+import { instalaCodex, TAMANHO_DO_CODEX_MB } from '../ferramentaCodex'
 import type { Contexto } from '../http/contexto'
 import { corpo, doWs, ErroPedido, type Vars } from '../http/pedido'
 import { loginsCodexDe } from '../loginCodex'
 import { registroDoNpm, VersoesClaudeCode } from '../versaoClaudeCode'
 
 export function rotas({ w, cfg, db, avisa, exige }: Contexto) {
-  const logins = loginsCodexDe({ bin: cfg.CODEX_BIN, dataDir: cfg.DATA_DIR })
-  const versoes = new VersoesClaudeCode(
-    cfg.CODEX_BIN,
-    undefined,
-    undefined,
-    undefined,
-    registroDoNpm('@openai/codex'),
-  )
+  const logins = () => loginsCodexDe({ bin: binDoCodex(cfg), dataDir: cfg.DATA_DIR })
+  const versoesPorBin = new Map<string, VersoesClaudeCode>()
+  const versoes = () => {
+    const bin = binDoCodex(cfg)
+    let v = versoesPorBin.get(bin)
+    if (!v) {
+      v = new VersoesClaudeCode(bin, undefined, undefined, undefined, registroDoNpm('@openai/codex'))
+      versoesPorBin.set(bin, v)
+    }
+    return v
+  }
   let atualizando = false
+  let instalando = false
 
   const entradaDe = (c: Context<{ Variables: Vars }>) => {
-    const e = logins.entrada(c.req.param('entrada') ?? '')
+    const e = logins().entrada(c.req.param('entrada') ?? '')
     if (!e || e.workspaceId !== c.get('workspace').id || e.pessoaId !== c.get('pessoa').id)
       throw new ErroPedido(404, 'Essa entrada não existe mais. Comece de novo.')
     return e
@@ -46,7 +52,7 @@ export function rotas({ w, cfg, db, avisa, exige }: Contexto) {
         `Cada espaço pode ter até ${cfg.MAX_CONTAS_IA} contas de IA. Remova alguma antes de adicionar outra.`,
       )
     try {
-      const e = await logins.comeca(ws.id, c.get('pessoa').id, b.contaId ?? null)
+      const e = await logins().comeca(ws.id, c.get('pessoa').id, b.contaId ?? null)
       return c.json({ id: e.id, url: e.url, codigo: e.codigo, estado: e.estado }, 201)
     } catch (erro) {
       throw new ErroPedido(409, (erro as Error).message)
@@ -61,7 +67,7 @@ export function rotas({ w, cfg, db, avisa, exige }: Contexto) {
 
   w.delete('/contas-ia/codex/entradas/:entrada', (c) => {
     exige(c, 'chaves.ia')
-    logins.cancela(entradaDe(c).id)
+    logins().cancela(entradaDe(c).id)
     return c.json({ ok: true })
   })
 
@@ -89,22 +95,50 @@ export function rotas({ w, cfg, db, avisa, exige }: Contexto) {
         ultimos4: '',
         criadoPor: c.get('pessoa').id,
       })
-      logins.fixaPasta(e.id, conta.id)
+      logins().fixaPasta(e.id, conta.id)
       registra(c, 'conta_ia.criada', `Conectou a conta Codex ${conta.apelido}`, conta.id)
     }
-    logins.fecha(e.id)
+    logins().fecha(e.id)
     avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
     return c.json(conta, e.contaId ? 200 : 201)
   })
 
-  w.get('/codex/versao', async (c) => c.json(await versoes.estado()))
+  w.get('/codex/instalacao', (c) =>
+    c.json({ instalado: codexInstalado(cfg), instalando, tamanhoMb: TAMANHO_DO_CODEX_MB }),
+  )
+
+  w.post('/codex/instala', async (c) => {
+    exige(c, 'chaves.ia')
+    if (codexInstalado(cfg))
+      return c.json({ instalado: true, instalando: false, tamanhoMb: TAMANHO_DO_CODEX_MB })
+    if (instalando) throw new ErroPedido(409, 'O Codex já está instalando.')
+    instalando = true
+    try {
+      await instalaCodex(cfg.DATA_DIR)
+    } catch (e) {
+      throw new ErroPedido(502, (e as Error).message)
+    } finally {
+      instalando = false
+    }
+    db.registra({
+      workspaceId: c.get('workspace').id,
+      tipo: 'codex.instalado',
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo: 'Instalou o Codex neste servidor',
+      dados: {},
+    })
+    return c.json({ instalado: codexInstalado(cfg), instalando: false, tamanhoMb: TAMANHO_DO_CODEX_MB })
+  })
+
+  w.get('/codex/versao', async (c) => c.json(await versoes().estado()))
 
   w.post('/codex/atualiza', async (c) => {
     exige(c, 'chaves.ia')
     if (atualizando) throw new ErroPedido(409, 'O Codex já está atualizando.')
     atualizando = true
     try {
-      return c.json(await versoes.atualiza())
+      return c.json(await versoes().atualiza())
     } catch (e) {
       throw new ErroPedido(502, (e as Error).message)
     } finally {

@@ -22,6 +22,8 @@ export const codex = {
     pede<ContaIa>('POST', `/w/${ws}/contas-ia/codex/entradas/${id}/conclui`, apelido ? { apelido } : {}),
   criaPorChave: (ws: string, apelido: string, credencial: string) =>
     pede<ContaIa>('POST', `/w/${ws}/contas-ia`, { provedor: 'codex', apelido, credencial }),
+  instala: (ws: string) =>
+    pede<{ instalado: boolean; instalando: boolean; tamanhoMb: number }>('POST', `/w/${ws}/codex/instala`),
   versao: (ws: string) => pede<VersaoClaudeCode>('GET', `/w/${ws}/codex/versao`),
   atualiza: (ws: string) => pede<VersaoClaudeCode>('POST', `/w/${ws}/codex/atualiza`),
 }

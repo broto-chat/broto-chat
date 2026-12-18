@@ -1,3 +1,4 @@
+import { binDoCodex } from '@broto/config'
 import type { Agente, Id } from '@broto/tipos'
 import { type OpcoesContas, provedorComContas } from '../contas'
 import type { Provedor } from '../historico'
@@ -7,10 +8,11 @@ import { codex } from './codex'
 export function provedorDoCli(
   qual: 'claude-code' | 'codex',
   agente: Agente,
-  o: { claudeBin: string; codexBin?: string | undefined; contas?: OpcoesContas | undefined },
+  o: { claudeBin: string; codexBin?: string | undefined; dataDir: string; contas?: OpcoesContas | undefined },
   aoUsarConta?: (contaId: Id) => void,
 ): Provedor {
-  const bin = qual === 'codex' ? (o.codexBin ?? 'codex') : o.claudeBin
+  const bin =
+    qual === 'codex' ? binDoCodex({ CODEX_BIN: o.codexBin ?? 'codex', DATA_DIR: o.dataDir }) : o.claudeBin
   const cria = (c: { chave?: string; pasta?: string | undefined } = {}) =>
     qual === 'codex'
       ? codex(bin, { ...(c.pasta ? { pasta: c.pasta } : {}), ...(c.chave ? { chave: c.chave } : {}) })

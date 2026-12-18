@@ -20,6 +20,7 @@ import { ModelosLocais } from '../ModelosLocais'
 import { TopoAjustes } from '../TopoAjustes'
 import type { ProvedorDaLista } from './contagemDosProvedores'
 import { detalheDaConta, SeloConta } from './contas'
+import { InstalaCodex } from './InstalaCodex'
 import { ResumoDosProvedores } from './ResumoDosProvedores'
 import { VersaoClaudeCode } from './VersaoClaudeCode'
 import { VozFalada } from './VozFalada'
@@ -348,13 +349,22 @@ function ContasDeIa() {
       {prov?.claudeCode.instalado && (
         <VersaoClaudeCode ws={ws} pode={Boolean(podeContas)} logo={<LogoIa provedor="claude-code" />} />
       )}
-      {(prov as ProvedoresComCodex | null)?.codex?.instalado && (
+      {(prov as ProvedoresComCodex | null)?.codex?.instalado ? (
         <VersaoClaudeCode
           ws={ws}
           pode={Boolean(podeContas)}
           programa="codex"
           logo={<LogoIa provedor="codex" />}
         />
+      ) : (
+        prov && (
+          <InstalaCodex
+            ws={ws}
+            pode={Boolean(podeContas)}
+            logo={<LogoIa provedor="codex" />}
+            pronto={carrega}
+          />
+        )
       )}
 
       {grupos.length > 0 && (
