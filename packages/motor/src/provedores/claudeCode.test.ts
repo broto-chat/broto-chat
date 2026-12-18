@@ -55,6 +55,16 @@ describe('provedor Claude Code', () => {
     expect(f.env()).toBe(String(30 * 60_000 + 30_000))
   })
 
+  test('os conectores, plugins e habilidades da conta ficam de fora, com ou sem ponte', async () => {
+    const f = falso()
+    await claudeCode(f.bin).responde(base)
+    expect(f.args()).toContain('--strict-mcp-config')
+    expect(f.args()).toContain('--disable-slash-commands')
+    await claudeCode(f.bin).responde({ ...base, ponte: { url: 'http://x/api/mcp/ponte', token: 'brt_abc' } })
+    expect(f.args()).toContain('--strict-mcp-config')
+    expect(f.args()).toContain('--disable-slash-commands')
+  })
+
   test('teto de contexto de 200K e o cache entra na conta da entrada', async () => {
     const f = falso(
       '{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":1000,"cache_read_input_tokens":90000}',
