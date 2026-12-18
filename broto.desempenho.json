@@ -40,5 +40,24 @@
       "referencia": 469213,
       "folga": 0.02
     }
+  },
+  "ambientes": {
+    "ci": {
+      "aviso": true,
+      "medidas": {
+        "abertura-ms": {
+          "referencia": 815,
+          "folga": 0.5
+        },
+        "digitacao-ms": {
+          "referencia": 16.2,
+          "folga": 0.25
+        },
+        "memoria-js-bytes": {
+          "referencia": 14600000,
+          "folga": 0.15
+        }
+      }
+    }
   }
 }

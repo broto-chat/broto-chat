@@ -8,8 +8,9 @@ import {
   arredonda,
   type CatracaDesempenho,
   type Comparacao,
+  catracaDoAmbiente,
   comparaDesempenho,
-  desceDesempenho,
+  desceNoAmbiente,
   type MedidaDesempenho,
   type Medidas,
   mediana,
@@ -81,11 +82,13 @@ export async function provaDeDesempenho(o: {
   contrato: ContratoProjeto
   saida: string
   descer: boolean
+  ambiente?: string
   rodadas?: number
   chrome?: string
   semSandbox: boolean
 }): Promise<number> {
-  const { caminho, catraca } = leCatracaDesempenho(o.raiz, o.contrato)
+  const { caminho, catraca: gravada } = leCatracaDesempenho(o.raiz, o.contrato)
+  const { catraca, aviso } = catracaDoAmbiente(gravada, o.ambiente)
   if (!o.contrato.provas) throw new Error('O broto.json precisa de "provas" para medir o desempenho.')
   const bundle = montaEMedeBundle(o.raiz, catraca)
   const rodadas = await medeDesempenho({
@@ -109,6 +112,7 @@ export async function provaDeDesempenho(o: {
   const comparacao = comparaDesempenho(catraca, medidas)
   const relatorio = {
     quando: new Date().toISOString(),
+    ambiente: o.ambiente ?? null,
     maquina: {
       plataforma: platform(),
       cpu: cpus()[0]?.model ?? '',
@@ -122,7 +126,15 @@ export async function provaDeDesempenho(o: {
     comparacao,
   }
   writeFileSync(join(o.saida, 'desempenho.json'), `${JSON.stringify(relatorio, null, 2)}\n`)
-  return concluiComparacao(caminho, catraca, medidas, comparacao, o.descer)
+  return concluiComparacao({
+    caminho,
+    gravada,
+    ambiente: o.ambiente,
+    aviso,
+    medidas,
+    comparacao,
+    descer: o.descer,
+  })
 }
 
 function montaEMedeBundle(raiz: string, catraca: CatracaDesempenho) {
@@ -135,27 +147,39 @@ function montaEMedeBundle(raiz: string, catraca: CatracaDesempenho) {
   return medeBundle(join(raiz, catraca.bundle.pasta))
 }
 
-function concluiComparacao(
-  caminho: string,
-  catraca: CatracaDesempenho,
-  medidas: Partial<Medidas>,
-  comparacao: Comparacao[],
-  descer: boolean,
-): number {
-  for (const c of comparacao)
+function concluiComparacao(o: {
+  caminho: string
+  gravada: CatracaDesempenho
+  ambiente?: string | undefined
+  aviso?: boolean
+  medidas: Partial<Medidas>
+  comparacao: Comparacao[]
+  descer: boolean
+}): number {
+  for (const c of o.comparacao)
     console.log(
       `${c.piorou ? 'PIOROU' : c.melhorou ? 'melhor' : 'ok    '} ${c.medida.padEnd(18)} ${c.medido} (referência ${c.referencia}, limite ${Math.round(c.limite * 100) / 100})`,
     )
-  const piores = comparacao.filter((c) => c.piorou)
+  const piores = o.comparacao.filter((c) => c.piorou)
+  const onde = o.ambiente ? `ambientes.${o.ambiente} do ${o.caminho}` : o.caminho
+  if (piores.length && o.aviso) {
+    console.log(
+      `::warning title=desempenho no ${o.ambiente}::piorou além da folga em ${piores.map((c) => c.medida).join(', ')}. O ambiente ainda só avisa; confira se é ruído ou custo novo.`,
+    )
+    return 0
+  }
   if (piores.length) {
     console.error(
-      `\nO desempenho piorou além da folga em ${piores.map((c) => c.medida).join(', ')}. Ache a causa; subir a referência no ${caminho} pede um motivo no PR.`,
+      `\nO desempenho piorou além da folga em ${piores.map((c) => c.medida).join(', ')}. Ache a causa; subir a referência em ${onde} pede um motivo no PR.`,
     )
     return 1
   }
-  if (descer) {
-    writeFileSync(caminho, `${JSON.stringify(desceDesempenho(catraca, medidas), null, 2)}\n`)
-    console.log(`\nReferências mais baixas gravadas em ${caminho}.`)
+  if (o.descer) {
+    writeFileSync(
+      o.caminho,
+      `${JSON.stringify(desceNoAmbiente(o.gravada, o.ambiente, o.medidas), null, 2)}\n`,
+    )
+    console.log(`\nReferências mais baixas gravadas em ${onde}.`)
   }
   return 0
 }
@@ -164,5 +188,11 @@ export function provaDoBundle(o: { raiz: string; contrato: ContratoProjeto; desc
   const { caminho, catraca } = leCatracaDesempenho(o.raiz, o.contrato)
   const bundle = montaEMedeBundle(o.raiz, catraca)
   const medidas = { 'bundle-bytes': bundle.bytes, 'bundle-gzip-bytes': bundle.gzip }
-  return concluiComparacao(caminho, catraca, medidas, comparaDesempenho(catraca, medidas), o.descer)
+  return concluiComparacao({
+    caminho,
+    gravada: catraca,
+    medidas,
+    comparacao: comparaDesempenho(catraca, medidas),
+    descer: o.descer,
+  })
 }

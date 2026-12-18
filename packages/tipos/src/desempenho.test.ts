@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import {
   type CatracaDesempenho,
+  catracaDoAmbiente,
   comparaDesempenho,
   desceDesempenho,
+  desceNoAmbiente,
   mediana,
   validaCatracaDesempenho,
   variacao,
@@ -77,5 +79,46 @@ describe('desempenho', () => {
     expect(nova.medidas['digitacao-ms'].referencia).toBe(14)
     expect(nova.medidas['memoria-js-bytes'].referencia).toBe(13_500_001)
     expect(nova.medidas['bundle-bytes'].referencia).toBe(1_500_000)
+  })
+
+  test('o ambiente troca só as referências que tem e diz se é aviso', () => {
+    const c: CatracaDesempenho = {
+      ...catraca(),
+      ambientes: { ci: { aviso: true, medidas: { 'abertura-ms': { referencia: 2000, folga: 0.5 } } } },
+    }
+    expect(validaCatracaDesempenho(c).ok).toBe(true)
+    const { catraca: efetiva, aviso } = catracaDoAmbiente(c, 'ci')
+    expect(aviso).toBe(true)
+    expect(efetiva.medidas['abertura-ms']).toEqual({ referencia: 2000, folga: 0.5 })
+    expect(efetiva.medidas['bundle-bytes']).toEqual(c.medidas['bundle-bytes'])
+    expect(catracaDoAmbiente(c, undefined)).toEqual({ catraca: c, aviso: false })
+    expect(() => catracaDoAmbiente(c, 'outro')).toThrow('os que existem: ci')
+  })
+
+  test('o ambiente quebrado diz o que falta', () => {
+    const ruim = validaCatracaDesempenho({
+      ...catraca(),
+      ambientes: {
+        CI: { aviso: 'sim', medidas: { 'abertura-ms': { referencia: 0, folga: 0.5 }, outra: {} } },
+      },
+    })
+    expect(ruim.ok ? [] : ruim.erros).toEqual([
+      'ambientes.CI: nome em minúsculas, como ci',
+      'ambientes.CI.aviso é true ou false',
+      'ambientes.CI.medidas.abertura-ms.referencia precisa ser um número positivo',
+      'ambientes.CI.medidas.outra: medida desconhecida',
+    ])
+  })
+
+  test('descer no ambiente grava a referência dele e deixa a da máquina', () => {
+    const c: CatracaDesempenho = {
+      ...catraca(),
+      ambientes: { ci: { medidas: { 'abertura-ms': { referencia: 2000, folga: 0.5 } } } },
+    }
+    const nova = desceNoAmbiente(c, 'ci', { 'abertura-ms': 1800, 'bundle-bytes': 1_400_000 })
+    expect(nova.ambientes?.ci?.medidas['abertura-ms']).toEqual({ referencia: 1800, folga: 0.5 })
+    expect(nova.medidas['abertura-ms']).toEqual(c.medidas['abertura-ms'])
+    expect(nova.medidas['bundle-bytes'].referencia).toBe(1_400_000)
+    expect(desceNoAmbiente(c, undefined, { 'abertura-ms': 900 }).medidas['abertura-ms'].referencia).toBe(900)
   })
 })

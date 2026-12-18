@@ -17,6 +17,11 @@ export interface ReferenciaDesempenho {
   folga: number
 }
 
+export interface AmbienteDesempenho {
+  aviso?: boolean
+  medidas: Partial<Record<MedidaDesempenho, ReferenciaDesempenho>>
+}
+
 export interface CatracaDesempenho {
   versao: 1
   rodadas: number
@@ -24,6 +29,7 @@ export interface CatracaDesempenho {
   conversaLonga: { rota: string; campo: AlvoPiloto; teclas: number }
   bundle: { construir: string; pasta: string }
   medidas: Record<MedidaDesempenho, ReferenciaDesempenho>
+  ambientes?: Record<string, AmbienteDesempenho>
 }
 
 export interface Comparacao {
@@ -73,18 +79,69 @@ export function validaCatracaDesempenho(
   const bundle = (b.bundle ?? {}) as Record<string, unknown>
   if (!ehTexto(bundle.construir)) erros.push('bundle.construir precisa do comando que monta o app')
   if (!ehTexto(bundle.pasta)) erros.push('bundle.pasta precisa da pasta com os arquivos montados')
-  const medidas = (b.medidas ?? {}) as Record<string, unknown>
+  erros.push(...problemasNasMedidas(b.medidas, 'medidas', true))
+  if (b.ambientes !== undefined) {
+    if (typeof b.ambientes !== 'object' || b.ambientes === null || Array.isArray(b.ambientes))
+      erros.push('ambientes é um objeto com um ambiente por nome')
+    else
+      for (const [nome, bruto] of Object.entries(b.ambientes as Record<string, unknown>)) {
+        const a = (bruto ?? {}) as Record<string, unknown>
+        if (!/^[a-z][a-z0-9-]*$/.test(nome)) erros.push(`ambientes.${nome}: nome em minúsculas, como ci`)
+        if (a.aviso !== undefined && typeof a.aviso !== 'boolean')
+          erros.push(`ambientes.${nome}.aviso é true ou false`)
+        erros.push(...problemasNasMedidas(a.medidas, `ambientes.${nome}.medidas`, false))
+      }
+  }
+  if (erros.length) return { ok: false, erros }
+  return { ok: true, catraca: b as unknown as CatracaDesempenho }
+}
+
+function problemasNasMedidas(bruto: unknown, onde: string, todas: boolean): string[] {
+  const erros: string[] = []
+  const medidas = (bruto ?? {}) as Record<string, unknown>
   for (const id of MEDIDAS_DESEMPENHO) {
+    if (!todas && medidas[id] === undefined) continue
     const m = (medidas[id] ?? {}) as Record<string, unknown>
-    if (!ehPositivo(m.referencia)) erros.push(`medidas.${id}.referencia precisa ser um número positivo`)
+    if (!ehPositivo(m.referencia)) erros.push(`${onde}.${id}.referencia precisa ser um número positivo`)
     if (!(typeof m.folga === 'number' && m.folga >= 0 && m.folga <= 1))
-      erros.push(`medidas.${id}.folga é uma fração de 0 a 1`)
+      erros.push(`${onde}.${id}.folga é uma fração de 0 a 1`)
   }
   for (const id of Object.keys(medidas))
     if (!(MEDIDAS_DESEMPENHO as readonly string[]).includes(id))
-      erros.push(`medidas.${id}: medida desconhecida`)
-  if (erros.length) return { ok: false, erros }
-  return { ok: true, catraca: b as unknown as CatracaDesempenho }
+      erros.push(`${onde}.${id}: medida desconhecida`)
+  return erros
+}
+
+export function catracaDoAmbiente(
+  catraca: CatracaDesempenho,
+  ambiente: string | undefined,
+): { catraca: CatracaDesempenho; aviso: boolean } {
+  if (!ambiente) return { catraca, aviso: false }
+  const a = catraca.ambientes?.[ambiente]
+  if (!a)
+    throw new Error(
+      `ambiente ${ambiente} fora de broto.desempenho.json; os que existem: ${Object.keys(catraca.ambientes ?? {}).join(', ') || 'nenhum'}`,
+    )
+  return { catraca: { ...catraca, medidas: { ...catraca.medidas, ...a.medidas } }, aviso: !!a.aviso }
+}
+
+export function desceNoAmbiente(
+  catraca: CatracaDesempenho,
+  ambiente: string | undefined,
+  medidas: Partial<Medidas>,
+): CatracaDesempenho {
+  const a = ambiente ? catraca.ambientes?.[ambiente] : undefined
+  if (!ambiente || !a) return desceDesempenho(catraca, medidas)
+  const proprias = Object.keys(a.medidas) as MedidaDesempenho[]
+  const desceAqui = Object.fromEntries(proprias.flatMap((m) => (m in medidas ? [[m, medidas[m]]] : [])))
+  const resto = Object.fromEntries(
+    Object.entries(medidas).filter(([m]) => !proprias.includes(m as MedidaDesempenho)),
+  )
+  const efetiva = catracaDoAmbiente(catraca, ambiente).catraca
+  const descida = desceDesempenho(efetiva, desceAqui)
+  const novas = Object.fromEntries(proprias.map((m) => [m, descida.medidas[m]]))
+  const raiz = desceDesempenho(catraca, resto)
+  return { ...raiz, ambientes: { ...catraca.ambientes, [ambiente]: { ...a, medidas: novas } } }
 }
 
 export const limiteDaMedida = (r: ReferenciaDesempenho) => r.referencia * (1 + r.folga)

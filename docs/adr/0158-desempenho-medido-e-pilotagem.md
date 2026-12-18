@@ -53,10 +53,31 @@ em vez de gastar tokens descobrindo a tela de novo.
    `--descer` grava o valor medido quando ele fica abaixo da referência. Uma mediana de sorte pode
    apertar a catraca; a folga percentual cobre isso, e quem precisar sobe a referência à mão, com
    motivo.
-4. **Fora dos portões por enquanto.** A medida leva uns 45 s, precisa de Chrome e os tempos
-   dependem da máquina: a referência daqui não vale num runner do CI. Roda à mão antes do PR que
-   mexe no web e é a primeira candidata a entrar no fluxo das provas com referência própria do
-   runner. O bundle é determinístico e pode entrar antes, sozinho.
+4. **No laço do CI** (atualizado em 18/12/2026, #747). Antes a medida rodava só à mão.
+   - **Bundle nos portões e em todo PR.** `bun run prova --bundle` monta só o web e compara
+     `bundle-bytes` e `bundle-gzip-bytes`, em uns 7 s. É o portão `bundle` do `broto.json` e o job
+     `tamanho do bundle` do `ci.yml`. O runner dá o mesmo número que a máquina local, byte a byte.
+     Na entrada, a main já estava 5% acima da referência por PRs de produto (voz, novidades,
+     zeladoria, conectores); a referência subiu para 1.620.244 bytes (469.213 com gzip).
+   - **Desempenho e pilotagem no `provas.yml`**, no job `desempenho e pilotagem`: nos PRs que mexem
+     no web ou na própria medida, toda noite e à mão. Roda `--desempenho --ambiente ci` e depois
+     `--pilotar` nas funções da prova de todo PR, e guarda `desempenho.json` e `pilotagem.json`
+     no artefato `desempenho`. Rodadas pedidas à mão não cancelam umas às outras.
+   - **Referência por ambiente no mesmo arquivo.** `ambientes.<nome>` em `broto.desempenho.json`
+     tem `medidas` (só as que mudam; o resto vale a da raiz) e `aviso`. `--ambiente ci` usa essas
+     referências, e `--descer --ambiente ci` desce só as do ambiente. A raiz continua sendo a
+     máquina local. Um arquivo só porque é a mesma catraca, com a mesma confiança (0092), e quem
+     sobe uma referência vê a outra no mesmo diff. Para gravar a do runner: rode o workflow à mão
+     algumas vezes, leia as medianas no artefato e escreva-as no PR, com o motivo.
+   - **Números do runner** (ubuntu-latest, 4 núcleos; seis rodadas de 5): abertura de 670 a 898 ms
+     (28%), digitação de 15,7 a 16,3 ms (4%), memória de 14,05 a 14,61 MB (4%). Referências:
+     abertura 815 ms com folga de 50%, digitação 16,2 ms com 25%, memória 14,6 MB com 15%.
+   - **Começa como aviso** (`aviso: true`): a abertura no runner é barulhenta demais para derrubar
+     PR. Piorar além da folga vira um aviso no PR (`::warning`), e o job passa. A pilotagem não é
+     tempo e já derruba o job. Depois de umas duas semanas de rodadas da noite sem alarme falso, o
+     `aviso` sai e o job pode virar check obrigatório.
+   - Na máquina local nada muda: sem `--ambiente`, vale a referência da raiz.
+
 5. **Pilotagem por função no mapa.** Cada função pode ter `pilotagem`:
    - `comoChegar`: o caminho do ponto de vista de quem usa ("Ajustes na barra da esquerda",
      "Identidade");
@@ -85,3 +106,9 @@ em vez de gastar tokens descobrindo a tela de novo.
 - A abertura medida é a da demonstração, num arquivo só, com o servidor em memória: compara uma
   versão com a outra, não com o app servido de verdade.
 - Tela nova pode ganhar pilotagem no mesmo PR; tela da prova de todo PR precisa ter.
+- A demonstração não traz os chapéus do Broto: num arquivo só, aberto por `file://`, eles teriam de
+  ir dentro do HTML (de 1,78 para 2,45 MB, uns 100 ms a mais na abertura e 0,5 MB de memória). O
+  `fetch` da demonstração responde que não há chapéu, e o Broto aparece sem ele, sem erro no
+  console.
+- A prova com servidor (`provas.iniciar`) sonda o endereço até ele responder, em vez de esperar um
+  tempo fixo.
