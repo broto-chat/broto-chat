@@ -63,6 +63,7 @@ import { processoDaJanela } from '../notch/notchJanela'
 import { ServidorDoNotch } from '../notch/notchServidor'
 import { type AcaoNaPagina, type EstadoDaPagina, ReuniaoNoNotch } from '../notch/reuniaoNoNotch'
 import { SomDoSistema } from '../notch/somDoSistema'
+import { ESCALA_DO_NOTCH, idsDasTelas, mensagensDasTelas } from '../notch/telasDoNotch'
 import { pastaPermitida } from '../seguranca/caminhos'
 import {
   DOWNLOAD_TAILSCALE,
@@ -642,6 +643,7 @@ async function estado(): Promise<EstadoComputador> {
       ligado: notchAgora(),
       telas: telasDoNotch(),
       escolhidas: c.notchTelas,
+      tamanho: c.notchTamanho ?? 'padrao',
       semChamada: c.appsSemChamada ?? [],
     },
     maquinas: c.maquinas
@@ -673,6 +675,7 @@ function mudaAjustes(a: AjustesApp) {
     ...(typeof a.naoDormir === 'boolean' ? { naoDormir: a.naoDormir } : {}),
     ...(typeof a.notch === 'boolean' && temAjudante ? { notch: a.notch } : {}),
     ...(a.notchTelas !== undefined ? { notchTelas: telasValidas(a.notchTelas) } : {}),
+    ...(a.notchTamanho && a.notchTamanho in ESCALA_DO_NOTCH ? { notchTamanho: a.notchTamanho } : {}),
     ...(Array.isArray(a.appsSemChamada)
       ? { appsSemChamada: (c.appsSemChamada ?? []).filter((id) => a.appsSemChamada?.includes(id)) }
       : {}),
@@ -700,7 +703,7 @@ function mudaAjustes(a: AjustesApp) {
       : {}),
   })
   if (typeof a.notch === 'boolean') aplicaNotch()
-  if (a.notchTelas !== undefined) mandaTelas()
+  if (a.notchTelas !== undefined || a.notchTamanho) mandaTelas()
   avisa()
   atualizaBandeja()
 }
@@ -901,10 +904,7 @@ function telasValidas(v: unknown): number[] | null {
 }
 
 function mandaTelas() {
-  const escolhidas = config().notchTelas
-  const ligadas = new Set(screen.getAllDisplays().map((d) => d.id))
-  const ids = escolhidas?.some((id) => ligadas.has(id)) ? escolhidas : null
-  ponteNotch?.envia({ v: 1, tipo: 'telas', ids })
+  for (const m of mensagensDasTelas(config(), idsDasTelas())) ponteNotch?.envia(m)
 }
 
 let workspaceDaJanela: string | null = null

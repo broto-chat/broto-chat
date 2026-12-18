@@ -164,7 +164,7 @@ public enum Entrada: Equatable {
   /// a resposta do servidor a um permitir ou recusar: libera o botão do pedido
   case decisao(id: String, resultado: ResultadoDecisao)
   /// o Broto da pessoa (#788): os olhos seguem o mouse? quanto ele reage?
-  case prefs(olhosSeguem: Bool, reacoes: NivelReacoes)
+  case prefs(olhosSeguem: Bool, reacoes: NivelReacoes, escala: Double)
   /// quem é o braço direito e quantos trabalham
   case braco(Braco)
   /// o que houve com o que a pessoa escreveu; o texto só vem com a resposta
@@ -277,6 +277,13 @@ private func falaReuniao(_ x: Any) -> FalaReuniao? {
     let t = texto(o["texto"], max: LimitesNotch.texto)
   else { return nil }
   return FalaReuniao(eu: n.boolValue, texto: t)
+}
+
+/// A escala da largura do notch aberto: um número entre 0,8 e 1,3 (não booleano).
+private func escala(_ x: Any?) -> Double? {
+  guard let n = x as? NSNumber, !ehBooleano(n) else { return nil }
+  let d = n.doubleValue
+  return d.isFinite && d >= 0.8 && d <= 1.3 ? d : nil
 }
 
 private func booleano(_ x: Any?) -> Bool? {
@@ -426,10 +433,14 @@ public func leEntrada(_ linha: String) -> Leitura<Entrada> {
       m = .decisao(id: id, resultado: resultado)
     } else { m = nil }
   case "prefs":
-    if soCampos(o, ["v", "tipo", "olhosSeguem", "reacoes"]), let b = o["olhosSeguem"] as? Bool,
+    if soCampos(o, ["v", "tipo", "olhosSeguem", "reacoes", "escala"]), let b = o["olhosSeguem"] as? Bool,
       let r = o["reacoes"] as? String, let nivel = NivelReacoes(rawValue: r)
     {
-      m = .prefs(olhosSeguem: b, reacoes: nivel)
+      if o["escala"] == nil {
+        m = .prefs(olhosSeguem: b, reacoes: nivel, escala: 1)
+      } else if let e = escala(o["escala"]) {
+        m = .prefs(olhosSeguem: b, reacoes: nivel, escala: e)
+      } else { m = nil }
     } else { m = nil }
   case "braco":
     let c = cor(o)

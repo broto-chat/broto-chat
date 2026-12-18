@@ -10,6 +10,7 @@ import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../../primitiv
 import { Icone } from '../../primitivas/Icone'
 import { Linha } from '../../primitivas/Linha'
 import { partesDoBuild, textoParaCopiar } from './linhaDoBuild'
+import { TamanhoDoNotch, TelasDoNotch } from './NotchAjustes'
 import { deveAvisar, relatoDaVolta } from './versaoDesfeita'
 
 export const ponteDoApp = () => (window as unknown as { brotoApp?: PonteApp }).brotoApp?.computador
@@ -137,7 +138,7 @@ function VersaoInstalada({ e }: { e: EstadoComputador }) {
   )
 }
 
-type Ponte = NonNullable<ReturnType<typeof ponteDoApp>>
+export type Ponte = NonNullable<ReturnType<typeof ponteDoApp>>
 
 const PAPEL: Record<string, { papel: 'pronto' | 'erro' | 'atencao'; texto: string }> = {
   sim: { papel: 'pronto', texto: 'permitido' },
@@ -278,6 +279,7 @@ function Geral({ e, pc }: { e: EstadoComputador; pc: Ponte }) {
           )}
           {(mac || e.plataforma === 'win32') && e.notch?.disponivel && e.notch.ligado && (
             <>
+              <TamanhoDoNotch notch={e.notch} pc={pc} />
               <TelasDoNotch notch={e.notch} pc={pc} />
               <AppsSemChamada lista={e.notch.semChamada ?? []} pc={pc} />
             </>
@@ -310,47 +312,6 @@ function AppsSemChamada({ lista, pc }: { lista: string[]; pc: Ponte }) {
         ))}
       </ul>
     </Linha>
-  )
-}
-
-function TelasDoNotch({ notch, pc }: { notch: NonNullable<EstadoComputador['notch']>; pc: Ponte }) {
-  const telas = notch.telas ?? []
-  const ligadas = new Set(telas.map((t) => t.id))
-  const escolhidas = notch.escolhidas?.filter((id) => ligadas.has(id)) ?? null
-  const todas = !escolhidas?.length
-  if (telas.length < 2 && todas) return null
-  const principal = telas.find((t) => t.principal) ?? telas[0]
-  const marca = (id: number, v: boolean) => {
-    const atual = new Set(escolhidas ?? [])
-    if (v) atual.add(id)
-    else atual.delete(id)
-    if (!atual.size) return
-    pc.muda({ notchTelas: atual.size === telas.length ? null : [...atual] })
-  }
-  return (
-    <>
-      <Linha titulo="Telas do notch" texto="Em quais telas o Broto aparece no topo.">
-        <Segmentado
-          rotulo="Telas do notch"
-          valor={todas ? 'todas' : 'algumas'}
-          opcoes={[
-            { valor: 'todas', texto: 'Todas' },
-            { valor: 'algumas', texto: 'Escolher' },
-          ]}
-          muda={(v) => pc.muda({ notchTelas: v === 'todas' || !principal ? null : [principal.id] })}
-        />
-      </Linha>
-      {!todas &&
-        telas.map((t) => (
-          <Linha key={t.id} titulo={t.nome} texto={t.principal ? 'Tela principal' : undefined}>
-            <Interruptor
-              rotulo={`Broto em ${t.nome}`}
-              ligado={escolhidas?.includes(t.id) ?? false}
-              muda={(v) => marca(t.id, v)}
-            />
-          </Linha>
-        ))}
-    </>
   )
 }
 

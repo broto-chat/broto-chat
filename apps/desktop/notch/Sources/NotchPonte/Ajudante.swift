@@ -46,6 +46,8 @@ public final class Ajudante {
   /// preferências do Broto vindas do servidor (#788)
   public private(set) var olhosSeguem = true
   public private(set) var nivelReacoes: NivelReacoes = .todas
+  /// a largura do notch aberto, em relação à padrão (o tamanho que a pessoa escolheu no app)
+  public private(set) var escalaAberta: Double = 1
   public private(set) var ultimaReacao: (agente: String, reacao: TipoReacao, texto: String)?
   public private(set) var encerrado = false
   /// o braço direito: o único Broto do notch
@@ -237,9 +239,10 @@ public final class Ajudante {
       avisoSeq += 1
       avisoAtivo = true
       mudaVista(vistaAtual)
-    case .prefs(let olhos, let nivel):
+    case .prefs(let olhos, let nivel, let escala):
       olhosSeguem = olhos
       nivelReacoes = nivel
+      escalaAberta = escala
     case .braco(let b):
       braco = b
     case .esquecer:
