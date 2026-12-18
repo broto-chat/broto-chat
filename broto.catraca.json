@@ -410,7 +410,6 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/web/src/funcoes/ajustes/Computador.tsx": 816,
     "apps/web/src/funcoes/ajustes/apps/Hub.tsx": 803,
     "apps/web/src/funcoes/caixa/Caixa.tsx": 852,
     "apps/web/src/funcoes/conversa/Chat.tsx": 1197,
