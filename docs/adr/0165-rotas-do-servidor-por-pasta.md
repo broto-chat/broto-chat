@@ -499,6 +499,18 @@ para `rotas/` com o tempo.
   `criaApp` repassa ao `Contexto` e ao `main.ts` por um objeto que chama o que a área devolveu,
   porque as conexões e o motor precisam dele antes do registro terminar.
 
+### Onde o plano parou (#742)
+
+Todas as áreas do plano e os quatro módulos antigos (`githubApp.ts`, `rotasSso.ts`, `scim.ts`,
+`recuperaSenha.ts`) estão em `rotas/`. Em `app.ts` ficam 12 registros, os que esta decisão
+deixa lá: os middlewares globais (log, limite por IP, cabeçalhos, limite de corpo, trava de disco),
+a entrada do workspace (`w.use('*')`), o `app.route('/api/w/:ws', w)`, os 404 em JSON e os
+arquivos da web. A catraca `rota-fora-da-pasta` guarda esses 12 e não chega a zero enquanto a
+regra contar `app.use(` e `app.route(`. O `app.ts` ainda passa de 800 linhas por causa da montagem
+das dependências dentro de `criaApp` (motor, contas de IA, avisos por e-mail e push, Telegram,
+máquinas, voz, vigia do GitHub, máquina do time); tirar essa montagem para módulos próprios é o
+passo que falta para ele sair da `arquivo-grande`.
+
 ## Consequências
 
 - Função nova no servidor: um arquivo em `rotas/`, `bun run rotas`, e o diff de `app.ts` fica
