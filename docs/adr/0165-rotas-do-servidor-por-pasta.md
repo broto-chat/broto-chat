@@ -485,6 +485,19 @@ para `rotas/` com o tempo.
   em HTTP puro, sem SameSite, só para uso local. Há um cliente SAML por workspace, refeito quando os
   ajustes mudam, e o metadado do broto não depende do provedor. A descoberta diz qual workspace
   atende o e-mail antes de mandar para o SSO, e um só começo serve aos dois protocolos.
+- `rotas/github.ts` (`/github-app/*` do workspace e `/api/github-app/:ws/webhook`), que era o
+  `rotasGithubApp` de `githubApp.ts` (o resto do módulo fica lá: manifest, JWT, assinatura e as
+  constantes): o token de instalação (cerca de 1 hora) é gerado sob demanda e guardado só em
+  memória, e pedidos ao mesmo tempo dividem uma emissão só. A tela manda o manifest num formulário;
+  o GitHub volta com o código, que vira credenciais no cofre. Depois de instalar, a volta só vale
+  se o GitHub confirmar que a instalação é deste app. Testar emite o token e lista os
+  repositórios, sem o token sair do servidor; desconectar pede ao GitHub a remoção da instalação e
+  apaga as credenciais. O webhook não tem sessão: limite por IP, teto de corpo, um rastro de recusa
+  por minuto por workspace, só vale com assinatura HMAC certa (sem ela, 401 e rastro) e uma entrega
+  assinada reenviada não vale de novo. Instalar liga as ferramentas do GitHub para os agentes, e
+  cada evento vai para as rotinas do GitHub decidirem. A área devolve `{ token, estado }`;
+  `criaApp` repassa ao `Contexto` e ao `main.ts` por um objeto que chama o que a área devolveu,
+  porque as conexões e o motor precisam dele antes do registro terminar.
 
 ## Consequências
 

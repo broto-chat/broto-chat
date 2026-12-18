@@ -27,7 +27,6 @@ import {
   horaNoFuso,
   type Id,
   inicioDoMes,
-  leEventoGithub,
   leQuandoGithub,
   limiteDe,
   type Preferencias,
@@ -50,7 +49,7 @@ import type { Cifra } from './cifra'
 import { criaEnviador, type Enviador } from './email'
 import { ipPrivadoLiberado, laco, recusaEnderecoLocal } from './enderecoLocal'
 import { Central } from './eventos'
-import { rotasGithubApp } from './githubApp'
+import type { GithubApp } from './githubApp'
 import { doWs, ErroPedido, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
@@ -928,21 +927,10 @@ export function criaApp(d: Dependencias) {
     return ''
   }
 
-  const githubApp = rotasGithubApp({
-    app,
-    w,
-    db,
-    cifra,
-    publico: cfg.PUBLIC_URL,
-    buscaGithub: d.buscaGithub ?? fetch,
-    ipDe,
-    erro: ErroPedido,
-    aoInstalar: (ws, quem) => ligaFerramentasGithub(ws, quem),
-    aoEvento: (ws, tipo, payload) => {
-      const e = leEventoGithub(tipo, payload)
-      if (e) entregaGithub(ws, e)
-    },
-  })
+  const githubApp: GithubApp = {
+    token: (ws) => fundo.githubApp.token(ws),
+    estado: (ws) => fundo.githubApp.estado(ws),
+  }
   tokenGithub = githubApp.token
 
   /**

@@ -20,7 +20,7 @@ import type { Atualizador } from '../atualizacao'
 import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
-import type { rotasGithubApp } from '../githubApp'
+import type { GithubApp } from '../githubApp'
 import type { BloqueioTotp, Limitador } from '../limite'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
@@ -74,7 +74,7 @@ export interface Contexto extends Permissoes {
   nuvens: ProvedorNuvem[]
   apps: Apps
   liga: (conexao: Conexao) => Promise<{ conexao: Conexao; entrar: string | null }>
-  githubApp: ReturnType<typeof rotasGithubApp>
+  githubApp: GithubApp
   relogios: Relogios
   loginsClaude: LoginsClaude
   buscaLocal: typeof fetch | undefined

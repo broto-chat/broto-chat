@@ -59,7 +59,6 @@
   },
   "console-solto": {},
   "checagem-desligada": {
-    "apps/server/src/githubApp.ts": 2,
     "apps/server/src/loginClaude.ts": 2,
     "apps/web/src/casca/Atalhos.tsx": 1,
     "apps/web/src/casca/Busca.tsx": 2,
@@ -149,8 +148,7 @@
   },
   "gancho-generico-so-em-ganchos": {},
   "rota-fora-da-pasta": {
-    "apps/server/src/app.ts": 12,
-    "apps/server/src/githubApp.ts": 8
+    "apps/server/src/app.ts": 12
   },
   "todo-sem-dono": {},
   "sem-comentario": {
@@ -234,7 +232,7 @@
     "apps/server/src/eventos.ts": 5,
     "apps/server/src/exportaTime.ts": 2,
     "apps/server/src/falhaProvedor.ts": 3,
-    "apps/server/src/githubApp.ts": 31,
+    "apps/server/src/githubApp.ts": 10,
     "apps/server/src/importaTime.ts": 19,
     "apps/server/src/limite.ts": 5,
     "apps/server/src/limiteGithub.ts": 3,
@@ -420,7 +418,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/server/src/app.ts": 1146,
+    "apps/server/src/app.ts": 1136,
     "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/demo/servidor.ts": 6108,
