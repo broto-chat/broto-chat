@@ -3,7 +3,6 @@ import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
   type Config,
-  cadastroAberto,
   conexoesStdio,
   execucoesSimultaneas,
   infoDoBuild,
@@ -32,16 +31,13 @@ import {
   descreveErro,
   destinoDoPedido,
   type EventoGithub,
-  HABILIDADES_PRONTAS,
   horaNoFuso,
   type Id,
   inicioDoMes,
   leEventoGithub,
   leQuandoGithub,
   limiteDe,
-  type Pessoa,
   type Preferencias,
-  type Provedor,
   permissoesDe,
   podeAprovar,
   type Rotina,
@@ -52,43 +48,20 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from 'hono/bun'
 import { secureHeaders } from 'hono/secure-headers'
-import { z } from 'zod'
 import type { AgendaGoogle } from './agendaGoogle'
 import { Atualizador } from './atualizacao'
-import {
-  abreSessao,
-  abreSessaoDoApp,
-  confereSenha,
-  fechaSessao,
-  hashDaSessao,
-  hashDoToken,
-  hashSenha,
-  linkTotp,
-  nomeDoNavegador,
-  novoSegredoTotp,
-  novoTokenPessoal,
-  passoTotp,
-  pessoaDoPedido,
-} from './auth'
+import { pessoaDoPedido } from './auth'
 import { entregaVisivel } from './avisoVisivel'
 import { SEGREDOS } from './chaves'
 import type { Cifra } from './cifra'
 import { criaEnviador, type Enviador } from './email'
 import { ipPrivadoLiberado, laco, recusaEnderecoLocal } from './enderecoLocal'
-import {
-  Bilhetes,
-  DURACAO_ENTRADA_LOCAL_MS,
-  entradaLocalLigada,
-  pedidoDoProprioComputador,
-  VALIDADE_TICKET_MS,
-} from './entradaLocal'
 import { Central } from './eventos'
 import { rotasGithubApp } from './githubApp'
-import { nome } from './http/esquemas'
-import { corpo, doWs, ErroPedido, exigeJson, type Vars } from './http/pedido'
+import { doWs, ErroPedido, type Vars } from './http/pedido'
 import { criaPermissoes } from './http/permissoes'
 import { registraRotas } from './http/registro'
-import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp, recusaComEspera } from './limite'
+import { BloqueioTotp, ipDoPedido, Limitador, limitaPorIp } from './limite'
 import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
@@ -102,23 +75,16 @@ import {
   RegistroErros,
   tokenMetricasCerto,
 } from './observabilidade'
-import {
-  BilhetesDePareamento,
-  DURACAO_SESSAO_CELULAR_MS,
-  enderecoDoPareamento,
-  VALIDADE_PAREAMENTO_MS,
-} from './pareamento'
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
-import { rotasSso, workspacesDoDominio } from './rotasSso'
+import { rotasSso } from './rotasSso'
 import { type lerDisco, registraVersao } from './saude'
 import { rotasScim } from './scim'
 import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
 import { emGb, passaTravado, TravaDeDisco, textoDaTrava } from './travaDeDisco'
-import { urlInsegura } from './urlSegura'
 import { VigiaGithub } from './vigiaGithub'
 import { escolheMotorDeVoz, type MotorEscolhido, transcreve } from './voz'
 import { lePcm, VozLocal } from './vozLocal'
@@ -780,128 +746,6 @@ export function criaApp(d: Dependencias) {
 
   const seguro = cfg.PUBLIC_URL.startsWith('https')
 
-  /** Primeiro workspace: canal #geral e uma agente pronta para conversar. */
-  const semeia = async (w: Workspace, p: Pessoa) => {
-    db.criaConversa(w.id, 'canal', 'geral', [{ tipo: 'pessoa', id: p.id }], {
-      descricao: 'Todo mundo do time',
-    })
-    let provedor: Provedor = 'demo'
-    let modelo = 'demo'
-    if (cfg.ANTHROPIC_API_KEY) {
-      provedor = 'anthropic'
-      modelo = 'claude-sonnet-5-5'
-    } else {
-      const tags = await fetch(`${cfg.OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(600) })
-        .then((r) => (r.ok ? (r.json() as Promise<{ models?: { name: string }[] }>) : null))
-        .catch(() => null)
-      const primeiro = tags?.models?.[0]?.name
-      if (primeiro) {
-        provedor = 'ollama'
-        modelo = primeiro
-      }
-    }
-    const seiva = db.criaAgente(w.id, {
-      nome: 'Seiva',
-      funcao: 'Braço direito',
-      cor: 'ouro',
-      instrucoes: 'Ajude no que for preciso. Quando um pedido for de outra área, chame o colega certo.',
-      provedor,
-      modelo,
-      responsavelId: p.id,
-    })
-    db.atualizaWorkspace(w.id, { ajustes: { principalId: seiva.id } })
-    for (const h of HABILIDADES_PRONTAS.slice(0, 3)) db.criaHabilidade({ workspaceId: w.id, ...h })
-    const dm = motor.direta(w.id, p.id, seiva)
-    db.criaMensagem({
-      conversaId: dm.id,
-      autorTipo: 'agente',
-      autorId: seiva.id,
-      texto: `Oi, ${p.nome.split(' ')[0]}! Eu sou a Seiva. Posso escrever documentos, organizar tarefas, marcar retornos e chamar outros agentes. ${provedor === 'demo' ? 'Estou no modo demonstração: ligue um provedor de IA em Configurações › Provedores para eu pensar de verdade.' : 'Por onde começamos?'}`,
-    })
-  }
-
-  app.post('/api/conta/cadastro', async (c) => {
-    const b = await corpo(
-      c,
-      z.object({
-        nome,
-        email: z.email(),
-        senha: z.string().min(8, 'a senha precisa de pelo menos 8 caracteres').max(200),
-        workspace: z.string().trim().min(1).max(80).optional(),
-        convite: z.string().optional(),
-      }),
-    )
-    const convite = b.convite ? db.convitePorToken(b.convite) : null
-    if (b.convite && !convite) throw new ErroPedido(404, 'Este convite já foi usado ou foi cancelado.')
-    // sem convite: só no primeiro acesso ou com o cadastro aberto (endereço local ou CADASTRO_ABERTO)
-    if (!convite && db.contaPessoas() > 0 && !cadastroAberto(cfg))
-      throw new ErroPedido(403, 'Este servidor só aceita novas contas por convite.')
-    if (db.pessoaPorEmail(b.email)) throw new ErroPedido(409, 'Já existe uma conta com esse e-mail.')
-    const p = db.criaPessoa(b.email, b.nome, await hashSenha(b.senha))
-    if (convite) {
-      db.aceitaConvite(convite.token, p.id)
-      db.registra({
-        workspaceId: convite.workspaceId,
-        tipo: 'pessoa.entrou',
-        atorTipo: 'pessoa',
-        atorId: p.id,
-        resumo: `${p.nome} entrou no workspace`,
-        dados: { conviteId: convite.id },
-      })
-      abreSessao(c, db, p, seguro)
-      return c.json({ pessoa: p, workspaces: db.workspacesDe(p.id) }, 201)
-    }
-    const w = db.criaWorkspace(b.workspace ?? `Time de ${b.nome.split(' ')[0]}`, p.id)
-    await semeia(w, p)
-    db.registra({
-      workspaceId: w.id,
-      tipo: 'workspace.criado',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `Criou o workspace ${w.nome}`,
-      dados: {},
-    })
-    abreSessao(c, db, p, seguro)
-    return c.json({ pessoa: p, workspaces: db.workspacesDe(p.id) }, 201)
-  })
-
-  app.post('/api/conta/entrar', async (c) => {
-    exigeJson(c)
-    const b = await corpo(
-      c,
-      z.object({ email: z.string(), senha: z.string(), codigo: z.string().optional() }),
-    )
-    if (workspacesDoDominio(db, b.email).some((w) => w.ajustes.sso.exigir))
-      throw new ErroPedido(403, 'Este e-mail entra pelo login da empresa. Use “Entrar com SSO”.')
-    const chaveIp = ipDe(c)
-    const chaveEmail = b.email.trim().toLowerCase()
-    const espera = Math.max(porIp.espera(chaveIp), porConta.espera(chaveEmail), totp.espera(chaveEmail))
-    if (espera) return recusaComEspera(c, espera)
-    const p = db.pessoaPorEmail(b.email)
-    if (!p || !(await confereSenha(b.senha, p.senhaHash))) {
-      porIp.falhou(chaveIp)
-      porConta.falhou(chaveEmail)
-      throw new ErroPedido(401, 'E-mail ou senha não conferem.')
-    }
-    if (p.totp) {
-      if (!b.codigo)
-        return c.json({ erro: 'Digite o código do seu app autenticador.', precisaCodigo: true }, 401)
-      const segredo = await cifra.decifra(p.totp).catch(() => '')
-      const passo = passoTotp(segredo, b.codigo, Date.now(), p.totpUltimoPasso)
-      // código já usado (ou outro pedido gastou antes) conta como errado
-      if (passo === null || !db.gastaPassoTotp(p.id, passo)) {
-        totp.falhou(chaveEmail)
-        porIp.falhou(chaveIp)
-        return c.json({ erro: 'Esse código não confere. Use o mais recente.', precisaCodigo: true }, 401)
-      }
-      totp.acertou(chaveEmail)
-    }
-    porConta.acertou(chaveEmail)
-    const { senhaHash: _, totp: __, ...pessoa } = p
-    abreSessao(c, db, pessoa, seguro)
-    return c.json({ pessoa, workspaces: db.workspacesDe(p.id) })
-  })
-
   rotasSso({ app, db, cifra, publico: cfg.PUBLIC_URL, seguro, avisa: (ws, a) => avisa(ws, a) })
   rotasScim({ app, db, publico: cfg.PUBLIC_URL, avisa: (ws, a) => avisa(ws, a) })
   // esqueci a senha (#710): link por e-mail, de uso único, que vence em 30 min
@@ -925,347 +769,6 @@ export function criaApp(d: Dependencias) {
     return p
   }
 
-  app.patch('/api/conta', async (c) => {
-    const p = eu(c)
-    const b = await corpo(
-      c,
-      z.object({
-        nome: nome.optional(),
-        foto: z
-          .string()
-          .max(400_000, 'a foto precisa ter menos de 300 KB')
-          .regex(
-            /^(data:image\/(png|jpeg|webp);base64,|icone:[a-z]{1,20}:[a-z]{1,20}$)/,
-            'use uma imagem PNG, JPEG ou WebP',
-          )
-          .nullable()
-          .optional(),
-        idioma: z.enum(['pt-BR', 'en', 'es']).optional(),
-      }),
-    )
-    return c.json(db.atualizaPessoa(p.id, b))
-  })
-
-  /**
-   * Confere a senha (e o código, quando pedido) de quem já está dentro, com o mesmo limite de
-   * tentativas do login: uma sessão roubada não testa senhas sem espera (#577).
-   */
-  const confereDeNovo = async (
-    c: Context,
-    p: { id: string; email: string },
-    senha: string,
-    erro: string,
-    codigo?: string,
-  ) => {
-    const chaveIp = ipDe(c)
-    const chaveEmail = p.email.trim().toLowerCase()
-    const espera = Math.max(porIp.espera(chaveIp), porConta.espera(chaveEmail), totp.espera(chaveEmail))
-    if (espera) return recusaComEspera(c, espera)
-    const cred = db.credenciais(p.id)
-    if (!cred || !(await confereSenha(senha, cred.senhaHash))) {
-      porIp.falhou(chaveIp)
-      porConta.falhou(chaveEmail)
-      throw new ErroPedido(403, erro)
-    }
-    if (codigo !== undefined && cred.totp) {
-      if (!codigo)
-        return c.json({ erro: 'Digite o código do seu app autenticador.', precisaCodigo: true }, 401)
-      const segredo = await cifra.decifra(cred.totp).catch(() => '')
-      const passo = passoTotp(segredo, codigo, Date.now(), cred.totpUltimoPasso)
-      if (passo === null || !db.gastaPassoTotp(p.id, passo)) {
-        totp.falhou(chaveEmail)
-        porIp.falhou(chaveIp)
-        return c.json({ erro: 'Esse código não confere. Use o mais recente.', precisaCodigo: true }, 401)
-      }
-      totp.acertou(chaveEmail)
-    }
-    porConta.acertou(chaveEmail)
-    return null
-  }
-
-  // bilhetes de pareamento do celular (#481): só na memória
-  const pareamentos = new BilhetesDePareamento()
-  app.post('/api/conta/senha', async (c) => {
-    const p = eu(c)
-    const b = await corpo(
-      c,
-      z.object({
-        atual: z.string(),
-        nova: z.string().min(8, 'a senha precisa de pelo menos 8 caracteres').max(200),
-        apagarTokens: z.boolean().optional(),
-        codigo: z.string().max(20).optional(),
-      }),
-    )
-    // com 2FA ligado, trocar a senha também pede o código: sessão mais senha não bastam (#577)
-    const recusa = await confereDeNovo(c, p, b.atual, 'A senha atual não confere.', b.codigo ?? '')
-    if (recusa) return recusa
-    db.atualizaPessoa(p.id, { senhaHash: await hashSenha(b.nova) })
-    // um link de "esqueci a senha" pedido antes não vale mais (#710)
-    pedidosDeSenha.esquece(p.id)
-    // QR de celular ainda aberto não vale depois de trocar a senha
-    pareamentos.cancelaDe(p.id)
-    // quem tinha a senha antiga em outro navegador sai
-    db.fechaOutrasSessoes(p.id, hashDaSessao(c))
-    // tokens pessoais ficam (scripts seguem rodando), a não ser que a pessoa peça; a tela avisa
-    // quantos ficaram (#577)
-    const tokensApagados = b.apagarTokens ? db.apagaTokens(p.id) : 0
-    return c.json({ ok: true, tokensApagados, tokensMantidos: db.contaTokens(p.id) })
-  })
-
-  // apagar a própria conta (#635, LGPD): pede senha (e código, com 2FA) e só vale se nenhum
-  // workspace ficar sem dono com gente dentro. Onde a pessoa é o único dono e o único membro,
-  // o workspace some junto; nos outros ela só sai.
-  app.delete('/api/conta', async (c) => {
-    const p = eu(c)
-    const b = await corpo(
-      c,
-      z.object({ senha: z.string(), codigo: z.string().max(20).optional(), confirma: z.literal(true) }),
-    )
-    const recusa = await confereDeNovo(c, p, b.senha, 'A senha não confere.', b.codigo ?? '')
-    if (recusa) return recusa
-    // checagem, saídas e a conta apagada numa só transação: um convite aceito no meio não
-    // escapa da conferência e uma falha não deixa workspace apagado com a conta viva
-    const presos = db.transacao(() => {
-      const meus = db.workspacesDe(p.id)
-      const presos = meus.filter((w) => {
-        if (w.cargo !== 'dono') return false
-        const m = db.membros(w.id)
-        return m.length > 1 && m.filter((x) => x.cargo === 'dono').length < 2
-      })
-      if (presos.length > 0) return presos
-      for (const w of meus) {
-        const m = db.membros(w.id)
-        if (m.length <= 1) db.apagaWorkspace(w.id)
-        else {
-          db.removeMembro(w.id, p.id)
-          db.registra({
-            workspaceId: w.id,
-            tipo: 'pessoa.saiu',
-            atorTipo: 'pessoa',
-            atorId: p.id,
-            resumo: `${p.nome} apagou a própria conta`,
-            dados: {},
-          })
-        }
-      }
-      db.apagaPessoa(p.id)
-      return []
-    })
-    if (presos.length > 0)
-      return c.json(
-        {
-          erro: 'Passe a posse dos workspaces abaixo antes de apagar a conta.',
-          workspaces: presos.map((w) => ({ id: w.id, nome: w.nome })),
-        },
-        409,
-      )
-    pedidosDeSenha.esquece(p.id)
-    fechaSessao(c, db)
-    return c.json({ ok: true })
-  })
-
-  app.get('/api/conta/sessoes', (c) => {
-    const p = eu(c)
-    return c.json(db.sessoesDe(p.id, hashDaSessao(c)))
-  })
-
-  app.delete('/api/conta/sessoes/:id', (c) => {
-    const p = eu(c)
-    if (!db.fechaSessaoPorId(p.id, c.req.param('id'))) throw new ErroPedido(404, 'Sessão não encontrada.')
-    return c.json({ ok: true })
-  })
-
-  app.post('/api/conta/tokens', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ nome: z.string().trim().min(1).max(80) }))
-    const token = novoTokenPessoal()
-    // tokens não vencem sozinhos: valem até a pessoa apagar
-    db.criaSessao(hashDoToken(token), p.id, 100 * 365 * 86_400_000, 'token', b.nome)
-    // em HTTP fora da máquina e da tailnet o token trafega em claro: a tela avisa e pede HTTPS
-    return c.json({ token, urlInsegura: urlInsegura(cfg.PUBLIC_URL) }, 201)
-  })
-
-  app.post('/api/conta/dois-fatores/iniciar', (c) => {
-    const p = eu(c)
-    const segredo = novoSegredoTotp()
-    return c.json({ segredo, link: linkTotp(segredo, p.email) })
-  })
-
-  app.post('/api/conta/dois-fatores/ligar', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ segredo: z.string().min(16).max(64), codigo: z.string() }))
-    // com 2FA já ligado, trocar o autenticador só depois de desligar (que pede senha e código):
-    // sem isso a sessão sozinha trocaria o segredo e desfaria o resto (#577)
-    if (db.credenciais(p.id)?.totp)
-      throw new ErroPedido(409, 'O 2FA já está ligado. Desligue antes de trocar o autenticador.')
-    const chave = p.email.trim().toLowerCase()
-    const espera = totp.espera(chave)
-    if (espera) return recusaComEspera(c, espera)
-    const passo = passoTotp(b.segredo, b.codigo)
-    if (passo === null) {
-      totp.falhou(chave)
-      throw new ErroPedido(400, 'Esse código não confere. Tente o próximo.')
-    }
-    totp.acertou(chave)
-    db.atualizaPessoa(p.id, { totp: await cifra.cifra(b.segredo) })
-    // o código que ligou não serve para entrar logo depois
-    db.gastaPassoTotp(p.id, passo)
-    pareamentos.cancelaDe(p.id)
-    return c.json(db.pessoa(p.id))
-  })
-
-  // desligar pede a senha e o código atual: sessão roubada mais a senha não bastam (#577)
-  app.post('/api/conta/dois-fatores/desligar', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ senha: z.string(), codigo: z.string().max(20).optional() }))
-    const recusa = await confereDeNovo(c, p, b.senha, 'A senha não confere.', b.codigo ?? '')
-    if (recusa) return recusa
-    pareamentos.cancelaDe(p.id)
-    return c.json(db.atualizaPessoa(p.id, { totp: null }))
-  })
-
-  /** Outro workspace, para quem já tem conta. */
-  app.post('/api/workspaces', async (c) => {
-    const p = eu(c)
-    const b = await corpo(c, z.object({ nome }))
-    const w = db.criaWorkspace(b.nome, p.id)
-    await semeia(w, p)
-    db.registra({
-      workspaceId: w.id,
-      tipo: 'workspace.criado',
-      atorTipo: 'pessoa',
-      atorId: p.id,
-      resumo: `Criou o workspace ${w.nome}`,
-      dados: {},
-    })
-    return c.json(w, 201)
-  })
-
-  // ---- entrar neste computador, sem senha (#356): desligado por padrão, só em loopback, com bilhete do app
-
-  const bilhetes = new Bilhetes()
-  const entradaLocalAberta = (c: Context) => entradaLocalLigada(cfg) && pedidoDoProprioComputador(c)
-  /** O app de computador pede um bilhete de uso único (60 s) com o APP_TOKEN. */
-  app.post('/api/sistema/entrada-local', (c) => {
-    doApp(c)
-    if (!entradaLocalAberta(c)) throw new ErroPedido(404, 'Não encontrado.')
-    return c.json({ bilhete: bilhetes.emite(), validadeS: VALIDADE_TICKET_MS / 1000 })
-  })
-  app.get('/api/conta/entrar-neste-computador', (c) => c.json({ disponivel: entradaLocalAberta(c) }))
-  app.post('/api/conta/entrar-neste-computador', async (c) => {
-    if (!entradaLocalAberta(c)) throw new ErroPedido(404, 'Não encontrado.')
-    const chaveIp = ipDe(c)
-    const espera = porIp.espera(chaveIp)
-    if (espera) return recusaComEspera(c, espera)
-    const b = await corpo(c, z.object({ bilhete: z.string().min(1).max(200) }))
-    const dono = bilhetes.gasta(b.bilhete) ? db.pessoaMaisAntiga() : null
-    if (!dono) {
-      porIp.falhou(chaveIp)
-      throw new ErroPedido(401, 'Bilhete inválido ou vencido.')
-    }
-    abreSessao(c, db, dono, seguro, { duracaoMs: DURACAO_ENTRADA_LOCAL_MS, nome: 'Este computador' })
-    for (const w of db.workspacesDe(dono.id))
-      db.registra({
-        workspaceId: w.id,
-        tipo: 'conta.entrada_local',
-        atorTipo: 'pessoa',
-        atorId: dono.id,
-        resumo: `${dono.nome} entrou neste computador, sem senha`,
-        dados: {
-          origem: 'loopback',
-          validadeH: DURACAO_ENTRADA_LOCAL_MS / 3600_000,
-          ...(dono.doisFatores ? { totpPulado: true } : {}),
-        },
-      })
-    return c.json({ pessoa: dono, workspaces: db.workspacesDe(dono.id) })
-  })
-
-  // Parear o celular (#481): a sessão aberta pede um bilhete de 2 min e uso único; o celular o gasta.
-  app.post('/api/conta/parear-celular', (c) => {
-    // só uma sessão de navegador emite (token pessoal de script não abre sessão de celular)
-    const p = pessoaDoPedido(c, db)
-    if (!p || !hashDaSessao(c)) throw new ErroPedido(401, 'Entre na sua conta.')
-    const bilhete = pareamentos.emite(p.id)
-    return c.json({
-      bilhete,
-      url: enderecoDoPareamento(cfg.PUBLIC_URL, bilhete),
-      validadeS: VALIDADE_PAREAMENTO_MS / 1000,
-    })
-  })
-  // #1049: o link do QR só mostra quem vai entrar; não gasta o bilhete nem abre sessão
-  app.post('/api/conta/parear-celular/ver', async (c) => {
-    exigeJson(c)
-    const chaveIp = ipDe(c)
-    const espera = Math.max(porIp.espera(chaveIp), porVerPareamento.espera(chaveIp))
-    if (espera) return recusaComEspera(c, espera)
-    porVerPareamento.falhou(chaveIp)
-    const b = await corpo(c, z.object({ bilhete: z.string().min(1).max(200) }))
-    const v = pareamentos.espia(b.bilhete)
-    const pessoa = v ? db.pessoa(v.pessoaId) : null
-    if (!v || !pessoa) {
-      porIp.falhou(chaveIp)
-      throw new ErroPedido(401, 'Bilhete inválido ou vencido.')
-    }
-    return c.json({
-      nome: pessoa.nome,
-      dispositivo: nomeDoNavegador(c.req.header('user-agent') ?? ''),
-      restaS: v.restaS,
-      validadeDias: DURACAO_SESSAO_CELULAR_MS / 86_400_000,
-    })
-  })
-  app.post('/api/conta/parear-celular/entrar', async (c) => {
-    // antes de ler o bilhete: pedido de outro site não gasta nem tenta o bilhete
-    exigeJson(c)
-    const chaveIp = ipDe(c)
-    const espera = porIp.espera(chaveIp)
-    if (espera) return recusaComEspera(c, espera)
-    const b = await corpo(
-      c,
-      z.object({
-        bilhete: z.string().min(1).max(200),
-        // o app de celular recebe a sessão na resposta, para guardar no cofre do aparelho
-        app: z.boolean().optional(),
-        aparelho: z.string().trim().max(60).optional(),
-      }),
-    )
-    const dono = pareamentos.gasta(b.bilhete)
-    const pessoa = dono ? db.pessoa(dono) : null
-    if (!pessoa) {
-      porIp.falhou(chaveIp)
-      throw new ErroPedido(401, 'Bilhete inválido ou vencido.')
-    }
-    const sessao = b.app
-      ? abreSessaoDoApp(
-          db,
-          pessoa,
-          DURACAO_SESSAO_CELULAR_MS,
-          `App do broto: ${[...(b.aparelho ?? '')].filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('') || 'celular'}`,
-        )
-      : null
-    if (!sessao)
-      abreSessao(c, db, pessoa, seguro, {
-        duracaoMs: DURACAO_SESSAO_CELULAR_MS,
-        nome: `Celular: ${nomeDoNavegador(c.req.header('user-agent') ?? '')}`,
-      })
-    for (const w of db.workspacesDe(pessoa.id))
-      db.registra({
-        workspaceId: w.id,
-        tipo: 'conta.celular_pareado',
-        atorTipo: 'pessoa',
-        atorId: pessoa.id,
-        resumo: `${pessoa.nome} pareou um celular por QR`,
-        dados: { validadeDias: DURACAO_SESSAO_CELULAR_MS / 86_400_000, app: !!sessao },
-      })
-    return c.json({ pessoa, workspaces: db.workspacesDe(pessoa.id), ...(sessao ? { sessao } : {}) })
-  })
-
-  app.post('/api/conta/sair', (c) => {
-    const quem = pessoaDoPedido(c, db)
-    if (quem) pareamentos.cancelaDe(quem.id)
-    fechaSessao(c, db)
-    return c.json({ ok: true })
-  })
-
   // ---- versão nova do servidor (ADR 0058): só quem é dono do primeiro workspace (o dono do
   // servidor) vê e atualiza; num servidor com cadastro aberto, quem chega depois não mexe nele
 
@@ -1287,15 +790,6 @@ export function criaApp(d: Dependencias) {
     relogios.depois(tique, 2 * 60_000)
     relogios.aCada(tique, 15 * 60_000)
   }
-
-  app.get('/api/conta', (c) => {
-    const p = pessoaDoPedido(c, db)
-    if (!p) return c.json({ pessoa: null, primeiroAcesso: db.contaPessoas() === 0 })
-    const workspaces = db.workspacesDe(p.id)
-    // #460: só quem é dono recebe o aviso de servidor sem HTTPS (http e endereço que não é local)
-    const semHttps = urlInsegura(cfg.PUBLIC_URL) && workspaces.some((w) => w.cargo === 'dono')
-    return c.json({ pessoa: p, workspaces, ...(semHttps ? { semHttps: true } : {}) })
-  })
 
   // ---- tudo dentro de um workspace
 
