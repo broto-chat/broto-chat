@@ -183,6 +183,7 @@ const NOTAS: Record<string, string[]> = {
   '0.2.35': [
     'A conexão do Datadog feita antes da 0.2.30 se corrige sozinha: sai do grupo com centenas de ferramentas e fica só no padrão, sem precisar entrar de novo.',
   ],
+  '0.2.36': ['Escolha o tamanho do notch aberto em Ajustes › Este computador: menor, padrão ou maior.'],
 }
 
 const PASSOS: Record<string, PassoDepois[]> = {}
