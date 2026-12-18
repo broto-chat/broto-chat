@@ -66,7 +66,6 @@ import { PedidosDeSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
 import { rotasSso } from './rotasSso'
 import { type lerDisco, registraVersao } from './saude'
-import { rotasScim } from './scim'
 import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
 import { emGb, passaTravado, TravaDeDisco, textoDaTrava } from './travaDeDisco'
@@ -712,7 +711,6 @@ export function criaApp(d: Dependencias) {
   const seguro = cfg.PUBLIC_URL.startsWith('https')
 
   rotasSso({ app, db, cifra, publico: cfg.PUBLIC_URL, seguro, avisa: (ws, a) => avisa(ws, a) })
-  rotasScim({ app, db, publico: cfg.PUBLIC_URL, avisa: (ws, a) => avisa(ws, a) })
   // esqueci a senha (#710): link por e-mail, de uso único, que vence em 30 min
   const pedidosDeSenha = new PedidosDeSenha()
 

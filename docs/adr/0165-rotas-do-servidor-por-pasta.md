@@ -456,6 +456,18 @@ para `rotas/` com o tempo.
   para ninguém encher a caixa de alguém nem varrer e-mails. Redefinir troca a senha uma vez e tira
   quem estava dentro com a senha antiga de todos os navegadores; não abre sessão, a pessoa entra
   pelo caminho normal, com o 2FA se tiver. `PedidosDeSenha` continua em `recuperaSenha.ts`.
+- `rotas/scim.ts` recebeu `/scim/v2/*` (o `rotasScim` de `scim.ts`, que agora guarda só
+  `hashTokenScim` e `novoTokenScim`): só filtros `atributo eq "valor"` são aceitos, o único que os
+  provedores mandam na prática. Quem fala é o provedor do workspace, pelo token. Desativar ou
+  apagar tira do time, mas dono fica: a posse passa na tela. A pessoa que existe no servidor só
+  aparece para o workspace em que é ou já foi membro; quem saiu também aparece na busca por e-mail,
+  para o provedor reativar em vez de duplicar. Conta que já existe no servidor só entra se o
+  workspace provou o domínio do e-mail (#709), senão qualquer dono puxaria a conta de quem é de
+  outro lugar. Quem vem do provedor não tem senha que funcione aqui e entra pelo SSO; a conta
+  criada por este provedor entra pelo SSO dele sem a pessoa ligar (#688). O Entra manda
+  `{path:"active", value:"False"}` e o Okta `{value:{active:false}}`. Grupos são setores; remover
+  com filtro no caminho é `members[value eq "id"]`, e o setor fica (agentes e regras moram nele),
+  só sem as pessoas do provedor.
 
 ## Consequências
 

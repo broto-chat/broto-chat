@@ -152,8 +152,7 @@
   "rota-fora-da-pasta": {
     "apps/server/src/app.ts": 12,
     "apps/server/src/githubApp.ts": 8,
-    "apps/server/src/rotasSso.ts": 7,
-    "apps/server/src/scim.ts": 12
+    "apps/server/src/rotasSso.ts": 7
   },
   "todo-sem-dono": {},
   "sem-comentario": {
@@ -255,7 +254,6 @@
     "apps/server/src/reunioes.ts": 22,
     "apps/server/src/rotasSso.ts": 25,
     "apps/server/src/saude.ts": 5,
-    "apps/server/src/scim.ts": 14,
     "apps/server/src/skillsDoGithub.ts": 11,
     "apps/server/src/sso.ts": 7,
     "apps/server/src/telegram.ts": 19,
@@ -424,7 +422,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/server/src/app.ts": 1150,
+    "apps/server/src/app.ts": 1148,
     "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/demo/servidor.ts": 6108,
