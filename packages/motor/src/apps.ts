@@ -12,6 +12,7 @@ import {
   chaveApp,
   type FerramentaApp,
   type Id,
+  semTodosOsGrupos,
   type UsoDeConexao,
   valeLeitura,
 } from '@broto/tipos'
@@ -329,8 +330,21 @@ export class Apps {
     await Promise.all([...this.abertas.keys()].map((id) => this.fecha(id)))
   }
 
-  /** Liga, lista as ferramentas e guarda na conexão. */
-  async testa(c: Conexao): Promise<Conexao> {
+  async corrigeEnderecosAntigos() {
+    for (const ws of this.o.db.todosWorkspaces())
+      for (const c of this.o.db.conexoes(ws.id))
+        if (c.transporte === 'http' && semTodosOsGrupos(c.url) !== c.url) {
+          if (c.estado === 'ligada') await this.testa(c)
+          else {
+            const nova = this.o.db.atualizaConexao(c.id, { url: semTodosOsGrupos(c.url) })
+            if (nova) this.o.avisa(ws.id, { tipo: 'conexao', conexao: nova })
+          }
+        }
+  }
+
+  async testa(conexao: Conexao): Promise<Conexao> {
+    const url = semTodosOsGrupos(conexao.url)
+    const c = url === conexao.url ? conexao : (this.o.db.atualizaConexao(conexao.id, { url }) ?? conexao)
     await this.fecha(c.id)
     try {
       const cliente = await this.cliente(c)

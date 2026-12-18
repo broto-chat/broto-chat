@@ -261,8 +261,6 @@ export function criaApp(d: Dependencias) {
       publicUrl: cfg.PUBLIC_URL,
       stdio: conexoesStdio(cfg),
       avisa: (ws, a) => central.avisa(ws, a),
-      // MCP por HTTP não alcança a rede interna (#527): só o que o dono do servidor liberou e,
-      // com o servidor só nesta máquina, o próprio localhost (servidor MCP local)
       rede: {
         excecoes: [
           ...cfg.CONEXOES_REDE_INTERNA,
@@ -402,6 +400,7 @@ export function criaApp(d: Dependencias) {
       })
       .catch((e) => log.error('app', { erro: descreveErro(e) }))
   }
+  void apps.corrigeEnderecosAntigos().catch((e) => log.error('app', { erro: descreveErro(e) }))
   ganchosGestao.conexaoApagada = (cx) => {
     void apps.fecha(cx.id).catch(() => {})
   }

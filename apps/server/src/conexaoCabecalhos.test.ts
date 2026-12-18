@@ -167,7 +167,7 @@ describe('outra conta do mesmo app', () => {
 })
 
 describe('Datadog', () => {
-  test('entra por token de acesso, num endereço regional', async () => {
+  test('entra por token de acesso, num endereço regional, sem ligar todos os grupos', async () => {
     const r = await pede('POST', `/api/w/${ws}/conexoes`, {
       app: 'datadog',
       modoToken: 'token',
@@ -178,7 +178,7 @@ describe('Datadog', () => {
     expect(r.dados.conexao).toMatchObject({
       app: 'datadog',
       autenticacao: 'token',
-      url: 'https://mcp.datadoghq.eu/v1/mcp?toolsets=all',
+      url: 'https://mcp.datadoghq.eu/v1/mcp',
     })
     expect(await segredo(r.dados.conexao.id, 'token')).toBe('ddpat_123')
   })

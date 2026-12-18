@@ -1,5 +1,7 @@
 import type { AppCatalogo } from './apps'
 
+export * from './enderecoDoApp'
+
 export const CATALOGO_APPS: AppCatalogo[] = [
   {
     id: 'github',
