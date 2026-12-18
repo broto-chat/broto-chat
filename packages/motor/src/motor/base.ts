@@ -31,6 +31,7 @@ export interface OpcoesMotor {
   chave: (workspaceId: Id, nome: string) => string | undefined
   contas?: OpcoesContas | undefined
   segundoPlanoPorWorkspace?: number
+  automaticasPorWorkspace?: number
   ollamaUrl: string
   claudeBin: string
   codexBin?: string
