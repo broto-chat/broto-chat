@@ -129,8 +129,7 @@ export abstract class MotorContexto extends MotorBase {
           : undefined
         const antiga = () => {
           const k = this.o.chave(ws, 'OPENAI_API_KEY')
-          if (!k && ehDaOpenAi(base))
-            throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
+          if (!k && ehDaOpenAi(base)) throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
           return openai(base, k, redeAntiga ? { rede: redeAntiga } : {})
         }
         if (!this.o.contas) return antiga()
