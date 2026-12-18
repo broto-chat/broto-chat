@@ -4,8 +4,9 @@
  * WKWebView abrir sem rede. O empacotador a põe em Contents/Resources, ao lado do binário. Para testar à mão:
  * `bun apps/desktop/scripts/notchWeb.ts <pasta>` e `broto-notch --web <pasta>`.
  */
-import { cpSync, mkdirSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { GESTO_DO_AVISO_NOTCH, GESTOS_VIVO } from '@broto/tipos'
 
 export const PASTA_NOTCH_WEB = 'notch-web'
 
@@ -14,6 +15,7 @@ export function montaNotchWeb(raiz: string, destino: string): string {
   mkdirSync(destino, { recursive: true })
   const web = join(raiz, 'apps', 'desktop', 'notch', 'web')
   for (const f of ['notch.html', 'notch.css', 'notch.js']) cpSync(join(web, f), join(destino, f))
+  writeFileSync(join(destino, 'gestos.js'), gestosDoNotch())
   // as cores vêm de packages/tokens, não de uma cópia nossa
   cpSync(join(raiz, 'packages', 'tokens', 'src', 'tokens.css'), join(destino, 'tokens.css'))
   const publico = join(raiz, 'apps', 'web', 'public')
@@ -21,6 +23,9 @@ export function montaNotchWeb(raiz: string, destino: string): string {
     cpSync(join(publico, f), join(destino, f), { recursive: true })
   return destino
 }
+
+export const gestosDoNotch = () =>
+  `globalThis.BROTO_GESTOS = ${JSON.stringify({ aviso: GESTO_DO_AVISO_NOTCH, espera: GESTOS_VIVO.pedido.enquanto })}\n`
 
 if (import.meta.main) {
   const destino = process.argv[2]

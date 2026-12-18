@@ -5,22 +5,13 @@ import { criarEventos } from './eventosBroto'
 function monta(aberta: string | null = null) {
   const vistas: string[] = []
   const espiou: string[] = []
-  let t = 0
   const ev = criarEventos({
     reage: (a, r) => vistas.push(`${a}:${r}`),
     espia: (a) => espiou.push(a),
     aberta: () => aberta,
     conversa: (id) => (id === 'c1' ? { agenteId: 'ag' } : undefined),
-    agora: () => t,
   })
-  return {
-    ev,
-    vistas,
-    espiou,
-    passa: (ms: number) => {
-      t += ms
-    },
-  }
+  return { ev, vistas, espiou }
 }
 
 const exec = (o: Partial<Execucao>): Aviso =>
@@ -71,46 +62,48 @@ describe('mapa de eventos', () => {
     } as Aviso)
     expect(vistas.length + b.vistas.length).toBe(0)
   })
-  test('execução começa: pedido curto e longo', () => {
+  test('execução começa: trabalhando toca pensa-rapido, curto ou longo', () => {
     const a = monta()
     a.ev.processa(exec({ estado: 'na_fila' }))
     a.ev.processa(exec({ estado: 'rodando' }))
     expect(a.vistas).toEqual(['ag:pensa-rapido'])
     const b = monta()
     b.ev.processa(exec({ pedido: 'x'.repeat(301) }))
-    expect(b.vistas).toEqual(['ag:respira-fundo'])
+    expect(b.vistas).toEqual(['ag:pensa-rapido'])
   })
-  test('confere-lista a cada 3 passos e ops quando um passo falha', () => {
+  test('enquanto trabalha, passos novos não sobrepõem reações', () => {
     const { ev, vistas } = monta()
     ev.processa(exec({}))
-    ev.processa(exec({ passos: passos(2) }))
-    ev.processa(exec({ passos: passos(3) }))
     ev.processa(exec({ passos: passos(3) }))
     ev.processa(exec({ passos: passos(4, true) }))
-    expect(vistas).toEqual(['ag:pensa-rapido', 'ag:confere-lista', 'ag:ops'])
+    expect(vistas).toEqual(['ag:pensa-rapido'])
   })
-  test('esperando, pronta, comemora, aliviado, murcha, suspira', () => {
+  test('pedido, terminou (pequena e grande), erro e parada', () => {
     const a = monta()
     a.ev.processa(exec({}))
     a.ev.processa(exec({ estado: 'esperando' }))
     a.ev.processa(exec({ estado: 'esperando' }))
     a.ev.processa(exec({ estado: 'pronta', passos: passos(2) }))
-    expect(a.vistas.slice(1)).toEqual(['ag:espera-resposta', 'ag:enviou'])
+    expect(a.vistas.slice(1)).toEqual(['ag:percebe-alerta', 'ag:concorda'])
     const b = monta()
     b.ev.processa(exec({}))
     b.ev.processa(exec({ estado: 'pronta', passos: passos(8) }))
-    expect(b.vistas.at(-1)).toBe('ag:comemora')
+    expect(b.vistas.at(-1)).toBe('ag:orgulhoso')
     const c = monta()
-    c.ev.processa(exec({ id: 'e1' }))
-    c.ev.processa(exec({ id: 'e1', estado: 'falhou' }))
-    c.passa(60_000)
-    c.ev.processa(exec({ id: 'e2' }))
-    c.ev.processa(exec({ id: 'e2', estado: 'pronta' }))
-    expect(c.vistas).toEqual(['ag:pensa-rapido', 'ag:murcha', 'ag:pensa-rapido', 'ag:aliviado'])
+    c.ev.processa(exec({}))
+    c.ev.processa(exec({ estado: 'falhou' }))
+    c.ev.processa(exec({ estado: 'falhou' }))
+    expect(c.vistas).toEqual(['ag:pensa-rapido', 'ag:murcha'])
     const d = monta()
     d.ev.processa(exec({}))
     d.ev.processa(exec({ estado: 'parada' }))
     expect(d.vistas.at(-1)).toBe('ag:suspira')
+  })
+  test('ao recarregar com a execução já terminada, não toca reação velha', () => {
+    const { ev, vistas } = monta()
+    ev.processa(exec({ estado: 'falhou' }))
+    ev.processa(exec({ id: 'e2', estado: 'pronta' }))
+    expect(vistas).toEqual([])
   })
   test('aprovação, memória, tarefa, entrega e delegação (sem repetir)', () => {
     const { ev, vistas, espiou } = monta()
@@ -126,7 +119,7 @@ describe('mapa de eventos', () => {
     for (const a of avisos) ev.processa(a)
     for (const a of avisos) ev.processa(a)
     expect(vistas).toEqual([
-      'ag:espera-resposta',
+      'ag:percebe-alerta',
       'ag:concorda',
       'ag:encolhe',
       'ag:olha-diagonal',

@@ -1,10 +1,13 @@
 import { criarAgendador, criarReator, type OpcoesReage, temperamento } from '@broto/mascote/comportamento'
 import {
   CHAPEUS_BROTO,
+  DORME_APOS_MS,
   ESTADO_BROTO,
   type EstadoAgente,
-  EXPRESSOES_BROTO,
-  NOME_EXPRESSAO,
+  estadoVivo,
+  expressaoDoEstado,
+  gestoDeEntrada,
+  rotuloDoBroto,
 } from '@broto/tipos'
 import { createContext, useContext, useRef, useState, useSyncExternalStore } from 'react'
 import type { BrotoPetElement } from '../broto.d'
@@ -99,8 +102,16 @@ export function espiadinha(origem: string) {
 
 const OCIOSO_MS = 20000
 let ocioso = false
+let dorme = false
 let relogioOcioso: ReturnType<typeof setTimeout> | undefined
+let relogioSono: ReturnType<typeof setTimeout> | undefined
 const assinantes = new Set<() => void>()
+
+function mudaSono(v: boolean) {
+  if (dorme === v) return
+  dorme = v
+  for (const f of assinantes) f()
+}
 
 function muda(v: boolean) {
   if (ocioso === v) return
@@ -112,8 +123,11 @@ function muda(v: boolean) {
 
 function atividade() {
   muda(false)
+  mudaSono(false)
   clearTimeout(relogioOcioso)
+  clearTimeout(relogioSono)
   relogioOcioso = setTimeout(() => muda(true), OCIOSO_MS)
+  relogioSono = setTimeout(() => mudaSono(true), DORME_APOS_MS)
 }
 
 function assina(f: () => void) {
@@ -129,7 +143,9 @@ function assina(f: () => void) {
       for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus'])
         window.removeEventListener(e, atividade)
       clearTimeout(relogioOcioso)
+      clearTimeout(relogioSono)
       ocioso = false
+      dorme = false
     }
   }
 }
@@ -138,6 +154,14 @@ function useOcioso() {
   return useSyncExternalStore(
     assina,
     () => ocioso,
+    () => false,
+  )
+}
+
+function useSono() {
+  return useSyncExternalStore(
+    assina,
+    () => dorme,
     () => false,
   )
 }
@@ -153,6 +177,7 @@ export function Broto({
   agenteId,
   reacao,
   chapeu,
+  nome,
   aoMontar,
 }: {
   cor?: string
@@ -165,17 +190,25 @@ export function Broto({
   agenteId?: string | undefined
   reacao?: string | undefined
   chapeu?: string | undefined
+  nome?: string | undefined
   aoMontar?: (el: BrotoPetElement | null) => void
 }) {
   const ref = useRef<BrotoPetElement>(null)
   const chapeuDoAgente = useContext(ChapeuDoAgente)(agenteId)
-  const expressaoFinal = expressao
   const idChapeu = chapeu ?? chapeuDoAgente ?? 'nenhum'
   const acessorio = (CHAPEUS_BROTO as readonly string[]).includes(idChapeu) ? idChapeu : 'nenhum'
   const caixa = useRef<HTMLSpanElement>(null)
   const acordado = useAcordado(agenteId)
-  const estado = acordado && estadoDoAgente === 'dormindo' ? 'parado' : estadoDoAgente
-  const ocioso = useOcioso() && estado === 'parado' && !interativo
+  const sono = useSono()
+  const base = acordado && estadoDoAgente === 'dormindo' ? 'parado' : estadoDoAgente
+  const vivo = estadoVivo({
+    estado: base,
+    paradoHaMs: sono && agenteId && !interativo ? DORME_APOS_MS : 0,
+  })
+  const doSono = vivo === 'dormindo' && base === 'parado'
+  const estado: EstadoAgente = doSono ? 'dormindo' : base
+  const expressaoFinal = agenteId && vivo !== 'ocioso' ? expressaoDoEstado(vivo) : expressao
+  const ocioso = useOcioso() && (base === 'parado' || doSono) && !interativo
   const foraDaTela = useRef(false)
   const visivel = useVisivel(caixa, true, (v) => {
     foraDaTela.current = !v
@@ -197,8 +230,9 @@ export function Broto({
     congela ? null : 120,
     [congela],
   )
-  const dados = useRef({ estado, tamanho, congela, expressao: expressaoFinal })
-  dados.current = { estado, tamanho, congela, expressao: expressaoFinal }
+  const dados = useRef({ estado, tamanho, congela, expressao })
+  dados.current = { estado, tamanho, congela, expressao }
+
   useEntregaElemento(ref, aoMontar)
   useReacoesDoMascote(reator, agenteId, (id) => ({
     el: caixa.current,
@@ -227,6 +261,7 @@ export function Broto({
               tamanho: dados.current.tamanho,
               ocupado: dados.current.estado === 'pensando' || dados.current.estado === 'trabalhando',
               dormindo: dados.current.estado === 'dormindo',
+              esperando: dados.current.estado === 'esperando',
               reacaoEventoEm: reator.ultimoEvento(comGestos),
             }),
             gesto: (id: string) => {
@@ -279,12 +314,17 @@ export function Broto({
     },
     (r) => ref.current?.reage?.(r),
   )
+  useReacaoPedida(
+    agenteId && vivo === 'dormindo' ? (gestoDeEntrada('dormindo') ?? undefined) : undefined,
+    () => !dados.current.congela,
+    (r) => ref.current?.reage?.(r),
+  )
   return (
     <span
       ref={caixa}
       className={`broto ${interativo ? 'broto-interativo' : ''}`}
       style={{ width: tamanho, height: tamanho }}
-      aria-hidden="true"
+      {...(nome ? { role: 'img', 'aria-label': rotuloDoBroto(nome, vivo) } : { 'aria-hidden': true })}
     >
       <broto-pet
         key={congela ? 'congelado' : 'vivo'}

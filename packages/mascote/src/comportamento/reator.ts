@@ -1,5 +1,5 @@
 import { REACOES } from '../motor/reacoes'
-import { movimentoReduzidoPadrao } from './ambiente'
+import { abaVisivelPadrao, movimentoReduzidoPadrao } from './ambiente'
 import { type Temperamento, trocaReacao } from './temperamento'
 
 /** Quem manda: evento passa por cima de tudo, ponteiro de ocioso. */
@@ -40,12 +40,10 @@ export interface OpcoesReator {
   aleatorio?: () => number
   catalogo?: () => readonly InfoReacao[]
   movimentoReduzido?: () => boolean
+  abaVisivel?: () => boolean
   set?: (f: () => void, ms: number) => unknown
   clear?: (h: unknown) => void
 }
-
-/** Só olhar e plataforma continuam com movimento reduzido: sem pulos nem rodopios. */
-const GRUPOS_REDUZIDO = new Set(['olhar', 'plataforma'])
 
 interface Agente {
   alvos: Map<AlvoReacao, { peso: number; ate: number }>
@@ -67,6 +65,7 @@ export function criarReator(op: OpcoesReator = {}) {
   const set = op.set ?? ((f, ms) => setTimeout(f, ms))
   const clear = op.clear ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const movimentoReduzido = op.movimentoReduzido ?? movimentoReduzidoPadrao
+  const abaVisivel = op.abaVisivel ?? abaVisivelPadrao
   // o catálogo do motor do mascote: o mesmo que o <broto-pet> expõe em `reacoes`
   const catalogo =
     op.catalogo ??
@@ -93,7 +92,7 @@ export function criarReator(op: OpcoesReator = {}) {
 
   function aplica(agenteId: string, reacao: string, opcoes: OpcoesReage, semJanela: boolean): boolean {
     const a = agentes.get(agenteId)
-    if (!a || a.alvos.size === 0) return false
+    if (!a || a.alvos.size === 0 || !abaVisivel()) return false
     const prioridade = opcoes.prioridade ?? 'evento'
     const daPessoa = opcoes.daPessoa === true
     const t0 = agora()
@@ -111,7 +110,7 @@ export function criarReator(op: OpcoesReator = {}) {
         tocou = true
         continue
       }
-      if (movimentoReduzido() && (prioridade === 'ocioso' || !GRUPOS_REDUZIDO.has(info.grupo))) continue
+      if (movimentoReduzido()) continue
       const janela = semJanela ? 0 : ENTRE_EVENTOS_MS - (t0 - a.ultimoEvento)
       const espera = Math.max(janela, a.pessoaAte - t0)
       if (!daPessoa && prioridade === 'evento' && espera > 0) {

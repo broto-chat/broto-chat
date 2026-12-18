@@ -94,12 +94,20 @@ describe('agendador', () => {
     expect(m.gestos.length).toBe(0)
   })
 
-  test('ocupado: só confere-lista ou carregando, a cada 20 a 40 s', () => {
+  test('ocupado: só carregando, a cada 20 a 40 s', () => {
     const m = monta(1, () => ({ ...LIVRE, ocupado: true }))
     m.c.avanca(130000)
     expect(m.gestos.length).toBeGreaterThan(0)
     expect(m.gestos.length).toBeLessThanOrEqual(5)
-    for (const g of m.gestos) expect(['confere-lista', 'carregando']).toContain(g.id)
+    for (const g of m.gestos) expect(g.id).toBe('carregando')
+  })
+
+  test('esperando o ok: só espera-resposta, de tempos em tempos', () => {
+    const m = monta(1, () => ({ ...LIVRE, esperando: true }))
+    m.c.avanca(130000)
+    expect(m.gestos.length).toBeGreaterThan(0)
+    expect(m.gestos.length).toBeLessThanOrEqual(5)
+    for (const g of m.gestos) expect(g.id).toBe('espera-resposta')
   })
 
   test('dormindo: só cochila, raramente', () => {

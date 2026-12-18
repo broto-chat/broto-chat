@@ -341,6 +341,7 @@ function ColunaCanal({
                 <Broto
                   cor={a.cor}
                   agenteId={a.id}
+                  nome={a.nome}
                   expressao={a.expressao}
                   estado={a.pausado ? 'dormindo' : a.estado}
                   tamanho={30}

@@ -1,3 +1,4 @@
+import { GESTOS_VIVO } from '@broto/tipos'
 import { abaVisivelPadrao, movimentoReduzidoPadrao } from './ambiente'
 import { duracaoReacao, intervaloMs, sorteia, type Temperamento } from './temperamento'
 
@@ -10,6 +11,7 @@ export interface EstadoBroto {
   ocupado: boolean
   /** dormindo: nada, ou `cochila` raramente */
   dormindo?: boolean
+  esperando?: boolean
   /** quando (ms) o Broto reagiu a um evento pela última vez */
   reacaoEventoEm: number
 }
@@ -64,8 +66,9 @@ export function comHora(t: Temperamento, hora: number): Temperamento {
   return { ...t, ociosas }
 }
 
-/** Gestos de quem está ocupado: raros, a cada 20 a 40 s. */
-export const GESTOS_OCUPADO = ['confere-lista', 'carregando']
+export const GESTO_OCUPADO = GESTOS_VIVO.trabalhando.enquanto as string
+export const GESTO_ESPERANDO = GESTOS_VIVO.pedido.enquanto as string
+export const GESTO_DORMINDO = GESTOS_VIVO.dormindo.enquanto as string
 export const OCUPADO_MIN_MS = 20000
 export const OCUPADO_MAX_MS = 40000
 /** Quem dorme só cochila, e de longe em longe. */
@@ -109,7 +112,7 @@ export function criarAgendador(op: OpcoesAgendador = {}) {
 
   function intervalo(alvo: AlvoAgendado) {
     const e = alvo.estado()
-    if (e.ocupado) return OCUPADO_MIN_MS + aleatorio() * (OCUPADO_MAX_MS - OCUPADO_MIN_MS)
+    if (e.ocupado || e.esperando) return OCUPADO_MIN_MS + aleatorio() * (OCUPADO_MAX_MS - OCUPADO_MIN_MS)
     if (e.dormindo) return DORMINDO_MS * (1 + aleatorio())
     return Math.max(1000, intervaloMs(alvo.temperamento(), aleatorio))
   }
@@ -126,11 +129,13 @@ export function criarAgendador(op: OpcoesAgendador = {}) {
     if (emGesto.size >= max) return agenda(chave, alvo, 1000 + aleatorio() * 2000)
     const e = alvo.estado()
     const t = comHora(alvo.temperamento(), hora())
-    const id = e.dormindo
-      ? 'cochila'
-      : e.ocupado
-        ? (GESTOS_OCUPADO[Math.floor(aleatorio() * GESTOS_OCUPADO.length)] as string)
-        : sorteia(t, r.ultimas, aleatorio)
+    const id = e.esperando
+      ? GESTO_ESPERANDO
+      : e.dormindo
+        ? GESTO_DORMINDO
+        : e.ocupado
+          ? GESTO_OCUPADO
+          : sorteia(t, r.ultimas, aleatorio)
     r.ultimas = [...r.ultimas, id].slice(-2)
     const dur = duracaoReacao(id)
     emGesto.add(chave)

@@ -509,14 +509,14 @@
     }
   })
 
-  // ---- gestos: só do catálogo do mascote, e a pessoa escolhe quantos ----
-  const GESTO_DO_AVISO = { pedido: 'percebe-alerta', entrega: 'orgulhoso', falha: 'murcha' }
-  // com movimento reduzido só ficam os gestos de olhar
-  const CALMOS = new Set(['percebe-alerta', 'espera-resposta', 'varre-sala', 'piscada-dupla'])
+  // ---- gestos: só do catálogo do mascote; o gesto de cada aviso vem do mapa do app (gestos.js) ----
+  const GESTO_DO_AVISO = globalThis.BROTO_GESTOS?.aviso || {}
+  const GESTO_ESPERA = globalThis.BROTO_GESTOS?.espera
+  // com movimento reduzido só ficam a respiração e a piscada, que o motor faz sozinho
   function gesto(b, nome, deAviso) {
     const nivel = cena?.prefs?.reacoes || 'todas'
-    if (repouso || nivel === 'nenhuma' || (nivel === 'poucas' && !deAviso)) return
-    if ((semMovimento() || cena?.reduz) && !CALMOS.has(nome)) return
+    if (!nome || repouso || nivel === 'nenhuma' || (nivel === 'poucas' && !deAviso)) return
+    if (semMovimento()) return
     if (typeof b.reage === 'function') b.reage(nome)
   }
   let avisoVisto = ''
@@ -528,7 +528,7 @@
     if (!abriu) return
     // abriu: sem nada pedindo, ele olha a sala; com pedido, quem pede espera a resposta
     if (!(cena.pedidos || []).length) gesto(petSeiva, 'varre-sala')
-    else gesto(petQuem, 'espera-resposta', true)
+    else gesto(petQuem, GESTO_ESPERA, true)
   }
   // um clique no corpo: piscada dupla; três seguidos: bravo
   let cliques = []

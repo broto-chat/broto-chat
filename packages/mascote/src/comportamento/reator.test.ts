@@ -154,17 +154,27 @@ describe('reator', () => {
     expect(a.tocou).toEqual(['heureux', 'heureux'])
   })
 
-  test('movimento reduzido: sem ocioso nem corpo; olhar e plataforma continuam', () => {
+  test('movimento reduzido: nenhum gesto do catálogo, só respiração e piscada do motor', () => {
     const { r, alvo, avanca } = monta({ movimentoReduzido: () => true })
     const a = alvo()
     r.registra('ag', a.a)
     r.reage('ag', 'varre-sala', { prioridade: 'ocioso' })
     r.reage('ag', 'pulinho')
-    expect(a.tocou).toEqual([])
     r.reage('ag', 'ops')
     avanca(2000)
     r.reage('ag', 'olha-baixo')
-    expect(a.tocou).toEqual(['ops', 'olha-baixo'])
+    expect(a.tocou).toEqual([])
+  })
+
+  test('aba escondida: nenhum gesto, e não guarda para depois', () => {
+    let visivel = false
+    const { r, alvo, avanca } = monta({ abaVisivel: () => visivel })
+    const a = alvo()
+    r.registra('ag', a.a)
+    r.reage('ag', 'ops')
+    visivel = true
+    avanca(2000)
+    expect(a.tocou).toEqual([])
   })
 
   test('ultimoEvento guarda quando o agente reagiu a um evento; sair limpa', () => {

@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CHAPEUS_BROTO, CORES_BROTO, EXPRESSOES_BROTO } from '../packages/tipos/src/aparencia'
+import { gestosDoMapa } from '../packages/tipos/src/brotoVivo'
 import { CORES_AGENTE_NOTCH } from '../packages/tipos/src/notch'
 import { difMotor } from './traz-mascote'
 
@@ -18,6 +19,7 @@ export interface IdsMascote {
   cores: string[]
   chapeus: string[]
   expressoes: string[]
+  gestos: string[]
 }
 
 /** Lê os ids do mascote: cores e expressões do guia (tokens.json), chapéus e cores de chapéu do motor. */
@@ -29,10 +31,13 @@ export function lerIdsMascote(pasta: string): IdsMascote {
   const acess = readFileSync(join(pasta, 'src/motor/acessorios.ts'), 'utf8')
   const lista = (re: RegExp) =>
     [...(re.exec(acess)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1] as string)
+  const reacoes = readFileSync(join(pasta, 'src/motor/reacoes.ts'), 'utf8')
+  const catalogo = reacoes.slice(reacoes.indexOf('export const REACOES'))
   return {
     cores: tokens.cores.map((c) => c.id),
     expressoes: tokens.expressoes.map((e) => e.id),
     chapeus: lista(/type AcessorioId =([^\n]+)/),
+    gestos: [...catalogo.matchAll(/^ {4}id: '([^']+)'/gm)].map((m) => m[1] as string),
   }
 }
 
@@ -57,6 +62,7 @@ export function comparaIds(m: IdsMascote): string[] {
     ...dif('cores do notch (CORES_AGENTE_NOTCH)', CORES_AGENTE_NOTCH, m.cores),
     ...difSubconjunto('chapéus (CHAPEUS_BROTO)', CHAPEUS_BROTO, m.chapeus),
     ...dif('expressões (EXPRESSOES_BROTO)', EXPRESSOES_BROTO, m.expressoes),
+    ...difSubconjunto('gestos do Broto vivo (GESTOS_VIVO)', gestosDoMapa(), m.gestos),
   ]
 }
 
