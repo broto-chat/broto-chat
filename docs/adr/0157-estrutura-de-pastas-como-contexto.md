@@ -245,3 +245,13 @@ O porquê dos comentários que saíram:
 - O valor de um item do cofre nunca sai do servidor para a tela; a credencial de uma conta de IA
   aparece só pelos 4 últimos caracteres, e o token de uma integração só uma vez.
 - O uso da tela leva o título só para quem participa da conversa, e a hora vem do servidor.
+
+## O cliente da API por área (#744)
+
+O objeto `api` de `apps/web/src/cliente/api.ts` passou a juntar quatro partes de
+`cliente/pedidos/`: `conta.ts` (servidor, conta, pessoas, SSO, importar e exportar),
+`conversas.ts` (painel, agentes, conversas, mensagens, voz e reuniões), `trabalho.ts` (execuções,
+aprovações, tarefas, rotinas, entregas, contas de IA e integrações) e `administracao.ts`
+(provedores, uso, auditoria, memória, habilidades, máquinas, cofre, caixa, wiki, conexões e equipe).
+As telas seguem chamando `api.metodo(...)`, e os tipos das respostas continuam em `api.ts`. Pedido
+novo vai na parte da área dele.

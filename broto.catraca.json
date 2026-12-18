@@ -410,7 +410,6 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/funcoes/ajustes/Ajustes.tsx": 958,
     "apps/web/src/funcoes/ajustes/Computador.tsx": 855,
