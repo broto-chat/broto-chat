@@ -7235,3 +7235,20 @@ html[data-app="mac"] .app-topo :is(button, a, input, nav, [role="button"], .topo
   background: color-mix(in srgb, var(--acento) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) 35%, transparent);
 }
+
+.codigo-entrada {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.codigo-entrada strong {
+  padding: 6px 12px;
+  border-radius: var(--raio-controle);
+  background: var(--elevada);
+  font-family: var(--fonte-codigo);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  user-select: all;
+}

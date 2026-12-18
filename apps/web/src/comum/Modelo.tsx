@@ -14,6 +14,7 @@ const ESFORCO: [Esforco, string][] = [
 export function nomeDoModelo(provedor: Provedor | string, modelo: string) {
   if (provedor === 'demo') return 'Demonstração'
   if (provedor === 'claude-code') return 'Claude Code'
+  if (provedor === 'codex') return 'Codex'
   const m = modelo.match(/^claude-([a-z]+)-(\d+)-(\d+)/)
   if (m) return `${(m[1] ?? '').charAt(0).toUpperCase()}${(m[1] ?? '').slice(1)} ${m[2]}.${m[3]}`
   const gpt = modelo.match(/^gpt-([\d.o]+)(?:-(.+))?$/)

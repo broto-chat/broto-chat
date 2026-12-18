@@ -20,6 +20,7 @@ export function rotas({ w, cfg, db, cifra, chaves, carregaChaves, ambiente, exig
       })),
       ollama: { url: ollamaUrl, ligado: Boolean(ollama), modelos: ollama?.models?.map((m) => m.name) ?? [] },
       claudeCode: { instalado: Boolean(claude) },
+      codex: { instalado: Boolean(Bun.which(cfg.CODEX_BIN)) },
     })
   })
 

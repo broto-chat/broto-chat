@@ -12,13 +12,17 @@ export function detalheDaConta(c: ContaIa): string {
   const tipo =
     c.provedor === 'claude-code'
       ? 'Conta Claude'
-      : c.provedor === 'anthropic'
-        ? 'Chave da Anthropic'
-        : c.provedor === 'openai'
-          ? c.enderecoBase
-            ? 'Compatível com OpenAI'
-            : 'Chave da OpenAI'
-          : 'Modelo local'
+      : c.provedor === 'codex'
+        ? c.ultimos4
+          ? 'Codex com chave da OpenAI'
+          : 'Codex com o ChatGPT'
+        : c.provedor === 'anthropic'
+          ? 'Chave da Anthropic'
+          : c.provedor === 'openai'
+            ? c.enderecoBase
+              ? 'Compatível com OpenAI'
+              : 'Chave da OpenAI'
+            : 'Modelo local'
   const onde = c.enderecoBase ? c.enderecoBase.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : ''
   return [tipo, c.plano, mascaraEmail(c.email), onde, c.modelo].filter(Boolean).join(' · ')
 }

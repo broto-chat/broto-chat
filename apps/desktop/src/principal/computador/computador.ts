@@ -96,6 +96,7 @@ function provaAudioDoSistema(): Promise<void> {
 let ferramentas: { nome: string; caminho: string | null }[] = []
 const PROGRAMAS = [
   'claude',
+  'codex',
   'git',
   'gh',
   'node',
