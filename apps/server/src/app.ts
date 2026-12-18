@@ -1032,6 +1032,8 @@ export function criaApp(d: Dependencias) {
     totp,
     pedidosDeSenha,
     metricas,
+    entregaGithub,
+    ligaFerramentasGithub,
     ...permissoesDoPedido,
   })
 

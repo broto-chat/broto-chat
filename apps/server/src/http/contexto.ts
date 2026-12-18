@@ -5,6 +5,7 @@ import type {
   Agente,
   Aviso,
   Conexao,
+  EventoGithub,
   Id,
   LimitesPessoa,
   limiteDe,
@@ -106,6 +107,8 @@ export interface Contexto extends Permissoes {
   totp: BloqueioTotp
   pedidosDeSenha: PedidosDeSenha
   metricas: Metricas
+  entregaGithub: (ws: Id, e: EventoGithub) => void
+  ligaFerramentasGithub: (ws: Id, quem: Id) => void
 }
 
 export type Area = (ctx: Contexto) => unknown
