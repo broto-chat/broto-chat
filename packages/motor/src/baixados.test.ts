@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import type { Id, Ordem } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
-import { pastaDoAgente } from './ferramentas'
+import { pastaDoAgente } from './ferramentas/comum'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { type MaquinasDoMotor, Motor } from './motor'
 

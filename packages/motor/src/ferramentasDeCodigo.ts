@@ -10,7 +10,7 @@ import {
   trecho,
   trocaNoTexto,
 } from '@broto/tipos/codigo'
-import { arquivosDe, type Contexto, dentro, type Ferramenta } from './ferramentas'
+import { arquivosDe, type Contexto, dentro, type Ferramenta } from './ferramentas/comum'
 
 const LIMITE_DE_LEITURA = 20_000
 const ESPERA_DA_MAQUINA_MS = 60_000

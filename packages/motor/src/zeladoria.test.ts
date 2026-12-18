@@ -5,7 +5,8 @@ import { Banco } from '@broto/db'
 import { TabelaZeladoria } from '@broto/db/zeladoria'
 import { type Agente, decisaoDaResposta, OPCOES_ZELADORIA, type Tarefa } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
-import { type Contexto, disponiveis, FERRAMENTAS, pastaDoAgente } from './ferramentas'
+import { disponiveis, FERRAMENTAS } from './ferramentas'
+import { type Contexto, pastaDoAgente } from './ferramentas/comum'
 import {
   COMANDO_APAGAR_PASTA,
   type CopiaNaPasta,

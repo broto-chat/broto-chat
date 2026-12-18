@@ -13,7 +13,8 @@ import {
   verificacoes,
   verificaProjeto,
 } from './contratoProjeto'
-import { ferramenta, numeroDoMerge, portaoAntesDoPr } from './ferramentas'
+import { ferramenta } from './ferramentas'
+import { numeroDoMerge, portaoAntesDoPr } from './ferramentas/comandos'
 
 // git de verdade: sob carga da máquina cada teste passa de 5 s
 setDefaultTimeout(30_000)

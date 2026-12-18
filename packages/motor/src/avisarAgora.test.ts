@@ -1,6 +1,7 @@
 /** ADR 0065: o agente diz numa linha o que vai fazer antes de um trabalho demorado. Sem rede. */
 import { describe, expect, test } from 'bun:test'
-import { FERRAMENTAS, linhaDeAgora } from './ferramentas'
+import { FERRAMENTAS } from './ferramentas'
+import { linhaDeAgora } from './ferramentas/conversas'
 
 describe('linhaDeAgora', () => {
   test('uma linha, sem @ que acorde alguém, até 200 caracteres', () => {

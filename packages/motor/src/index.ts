@@ -5,19 +5,10 @@ export { type EscolhaDeConta, type OpcoesContas, provedorComContas } from './con
 export { buscaSegura, enderecoPrivado, type OpcoesRede } from './destinoSeguro'
 export { type CodigoErroConta, ErroDeConta } from './erroDeConta'
 export { acessoNoMotor, aplicaReducoes, escopoDoMotor } from './escopo'
-export {
-  acaoDe,
-  camadasDe,
-  caminhoDoAnexo,
-  dentro,
-  disponiveis,
-  FERRAMENTAS,
-  ferramenta,
-  nomeDeHabilidade,
-  nomeDeSlug,
-  pastaDoAgente,
-  slugLivre,
-} from './ferramentas'
+export { acaoDe, camadasDe, disponiveis, FERRAMENTAS, ferramenta } from './ferramentas'
+export { caminhoDoAnexo, dentro, pastaDoAgente } from './ferramentas/comum'
+export { nomeDeHabilidade } from './ferramentas/memoria'
+export { nomeDeSlug, slugLivre } from './ferramentas/wiki'
 export {
   type Autor,
   aplicaItem,

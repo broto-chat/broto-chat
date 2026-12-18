@@ -1,6 +1,6 @@
 import { TabelaZeladoria } from '@broto/db/zeladoria'
 import { decisaoDaResposta, GRUPO_ZELADORIA, OPCOES_ZELADORIA } from '@broto/tipos'
-import type { Contexto, Ferramenta } from './ferramentas'
+import type { Contexto, Ferramenta } from './ferramentas/comum'
 import { aplicaDecisao } from './zeladoriaMotor'
 
 const txt = (v: unknown) => (typeof v === 'string' ? v : '')

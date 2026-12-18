@@ -7,7 +7,8 @@ import {
   pedidoFixado,
   type Resolver,
 } from './destinoSeguro'
-import { type Contexto, FERRAMENTAS } from './ferramentas'
+import { FERRAMENTAS } from './ferramentas'
+import type { Contexto } from './ferramentas/comum'
 
 const dns =
   (mapa: Record<string, string[]>): Resolver =>

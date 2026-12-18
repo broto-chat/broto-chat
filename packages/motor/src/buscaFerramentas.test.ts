@@ -16,7 +16,8 @@ import {
   tamanhoDaLista,
 } from './buscaFerramentas'
 import { MARCA_ENVELOPE } from './conteudoDeFora'
-import { FERRAMENTAS, type Ferramenta } from './ferramentas'
+import { FERRAMENTAS } from './ferramentas'
+import type { Ferramenta } from './ferramentas/comum'
 import type { Pedido, Provedor } from './historico'
 import { Motor } from './motor'
 import { ferramentas as paraAnthropic, traduz } from './provedores/anthropic'

@@ -4,7 +4,7 @@ import { Banco } from '@broto/db'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import type { Apps } from './apps'
 import { BUSCAR_FERRAMENTAS, USAR_FERRAMENTA } from './buscaFerramentas'
-import type { Ferramenta } from './ferramentas'
+import type { Ferramenta } from './ferramentas/comum'
 import type { Pedido, Provedor } from './historico'
 import { Motor } from './motor'
 
