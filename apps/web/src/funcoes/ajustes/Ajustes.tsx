@@ -1,24 +1,14 @@
-import {
-  type AjustesWorkspace,
-  custo,
-  type Evento,
-  FORMAS_DE_WORKSPACE,
-  nomeModo,
-  type Permissao,
-  type Provedor,
-  simboloDoId,
-  temPreco,
-} from '@broto/tipos'
+import { custo, type Evento, FORMAS_DE_WORKSPACE, type Permissao, simboloDoId, temPreco } from '@broto/tipos'
 import { acentoDoTema, coresDoWorkspace } from '@broto/tokens'
-import { type CSSProperties, useCallback, useMemo, useState } from 'react'
-import { api, type Provedores, type UsoDia } from '../../cliente/api'
+import { type CSSProperties, useMemo, useState } from 'react'
+import { api, type UsoDia } from '../../cliente/api'
 import { vai } from '../../cliente/rota'
 import { recarrega, useEstado } from '../../cliente/store'
 import { nomeDoModelo } from '../../comum/Modelo'
 import { PERMISSAO_DA_SECAO } from '../../comum/permissoesDasSecoes'
 import { useCarrega } from '../../ganchos/carga'
 import { Broto } from '../../primitivas/Broto'
-import { Botao, Etiqueta, Interruptor, quando, Segmentado } from '../../primitivas/base'
+import { Botao, quando, Segmentado } from '../../primitivas/base'
 import { Escolha } from '../../primitivas/Escolha'
 import { dinheiro } from '../../primitivas/Gente'
 import { Icone } from '../../primitivas/Icone'
@@ -33,14 +23,7 @@ import { AppsSecao } from './apps/Hub'
 import { CargosSecao } from './Cargos'
 import { ClaudeSecao } from './ClaudeSecao'
 import { ComputadorSecao, ponteDoApp } from './Computador'
-import {
-  AvatarPessoa,
-  ContaSecao,
-  fotoPequena,
-  NotificacoesSecao,
-  PessoasSecao,
-  WorkspaceSecao,
-} from './Conta'
+import { AvatarPessoa, ContaSecao, fotoPequena, NotificacoesSecao, WorkspaceSecao } from './Conta'
 import { HistoricoSecao } from './HistoricoSecao'
 import { IaSecao } from './ia/IaEUso'
 import { buscaAjustes } from './indiceDeAjustes'
@@ -48,10 +31,10 @@ import { MaquinasSecao } from './Maquinas'
 import { CofreSecao } from './maquinas/Cofre'
 import { OndeRoda } from './OndeRoda'
 import { PadroesDosAgentes } from './PadroesDosAgentes'
+import { PessoasSecao } from './PessoasSecao'
 import { SsoSecao } from './SsoSecao'
 import { ServidorSecao, useAtualizacaoServidor } from './servidor/Atualizacao'
 import { TimeSecao } from './TimeSecao'
-import { TopoAjustes } from './TopoAjustes'
 import { VisaoGeral } from './VisaoGeral'
 
 const GRUPOS: { titulo?: string; itens: [string, string, string][] }[] = [
