@@ -12,6 +12,7 @@ export const COPIA_ESPERA_MS = DIA
 export const COPIA_SOLTA_MS = 7 * DIA
 export const ADIAMENTO_MS = 14 * DIA
 export const FOLGA_CONTINUAR_MS = 3 * DIA
+export const CUTUCADAS_POR_VOLTA = 2
 
 const VIVAS: EstadoExecucao[] = ['na_fila', 'rodando', 'esperando']
 
