@@ -129,7 +129,7 @@ export abstract class MotorContexto extends MotorBase {
           : undefined
         const antiga = () => {
           const k = this.o.chave(ws, 'OPENAI_API_KEY')
-          if (!k && base.includes('openai.com'))
+          if (!k && ehDaOpenAi(base))
             throw new ErroDeConta('sem_conta', 'OpenAI', 'sem OPENAI_API_KEY')
           return openai(base, k, redeAntiga ? { rede: redeAntiga } : {})
         }
@@ -516,4 +516,14 @@ export function linhaDeAnexos(partes: Parte[]) {
       : `${base}, mensagem de voz de ${seg}s sem transcrição: diga que não conseguiu ouvir e peça por escrito`
   }
   return [`[Anexos na sua pasta: ${as.map(um).join('; ')}]`, linhaEntregas].filter(Boolean).join('\n')
+}
+
+export function ehDaOpenAi(base: string) {
+  let host: string
+  try {
+    host = new URL(base).hostname
+  } catch {
+    return false
+  }
+  return host === 'openai.com' || host.endsWith('.openai.com')
 }
