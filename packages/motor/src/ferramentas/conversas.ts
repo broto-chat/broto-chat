@@ -23,6 +23,17 @@ const disseAgora = new Set<Id>()
 
 const MAX_FALAS = 5
 
+function agenteNoLugarDe(ctx: Parameters<Ferramenta['executa']>[0], para: string) {
+  const ws = ctx.agente.workspaceId
+  const nome = para.replace(/^[#@]/, '').trim().toLowerCase()
+  const agente = ctx.db.agentes(ws).find((a) => !a.arquivado && a.nome.toLowerCase() === nome)
+  if (!agente) return null
+  const canal =
+    para.startsWith('#') && ctx.db.canais(ws).some((c) => !c.arquivada && c.nome.toLowerCase() === nome)
+  const pessoa = !para.startsWith('#') && ctx.db.membros(ws).some((m) => m.nome.toLowerCase() === nome)
+  return canal || pessoa ? null : agente
+}
+
 export const ORDEM = 7
 
 export const ferramentas: Ferramenta[] = [
@@ -121,6 +132,11 @@ export const ferramentas: Ferramenta[] = [
       const ja = ctx.partes.filter((p) => p.tipo === 'fala').length
       if (ja >= MAX_FALAS)
         throw new Error(`você já mandou ${ja} mensagens fora daqui nesta tarefa; termine com o que tem`)
+      const colega = agenteNoLugarDe(ctx, para)
+      if (colega)
+        throw new Error(
+          `${colega.nome} é agente, não pessoa nem canal. Para pedir algo e esperar a resposta, use chamar_agente; para só avisar, escreva num canal marcando @${colega.nome}.`,
+        )
       let conversaId: Id
       let onde: string
       if (para.startsWith('#')) {
