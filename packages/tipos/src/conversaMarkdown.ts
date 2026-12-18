@@ -5,7 +5,7 @@
  */
 
 import { tamanhoLegivel } from './arquivos'
-import type { Mensagem, Parte } from './index'
+import type { Mensagem, Parte } from './conversa'
 
 export interface MensagemParaExportar {
   autor: string

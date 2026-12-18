@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { Agente, Execucao } from './index'
+import type { Agente } from './agente'
+import type { Execucao } from './execucao'
 import { montaOperacao, prioridadeDe } from './operacao'
 
 const ag = (id: string, nome: string) =>

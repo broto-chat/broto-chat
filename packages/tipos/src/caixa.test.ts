@@ -1,7 +1,8 @@
 /** ADR 0086: a caixa traz o que espera a pessoa (perguntas, enquetes) e as conversas que importam. */
 import { describe, expect, test } from 'bun:test'
+import type { Agente } from './agente'
 import { type DadosCaixa, montaCaixa } from './caixa'
-import type { Agente, Conversa, Mensagem } from './index'
+import type { Conversa, Mensagem } from './conversa'
 
 const agora = Date.now()
 const sol = { id: 'a1', nome: 'Sol' } as Agente

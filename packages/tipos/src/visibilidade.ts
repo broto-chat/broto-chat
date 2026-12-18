@@ -9,9 +9,9 @@
  * Ver não é poder: as permissões continuam decidindo o que ela faz com o que vê.
  */
 
+import type { Agente } from './agente'
 import type { Permissao, Setor } from './equipe'
 import type { Id } from './id'
-import type { Agente } from './index'
 
 export type Escopo = 'tudo' | 'setores' | 'proprio'
 

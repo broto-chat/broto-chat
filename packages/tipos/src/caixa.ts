@@ -1,6 +1,10 @@
+import type { Agente } from './agente'
+import type { Conversa, Mensagem } from './conversa'
+import type { Aprovacao, Execucao } from './execucao'
 import type { Proposta } from './gestao'
 import type { Id } from './id'
-import type { Agente, Aprovacao, Conversa, Entrega, Execucao, Mensagem, PaginaWiki, Tarefa } from './index'
+import type { PaginaWiki } from './memoria'
+import type { Entrega, Tarefa } from './tarefa'
 
 /**
  * Um item da caixa de entrada: algo que aconteceu e pode precisar de você. A chave é estável

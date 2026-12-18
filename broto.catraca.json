@@ -127,7 +127,6 @@
     "packages/tipos/src/caixa.ts": 4,
     "packages/tipos/src/cartao.ts": 1,
     "packages/tipos/src/gravacao.ts": 1,
-    "packages/tipos/src/index.ts": 15,
     "packages/tipos/src/logSeguro.ts": 1,
     "packages/tipos/src/maquina.ts": 3,
     "packages/tipos/src/notch.ts": 1,
@@ -370,7 +369,6 @@
     "packages/tipos/src/gravacao.ts": 11,
     "packages/tipos/src/horario.ts": 6,
     "packages/tipos/src/icone.ts": 9,
-    "packages/tipos/src/index.ts": 210,
     "packages/tipos/src/instalarServidor.ts": 6,
     "packages/tipos/src/lacoProjeto.ts": 8,
     "packages/tipos/src/leituraDeApp.ts": 3,
@@ -430,8 +428,7 @@
     "packages/mascote/src/motor/reacoes.ts": 997,
     "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974,
-    "packages/motor/src/motor.ts": 3592,
-    "packages/tipos/src/index.ts": 1223
+    "packages/motor/src/motor.ts": 3592
   },
   "temporaria-de-teste": {},
   "fora-da-estrutura": {}

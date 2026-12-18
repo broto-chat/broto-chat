@@ -8,7 +8,7 @@
  */
 
 import type { Id } from './id'
-import type { PaginaWiki } from './index'
+import type { PaginaWiki } from './memoria'
 
 export interface SecaoModelo {
   titulo: string

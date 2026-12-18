@@ -213,3 +213,35 @@ O que o nome e os testes não dizem, e que não está em outro ADR:
   tokens, e o limite de gasto estima pelo mais caro da tabela. `VERSAO_PRECOS` muda junto com a tabela.
 - **Cores do Broto** (`aparencia.ts`). Os ids e a ordem são os do repositório do mascote; não se
   acrescenta nem se renomeia aqui sem mudar lá (`bun run confere:mascote` acusa).
+
+## O resto do `index.ts` dos tipos (#744)
+
+O `index.ts` dos tipos passou a só reexportar. Os domínios que ainda moravam nele foram, num PR só,
+para `workspace.ts` (pessoa, convite, sessão, preferências, workspace, ajustes e SSO), `agente.ts`,
+`conversa.ts` (conversa, participante, partes, mensagem, reação, agendada e a contagem da enquete),
+`execucao.ts` (execução, evento de entrada, delegação, risco e aprovação), `tarefa.ts` (tarefa,
+plano, prova, efeito, rotina e entrega), `memoria.ts` (memória, habilidade, página da wiki e as
+habilidades prontas), `maquina.ts` (a máquina e o uso da tela, junto do que já estava lá),
+`cofre.ts`, `contasIa.ts` (conta de IA e integração), `eventos.ts` (iniciador, evento e aviso),
+`telegram.ts` e `vigias.ts`. Os domínios que importavam o `index.ts` passaram a importar o arquivo
+do domínio, e a catraca `dominio-nao-importa-index` ficou vazia.
+
+O porquê dos comentários que saíram:
+
+- Só tipos e constantes puras: nada nos tipos importa Bun, Node ou o DOM.
+- A versão de um pedido de ok é calculada pelo servidor sobre o que vai rodar e o que a pessoa vê; a
+  decisão leva id e versão, e versão velha é ignorada (#533). Ação que não volta (apagar, dinheiro,
+  enviar) é decidida só pelo servidor e pede "segurar para aprovar".
+- Execução e pedido de ok de uma conversa de outra pessoa saem vazios para quem não participa (só
+  id, estado e agente), e o pedido também para quem não decide (#662).
+- Evento da caixa de entrada com chave não entra duas vezes, e vários seguidos viram uma execução.
+  Uma delegação guarda os agentes no caminho para barrar ciclos.
+- Efeito de ferramenta que escreve é anotado antes de rodar e fechado depois: numa retomada, o que
+  já foi feito não se repete, e o que caiu no meio fica incerto.
+- `leEstados` lê a linha sem regex com repetição aninhada: a linha vem do agente e pode ser longa.
+- O segredo do webhook de uma rotina só vem uma vez; no banco fica o hash.
+- O iniciador de uma ação do rastro (#317) só o servidor preenche; `nao_registrado` são os eventos
+  de antes da coluna, e nunca se afirma o que não se sabe.
+- O valor de um item do cofre nunca sai do servidor para a tela; a credencial de uma conta de IA
+  aparece só pelos 4 últimos caracteres, e o token de uma integração só uma vez.
+- O uso da tela leva o título só para quem participa da conversa, e a hora vem do servidor.
