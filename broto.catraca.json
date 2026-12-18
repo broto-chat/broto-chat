@@ -147,9 +147,7 @@
     "apps/mobile/src/ui/Esqueleto.tsx": 1
   },
   "gancho-generico-so-em-ganchos": {},
-  "rota-fora-da-pasta": {
-    "apps/server/src/app.ts": 12
-  },
+  "rota-fora-da-pasta": {},
   "todo-sem-dono": {},
   "sem-comentario": {
     "apps/broto/src/doctor.ts": 1,

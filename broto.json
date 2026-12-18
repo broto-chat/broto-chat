@@ -228,16 +228,21 @@
     },
     {
       "id": "rota-fora-da-pasta",
-      "padrao": "(^|[^A-Za-z0-9_])(app|w)\\.(get|post|put|patch|delete|all|use|route|on)\\(",
+      "padrao": "(^|[^A-Za-z0-9_])(app|w)\\.(get|post|put|patch|delete|all|on)\\(([^']|'[^'*]*'|$)",
       "arquivos": ["apps/server/src/*.ts", ":!apps/server/src/rotas/*", ":!*.test.ts"],
       "mensagem": "Rota nova do servidor vai num arquivo próprio em apps/server/src/rotas/<area>.ts, que exporta rotas(ctx), e depois bun run rotas. Não edite app.ts para isso.",
       "exemplos": {
         "casa": [
-          "app.get('/api/saude', (c) => c.json({ ok: true }))",
+          "app.get('/x', (c) => c.json({ ok: true }))",
           "  w.post('/:ws/cofre', async (c) => {",
-          "app.use('*', cabecalhos)"
+          "app.on(['GET', 'POST'], '/api/saude', responde)",
+          "  w.delete(caminho, apaga)"
         ],
         "naoCasa": [
+          "app.use('*', cabecalhos)",
+          "  w.use('*', async (c, next) => {",
+          "app.route('/api/w/:ws', w)",
+          "app.all('/api/*', (c) => c.json({ erro: 'Não encontrado.' }, 404))",
           "export function rotas(ctx: Contexto) {",
           "const valor = mapa.get(chave)",
           "snapp.get('/x')"

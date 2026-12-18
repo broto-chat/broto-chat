@@ -157,13 +157,17 @@ O roteador do Hono roda os handlers na ordem em que foram registrados, e um cami
 
 ### A trava
 
-A regra `rota-fora-da-pasta` no `broto.json` conta registros de rota e middleware
-(`app.get(`, `w.post(`, `app.use(`, `app.route(`...) em `apps/server/src`, fora de `rotas/` e dos
-testes. A catraca (ADR 0087) guarda quantos cada arquivo já tinha: o número só cai, e arquivo novo
-começa do zero. Rota nova em `app.ts` quebra a verificação; mover uma área pede
-`bun run verificar --descer` no mesmo PR. Os módulos antigos que já registram rotas
-(`githubApp.ts`, `rotasSso.ts`, `scim.ts`, `recuperaSenha.ts`) entram na mesma catraca e migram
-para `rotas/` com o tempo.
+A regra `rota-fora-da-pasta` no `broto.json` conta registros de rota por verbo (`app.get(`,
+`w.post(`, `app.on(`...) em `apps/server/src`, fora de `rotas/` e dos testes. A catraca (ADR 0087)
+guarda quantos cada arquivo já tinha: o número só cai, e arquivo novo começa do zero. Rota nova em
+`app.ts` quebra a verificação; mover uma área pede `bun run verificar --descer` no mesmo PR.
+
+Decisão de dezembro de 2026, ao fechar a #742: a regra conta só rotas. Middleware (`app.use(`,
+`w.use(`), montagem (`app.route(`) e as sobras de caminho com `*` (os 404 em JSON e os arquivos
+da web, `app.all('/api/*', ...)`, `app.get('*', ...)`) não contam: são os registros que esta
+decisão manda ficar em `app.ts`, e contá-los deixava a catraca parada em 12 para sempre. Com a
+regra assim, a catraca dela fica vazia e qualquer rota de verdade fora de `rotas/` quebra a
+verificação.
 
 ### O porquê do que saiu de `app.ts` nas primeiras áreas
 
@@ -502,14 +506,13 @@ para `rotas/` com o tempo.
 ### Onde o plano parou (#742)
 
 Todas as áreas do plano e os quatro módulos antigos (`githubApp.ts`, `rotasSso.ts`, `scim.ts`,
-`recuperaSenha.ts`) estão em `rotas/`. Em `app.ts` ficam 12 registros, os que esta decisão
-deixa lá: os middlewares globais (log, limite por IP, cabeçalhos, limite de corpo, trava de disco),
-a entrada do workspace (`w.use('*')`), o `app.route('/api/w/:ws', w)`, os 404 em JSON e os
-arquivos da web. A catraca `rota-fora-da-pasta` guarda esses 12 e não chega a zero enquanto a
-regra contar `app.use(` e `app.route(`. O `app.ts` ainda passa de 800 linhas por causa da montagem
-das dependências dentro de `criaApp` (motor, contas de IA, avisos por e-mail e push, Telegram,
-máquinas, voz, vigia do GitHub, máquina do time); tirar essa montagem para módulos próprios é o
-passo que falta para ele sair da `arquivo-grande`.
+`recuperaSenha.ts`) estão em `rotas/`. Em `app.ts` ficam os registros que esta decisão deixa lá:
+os middlewares globais (log, limite por IP, cabeçalhos, limite de corpo, trava de disco), a
+entrada do workspace (`w.use('*')`), o `app.route('/api/w/:ws', w)`, os 404 em JSON e os arquivos
+da web. A regra `rota-fora-da-pasta` deixou de contar esses (ver "A trava") e a catraca dela ficou
+vazia. O `app.ts` ainda passa de 800 linhas por causa da montagem das dependências dentro de
+`criaApp` (motor, contas de IA, avisos por e-mail e push, Telegram, máquinas, voz, vigia do
+GitHub, máquina do time); tirar essa montagem para módulos próprios segue na #744.
 
 ## Consequências
 
