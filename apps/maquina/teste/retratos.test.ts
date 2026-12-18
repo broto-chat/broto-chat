@@ -86,6 +86,21 @@ describe('retratos da pasta do agente', () => {
     if (!t.ok) expect(t.motivo).toContain('teto')
   })
 
+  test('repositório dentro da pasta não conta no teto: o retrato sai e o resto volta', () => {
+    const repo = join(pasta, 'trabalhos', 'ramo')
+    mkdirSync(repo, { recursive: true })
+    spawnSync(['git', 'init', '-q'], { cwd: repo })
+    writeFileSync(join(repo, 'grande.txt'), 'x'.repeat(500))
+    writeFileSync(join(pasta, 'nota.txt'), 'antes')
+    const r = new Retratos(raiz, { guardar: 20, maxArquivo: 1000, maxTotal: 100 })
+    const t = r.tirar('ana', pasta)
+    if (!t.ok) throw new Error(t.motivo)
+    writeFileSync(join(pasta, 'nota.txt'), 'depois')
+    expect(r.volta('ana', pasta, t.id, false).ok).toBe(true)
+    expect(ler('nota.txt')).toBe('antes')
+    expect(readFileSync(join(repo, 'grande.txt'), 'utf8')).toHaveLength(500)
+  })
+
   test('guarda só os últimos N retratos', async () => {
     const r = new Retratos(raiz, { guardar: 2, maxArquivo: 1e6, maxTotal: 1e6 })
     const ids: string[] = []

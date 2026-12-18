@@ -110,17 +110,20 @@ export class Retratos {
     return true
   }
 
-  /** Anda na pasta somando o tamanho e achando os arquivos grandes demais (ficam de fora). */
+  /** Anda na pasta somando o tamanho e achando o que fica de fora: arquivos grandes demais e repositórios. */
   private varre(pasta: string) {
     let total = 0
     const grandes: string[] = []
+    const repos: string[] = []
     const anda = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
         if (FORA.has(e.name) && dir === pasta) continue
-        if (e.name === 'node_modules') continue
+        if (e.name === 'node_modules' || e.name === '.git') continue
         const p = join(dir, e.name)
-        if (e.isDirectory()) anda(p)
-        else if (e.isFile()) {
+        if (e.isDirectory()) {
+          if (existsSync(join(p, '.git'))) repos.push(relative(pasta, p).split(sep).join('/'))
+          else anda(p)
+        } else if (e.isFile()) {
           const t = lstatSync(p).size
           if (t > this.limites.maxArquivo) grandes.push(relative(pasta, p).split(sep).join('/'))
           else total += t
@@ -128,7 +131,7 @@ export class Retratos {
       }
     }
     anda(pasta)
-    return { total, grandes }
+    return { total, grandes, repos }
   }
 
   private regrasDeFora(agente: string, grandes: string[]) {
@@ -150,11 +153,11 @@ export class Retratos {
   tirar(agente: string, pasta: string): ResultadoRetrato {
     try {
       if (!this.prepara(agente)) return { ok: false, motivo: 'git indisponível' }
-      const { total, grandes } = this.varre(pasta)
+      const { total, grandes, repos } = this.varre(pasta)
       if (total > this.limites.maxTotal) {
         return { ok: false, motivo: `pasta maior que o teto (${Math.round(total / 1048576)} MB)` }
       }
-      const arv = this.arvore(agente, pasta, grandes)
+      const arv = this.arvore(agente, pasta, [...grandes, ...repos])
       if (!arv) return { ok: false, motivo: 'não deu para ler a pasta' }
       const c = this.git(agente, pasta, ['commit-tree', arv, '-m', 'retrato'])
       if (!c.ok) return { ok: false, motivo: 'não deu para gravar o retrato' }
@@ -190,8 +193,8 @@ export class Retratos {
 
   private diff(agente: string, pasta: string, id: string) {
     if (!ID.test(id) || !this.lista(agente, pasta).some((r) => r.id === id)) return null
-    const { grandes } = this.varre(pasta)
-    const atual = this.arvore(agente, pasta, grandes)
+    const { grandes, repos } = this.varre(pasta)
+    const atual = this.arvore(agente, pasta, [...grandes, ...repos])
     if (!atual) return null
     const d = this.git(agente, pasta, [
       'diff-tree',
