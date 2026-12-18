@@ -403,14 +403,13 @@
   },
   "remendo-de-ordem": {
     "apps/web/src/comum/BotaoDitar.tsx": 1,
-    "apps/web/src/funcoes/ajustes/apps/Hub.tsx": 1,
+    "apps/web/src/funcoes/ajustes/apps/DetalheConexao.tsx": 1,
     "apps/web/src/funcoes/biblioteca/cerebro/Editor.tsx": 1,
     "apps/web/src/primitivas/Menu.tsx": 1
   },
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/web/src/funcoes/ajustes/apps/Hub.tsx": 803,
     "apps/web/src/funcoes/caixa/Caixa.tsx": 852,
     "apps/web/src/funcoes/conversa/Chat.tsx": 1197,
     "apps/web/src/funcoes/equipe/Lista.tsx": 872,
