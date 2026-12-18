@@ -846,6 +846,34 @@ describe('resiliência', () => {
     expect(JSON.stringify(msg)).not.toMatch(/duration_api_ms|session_id/)
   })
 
+  test('contexto que não se esvazia: falha na hora, sem tentar de novo com o mesmo contexto', async () => {
+    const cru = JSON.stringify({
+      is_error: true,
+      api_error: 'autocompact_thrashing',
+      terminal_reason: 'rapid_refill_breaker',
+      result:
+        'Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.',
+    })
+    let n = 0
+    const x = prepara({
+      async responde() {
+        n++
+        throw classificaSaidaDeCli('Claude Code', 1, cru, '')
+      },
+    })
+    const e = x.pede('oi')
+    await x.motor.ocioso()
+    const exec = x.db.execucao(e.id)
+    expect(n).toBe(1)
+    expect(exec?.estado).toBe('falhou')
+    expect(exec?.tentativas ?? 0).toBe(0)
+    const erro = x.db
+      .mensagens(x.conversa.id)
+      .at(-1)
+      ?.partes?.find((p) => p.tipo === 'erro')
+    expect(erro).toMatchObject({ tipo: 'erro', codigo: 'contexto_estourado' })
+  })
+
   test('falha do CLI vai ao relatório de erros do dono, sem segredo, e nunca ao chat', async () => {
     const registrados: { ws: string; tipo: string; mensagem: string; onde: string }[] = []
     const x = prepara(

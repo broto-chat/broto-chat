@@ -148,6 +148,21 @@ describe('limite semanal do Claude Code', () => {
   })
 })
 
+describe('contexto estourado', () => {
+  test('o thrashing do Claude Code vira código próprio, sem o texto em inglês', () => {
+    const saida = JSON.stringify({
+      is_error: true,
+      api_error: 'autocompact_thrashing',
+      result:
+        'Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row.',
+    })
+    const e = classificaSaidaDeCli('Claude Code', 1, saida, '')
+    expect(e.codigo).toBe('contexto_estourado')
+    expect(e.message).toContain('partes menores')
+    expect(e.message).not.toContain('thrashing')
+  })
+})
+
 describe('pedido grande demais', () => {
   const saida = JSON.stringify({
     duration_api_ms: 0,
