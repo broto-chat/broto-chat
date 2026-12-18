@@ -51,9 +51,10 @@
     "apps/web/src/funcoes/equipe/Pedidos.tsx": 2,
     "packages/motor/src/conteudoDeFora.ts": 1,
     "packages/motor/src/curadoria.ts": 4,
+    "packages/motor/src/ferramentas/comumGestao.ts": 3,
     "packages/motor/src/ferramentas/conversas.ts": 1,
+    "packages/motor/src/ferramentas/gestao.ts": 1,
     "packages/motor/src/ferramentas/wiki.ts": 1,
-    "packages/motor/src/ferramentasGestao.ts": 4,
     "packages/motor/src/motor/comum.ts": 3,
     "packages/motor/src/motor/contexto.ts": 2,
     "packages/motor/src/motor/desfecho.ts": 2
@@ -331,7 +332,6 @@
     "packages/motor/src/erroDeConta.ts": 15,
     "packages/motor/src/escopo.ts": 5,
     "packages/motor/src/explorador.ts": 11,
-    "packages/motor/src/ferramentasGestao.ts": 21,
     "packages/motor/src/freio.ts": 14,
     "packages/motor/src/freios.ts": 12,
     "packages/motor/src/gestao.ts": 21,
@@ -425,7 +425,6 @@
     "apps/web/src/funcoes/trabalho/Trabalho.tsx": 818,
     "packages/db/src/migracoes.ts": 1088,
     "packages/mascote/src/motor/reacoes.ts": 997,
-    "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974
   },
   "temporaria-de-teste": {},

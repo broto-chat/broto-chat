@@ -10,6 +10,7 @@ test('a lista pega só os grupos, na ORDEM de cada arquivo', () => {
     { nome: 'web.ts', conteudo: 'export const ORDEM = 2\n' },
     { nome: 'arquivos.ts', conteudo: 'export const ORDEM = 1\n' },
     { nome: 'comum.ts', conteudo: '' },
+    { nome: 'comumGestao.ts', conteudo: '' },
     { nome: 'indice.ts', conteudo: '' },
     { nome: 'web.test.ts', conteudo: '' },
   ]

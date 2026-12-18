@@ -1,7 +1,7 @@
 import { TabelaZeladoria } from '@broto/db/zeladoria'
 import { decisaoDaResposta, GRUPO_ZELADORIA, OPCOES_ZELADORIA } from '@broto/tipos'
-import type { Contexto, Ferramenta } from './ferramentas/comum'
-import { aplicaDecisao } from './zeladoriaMotor'
+import { aplicaDecisao } from '../zeladoriaMotor'
+import type { Contexto, Ferramenta } from './comum'
 
 const txt = (v: unknown) => (typeof v === 'string' ? v : '')
 
@@ -20,7 +20,9 @@ function cartaoDoAchado(ctx: Contexto, pergunta: string) {
     .at(-1)
 }
 
-export const FERRAMENTAS_ZELADORIA: Ferramenta[] = [
+export const ORDEM = 15
+
+export const ferramentas: Ferramenta[] = [
   {
     nome: 'decidir_zeladoria',
     grupo: GRUPO_ZELADORIA,

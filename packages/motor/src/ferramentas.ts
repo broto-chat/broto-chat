@@ -9,16 +9,8 @@ import {
 } from '@broto/tipos'
 import type { Ferramenta } from './ferramentas/comum'
 import { GRUPOS } from './ferramentas/indice'
-import { FERRAMENTAS_DE_CODIGO } from './ferramentasDeCodigo'
-import { FERRAMENTAS_GESTAO } from './ferramentasGestao'
-import { FERRAMENTAS_ZELADORIA } from './ferramentasZeladoria'
 
-export const FERRAMENTAS: Ferramenta[] = [
-  ...GRUPOS.flat(),
-  ...FERRAMENTAS_DE_CODIGO,
-  ...FERRAMENTAS_GESTAO,
-  ...FERRAMENTAS_ZELADORIA,
-]
+export const FERRAMENTAS: Ferramenta[] = GRUPOS.flat()
 
 export const ferramenta = (nome: string) => FERRAMENTAS.find((f) => f.nome === nome)
 
