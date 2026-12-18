@@ -1081,6 +1081,7 @@ export function criaApp(d: Dependencias) {
     porVerPareamento,
     totp,
     pedidosDeSenha,
+    metricas,
     ...permissoesDoPedido,
   })
 
