@@ -195,19 +195,28 @@ export abstract class MotorPreparo extends MotorDesfecho {
       }
       return adia(conta.voltaEm + 60_000, `Esperando a conta de IA voltar (${quando})`)
     }
-    const automatica = Boolean(e.rotinaId) || e.segundoPlano || (Boolean(e.tarefaId) && this.semPessoa(e))
+    const automatica = this.automatica(e)
     if (automatica && agente.maquinaId && this.o.maquinas && !this.o.maquinas.ligada(agente.maquinaId))
       return adia(t + 2 * 60_000, 'Esperando a máquina voltar')
-    if (e.segundoPlano) {
-      const max = this.o.segundoPlanoPorWorkspace ?? 2
-      const rodando = [...this.emCurso.keys()].filter((id) => {
-        if (id === e.id) return false
+    if (automatica) {
+      let fundo = 0
+      let automaticas = 0
+      for (const id of this.emCurso.keys()) {
+        if (id === e.id) break
         const x = this.db.execucao(id)
-        return x?.segundoPlano && x.workspaceId === ws.id
-      }).length
-      if (rodando >= max)
+        if (!x || x.workspaceId !== ws.id) continue
+        if (x.segundoPlano) fundo++
+        if (this.automatica(x)) automaticas++
+      }
+      if (e.segundoPlano && fundo >= (this.o.segundoPlanoPorWorkspace ?? 2))
         return adia(t + 30_000, 'Esperando a vez: outros trabalhos em segundo plano estão rodando')
+      if (automaticas >= (this.o.automaticasPorWorkspace ?? 4))
+        return adia(t + 30_000, 'Esperando a vez: outros trabalhos automáticos estão rodando')
     }
     return false
+  }
+
+  protected automatica(e: Execucao) {
+    return Boolean(e.rotinaId) || e.segundoPlano || (Boolean(e.tarefaId) && this.semPessoa(e))
   }
 }

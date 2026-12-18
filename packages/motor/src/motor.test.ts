@@ -827,6 +827,50 @@ describe('resiliência', () => {
     expect(x.db.execucao(e.id)?.estado).toBe('falhou')
   })
 
+  test('trabalho automático tem teto por workspace: o resto espera a vez', async () => {
+    let soltar = () => {}
+    const segura = new Promise<void>((r) => {
+      soltar = r
+    })
+    let chamadas = 0
+    const x = prepara(
+      {
+        async responde() {
+          chamadas++
+          await segura
+          return { texto: 'feito', chamadas: [], uso: { entrada: 1, saida: 1 } }
+        },
+      },
+      { automaticasPorWorkspace: 2 },
+    )
+    const ids = ['Rui', 'Gil', 'Ivo'].map((nome) => {
+      const a = x.db.criaAgente(x.w.id, {
+        nome,
+        funcao: 'Dev',
+        cor: 'turquoise',
+        instrucoes: '',
+        provedor: 'demo',
+        modelo: 'demo',
+        responsavelId: x.p.id,
+      })
+      const e = x.db.criaExecucao({
+        workspaceId: x.w.id,
+        agenteId: a.id,
+        pedido: 'rotina',
+        rotinaId: `r-${nome}`,
+      })
+      x.motor.enfileira(e)
+      return e.id
+    })
+    for (let i = 0; i < 50 && chamadas < 2; i++) await Bun.sleep(10)
+    await Bun.sleep(50)
+    expect(chamadas).toBe(2)
+    const esperando = ids.map((id) => x.db.execucao(id)).filter((e) => e?.estado === 'na_fila')
+    expect(esperando).toHaveLength(1)
+    expect(esperando[0]?.erro ?? '').toContain('outros trabalhos automáticos')
+    soltar()
+  })
+
   test('crédito acabado no CLI: falha na hora, mensagem curta com o código, sem JSON no chat', async () => {
     const cru = '{"duration_api_ms":0,"session_id":"s1","result":"Credit balance is too low","usage":{}}'
     const x = prepara({
