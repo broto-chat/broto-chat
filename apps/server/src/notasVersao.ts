@@ -176,6 +176,10 @@ const NOTAS: Record<string, string[]> = {
     'LaunchDarkly e Cloudflare na loja de apps, começando só com leitura.',
     'O favicon agora é o ícone do app.',
   ],
+  '0.2.34': [
+    'Codex como provedor: agentes trabalham com o seu plano do ChatGPT ou com uma chave da OpenAI.',
+    'Em IA e uso, instale o Codex neste servidor com um botão e conecte a conta pelo código do ChatGPT.',
+  ],
 }
 
 const PASSOS: Record<string, PassoDepois[]> = {}
