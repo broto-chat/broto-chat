@@ -29,7 +29,16 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
     async responde(p: Pedido): Promise<Resposta> {
       const ultimo = [...p.turnos].reverse().find((t) => t.papel === 'usuario')
       const prompt = `${p.sistema}\n\n${ultimo && ultimo.papel === 'usuario' ? ultimo.texto : ''}`
-      const args = [bin, '-p', prompt, '--output-format', 'json', '--permission-mode', 'acceptEdits']
+      const args = [
+        bin,
+        '-p',
+        prompt,
+        '--output-format',
+        'json',
+        '--permission-mode',
+        'acceptEdits',
+        '--strict-mcp-config',
+      ]
       if (p.modelo && p.modelo !== 'padrão') args.push('--model', p.modelo)
       const esforco = p.esforco ? ESFORCO[p.esforco] : undefined
       if (esforco) args.push('--effort', esforco)
