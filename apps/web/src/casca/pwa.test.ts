@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { claro, escuro } from '@broto/tokens'
 
-const publico = (n: string) => new URL(`../public/${n}`, import.meta.url)
+const publico = (n: string) => new URL(`../../public/${n}`, import.meta.url)
 
 // alfa do pixel (0, 0) de um PNG RGBA gerado por scripts/gera-icones-pwa.mjs (filtro 0 por linha)
 function alfaDoCanto(n: string) {
@@ -50,12 +50,12 @@ describe('PWA (#475)', () => {
   test('cores do manifesto e do index iguais ao fundo do tema escuro', () => {
     expect(m.theme_color).toBe(escuro.fundo)
     expect(m.background_color).toBe(escuro.fundo)
-    const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    const h = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
     expect(h).toContain(`name="theme-color" content="${escuro.fundo}"`)
     expect(h).toContain(`name="theme-color" content="${claro.fundo}" media="(prefers-color-scheme: light)"`)
   })
   test('index liga manifesto e ícone da Apple', () => {
-    const h = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    const h = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
     expect(h).toContain('rel="manifest"')
     expect(h).toContain('rel="apple-touch-icon"')
     expect(readFileSync(publico('icones/apple-touch-icon.png')).length).toBeGreaterThan(100)

@@ -241,3 +241,11 @@ arquivo de `comum/` serve a ao menos dois donos (funções ou a casca), direto o
 - **Reuniões.** A captura vem antes de abrir a janela: o navegador só libera o som da chamada com um
   gesto da pessoa, e abrir a janela gastaria esse gesto.
 - **Biblioteca.** Os agentes recebem só um índice curto do cérebro e buscam o resto.
+
+## Nada fora da estrutura
+
+A regra `fora-da-estrutura` (tipo arquivo, no `broto.json`) barra arquivo fora das pastas sancionadas: na
+web, só `funcoes/`, `cliente/`, `primitivas/`, `comum/`, `ganchos/`, `casca/` e `demo/`, e na raiz só
+`main.tsx`, `.css` e `.d.ts`; no app de computador, só `principal/` e `preload/`. Sem ela, recriar `telas/`
+ou `ui/`, ou soltar um arquivo na raiz, escapava das regras de pasta, que conferem imports entre camadas
+mas não onde um arquivo nasce. `mascoteNoStore.ts` e o teste do PWA foram para `casca/`.
