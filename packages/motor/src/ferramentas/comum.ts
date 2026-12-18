@@ -22,7 +22,7 @@ import { ambienteDaAws } from '../awsTemporaria'
 import { LIMITES_COMANDO, rodaComLimites } from '../comando'
 import type { OpcoesRede } from '../destinoSeguro'
 import { comDiscoConferido, comPipefail, ehPesado, freio } from '../freio'
-import type { GanchosGestao } from '../gestao'
+import type { GanchosGestao } from '../gestao/confere'
 import type { DefinicaoFerramenta } from '../historico'
 import type { MaquinasDoMotor, NovoEvento } from '../motor/base'
 

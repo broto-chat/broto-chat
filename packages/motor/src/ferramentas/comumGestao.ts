@@ -18,7 +18,8 @@ import {
   valorLegivel,
   type Workspace,
 } from '@broto/tipos'
-import { aplicaItem, confereItem } from '../gestao'
+import { aplicaItem } from '../gestao/aplica'
+import { confereItem } from '../gestao/confere'
 import type { Contexto, Ferramenta } from './comum'
 export const obj = (props: Record<string, unknown>, obrigatorios: string[] = []) => ({
   type: 'object',
