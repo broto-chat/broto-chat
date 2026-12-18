@@ -2,6 +2,13 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import {
+  ARQUIVO_LIBERACAO,
+  liberadaPara,
+  numeroValido,
+  percentualLiberado,
+  sorteiaNumero,
+} from '@broto/tipos/liberacao'
 import { app } from 'electron'
 import { registra } from '../computador/computador'
 import { config, salva } from '../config/config'
@@ -13,6 +20,27 @@ import { aceitaDeNovo, desfeitaDepoisDeTentar, recusa, recusasValendo, valeInsta
 export const REPO = 'broto-chat/broto-chat'
 const plataforma = process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'windows' : 'linux'
 const marca = () => join(app.getPath('userData'), 'atualizacao.json')
+const sorteio = () => join(app.getPath('userData'), 'sorteio-de-atualizacao.json')
+
+function numeroDaInstalacao() {
+  try {
+    const n = (JSON.parse(readFileSync(sorteio(), 'utf8')) as { numero?: unknown }).numero
+    if (numeroValido(n)) return n
+  } catch {}
+  const numero = sorteiaNumero()
+  writeFileSync(sorteio(), JSON.stringify({ numero }), { mode: 0o600 })
+  return numero
+}
+
+async function leLiberacao(url: string | undefined) {
+  if (!url) return null
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+    return r.ok ? await r.text() : ''
+  } catch {
+    return ''
+  }
+}
 
 interface Lancamento {
   versao: string
@@ -33,7 +61,7 @@ export function tentaDeNovo(versao: string) {
   registra({ tipo: 'atualizacao', texto: `A versão ${versao} pode ser instalada de novo` })
 }
 
-export async function procura(): Promise<Lancamento | null> {
+export async function procura({ manual = false } = {}): Promise<Lancamento | null> {
   const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
     headers: { accept: 'application/vnd.github+json', 'user-agent': 'broto.chat' },
     signal: AbortSignal.timeout(15_000),
@@ -53,6 +81,15 @@ export async function procura(): Promise<Lancamento | null> {
   if (!zip || !valeInstalar(versao, app.getVersion(), recusadas)) {
     salva({ atualizacao: { ...config().atualizacao, disponivel: null, recusadas } })
     return null
+  }
+  if (!manual) {
+    const liberacao = j.assets.find((a) => a.name === ARQUIVO_LIBERACAO)?.browser_download_url
+    const percentual = percentualLiberado(await leLiberacao(liberacao))
+    if (!liberadaPara(numeroDaInstalacao(), percentual)) {
+      const a = config().atualizacao
+      if (a.disponivel !== versao) salva({ atualizacao: { ...a, disponivel: null, recusadas } })
+      return null
+    }
   }
   salva({ atualizacao: { ...config().atualizacao, disponivel: versao } })
   return {
