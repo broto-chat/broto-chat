@@ -1,19 +1,7 @@
 import type { Aprovacao } from '@broto/tipos'
-import {
-  agente,
-  agora,
-  aprovacoes,
-  avisa,
-  cofre,
-  continuacoes,
-  criaItemCofreDemo,
-  ErroPedido,
-  eu,
-  exige,
-  type Pedido,
-  type Resposta,
-  registra,
-} from '../servidor'
+import { agente, criaItemCofreDemo, registra } from '../criadores'
+import { agora, aprovacoes, avisa, cofre, continuacoes, ErroPedido, eu } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 function decide(ap: Aprovacao, decisao: 'aprovada' | 'recusada', sempre: boolean) {
   if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')

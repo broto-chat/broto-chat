@@ -1,23 +1,19 @@
 import type { EstadoTela, Maquina, Ordem } from '@broto/tipos'
+import { agente, criaMaquinaDemo, registra } from '../criadores'
 import {
-  agente,
   agentes,
   agora,
   assumidas,
   avisa,
   cofre,
-  criaMaquinaDemo,
   DIA,
   ErroPedido,
   eu,
   eventos,
-  exige,
   MIN,
   maquinas,
-  type Pedido,
-  type Resposta,
-  registra,
-} from '../servidor'
+} from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 const estadoTelaDemo = (maquinaId: string, agenteId: string): EstadoTela => ({
   maquinaId,

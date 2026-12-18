@@ -1,17 +1,7 @@
 import type { ItemCofre } from '@broto/tipos'
-import {
-  agora,
-  avisa,
-  cofre,
-  criaItemCofreDemo,
-  ErroPedido,
-  eu,
-  eventos,
-  exige,
-  type Pedido,
-  type Resposta,
-  registra,
-} from '../servidor'
+import { criaItemCofreDemo, registra } from '../criadores'
+import { agora, avisa, cofre, ErroPedido, eu, eventos } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

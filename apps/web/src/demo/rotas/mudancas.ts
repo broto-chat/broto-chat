@@ -1,25 +1,23 @@
 import type { Mudanca } from '@broto/tipos'
+import { agente } from '../criadores'
 import {
-  agente,
   agora,
-  aplicaDemo,
   avisa,
   cargosTime,
   conexoes,
   convites,
   ErroPedido,
   eu,
-  exige,
   mudancasDemo,
   novoId,
-  type Pedido,
   pessoas,
   propostasDemo,
-  type Resposta,
   rotinas,
   setores,
   ws,
-} from '../servidor'
+} from '../estado'
+import { aplicaDemo } from '../gestao'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 function desfazEquipeDemo(mu: Mudanca) {
   const tira = <T extends { id: string }>(l: T[]) => {

@@ -1,4 +1,6 @@
-import { eu, exige, type Pedido, type Resposta, registra } from '../servidor'
+import { registra } from '../criadores'
+import { eu } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 const segredos = new Set(['ANTHROPIC_API_KEY'])
 

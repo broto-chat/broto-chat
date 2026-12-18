@@ -1,17 +1,6 @@
 import { DELEGACAO_ABERTA } from '@broto/tipos'
-import {
-  agora,
-  avisa,
-  delegacoes,
-  ErroPedido,
-  esperasDelegacao,
-  execucoes,
-  exige,
-  type Pedido,
-  para,
-  type Resposta,
-  ws,
-} from '../servidor'
+import { agora, avisa, delegacoes, ErroPedido, esperasDelegacao, execucoes, ws } from '../estado'
+import { exige, type Pedido, para, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

@@ -1,4 +1,5 @@
-import { eventos, type Pedido, type Resposta } from '../servidor'
+import { eventos } from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2] = p.partes

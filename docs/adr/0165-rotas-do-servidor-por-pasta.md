@@ -604,3 +604,16 @@ exemplo fixos, a VPS "sobe" em segundos, as agendadas ficam na memória e não s
 IA nem caixa de entrada (o pedido faz as vezes do evento, e as respostas das reuniões vêm das notas
 de exemplo); repete as regras do servidor sem SQL (as respostas sem escolha da ADR 0086, a curadoria
 da memória sem modelo); a agenda já vem ligada com o dia de hoje e o aviso da daily aparece uma vez.
+
+O resto do `servidor.ts` da demonstração saiu em seguida, por responsabilidade: `estado.ts` (os
+dados em memória e as constantes), `gestao.ts` (a gestão do braço direito em memória, a mesma do
+motor, com antes e depois no histórico), `criadores.ts` (as funções que criam agentes, conversas,
+mensagens, tarefas e o resto, e o `EventSource` de mentira que entrega os avisos), `execucao.ts` (os
+agentes trabalhando, com a mesma política de autonomia e a mesma vida dos pedidos entre agentes do
+motor), `planeja.ts` (o que cada agente responde) e `semente/` (os dados de exemplo em cinco
+partes: time, conhecimento, conversas, produto e trabalho). O `semeia` do `servidor.ts` só chama as
+partes em ordem, e cada parte recebe o que as anteriores criaram e devolve o que as seguintes
+usam. No `servidor.ts` ficaram o `logado` (que só o `trata` muda), a reunião de exemplo, o agendador
+e o `trata`. Na demonstração qualquer código de 6 números serve, mas sem código ela pede como o
+servidor (#597); as ferramentas dos apps são de exemplo, porque não há servidor MCP, e só a definição
+com impressão vale como leitura, como num servidor de verdade.

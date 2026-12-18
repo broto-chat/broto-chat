@@ -1,4 +1,6 @@
-import { ErroPedido, eu, type Pedido, painel, type Resposta, registra, ws } from '../servidor'
+import { registra } from '../criadores'
+import { ErroPedido, eu, ws } from '../estado'
+import { type Pedido, painel, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2] = p.partes

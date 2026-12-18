@@ -1,19 +1,17 @@
 import type { Escopo } from '@broto/tipos'
+import { registra } from '../criadores'
 import {
   avisa,
   cargosTime,
   convites,
   ErroPedido,
   eu,
-  exige,
   membrosDemo,
-  type Pedido,
   type PessoaD,
   pessoas,
-  type Resposta,
-  registra,
   setores,
-} from '../servidor'
+} from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3] = p.partes

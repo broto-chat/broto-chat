@@ -1,7 +1,8 @@
 import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { ehChapeuDoBroto, semChapeu } from './chapeus'
-import { arquivoDeAgente, arquivoDeEntrega, FonteDemo, responde } from './servidor'
+import { arquivoDeAgente, arquivoDeEntrega, FonteDemo } from './criadores'
+import { responde } from './servidor'
 
 /**
  * Liga a demonstração: /api vai para o servidor em memória, o tempo real para a fonte de

@@ -2,30 +2,30 @@ import { type Agente, criaCiclo, mesmaLembranca } from '@broto/tipos'
 import {
   agente,
   agentePorNome,
-  agentes,
-  agora,
-  avisa,
   comDescricao,
   conversaParaLista,
   criaAgente,
   criaMemoria,
   criaMensagem,
-  DIA,
   direta,
   disco,
+  registra,
+} from '../criadores'
+import {
+  agentes,
+  agora,
+  avisa,
+  DIA,
   ErroPedido,
   eu,
   eventos,
   execucoes,
-  exige,
   memorias,
-  type Pedido,
   pessoas,
-  type Resposta,
-  registra,
   rotinas,
   ws,
-} from '../servidor'
+} from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4, r5] = p.partes

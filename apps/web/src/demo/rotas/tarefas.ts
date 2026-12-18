@@ -1,19 +1,7 @@
-import {
-  agente,
-  agora,
-  avisa,
-  criaExecucao,
-  criaTarefa,
-  direta,
-  ErroPedido,
-  enfileira,
-  eu,
-  exige,
-  novoId,
-  type Pedido,
-  type Resposta,
-  tarefas,
-} from '../servidor'
+import { agente, criaExecucao, criaTarefa, direta } from '../criadores'
+import { agora, avisa, ErroPedido, eu, novoId, tarefas } from '../estado'
+import { enfileira } from '../execucao'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

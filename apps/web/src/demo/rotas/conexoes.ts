@@ -1,17 +1,7 @@
 import { type Agente, CATALOGO_APPS, type Conexao, type ResumoDeUsos, type UsoDeConexao } from '@broto/tipos'
-import {
-  agentes,
-  agora,
-  avisa,
-  conexoes,
-  criaConexao,
-  eu,
-  exige,
-  FERRAMENTAS_DEMO,
-  type Pedido,
-  type Resposta,
-  registra,
-} from '../servidor'
+import { criaConexao, registra } from '../criadores'
+import { agentes, agora, avisa, conexoes, eu, FERRAMENTAS_DEMO } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 function usosDemo(c: Conexao): UsoDeConexao[] {
   const quem = agentes.filter((a) => (a.acessos[`app:${c.id}`] ?? 'nenhum') !== 'nenhum')

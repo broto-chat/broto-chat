@@ -1,5 +1,6 @@
 import type { ContaIa } from '@broto/tipos'
-import { avisa, contaDemo, contasIa, ErroPedido, exige, type Pedido, type Resposta, ws } from '../servidor'
+import { avisa, contaDemo, contasIa, ErroPedido, ws } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

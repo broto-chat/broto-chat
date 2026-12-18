@@ -1,15 +1,6 @@
 import { EMOJIS_DE_REACAO, type Reacao } from '@broto/tipos'
-import {
-  agendadas,
-  avisa,
-  conversas,
-  ErroPedido,
-  eu,
-  exige,
-  mensagens,
-  type Pedido,
-  type Resposta,
-} from '../servidor'
+import { agendadas, avisa, conversas, ErroPedido, eu, mensagens } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

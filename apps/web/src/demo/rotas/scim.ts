@@ -1,4 +1,5 @@
-import { agora, novoId, type Pedido, type Resposta, ws } from '../servidor'
+import { agora, novoId, ws } from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 let scimToken: { criadoEm: number; usadoEm: number | null } | null = null
 

@@ -1,23 +1,22 @@
 import { montaCaixa } from '@broto/tipos'
+import { comDescricao } from '../criadores'
 import {
   agentes,
   agora,
   aprovacoes,
   caixaEstado,
-  comDescricao,
   conversas,
   DIA,
   entregas,
   eu,
   execucoes,
   mensagens,
-  type Pedido,
   paginas,
   pessoas,
-  type Resposta,
   rotinas,
   tarefas,
-} from '../servidor'
+} from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 function resumoDeExemplo() {
   const vazio = { mostrar: false, fora: 0, grupos: { esperando: [], falhou: [], feito: [] }, total: 0 }
