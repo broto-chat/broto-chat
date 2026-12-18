@@ -24,6 +24,7 @@ import {
   AVISO_DO_CEREBRO_MS,
   COMANDO_APAGAR_PASTA,
   type CopiaNaPasta,
+  CUTUCADAS_POR_VOLTA,
   comandoGuardarERemover,
   comandoRemover,
   destinoDaCopia,
@@ -239,6 +240,7 @@ export class Zeladoria {
         this.achados.muda(a.id, { estado: 'resolvido' })
         r.resolvidos++
       }
+    const cutucados = new Set<Id>()
     for (const t of tarefas) {
       const chave = `tarefa:${t.id}`
       const problema = problemaDaTarefa(t, this.achados.execucoesDaTarefa(t.id), t0)
@@ -263,22 +265,31 @@ export class Zeladoria {
               motivo: problema.motivo,
             })
       const agente = t.agenteId ? this.d.db.agente(t.agenteId) : null
+      const podeCutucar =
+        problema.tipo === 'tarefa_parada' && agente && !agente.pausado && !agente.arquivado ? agente : null
+      if (
+        podeCutucar &&
+        this.vaiCutucar(achado, t0) &&
+        (cutucados.size >= CUTUCADAS_POR_VOLTA || cutucados.has(podeCutucar.id))
+      )
+        continue
       await this.avanca(achado, problema.motivo, zelador, r, {
-        cutuca:
-          problema.tipo === 'tarefa_parada' && agente && !agente.pausado && !agente.arquivado
-            ? () =>
-                this.d.recebe({
-                  workspaceId: ws.id,
-                  agenteId: agente.id,
-                  tipo: 'tarefa',
-                  chave: `zeladoria:${achado.id}:${t0}`,
-                  tarefaId: t.id,
-                  conversaId: t.conversaId,
-                  pessoaId: t.criadaPor,
-                  texto: recadoTarefa(t, problema.motivo),
-                  titulo: t.titulo.slice(0, 80),
-                })
-            : null,
+        cutuca: podeCutucar
+          ? () => {
+              cutucados.add(podeCutucar.id)
+              this.d.recebe({
+                workspaceId: ws.id,
+                agenteId: podeCutucar.id,
+                tipo: 'tarefa',
+                chave: `zeladoria:${achado.id}:${t0}`,
+                tarefaId: t.id,
+                conversaId: t.conversaId,
+                pessoaId: t.criadaPor,
+                texto: recadoTarefa(t, problema.motivo),
+                titulo: t.titulo.slice(0, 80),
+              })
+            }
+          : null,
         pessoa: () => t.criadaPor ?? agente?.responsavelId ?? zelador?.responsavelId ?? null,
         pergunta: () => this.perguntaDaTarefa(t, tarefas, problema.motivo, zelador),
       })
@@ -580,6 +591,10 @@ export class Zeladoria {
       .roda(agente, guardar ? comandoGuardarERemover(c.pasta) : comandoRemover(c.pasta))
       .catch(() => null)
     return r?.codigo === 0
+  }
+
+  private vaiCutucar(a: AchadoZeladoria, t0: number) {
+    return a.estado === 'aberto' || (a.estado === 'adiado' && (a.ate ?? 0) <= t0)
   }
 
   private async avanca(
