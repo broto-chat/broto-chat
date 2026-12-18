@@ -171,6 +171,11 @@ const NOTAS: Record<string, string[]> = {
     'IA e uso mostra os provedores no topo: o que cada um tem, quantos agentes usam e o que pede atenção.',
     'No notch, o botão direito na ilha tira o notch, e o trackpad dá um toque quando chega um pedido.',
   ],
+  '0.2.33': [
+    'Credencial da AWS no cofre: cada comando recebe só uma sessão de 15 minutos, nunca a chave.',
+    'LaunchDarkly e Cloudflare na loja de apps, começando só com leitura.',
+    'O favicon agora é o ícone do app.',
+  ],
 }
 
 const PASSOS: Record<string, PassoDepois[]> = {}
