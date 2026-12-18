@@ -81,6 +81,7 @@ export function conectaMaquina(op: OpcoesMaquina) {
   const processos = new GerenteDeProcessos()
   const retratos = new Retratos(op.raiz)
   const ultimoRetrato = new Map<string, number>()
+  const semRetrato = new Map<string, string>()
   const rodando = new Map<string, number>()
   const andamento = new Andamento()
   const streams = new Map<string, { vnc: import('node:net').Socket; canal: WebSocket }>()
@@ -126,10 +127,19 @@ export function conectaMaquina(op: OpcoesMaquina) {
               ultimoRetrato.set(o.agente, agora)
               try {
                 const t = retratos.tirar(o.agente, pasta)
-                if (t.ok) retrato = t.id
-                else log(`sem ponto de volta para ${o.agente}: ${t.motivo}`)
+                if (t.ok) {
+                  retrato = t.id
+                  semRetrato.delete(o.agente)
+                } else {
+                  const motivo = t.motivo.replace(/ \(\d+ MB\)$/, '')
+                  if (semRetrato.get(o.agente) !== motivo)
+                    log(`sem ponto de volta para ${o.agente}: ${t.motivo}`)
+                  semRetrato.set(o.agente, motivo)
+                }
               } catch {
-                log(`sem ponto de volta para ${o.agente}: falha ao tirar o retrato`)
+                if (semRetrato.get(o.agente) !== 'falha')
+                  log(`sem ponto de volta para ${o.agente}: falha ao tirar o retrato`)
+                semRetrato.set(o.agente, 'falha')
               }
             }
             const r = await exec(o, pasta, telas.display(o.agente), computador)
