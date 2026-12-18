@@ -485,6 +485,31 @@ para `rotas/` com o tempo.
   em HTTP puro, sem SameSite, só para uso local. Há um cliente SAML por workspace, refeito quando os
   ajustes mudam, e o metadado do broto não depende do provedor. A descoberta diz qual workspace
   atende o e-mail antes de mandar para o SSO, e um só começo serve aos dois protocolos.
+- `rotas/github.ts` (`/github-app/*` do workspace e `/api/github-app/:ws/webhook`), que era o
+  `rotasGithubApp` de `githubApp.ts` (o resto do módulo fica lá: manifest, JWT, assinatura e as
+  constantes): o token de instalação (cerca de 1 hora) é gerado sob demanda e guardado só em
+  memória, e pedidos ao mesmo tempo dividem uma emissão só. A tela manda o manifest num formulário;
+  o GitHub volta com o código, que vira credenciais no cofre. Depois de instalar, a volta só vale
+  se o GitHub confirmar que a instalação é deste app. Testar emite o token e lista os
+  repositórios, sem o token sair do servidor; desconectar pede ao GitHub a remoção da instalação e
+  apaga as credenciais. O webhook não tem sessão: limite por IP, teto de corpo, um rastro de recusa
+  por minuto por workspace, só vale com assinatura HMAC certa (sem ela, 401 e rastro) e uma entrega
+  assinada reenviada não vale de novo. Instalar liga as ferramentas do GitHub para os agentes, e
+  cada evento vai para as rotinas do GitHub decidirem. A área devolve `{ token, estado }`;
+  `criaApp` repassa ao `Contexto` e ao `main.ts` por um objeto que chama o que a área devolveu,
+  porque as conexões e o motor precisam dele antes do registro terminar.
+
+### Onde o plano parou (#742)
+
+Todas as áreas do plano e os quatro módulos antigos (`githubApp.ts`, `rotasSso.ts`, `scim.ts`,
+`recuperaSenha.ts`) estão em `rotas/`. Em `app.ts` ficam 12 registros, os que esta decisão
+deixa lá: os middlewares globais (log, limite por IP, cabeçalhos, limite de corpo, trava de disco),
+a entrada do workspace (`w.use('*')`), o `app.route('/api/w/:ws', w)`, os 404 em JSON e os
+arquivos da web. A catraca `rota-fora-da-pasta` guarda esses 12 e não chega a zero enquanto a
+regra contar `app.use(` e `app.route(`. O `app.ts` ainda passa de 800 linhas por causa da montagem
+das dependências dentro de `criaApp` (motor, contas de IA, avisos por e-mail e push, Telegram,
+máquinas, voz, vigia do GitHub, máquina do time); tirar essa montagem para módulos próprios é o
+passo que falta para ele sair da `arquivo-grande`.
 
 ## Consequências
 
