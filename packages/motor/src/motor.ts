@@ -111,25 +111,20 @@ import {
 import type { OpcoesRede } from './destinoSeguro'
 import { ErroDeConta, logaBruto, mensagemDoErro } from './erroDeConta'
 import { aplicaReducoes } from './escopo'
+import { acaoDe, camadasDe, disponiveis, pedeUmaPessoa } from './ferramentas'
+import { portaoAntesDoPr } from './ferramentas/comandos'
 import {
-  acaoDe,
   type Contexto,
-  camadasDe,
   caminhoDoAnexo,
   DA_MAQUINA,
-  daTarefa,
-  descreveProcesso,
-  disponiveis,
   type Ferramenta,
-  mascaraDoProcesso,
   type PedidoDelegacao,
   pastaDoAgente,
-  pedeUmaPessoa,
-  portaoAntesDoPr,
   redeDoAgente,
-  SAIDA_RETIDA,
   type Saida,
-} from './ferramentas'
+} from './ferramentas/comum'
+import { descreveProcesso, mascaraDoProcesso, SAIDA_RETIDA } from './ferramentas/processos'
+import { daTarefa } from './ferramentas/retorno'
 import { freio } from './freio'
 import { FREIOS_PADRAO, Freios, type PoliticaFreios } from './freios'
 import type { GanchosGestao } from './gestao'

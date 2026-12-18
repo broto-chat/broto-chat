@@ -1,7 +1,7 @@
 import type { ProvaTarefa } from '@broto/tipos'
 import { aspas } from '@broto/tipos/contrato'
 import { type Rodar, repositorioDoRemoto, verificacoes, verificaProjeto } from './contratoProjeto'
-import type { Contexto, Ferramenta } from './ferramentas'
+import type { Contexto, Ferramenta } from './ferramentas/comum'
 import { lerRemoto } from './remotoGithub'
 
 export const NIVEL_COM_VERIFICADOR = 2

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { Banco } from '@broto/db'
 import { rodaComLimites } from './comando'
-import { pastaDoAgente } from './ferramentas'
+import { pastaDoAgente } from './ferramentas/comum'
 import type { MaquinasDoMotor } from './motor'
 import type { DepsZeladoria } from './zeladoriaMotor'
 

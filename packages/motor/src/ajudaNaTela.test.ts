@@ -8,7 +8,7 @@ import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import type { Agente, Id, Ordem } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
-import { dicaDePaginaVazia } from './ferramentas'
+import { dicaDePaginaVazia } from './ferramentas/web'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { type MaquinasDoMotor, Motor } from './motor'
 

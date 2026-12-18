@@ -28,7 +28,7 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike, Transport } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { buscaSegura, type OpcoesRede } from './destinoSeguro'
-import type { Contexto, Ferramenta } from './ferramentas'
+import type { Contexto, Ferramenta } from './ferramentas/comum'
 
 /** Onde ficam os segredos das conexões (o servidor cifra; o motor só lê e grava texto). */
 export interface Cofre {

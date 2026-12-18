@@ -32,7 +32,7 @@ import {
   valorLegivel,
   type Workspace,
 } from '@broto/tipos'
-import type { Contexto, Ferramenta } from './ferramentas'
+import type { Contexto, Ferramenta } from './ferramentas/comum'
 import { aplicaItem, confereDados, confereItem, resumoMudanca } from './gestao'
 import { itensDoModelo, MODELOS_TIME } from './modelosTime'
 

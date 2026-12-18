@@ -8,7 +8,8 @@ import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import { ambienteSeguro } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
-import { ambienteGitHub, type Contexto, FERRAMENTAS } from './ferramentas'
+import { FERRAMENTAS } from './ferramentas'
+import { ambienteGitHub, type Contexto } from './ferramentas/comum'
 
 const pasta = pastaTemporaria('broto-git-')
 afterAll(() => rmSync(pasta, { recursive: true, force: true }))

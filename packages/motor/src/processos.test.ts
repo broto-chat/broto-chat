@@ -5,7 +5,9 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Banco } from '@broto/db'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
-import { descreveProcesso, FERRAMENTAS, pastaDoAgente } from './ferramentas'
+import { FERRAMENTAS } from './ferramentas'
+import { pastaDoAgente } from './ferramentas/comum'
+import { descreveProcesso } from './ferramentas/processos'
 import { Motor } from './motor'
 
 const pastas: string[] = []
