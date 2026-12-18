@@ -180,6 +180,9 @@ const NOTAS: Record<string, string[]> = {
     'Codex como provedor: agentes trabalham com o seu plano do ChatGPT ou com uma chave da OpenAI.',
     'Em IA e uso, instale o Codex neste servidor com um botão e conecte a conta pelo código do ChatGPT.',
   ],
+  '0.2.35': [
+    'A conexão do Datadog feita antes da 0.2.30 se corrige sozinha: sai do grupo com centenas de ferramentas e fica só no padrão, sem precisar entrar de novo.',
+  ],
 }
 
 const PASSOS: Record<string, PassoDepois[]> = {}
