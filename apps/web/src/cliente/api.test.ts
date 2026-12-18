@@ -79,7 +79,7 @@ describe('erro ao decidir uma aprovação (#557)', () => {
 
   test('as telas de aprovação usam o mesmo tratamento', async () => {
     const { readFileSync } = await import('node:fs')
-    for (const f of ['../funcoes/conversa/Chat.tsx', '../comum/pecas.tsx', '../funcoes/caixa/Caixa.tsx']) {
+    for (const f of ['../funcoes/conversa/Chat.tsx', '../comum/Cartoes.tsx', '../funcoes/caixa/Caixa.tsx']) {
       const src = readFileSync(new URL(f, import.meta.url), 'utf8')
       expect(src).toContain('erroDaDecisao(')
       expect(src).not.toContain('e.status === 409')

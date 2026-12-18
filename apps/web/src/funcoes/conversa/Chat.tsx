@@ -3,7 +3,6 @@ import {
   type Agente,
   type Aprovacao,
   EMOJIS_DE_REACAO,
-  type Execucao,
   type Mensagem as Msg,
   type Parte,
   type Passo,
@@ -16,10 +15,6 @@ import { api, erroDaDecisao } from '../../cliente/api'
 import { recarrega, useEstado } from '../../cliente/store'
 import { FormAjudaTela } from '../../comum/AjudaNaTela'
 import { ouve, useDitadoNoCampo } from '../../comum/BotaoDitar'
-import { CartaoDelegacao } from '../../comum/Delegacao'
-import { SEM_SOM } from '../../comum/ditadoAoVivo'
-import { ErroConta } from '../../comum/ErroConta'
-import { CartaoProposta } from '../../comum/Gestao'
 import {
   CartaoEnquete,
   CartaoEscolhas,
@@ -29,8 +24,12 @@ import {
   CartaoPagina,
   FormPergunta,
   FormSegredo,
-  nomeDoAutor,
-} from '../../comum/pecas'
+} from '../../comum/Cartoes'
+import { CartaoDelegacao } from '../../comum/Delegacao'
+import { SEM_SOM } from '../../comum/ditadoAoVivo'
+import { ErroConta } from '../../comum/ErroConta'
+import { CartaoProposta } from '../../comum/Gestao'
+import { nomeDoAutor } from '../../comum/pecas'
 import { aprovo, cuidaDe } from '../../comum/time'
 import { useLembraPendentes } from '../../ganchos/aprovacoes'
 import { useAvisoDeDigitacao, useDigitacao } from '../../ganchos/digitacao'
