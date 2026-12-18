@@ -21,9 +21,7 @@ const PADROES: [RegExp, string][] = [
   [/brt_[A-Za-z0-9_-]+/g, OCULTO],
   // token de máquina (bm_...)
   [/\bbm_[A-Za-z0-9_-]+/g, OCULTO],
-  // token de bot do Telegram (número:segredo), também dentro do caminho /bot<token>/
   [/(?<![A-Za-z0-9])(bot)?\d{6,12}:[A-Za-z0-9_-]{30,}/g, `$1${OCULTO}`],
-  // token fino do GitHub e chave de API do Google
   [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, OCULTO],
   [/\bAIza[A-Za-z0-9_-]{30,}/g, OCULTO],
   // chaves de provedores (prefixo conhecido seguido de texto longo)
