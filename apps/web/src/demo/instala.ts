@@ -201,5 +201,4 @@ window.addEventListener('load', () => {
 
 // para conferir telas por automação: window.__vai('/w/broto/agentes')
 ;(window as unknown as { __vai: typeof vai }).__vai = vai
-// para testar a tela relendo tudo, como depois de o servidor reiniciar
 ;(window as unknown as { __recarregue: typeof pedeRecarregue }).__recarregue = pedeRecarregue

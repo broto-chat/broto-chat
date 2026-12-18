@@ -55,10 +55,6 @@ export function ouveAvisos(f: (a: Aviso) => void) {
   }
 }
 
-/**
- * Quando o tempo real não consegue retomar de onde parou (o servidor reiniciou, a queda foi longa):
- * cada tela relê os próprios dados. O painel, as execuções e a caixa o store já relê.
- */
 export function ouveRecarga(f: (motivo: MotivoRecarga) => void) {
   ouvintesRecarga.add(f)
   return () => {
@@ -314,7 +310,6 @@ export async function abreWorkspace(ws: string) {
 
 const EM_CURSO = 'na_fila,rodando,esperando'
 
-/** O servidor não conseguiu dizer o que faltou: relê o painel, o que está rodando, a caixa e a tela aberta. */
 function recarregaTudo(ws: string, motivo: MotivoRecarga) {
   recarrega().catch(() => {})
   api
@@ -328,9 +323,7 @@ function recarregaTudo(ws: string, motivo: MotivoRecarga) {
   for (const f of ouvintesRecarga) {
     try {
       f(motivo)
-    } catch {
-      // uma tela quebrada não impede as outras de reler
-    }
+    } catch {}
   }
 }
 

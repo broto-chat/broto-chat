@@ -333,7 +333,6 @@ export const FERRAMENTAS_DEMO: Record<string, FerramentaApp[]> = {
 
 export const ouvintes = new Set<(a: Aviso, id: string) => void>()
 export const recargas = new Set<(motivo: string) => void>()
-// como no servidor de verdade: cada aviso sai numerado, com a época desta demonstração
 let numeroAviso = 0
 
 export const avisa = (a: Aviso) => {
@@ -341,7 +340,6 @@ export const avisa = (a: Aviso) => {
   for (const o of ouvintes) o(structuredClone(a), id)
 }
 
-/** Simula o servidor que não consegue retomar (reiniciou, queda longa): a tela relê o que mostra. */
 export function pedeRecarregue(motivo = 'outro-servidor') {
   for (const r of recargas) r(motivo)
 }

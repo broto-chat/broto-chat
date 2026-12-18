@@ -9,10 +9,10 @@ import {
 import { pedidoDeRegra } from '@broto/tipos/contrato'
 import { corAgente } from '@broto/tokens'
 import { type CSSProperties, useMemo, useRef, useState } from 'react'
-import { type Agendada, api, ErroApi } from '../../cliente/api'
+import { api, ErroApi } from '../../cliente/api'
 import { rascunhos } from '../../cliente/rascunhoNoAparelho'
 import { vai } from '../../cliente/rota'
-import { muda, ouveAvisos, ouveRecarga, pega, useEstado } from '../../cliente/store'
+import { muda, ouveAvisos, pega, useEstado } from '../../cliente/store'
 import { emPausa, vaiComecar } from '../../comum/emPausa'
 import { PerguntasDeOutroLugar } from '../../comum/PerguntasDeOutroLugar'
 import { nomeDoAutor } from '../../comum/pecas'
@@ -26,6 +26,7 @@ import { useDepois, useRelogio } from '../../ganchos/tempo'
 import { Broto, reage } from '../../primitivas/Broto'
 import { CartaoComPonteiro } from '../../primitivas/CartaoComPonteiro'
 import { Icone } from '../../primitivas/Icone'
+import { AgendadasDaConversa } from './AgendadasDaConversa'
 import { AguardandoRespostas } from './AguardandoRespostas'
 import { BaixarConversa } from './BaixarConversa'
 import { CampoRascunho } from './CampoRascunho'
@@ -33,18 +34,10 @@ import { Bolha, PrecisaDeVoce, precisaSeparador, Separador } from './Chat'
 import { fundoDe } from './fundoConversa'
 import { LinhaNovas } from './LinhaNovas'
 import { linkDaMensagem, mensagemDoLink, semMensagem } from './linkMensagem'
-import {
-  anuncio,
-  chegadasNaRecarga,
-  decideRolagem,
-  marcou,
-  minha,
-  primeiraNova,
-  resumoChegadas,
-  rotuloBotao,
-} from './lugar'
+import { anuncio, decideRolagem, marcou, minha, primeiraNova, resumoChegadas, rotuloBotao } from './lugar'
 import { PainelAgente, PainelCanal } from './PainelAgente'
 import { ResumoDeVolta } from './ResumoDeVolta'
+import { type ConversaRelida, ouveReleituraDaConversa } from './releitura'
 import { SeletorFundo, useFundos } from './SeletorFundo'
 import { sugestoesPara } from './sugestoes'
 import { VozNaConversa } from './voz/VozNaConversa'
@@ -141,26 +134,27 @@ export function Conversa({
         Math.max(500, 5000 - (Date.now() - f.ultimo)),
       )
     }
-    // o mesmo aviso pode chegar duas vezes (reconexão do SSE): anuncia e conta uma vez só
     const chegou = (m: Msg) => {
       if (!anunciadas.has(m.id)) {
         anunciadas.add(m.id)
         anuncia(m)
-        // longe do fim: não move nada, só conta no botão e marca onde começou
         if (!colado.current) {
           setChegaram((l) => (l.some((x) => x.id === m.id) ? l : [...l, m]))
           setNovasDesde((d) => d ?? m.id)
         }
       }
     }
+    const mostra = (r: ConversaRelida) => {
+      setConversa(r.conversa)
+      setParticipantes(r.participantes)
+      setMensagens(r.mensagens)
+      setAprovacoes(r.aprovacoes)
+    }
     Promise.all([api.conversa(ws, id), api.mensagens(ws, id), api.aprovacoes(ws)])
       .then(([c, ms, aps]) => {
         if (!vivo) return
-        setConversa(c.conversa)
-        setParticipantes(c.participantes)
-        setMensagens(ms)
+        mostra({ conversa: c.conversa, participantes: c.participantes, mensagens: ms, aprovacoes: aps })
         setNovasDesde(primeiraNova(ms, naoLidas, euAgora))
-        setAprovacoes(aps)
       })
       .catch((e) => {
         const semAcesso = e instanceof ErroApi && (e.status === 403 || e.status === 404)
@@ -178,22 +172,12 @@ export function Conversa({
           }
         : {},
     )
-    // o tempo real não conseguiu retomar: relê tudo sem perder o lugar nem a linha "Novas"
-    const paraRecarga = ouveRecarga(() => {
-      Promise.all([api.conversa(ws, id), api.mensagens(ws, id), api.aprovacoes(ws)])
-        .then(([c, ms, aps]) => {
-          if (!vivo) return
-          const antes = mensagensAgora.current
-          setConversa(c.conversa)
-          setParticipantes(c.participantes)
-          setAprovacoes(aps)
-          setMensagens(ms)
-          if (!antes) return setNovasDesde(primeiraNova(ms, naoLidas, euAgora))
-          const novas = chegadasNaRecarga(antes, ms, euAgora)
-          for (const m of novas) chegou(m)
-          if (novas.length) api.lida(ws, id).catch(() => {})
-        })
-        .catch(() => {})
+    const paraRecarga = ouveReleituraDaConversa(ws, id, euAgora, {
+      vivo: () => vivo,
+      naTela: () => mensagensAgora.current,
+      mostra,
+      semNada: (ms) => setNovasDesde(primeiraNova(ms, naoLidas, euAgora)),
+      chegou,
     })
     const para = ouveAvisos((a) => {
       if (a.tipo === 'mensagem' && a.conversaId === id) {
@@ -746,88 +730,5 @@ function Thread({
         />
       </div>
     </aside>
-  )
-}
-
-const quandoSai = (t: number) => {
-  const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const hora = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(t))
-  const dias = Math.round((dia(new Date(t)) - dia(new Date())) / 86_400_000)
-  if (dias === 0) return `hoje, ${hora}`
-  if (dias === 1) return `amanhã, ${hora}`
-  return quandoSaiLongo(t)
-}
-
-const quandoSaiLongo = (t: number) =>
-  new Intl.DateTimeFormat('pt-BR', {
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(t))
-
-function AgendadasDaConversa({
-  ws,
-  conversaId,
-  threadId,
-}: {
-  ws: string
-  conversaId: string
-  threadId: string | null
-}) {
-  const [lista, setLista] = useState<Agendada[]>([])
-  useCarrega(
-    (vivo) =>
-      api
-        .agendadas(ws)
-        .then((l) => {
-          if (vivo()) setLista(l)
-        })
-        .catch(() => {}),
-    [ws],
-    { aviso: (a) => a.tipo === 'agendada' },
-  )
-  const daqui = lista.filter(
-    (a) =>
-      a.conversaId === conversaId &&
-      a.threadId === threadId &&
-      (a.estado === 'agendada' || (a.estado === 'falhou' && Date.now() - a.quando < 86_400_000)),
-  )
-  if (!daqui.length) return null
-  return (
-    <ul className="agendadas" aria-label="Mensagens agendadas">
-      {daqui.map((a) => (
-        <li key={a.id} className={`agendada ${a.estado}`}>
-          <Icone nome={a.estado === 'falhou' ? 'aviso' : 'relogio'} tamanho={13} />
-          <span className="agendada-quando">
-            {a.estado === 'falhou' ? `Não saiu (${a.motivo ?? 'erro'})` : `Sai ${quandoSai(a.quando)}`}
-          </span>
-          <span className="agendada-texto" title={a.texto}>
-            {a.texto}
-          </span>
-          {a.estado === 'falhou' && (
-            <button
-              type="button"
-              className="botao botao-fantasma botao-p agendada-acao"
-              onClick={() => {
-                api.tentaAgendadaDeNovo(ws, a.id).catch(() => {})
-              }}
-            >
-              Tentar de novo
-            </button>
-          )}
-          <button
-            type="button"
-            className="botao botao-fantasma botao-p agendada-acao"
-            onClick={() => {
-              api.cancelaAgendada(ws, a.id).catch(() => {})
-            }}
-          >
-            Cancelar
-          </button>
-        </li>
-      ))}
-    </ul>
   )
 }

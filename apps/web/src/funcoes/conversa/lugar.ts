@@ -14,7 +14,6 @@ export function primeiraNova(mensagens: Mensagem[], naoLidas: number, eu: string
   return null
 }
 
-/** Depois de reler a conversa inteira: o que não estava na tela e não é da pessoa conta como novo. */
 export function chegadasNaRecarga(antes: Mensagem[], depois: Mensagem[], eu: string): Mensagem[] {
   const vistas = new Set(antes.map((m) => m.id))
   return depois.filter((m) => !vistas.has(m.id) && !minha(m, eu))
