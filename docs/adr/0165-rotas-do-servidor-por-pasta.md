@@ -424,6 +424,27 @@ para `rotas/` com o tempo.
   endereço, porque o claude.ai não deixa pôr cabeçalho num conector; cada ferramenta chama a
   própria API com o token, então vale exatamente o que a pessoa pode. O limite por IP de
   `/api/mcp/*` continua global, em `app.ts`.
+- `rotas/conta.ts` (`/api/conta/*`, `/api/workspaces` e `/api/sistema/entrada-local`): o primeiro
+  workspace nasce com o canal #geral e uma agente pronta para conversar. Sem convite, o cadastro
+  só vale no primeiro acesso ou com o cadastro aberto (endereço local ou `CADASTRO_ABERTO`).
+  Código de 2FA já usado (ou gasto por outro pedido) conta como errado. Quem já está dentro
+  confere a senha (e o código, quando pedido) com o mesmo limite de tentativas do login, para uma
+  sessão roubada não testar senhas sem espera (#577). Trocar a senha com 2FA ligado também pede o
+  código; o link de "esqueci a senha" pedido antes deixa de valer (#710), o QR de celular aberto
+  também, e quem tinha a senha antiga em outro navegador sai; os tokens pessoais ficam (scripts
+  seguem rodando), a não ser que a pessoa peça, e a tela avisa quantos ficaram. Apagar a própria
+  conta (#635, LGPD) pede senha (e código, com 2FA) e só vale se nenhum workspace ficar sem dono
+  com gente dentro; onde a pessoa é o único dono e o único membro, o workspace some junto, e a
+  checagem, as saídas e a conta apagada vão numa só transação. Tokens não vencem sozinhos; em HTTP
+  fora da máquina e da tailnet o token trafega em claro e a tela pede HTTPS. Com 2FA ligado, trocar
+  o autenticador só depois de desligar, que pede senha e código atual; o código que ligou não
+  serve para entrar logo depois. Entrar neste computador sem senha (#356) é desligado por padrão,
+  só em loopback e com bilhete de uso único (60 s) que o app pede com o `APP_TOKEN`. Parear o
+  celular (#481): só uma sessão de navegador emite o bilhete de 2 minutos e uso único, guardado só
+  na memória; ver o link do QR (#1049) só mostra quem vai entrar, sem gastar o bilhete, e pedido de
+  outro site não chega a ler o bilhete; o app de celular recebe a sessão na resposta, para guardar
+  no cofre do aparelho. Só quem é dono recebe o aviso de servidor sem HTTPS (#460). `seguro`, `eu`
+  e as rotas antigas de SSO, SCIM e senha continuam em `app.ts`.
 
 ## Consequências
 

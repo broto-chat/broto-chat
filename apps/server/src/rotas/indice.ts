@@ -6,6 +6,7 @@ import { rotas as caixa } from './caixa'
 import { rotas as claudeCode } from './claudeCode'
 import { rotas as cofre } from './cofre'
 import { rotas as conexoes } from './conexoes'
+import { rotas as conta } from './conta'
 import { rotas as contasIa } from './contasIa'
 import { rotas as conversas } from './conversas'
 import { rotas as convites } from './convites'
@@ -56,6 +57,7 @@ export const AREAS = [
   claudeCode,
   cofre,
   conexoes,
+  conta,
   contasIa,
   conversas,
   convites,

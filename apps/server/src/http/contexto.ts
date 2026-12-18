@@ -20,12 +20,13 @@ import type { Cifra } from '../cifra'
 import type { Enviador } from '../email'
 import type { Central } from '../eventos'
 import type { rotasGithubApp } from '../githubApp'
-import type { Limitador } from '../limite'
+import type { BloqueioTotp, Limitador } from '../limite'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
 import type { Log, RegistroErros } from '../observabilidade'
 import type { PreviasDeLink } from '../previaLink'
+import type { PedidosDeSenha } from '../recuperaSenha'
 import type { Relogios } from '../relogios'
 import type { lerDisco } from '../saude'
 import type { PonteTelegram } from '../telegram'
@@ -99,6 +100,11 @@ export interface Contexto extends Permissoes {
   doApp: (c: Context) => void
   dirMaquina: string
   atualizador: Atualizador
+  porIp: Limitador
+  porConta: Limitador
+  porVerPareamento: Limitador
+  totp: BloqueioTotp
+  pedidosDeSenha: PedidosDeSenha
 }
 
 export type Area = (ctx: Contexto) => unknown
