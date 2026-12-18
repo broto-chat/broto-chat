@@ -14,6 +14,7 @@ import { explora } from '../packages/motor/src/explorador'
 import { type FuncaoDoMapa, validaMapa } from '../packages/tipos/src/contrato'
 import { provaDeDesempenho, provaDoBundle } from './prova-desempenho'
 import { provaDePilotagem } from './prova-pilotagem'
+import { esperaOServidor } from './prova-servidor'
 import { leContrato } from './verificar'
 
 export async function tiraProvas(
@@ -84,7 +85,6 @@ if (import.meta.main) {
   const servidor = contrato.provas.iniciar
     ? Bun.spawn(['bash', '-lc', contrato.provas.iniciar], { cwd: raiz, stdout: 'ignore', stderr: 'ignore' })
     : null
-  if (servidor) await espera(5000)
   const saida = resolve(raiz, o.saida ?? 'prova')
   const navegador = {
     ...(process.env.CHROME ? { chrome: process.env.CHROME } : {}),
@@ -93,6 +93,7 @@ if (import.meta.main) {
   process.env.NO_PROXY = ['127.0.0.1', process.env.NO_PROXY].filter(Boolean).join(',')
   mkdirSync(saida, { recursive: true })
   try {
+    if (servidor) await esperaOServidor({ endereco: contrato.provas.endereco, servidor })
     if (o.desempenho || o.descer) {
       process.exitCode = await provaDeDesempenho({
         raiz,
@@ -117,6 +118,7 @@ if (import.meta.main) {
         contrato.provas.endereco,
         saida,
         contrato.provas.antesDeAbrir,
+        o.cliques ? Number(o.cliques) : 0,
       )
       writeFileSync(join(saida, 'relatorio.json'), `${JSON.stringify(tiros, null, 2)}\n`)
       const comErro = tiros.filter((t) => t.erros.length)
