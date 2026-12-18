@@ -427,7 +427,7 @@
     "apps/web/src/funcoes/ajustes/Conta.tsx": 1347,
     "apps/web/src/funcoes/ajustes/apps/Hub.tsx": 803,
     "apps/web/src/funcoes/caixa/Caixa.tsx": 852,
-    "apps/web/src/funcoes/conversa/Chat.tsx": 1253,
+    "apps/web/src/funcoes/conversa/Chat.tsx": 1198,
     "apps/web/src/funcoes/equipe/Lista.tsx": 872,
     "apps/web/src/funcoes/reunioes/Reunioes.tsx": 1265,
     "apps/web/src/funcoes/trabalho/Trabalho.tsx": 818,
@@ -437,7 +437,7 @@
     "packages/motor/src/ferramentas.ts": 3991,
     "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974,
-    "packages/motor/src/motor.ts": 3600,
+    "packages/motor/src/motor.ts": 3597,
     "packages/tipos/src/index.ts": 1223
   },
   "temporaria-de-teste": {}

@@ -3,6 +3,7 @@ import { type CSSProperties, useMemo, useState } from 'react'
 import { api, type MapaEquipe } from '../cliente/api'
 import { useRascunhosDaLista } from '../cliente/rascunhoNoAparelho'
 import { alternaConversa, recarrega, useEstado } from '../cliente/store'
+import { emPausa, quandoVolta } from '../comum/emPausa'
 import { FUNCOES } from '../funcoes/indice'
 import { useCarrega } from '../ganchos/carga'
 import { usePreferencia } from '../ganchos/preferencia'
@@ -150,15 +151,18 @@ export function ListaLateral({
           (e) => e.agenteId === a.id && (e.estado === 'rodando' || e.estado === 'na_fila'),
         )
       : undefined
+    const pausa = trabalho && emPausa(trabalho)
     const previa = pede
       ? a?.atividade || 'Precisa do seu ok'
-      : trabalho
-        ? trabalho.passos.at(-1)?.texto.replace(/`/g, '') || 'Trabalhando…'
-        : c?.previa
-          ? `${c.previa.autorTipo === 'pessoa' && c.previa.autorId === eu ? 'Você: ' : ''}${c.previa.texto}`
-          : a
-            ? a.funcao || 'Comece uma conversa'
-            : c?.descricao || 'Canal'
+      : trabalho && pausa
+        ? `Em pausa, ${quandoVolta(trabalho, painel?.workspace.ajustes.fuso ?? 'America/Sao_Paulo')}`
+        : trabalho
+          ? trabalho.passos.at(-1)?.texto.replace(/`/g, '') || 'Trabalhando…'
+          : c?.previa
+            ? `${c.previa.autorTipo === 'pessoa' && c.previa.autorId === eu ? 'Você: ' : ''}${c.previa.texto}`
+            : a
+              ? a.funcao || 'Comece uma conversa'
+              : c?.descricao || 'Canal'
     const rascunho = !pede && c && !sel ? rascunhosDaLista.get(c.id) : undefined
     const nome = a?.nome ?? `#${c?.nome}`
     if (compacta)
@@ -244,7 +248,7 @@ export function ListaLateral({
                   <span className="lista-item-rascunho">Rascunho:</span> {rascunho}
                 </span>
               ) : (
-                <span className={`lista-item-previa ${pede ? 'atencao' : trabalho ? 'vivo' : ''}`}>
+                <span className={`lista-item-previa ${pede ? 'atencao' : trabalho && !pausa ? 'vivo' : ''}`}>
                   {previa}
                 </span>
               )}

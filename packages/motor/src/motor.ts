@@ -2341,18 +2341,15 @@ export class Motor {
           ? Math.max(erro.voltaEm ?? agora() + 30 * 60_000, agora()) + 60_000
           : agora() + 30_000
         const quando = quandoNoFuso(volta, ws.ajustes.fuso)
+        const quandoAs = quando.includes('às') ? quando : `às ${quando}`
         const aviso = limite
-          ? `O limite de uso da conta de IA (${erro.provedor}) acabou. Retomo sozinho ${quando.includes('às') ? quando : `às ${quando}`}, de onde parei.`
+          ? `O limite de uso da conta de IA (${erro.provedor}) acabou. Retomo sozinho ${quandoAs}, de onde parei.`
           : `O ${erro.provedor} parou no meio. Tento de novo em 30 s, de onde parei.`
         passos = [...passos, { texto: aviso, estado: 'esperando', em: agora() }]
         salva({ estado: 'na_fila', erro: aviso, tentativas: e.tentativas + 1, tentarEm: volta })
         if (limite && e.tentativas === 0) this.posta(e, agente, aviso, partes.splice(0))
-        this.estado(
-          ws.id,
-          agente.id,
-          'trabalhando',
-          limite ? `Esperando o limite voltar (${quando})` : 'Tentando de novo em instantes',
-        )
+        const atividade = limite ? `Volta ${quandoAs}` : 'Tentando de novo em instantes'
+        this.estado(ws.id, agente.id, limite ? 'dormindo' : 'trabalhando', atividade)
         return
       }
       if (!(erro instanceof ErroDeConta) && TEMPORARIO.test(msgBruta) && e.tentativas < MAX_TENTATIVAS) {
