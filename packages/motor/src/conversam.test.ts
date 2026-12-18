@@ -8,6 +8,8 @@ import { rmSync } from 'node:fs'
 import { Banco } from '@broto/db'
 import type { Agente } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
+import { FERRAMENTAS } from './ferramentas'
+import type { Ferramenta } from './ferramentas/comum'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
 import { Motor } from './motor'
 
@@ -125,6 +127,22 @@ describe('agentes conversam', () => {
       .flatMap((m) => m.partes)
       .flatMap((x) => (x.tipo === 'passos' ? x.itens : []))
     expect(passos.filter((x) => x.estado === 'falhou')).toHaveLength(2)
+  })
+
+  test('falar com o nome de um agente ensina chamar_agente, com # ou sem', async () => {
+    const { db, teo, conversa, w } = prepara({})
+    const execucao = db.criaExecucao({
+      workspaceId: w.id,
+      agenteId: teo.id,
+      conversaId: conversa.id,
+      pedido: 'x',
+    })
+    const falar = FERRAMENTAS.find((f) => f.nome === 'falar')
+    const ctx = { db, agente: teo, execucao, partes: [] } as unknown as Parameters<Ferramenta['executa']>[0]
+    for (const para of ['Bia', '#Bia', '@bia'])
+      await expect(falar?.executa(ctx, { para, texto: 'oi' })).rejects.toThrow(
+        'Bia é agente, não pessoa nem canal. Para pedir algo e esperar a resposta, use chamar_agente',
+      )
   })
 
   test('falar com uma pessoa vai para a conversa direta dela com o agente', async () => {
