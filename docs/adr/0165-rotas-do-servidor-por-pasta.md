@@ -448,6 +448,14 @@ para `rotas/` com o tempo.
 - `rotas/saude.ts` (`/api/health` e `/api/metricas`): as métricas locais saem no texto do
   Prometheus e só com o token do servidor, nunca sem ele. A tela de "disco cheio" pergunta à saúde
   se já pode voltar.
+- `rotas/senha.ts` (`/api/conta/esqueci` e `/api/conta/redefinir`, #710), que era `rotasSenha` em
+  `recuperaSenha.ts`: o caminho de volta para quem não sabe a senha, como as contas criadas pelo
+  SSO antes do #688. O link vai por e-mail como `…/redefinir-senha#t=<token>`; o token depois do
+  `#` nunca chega a log de servidor ou proxy nem ao Referer. A resposta é a mesma exista a conta ou
+  não, sai sem esperar o envio (o mesmo tempo com ou sem conta), e todo pedido conta para o limite,
+  para ninguém encher a caixa de alguém nem varrer e-mails. Redefinir troca a senha uma vez e tira
+  quem estava dentro com a senha antiga de todos os navegadores; não abre sessão, a pessoa entra
+  pelo caminho normal, com o 2FA se tiver. `PedidosDeSenha` continua em `recuperaSenha.ts`.
 
 ## Consequências
 

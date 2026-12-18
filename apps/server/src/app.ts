@@ -62,7 +62,7 @@ import { criaNuvens, type ProvedorNuvem } from './nuvem'
 import { caminhoSeguro, criaLog, type Log, Metricas, observa, RegistroErros } from './observabilidade'
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp } from './pushApp'
-import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import { PedidosDeSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
 import { rotasSso } from './rotasSso'
 import { type lerDisco, registraVersao } from './saude'
@@ -715,17 +715,6 @@ export function criaApp(d: Dependencias) {
   rotasScim({ app, db, publico: cfg.PUBLIC_URL, avisa: (ws, a) => avisa(ws, a) })
   // esqueci a senha (#710): link por e-mail, de uso único, que vence em 30 min
   const pedidosDeSenha = new PedidosDeSenha()
-  rotasSenha({
-    app,
-    db,
-    enviador,
-    publico: cfg.PUBLIC_URL,
-    pedidos: pedidosDeSenha,
-    ip: ipDe,
-    tentativas: cfg.LIMITE_TENTATIVAS,
-    janelaMs,
-    erro: (texto, dados) => log.error(texto, dados),
-  })
 
   /** A pessoa do pedido, ou 401. */
   const eu = (c: Parameters<typeof pessoaDoPedido>[0]) => {

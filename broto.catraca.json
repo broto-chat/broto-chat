@@ -152,7 +152,6 @@
   "rota-fora-da-pasta": {
     "apps/server/src/app.ts": 12,
     "apps/server/src/githubApp.ts": 8,
-    "apps/server/src/recuperaSenha.ts": 2,
     "apps/server/src/rotasSso.ts": 7,
     "apps/server/src/scim.ts": 12
   },
@@ -252,7 +251,7 @@
     "apps/server/src/pareamento.ts": 8,
     "apps/server/src/previaLink.ts": 4,
     "apps/server/src/pushApp.ts": 3,
-    "apps/server/src/recuperaSenha.ts": 13,
+    "apps/server/src/recuperaSenha.ts": 6,
     "apps/server/src/reunioes.ts": 22,
     "apps/server/src/rotasSso.ts": 25,
     "apps/server/src/saude.ts": 5,
@@ -425,7 +424,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/server/src/app.ts": 1161,
+    "apps/server/src/app.ts": 1150,
     "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/demo/servidor.ts": 6108,
