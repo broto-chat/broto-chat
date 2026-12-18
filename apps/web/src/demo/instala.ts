@@ -1,5 +1,6 @@
 import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
+import { ehChapeuDoBroto, semChapeu } from './chapeus'
 import { arquivoDeAgente, arquivoDeEntrega, FonteDemo, responde } from './servidor'
 
 /**
@@ -13,6 +14,7 @@ window.fetch = ((entrada: RequestInfo | URL, init?: RequestInit) => {
   if (caminho.startsWith('/api')) {
     return responde(init?.method ?? 'GET', caminho, typeof init?.body === 'string' ? init.body : null)
   }
+  if (ehChapeuDoBroto(url)) return semChapeu()
   return fetchOriginal(entrada, init)
 }) as typeof fetch
 ;(window as unknown as { EventSource: unknown }).EventSource = FonteDemo
