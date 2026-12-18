@@ -53,6 +53,7 @@ if (import.meta.main) {
       rodadas: { type: 'string' },
       pilotar: { type: 'boolean' },
       bundle: { type: 'boolean' },
+      ambiente: { type: 'string' },
     },
   })
   const raiz = resolve(o.raiz ?? join(import.meta.dir, '..'))
@@ -100,6 +101,7 @@ if (import.meta.main) {
         contrato,
         saida,
         descer: !!o.descer,
+        ...(o.ambiente ? { ambiente: o.ambiente } : {}),
         ...(o.rodadas ? { rodadas: Number(o.rodadas) } : {}),
         ...navegador,
       })
