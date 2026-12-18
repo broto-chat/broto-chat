@@ -1,0 +1,72 @@
+import { EMOJIS_DE_REACAO, type Reacao } from '@broto/tipos'
+import {
+  agendadas,
+  avisa,
+  conversas,
+  ErroPedido,
+  eu,
+  exige,
+  mensagens,
+  type Pedido,
+  type Resposta,
+} from '../servidor'
+
+export function rotas(p: Pedido): Resposta | undefined {
+  const [, , r2, r3, r4] = p.partes
+  const b = p.corpo
+  const m = p.metodo
+  switch (r2) {
+    case 'mensagens': {
+      const msg = exige(
+        mensagens.find((x) => x.id === r3),
+        'Mensagem não encontrada.',
+      )
+      if (r4 === 'reacao' && m === 'POST') {
+        const emoji = String(b.emoji ?? '') as Reacao['emoji']
+        if (!(EMOJIS_DE_REACAO as readonly string[]).includes(emoji))
+          throw new ErroPedido(400, 'Emoji fora da lista.')
+        const lista = msg.reacoes ? msg.reacoes.map((r) => ({ ...r, quem: [...r.quem] })) : []
+        let r = lista.find((x) => x.emoji === emoji)
+        if (!r) {
+          r = { emoji, quem: [] }
+          lista.push(r)
+        }
+        const i = r.quem.findIndex((q) => q.tipo === 'pessoa' && q.id === eu.id)
+        if (i >= 0) r.quem.splice(i, 1)
+        else r.quem.push({ tipo: 'pessoa', id: eu.id })
+        msg.reacoes = lista.filter((x) => x.quem.length > 0)
+        avisa({ tipo: 'mensagem-alterada', conversaId: msg.conversaId, mensagem: msg })
+        return [200, msg]
+      }
+      if (msg.autorTipo !== 'pessoa' || msg.autorId !== eu.id)
+        throw new ErroPedido(403, 'Só dá para editar as suas mensagens.')
+      const texto = String(b.texto ?? '').trim()
+      if (!texto) throw new ErroPedido(400, 'Escreva alguma coisa.')
+      msg.texto = texto
+      avisa({ tipo: 'mensagem-alterada', conversaId: msg.conversaId, mensagem: msg })
+      return [200, msg]
+    }
+    case 'agendadas': {
+      if (!r3)
+        return [
+          200,
+          agendadas.map((a) => ({ ...a, onde: conversas.find((x) => x.id === a.conversaId)?.nome ?? '' })),
+        ]
+      const a = exige(agendadas.find((x) => x.id === r3))
+      if (m === 'DELETE') {
+        a.estado = 'cancelada'
+        avisa({ tipo: 'agendada', agendada: a })
+        return [200, { ...a, onde: '' }]
+      }
+      if (r4 === 'tentar-de-novo' && m === 'POST') {
+        a.estado = 'agendada'
+        a.motivo = null
+        a.quando = Date.now() + 60_000
+        avisa({ tipo: 'agendada', agendada: a })
+        return [200, { ...a, onde: '' }]
+      }
+      break
+    }
+  }
+  return undefined
+}

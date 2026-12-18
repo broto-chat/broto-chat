@@ -1,8 +1,19 @@
 import { expect, test } from 'bun:test'
-import { areasDaPasta, indiceDasRotas, indiceEsperado, indiceGravado } from './gera-rotas'
+import {
+  areasDaPasta,
+  indiceDasRotas,
+  indiceEsperado,
+  indiceEsperadoDaDemo,
+  indiceGravado,
+  indiceGravadoDaDemo,
+} from './gera-rotas'
 
 test('a lista das áreas de rotas está em dia: rode bun run rotas', () => {
   expect(indiceGravado()).toBe(indiceEsperado())
+})
+
+test('a lista das áreas do servidor da demonstração está em dia: rode bun run rotas', () => {
+  expect(indiceGravadoDaDemo()).toBe(indiceEsperadoDaDemo())
 })
 
 test('a lista pega só as áreas, em ordem alfabética', () => {

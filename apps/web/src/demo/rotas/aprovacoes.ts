@@ -1,0 +1,72 @@
+import type { Aprovacao } from '@broto/tipos'
+import {
+  agente,
+  agora,
+  aprovacoes,
+  avisa,
+  cofre,
+  continuacoes,
+  criaItemCofreDemo,
+  ErroPedido,
+  eu,
+  exige,
+  type Pedido,
+  type Resposta,
+  registra,
+} from '../servidor'
+
+function decide(ap: Aprovacao, decisao: 'aprovada' | 'recusada', sempre: boolean) {
+  if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
+  Object.assign(ap, { estado: decisao, decididaPor: eu.id, decididaEm: agora() })
+  avisa({ tipo: 'aprovacao', aprovacao: ap })
+  registra(`aprovacao.${decisao}`, `${decisao === 'aprovada' ? 'Aprovou' : 'Recusou'}: ${ap.titulo}`, {
+    tipo: 'pessoa',
+    id: eu.id,
+  })
+  if (sempre && decisao === 'aprovada' && ap.liberavel) {
+    const a = agente(ap.agenteId)
+    if (a && !a.sempreAprovado.includes(ap.ferramenta)) {
+      a.sempreAprovado = [...a.sempreAprovado, ap.ferramenta]
+      avisa({ tipo: 'agente', agente: a })
+    }
+  }
+  continuacoes.get(ap.execucaoId)?.()
+  return ap
+}
+
+export function rotas(p: Pedido): Resposta | undefined {
+  const [, , r2, r3] = p.partes
+  const b = p.corpo
+  switch (r2) {
+    case 'aprovacoes': {
+      if (!r3) {
+        const estado = p.busca.get('estado')
+        return [200, aprovacoes.filter((a) => !estado || a.estado === estado)]
+      }
+      const ap = exige(aprovacoes.find((x) => x.id === r3))
+      if (ap.ferramenta === 'cofre_pedir' && b.decisao !== 'recusada') {
+        if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
+        if (!b.valor) throw new ErroPedido(400, 'Digite o valor para guardar.')
+        const args = ap.argumentos as { tipo?: string; nome?: string; site?: string; motivo?: string }
+        const nome = String(args.nome ?? 'CHAVE')
+        const existe = cofre.find((x) => x.nome.toLowerCase() === nome.toLowerCase())
+        if (existe)
+          Object.assign(existe, {
+            atualizadoEm: agora(),
+            ...(b.usuario ? { usuario: String(b.usuario) } : {}),
+          })
+        else
+          criaItemCofreDemo({
+            tipo: args.tipo === 'login' ? 'login' : 'chave',
+            nome,
+            site: args.site ?? '',
+            usuario: String(b.usuario ?? ''),
+            descricao: args.motivo ?? '',
+            agentes: [ap.agenteId],
+          })
+      }
+      return [200, decide(ap, b.decisao === 'recusada' ? 'recusada' : 'aprovada', Boolean(b.sempre))]
+    }
+  }
+  return undefined
+}

@@ -1,6 +1,5 @@
 import {
   ACESSOS_PADRAO,
-  type AcaoDeReuniao,
   type Acesso,
   type Agente,
   AJUSTES_PADRAO,
@@ -14,21 +13,14 @@ import {
   type Conversa,
   type Convite,
   categoriaDe,
-  confereSensivel,
-  criaCiclo,
   custo,
   DELEGACAO_ABERTA,
   type Delegacao,
   decide as decideAutonomia,
-  deMarkdown,
-  deSkillMd,
   descreveQuandoGithub,
-  EMOJIS_DE_REACAO,
   type Entrega,
   type Escopo,
-  type EstadoTela,
   type Evento,
-  type EventoAgenda,
   type Execucao,
   type FerramentaApp,
   GRUPOS_FERRAMENTAS,
@@ -37,98 +29,48 @@ import {
   type ItemCofre,
   type ItemGestao,
   inicioDoMes,
-  lePacote,
   limiteDe,
   type Maquina,
   type Memoria,
   type Mensagem,
   type MensagemAgendada,
   type Mudanca,
-  mesmaLembranca,
-  montaCaixa,
-  montaLaco,
-  montaOperacao,
-  type Ordem,
   type PaginaWiki,
   type Parte,
   type Participante,
   type Passo,
   POLITICA_VAZIA,
-  PREFERENCIAS_PADRAO,
   PROVEDORES,
-  type Preferencias,
   type Proposta,
-  pacoteDoClaudeCode,
-  paraMarkdown,
   pontuaNota,
   QUEM_FALA_PADRAO,
-  quandoGithub,
   REGRAS_CEREBRO_PADRAO,
-  type Reacao,
-  type ResumoDeUsos,
   type Reuniao,
   type Risco,
   type Rotina,
   type Sessao,
   type Setor,
-  type SituacaoAgenda,
-  type SituacaoVoz,
   SSO_PADRAO,
-  saudeDo,
   somaUsoPorPessoa,
   type Tarefa,
   TODAS_PERMISSOES,
   type TrechoReuniao,
-  trechoDe,
-  type UsoDeConexao,
   verificaPorRegras,
   type Workspace,
 } from '@broto/tipos'
-import { descreve, proxima, valida } from '@broto/tipos/cron'
+import { descreve, proxima } from '@broto/tipos/cron'
 import { falasAntigasDoGeral } from './conversaLonga'
-import { zeladoriaDeExemplo } from './zeladoria'
+import { AREAS } from './rotas/indice'
 
-const vozDemo: Omit<SituacaoVoz, 'transcreve' | 'usando' | 'local'> = {
-  motor: { tipo: 'local', modelo: 'parakeet-tdt-v3' },
-  localDisponivel: true,
-  locais: [
-    { id: 'parakeet-tdt-v3', situacao: { estado: 'pronto' } },
-    { id: 'whisper-small', situacao: { estado: 'ausente' } },
-  ],
-  chaveGuardada: false,
-}
-function situacaoVozDemo(): SituacaoVoz {
-  const m = vozDemo.motor
-  const pronto =
-    m?.tipo !== 'local' || vozDemo.locais.find((l) => l.id === m.modelo)?.situacao.estado === 'pronto'
-  const usando = !m
-    ? 'OpenAI, whisper-1'
-    : m.tipo === 'local'
-      ? `${m.modelo === 'parakeet-tdt-v3' ? 'Parakeet TDT v3' : 'Whisper Small'}, neste servidor`
-      : m.modelo
-  return {
-    ...vozDemo,
-    transcreve: pronto,
-    usando: pronto ? usando : null,
-    local: pronto && m?.tipo === 'local',
-  }
-}
-
-/**
- * Servidor de demonstração: a mesma API do apps/server, em memória, dentro do navegador.
- * Os agentes seguem roteiros por palavra-chave (com passos, aprovações, entregas, tarefas e
- * retornos), para a página funcionar inteira sem rede.
- */
-
-const MIN = 60_000
-const HORA = 60 * MIN
-const DIA = 24 * HORA
-const agora = () => Date.now()
+export const MIN = 60_000
+export const HORA = 60 * MIN
+export const DIA = 24 * HORA
+export const agora = () => Date.now()
 const espera = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 let seq = 0
-const novoId = (p: string) => `${p}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 6)}`
+export const novoId = (p: string) => `${p}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-class ErroPedido extends Error {
+export class ErroPedido extends Error {
   constructor(
     readonly status: number,
     msg: string,
@@ -147,7 +89,7 @@ function codigoDemo(codigo: unknown) {
     throw new ErroPedido(401, 'Esse código não confere. Use o mais recente.', { precisaCodigo: true })
 }
 
-interface PessoaD {
+export interface PessoaD {
   id: string
   nome: string
   email: string
@@ -163,7 +105,7 @@ interface PessoaD {
   criadoEm: number
 }
 
-const eu: PessoaD = {
+export const eu: PessoaD = {
   id: 'p-enrick',
   nome: 'Enrick Santos',
   email: 'enrick@broto.chat',
@@ -171,7 +113,7 @@ const eu: PessoaD = {
   cargos: [],
   criadoEm: agora() - 40 * DIA,
 }
-const pessoas: PessoaD[] = [
+export const pessoas: PessoaD[] = [
   eu,
   {
     id: 'p-marina',
@@ -198,7 +140,7 @@ const pessoas: PessoaD[] = [
     criadoEm: agora() - 8 * DIA,
   },
 ]
-const membrosDemo = () =>
+export const membrosDemo = () =>
   pessoas.map(({ id, nome, email, cargo, cargos, setores: s, escopo }) => ({
     id,
     nome,
@@ -208,12 +150,9 @@ const membrosDemo = () =>
     setores: s ?? [],
     escopo: escopo ?? null,
   }))
-let scimToken: { criadoEm: number; usadoEm: number | null } | null = null
-let ssoSegredo = false
 // ?saiu abre a demonstração já fora da conta, na tela de entrar
 let logado = typeof location === 'undefined' || !new URLSearchParams(location.search).has('saiu')
-let preferencias: Preferencias = structuredClone(PREFERENCIAS_PADRAO)
-const convites: Convite[] = []
+export const convites: Convite[] = []
 const sessoesDemo: Sessao[] = [
   {
     id: 's-este',
@@ -235,16 +174,16 @@ const sessoesDemo: Sessao[] = [
   },
 ]
 
-const ws: Workspace = {
+export const ws: Workspace = {
   id: 'broto',
   nome: 'Time Broto',
   criadoEm: agora() - 40 * DIA,
   ajustes: { ...AJUSTES_PADRAO },
 }
 
-const agentes: Agente[] = []
-const setores: Setor[] = []
-const cargosTime: CargoTime[] = [
+export const agentes: Agente[] = []
+export const setores: Setor[] = []
+export const cargosTime: CargoTime[] = [
   {
     id: 'ct-lider',
     workspaceId: 'broto',
@@ -264,17 +203,17 @@ const cargosTime: CargoTime[] = [
     criadoEm: agora() - 8 * DIA,
   },
 ]
-const conversas: (Conversa & { lidaEm: number })[] = []
-const participantes = new Map<string, Participante[]>()
-const mensagens: Mensagem[] = []
-const execucoes: Execucao[] = []
-const delegacoes: Delegacao[] = []
-const aprovacoes: Aprovacao[] = []
-const mudancasDemo: Mudanca[] = []
-const propostasDemo: Proposta[] = []
+export const conversas: (Conversa & { lidaEm: number })[] = []
+export const participantes = new Map<string, Participante[]>()
+export const mensagens: Mensagem[] = []
+export const execucoes: Execucao[] = []
+export const delegacoes: Delegacao[] = []
+export const aprovacoes: Aprovacao[] = []
+export const mudancasDemo: Mudanca[] = []
+export const propostasDemo: Proposta[] = []
 
 /** A mesma gestão do motor, em memória: aplica um item e guarda antes e depois no histórico. */
-function aplicaDemo(
+export function aplicaDemo(
   item: ItemGestao,
   autor: { tipo: 'pessoa' | 'agente'; id: string },
   propostaId: string | null,
@@ -347,30 +286,6 @@ function aplicaDemo(
   mudancasDemo.unshift(m)
   avisa({ tipo: 'mudanca', mudanca: m })
   return m
-}
-
-function desfazEquipeDemo(mu: Mudanca) {
-  const tira = <T extends { id: string }>(l: T[]) => {
-    const i = l.findIndex((x) => x.id === mu.alvoId)
-    if (i >= 0) l.splice(i, 1)
-  }
-  if (mu.alvoTipo === 'convite') tira(convites)
-  else if (mu.alvoTipo === 'pessoa') Object.assign(pessoas.find((x) => x.id === mu.alvoId) ?? {}, mu.antes)
-  else if (mu.alvoTipo === 'cargo') {
-    if (mu.acao === 'criar') tira(cargosTime)
-    else Object.assign(cargosTime.find((x) => x.id === mu.alvoId) ?? {}, mu.antes)
-  } else if (mu.alvoTipo === 'setor') {
-    if (mu.acao === 'criar') tira(setores)
-    else Object.assign(setores.find((x) => x.id === mu.alvoId) ?? {}, mu.antes)
-  } else if (mu.alvoTipo === 'conexao') {
-    const cx = conexoes.find((x) => x.id === mu.alvoId)
-    if (cx && mu.antes) {
-      if (typeof mu.antes.nome === 'string') cx.nome = mu.antes.nome
-      if (typeof mu.antes.ligada === 'boolean') cx.estado = mu.antes.ligada ? 'ligada' : 'desligada'
-      avisa({ tipo: 'conexao', conexao: cx })
-    }
-  } else throw new ErroPedido(409, 'Na demonstração isto só vale na versão instalada.')
-  avisa({ tipo: 'membros' })
 }
 
 /** Pessoas, cargos, setores e apps na demonstração (o resto só na versão instalada). */
@@ -504,54 +419,18 @@ function aplicaEquipeDemo(
   }
   throw new ErroPedido(409, 'Na demonstração isto só vale na versão instalada.')
 }
-const tarefas: Tarefa[] = []
-const rotinas: Rotina[] = []
-const entregas: Entrega[] = []
-const eventos: Evento[] = []
+export const tarefas: Tarefa[] = []
+export const rotinas: Rotina[] = []
+export const entregas: Entrega[] = []
+export const eventos: Evento[] = []
 /** o "computador" de cada agente: caminho → conteúdo */
 const discos = new Map<string, Map<string, string>>()
-const memorias: Memoria[] = []
-const habilidades: Habilidade[] = []
-const agendadas: MensagemAgendada[] = []
+export const memorias: Memoria[] = []
+export const habilidades: Habilidade[] = []
+export const agendadas: MensagemAgendada[] = []
 
-/** Os próximos passos da reunião de exemplo, como dado. */
-const acoesDemo: AcaoDeReuniao[] = [
-  {
-    id: 'acao-1',
-    reuniaoId: 'reuniao-1',
-    texto: 'rascunho do anúncio',
-    dono: 'Seiva',
-    prazo: 'quarta',
-    feita: false,
-    tarefaId: null,
-    criadaEm: 0,
-  },
-  {
-    id: 'acao-2',
-    reuniaoId: 'reuniao-1',
-    texto: 'revisão final da versão',
-    dono: 'Beto',
-    prazo: 'quarta',
-    feita: false,
-    tarefaId: null,
-    criadaEm: 0,
-  },
-  {
-    id: 'acao-3',
-    reuniaoId: 'reuniao-1',
-    texto: 'aprovar o texto',
-    dono: 'Você',
-    prazo: 'quinta, 9h',
-    feita: true,
-    tarefaId: null,
-    criadaEm: 0,
-  },
-]
-
-/** Reuniões da demonstração: uma de ontem, pronta, para a tela ter o que mostrar. */
-const agendaDemo = { conectada: true, avisou: false }
-const reunioesDemo: Reuniao[] = []
-const trechosDemo: TrechoReuniao[] = []
+export const reunioesDemo: Reuniao[] = []
+export const trechosDemo: TrechoReuniao[] = []
 {
   const inicio = agora() - DIA - 3 * HORA
   const r: Reuniao = {
@@ -604,28 +483,8 @@ const trechosDemo: TrechoReuniao[] = []
       texto,
     })
 }
-const FRASES_DEMO = [
-  'Então fica combinado assim para a próxima semana.',
-  'Eu posso cuidar dessa parte até sexta.',
-  'Vale a gente olhar os números antes de decidir.',
-]
-const segredos = new Set(['ANTHROPIC_API_KEY'])
-const integracoesDemo: import('@broto/tipos').Integracao[] = [
-  {
-    id: 'int-1',
-    workspaceId: 'w-demo',
-    nome: 'Robô de suporte',
-    descricao: '',
-    canais: [],
-    prefixo: 'brti_k3Qx',
-    criadoPor: null,
-    criadoEm: Date.now() - 3 * 86_400_000,
-    usadaEm: Date.now() - 40 * 60_000,
-    revogadaEm: null,
-  },
-]
 // contas de IA de exemplo: duas contas Claude e uma chave (a demonstração não faz login de verdade)
-const contaDemo = (o: Partial<ContaIa> & Pick<ContaIa, 'id' | 'provedor' | 'apelido'>): ContaIa => ({
+export const contaDemo = (o: Partial<ContaIa> & Pick<ContaIa, 'id' | 'provedor' | 'apelido'>): ContaIa => ({
   workspaceId: 'w-demo',
   email: '',
   plano: '',
@@ -639,7 +498,7 @@ const contaDemo = (o: Partial<ContaIa> & Pick<ContaIa, 'id' | 'provedor' | 'apel
   removidaEm: null,
   ...o,
 })
-const contasIa: ContaIa[] = [
+export const contasIa: ContaIa[] = [
   contaDemo({
     id: 'ci-1',
     provedor: 'claude-code',
@@ -660,11 +519,11 @@ const contasIa: ContaIa[] = [
   }),
   contaDemo({ id: 'ci-3', provedor: 'anthropic', apelido: 'API do time', ordem: 2 }),
 ]
-const conexoes: Conexao[] = []
-const caixaEstado = { vistaEm: agora() - 5 * HORA, arquivadas: [] as string[] }
+export const conexoes: Conexao[] = []
+export const caixaEstado = { vistaEm: agora() - 5 * HORA, arquivadas: [] as string[] }
 
 /** Contratos conferidos nos projetos de exemplo, para o painel de operação. */
-const verificacoesDeExemplo = [
+export const verificacoesDeExemplo = [
   ...Array.from({ length: 18 }, (_, i) => ({
     criadoEm: agora() - i * 5 * HORA,
     dados: {
@@ -691,7 +550,7 @@ const f = (nome: string, titulo: string, soLeitura: boolean, destrutiva = false)
   // como num servidor de verdade: a definição tem impressão, e só com ela algo vale como leitura
   impressao: `demo-${nome}`,
 })
-const FERRAMENTAS_DEMO: Record<string, FerramentaApp[]> = {
+export const FERRAMENTAS_DEMO: Record<string, FerramentaApp[]> = {
   github: [
     f('search_issues', 'Buscar issues', true),
     f('get_pull_request', 'Ler pull request', true),
@@ -738,7 +597,7 @@ const FERRAMENTAS_DEMO: Record<string, FerramentaApp[]> = {
   mcp: [f('consultar', 'Consultar', true), f('registrar', 'Registrar', false)],
 }
 
-function criaConexao(app: string, d: Partial<Conexao> = {}): Conexao {
+export function criaConexao(app: string, d: Partial<Conexao> = {}): Conexao {
   const m = CATALOGO_APPS.find((x) => x.id === app)
   const nome = d.nome ?? m?.nome ?? 'App'
   const base = (app === 'mcp' ? nome : app)
@@ -772,32 +631,6 @@ function criaConexao(app: string, d: Partial<Conexao> = {}): Conexao {
   return c
 }
 
-/** O registro de uso de uma conexão na demonstração: as chamadas dos agentes com acesso. */
-function usosDemo(c: Conexao): UsoDeConexao[] {
-  const quem = agentes.filter((a) => (a.acessos[`app:${c.id}`] ?? 'nenhum') !== 'nenhum')
-  if (!quem.length || !c.ferramentas.length || c.estado !== 'ligada') return []
-  const n = conexoes.indexOf(c)
-  return Array.from({ length: 6 + ((n * 5) % 9) }, (_, i) => {
-    const t = c.ferramentas[i % c.ferramentas.length] as Conexao['ferramentas'][number]
-    const a = quem[i % quem.length] as Agente
-    const falhou = i === 2 + n
-    return {
-      id: `${c.id}-uso-${i}`,
-      conexaoId: c.id,
-      ferramenta: t.nome,
-      titulo: `${c.nome}: ${t.titulo}`,
-      agenteId: a.id,
-      execucaoId: `demo-${i}`,
-      conversaId: null,
-      nivel: t.soLeitura ? 'ler' : 'escrever',
-      ok: !falhou,
-      erro: falhou ? 'O app demorou demais para responder (120 s).' : null,
-      duracaoMs: falhou ? 120_000 : 300 + ((i * 731) % 2400),
-      em: agora() - (i * i * 47 + 12 + n * 95) * 60_000,
-    }
-  })
-}
-
 const conexaoDoApp = (a: Agente, app: string) =>
   conexoes.find(
     (c) => c.app === app && c.estado === 'ligada' && (a.acessos[`app:${c.id}`] ?? 'nenhum') !== 'nenhum',
@@ -806,7 +639,7 @@ const conexaoDoApp = (a: Agente, app: string) =>
 // ---- tempo real
 
 const ouvintes = new Set<(a: Aviso) => void>()
-const avisa = (a: Aviso) => {
+export const avisa = (a: Aviso) => {
   for (const o of ouvintes) o(structuredClone(a))
 }
 
@@ -837,7 +670,7 @@ export class FonteDemo {
 
 // ---- repositórios
 
-function registra(
+export function registra(
   tipo: string,
   resumo: string,
   ator: { tipo: Evento['atorTipo']; id: string | null },
@@ -857,7 +690,7 @@ function registra(
   })
 }
 
-const disco = (agenteId: string) => {
+export const disco = (agenteId: string) => {
   let d = discos.get(agenteId)
   if (!d) {
     d = new Map()
@@ -866,7 +699,7 @@ const disco = (agenteId: string) => {
   return d
 }
 
-function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): Agente {
+export function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): Agente {
   const a: Agente = {
     id: d.id ?? novoId('ag'),
     workspaceId: ws.id,
@@ -907,8 +740,8 @@ function criaAgente(d: Partial<Agente> & { nome: string }, criadoEm = agora()): 
   return a
 }
 
-const agente = (id: string) => agentes.find((a) => a.id === id) ?? null
-const agentePorNome = (nome: string) =>
+export const agente = (id: string) => agentes.find((a) => a.id === id) ?? null
+export const agentePorNome = (nome: string) =>
   agentes.find((a) => !a.arquivado && a.nome.toLowerCase() === nome.toLowerCase()) ?? null
 
 function defineEstado(a: Agente, estado: Agente['estado'], atividade = '') {
@@ -923,7 +756,7 @@ function defineEstado(a: Agente, estado: Agente['estado'], atividade = '') {
   }
 }
 
-function criaConversa(
+export function criaConversa(
   tipo: Conversa['tipo'],
   nome: string,
   parts: Participante[],
@@ -944,7 +777,7 @@ function criaConversa(
   return c
 }
 
-function direta(a: Agente) {
+export function direta(a: Agente) {
   const c = conversas.find((x) => x.tipo === 'direta' && x.agenteId === a.id)
   if (c) return c
   return criaConversa(
@@ -958,13 +791,13 @@ function direta(a: Agente) {
   )
 }
 
-const adicionaParticipante = (conversaId: string, p: Participante) => {
+export const adicionaParticipante = (conversaId: string, p: Participante) => {
   const l = participantes.get(conversaId) ?? []
   if (!l.some((x) => x.tipo === p.tipo && x.id === p.id)) l.push(p)
   participantes.set(conversaId, l)
 }
 
-function criaMensagem(
+export function criaMensagem(
   d: Pick<Mensagem, 'conversaId' | 'autorTipo' | 'autorId' | 'texto'> &
     Partial<Pick<Mensagem, 'threadId' | 'partes' | 'execucaoId' | 'criadoEm'>>,
 ): Mensagem {
@@ -980,12 +813,7 @@ function criaMensagem(
   return m
 }
 
-const comRespostas = (m: Mensagem): Mensagem => ({
-  ...m,
-  respostas: mensagens.filter((r) => r.threadId === m.id).length,
-})
-
-function conversaParaLista(c: (typeof conversas)[number]): Conversa {
+export function conversaParaLista(c: (typeof conversas)[number]): Conversa {
   const { lidaEm, ...resto } = c
   const topo = mensagens.filter((m) => m.conversaId === c.id && !m.threadId)
   return {
@@ -1000,7 +828,7 @@ function conversaParaLista(c: (typeof conversas)[number]): Conversa {
   }
 }
 
-function criaExecucao(
+export function criaExecucao(
   d: Pick<Execucao, 'agenteId' | 'pedido'> &
     Partial<
       Pick<Execucao, 'conversaId' | 'threadId' | 'tarefaId' | 'rotinaId' | 'titulo' | 'criadoEm' | 'pessoaId'>
@@ -1034,7 +862,7 @@ function criaExecucao(
   return e
 }
 
-const resumoDe = (t: string) => {
+export const resumoDe = (t: string) => {
   const s = t
     .replace(/@[\p{L}\d_-]+/gu, '')
     .replace(/\s+/g, ' ')
@@ -1042,7 +870,7 @@ const resumoDe = (t: string) => {
   return s.length > 60 ? `${s.slice(0, 57)}…` : s || 'Pedido'
 }
 
-function criaTarefa(d: Partial<Tarefa> & { titulo: string }): Tarefa {
+export function criaTarefa(d: Partial<Tarefa> & { titulo: string }): Tarefa {
   const t: Tarefa = {
     id: novoId('tf'),
     workspaceId: ws.id,
@@ -1069,7 +897,9 @@ function criaTarefa(d: Partial<Tarefa> & { titulo: string }): Tarefa {
   return t
 }
 
-function criaRotina(d: Partial<Rotina> & Pick<Rotina, 'agenteId' | 'nome' | 'quando' | 'instrucao'>): Rotina {
+export function criaRotina(
+  d: Partial<Rotina> & Pick<Rotina, 'agenteId' | 'nome' | 'quando' | 'instrucao'>,
+): Rotina {
   const r: Rotina = {
     id: novoId('rt'),
     workspaceId: ws.id,
@@ -1091,9 +921,7 @@ function criaRotina(d: Partial<Rotina> & Pick<Rotina, 'agenteId' | 'nome' | 'qua
   return r
 }
 
-const semSegredo = (r: Rotina): Rotina => ({ ...r, token: null })
-
-const comDescricao = (r: Rotina) => ({
+export const comDescricao = (r: Rotina) => ({
   ...r,
   descricao:
     r.gatilho === 'webhook'
@@ -1105,7 +933,7 @@ const comDescricao = (r: Rotina) => ({
           : descreve(r.quando),
 })
 
-function criaMemoria(a: Agente, texto: string, origem: Memoria['origem'], criadoEm = agora()) {
+export function criaMemoria(a: Agente, texto: string, origem: Memoria['origem'], criadoEm = agora()) {
   const m: Memoria = {
     id: novoId('me'),
     workspaceId: ws.id,
@@ -1119,15 +947,20 @@ function criaMemoria(a: Agente, texto: string, origem: Memoria['origem'], criado
   return m
 }
 
-const paginas: PaginaWiki[] = []
+export const paginas: PaginaWiki[] = []
 
 // ---- máquinas e cofre
 
-const maquinas: Maquina[] = []
-const cofre: ItemCofre[] = []
-const assumidas = new Map<string, string>()
+export const maquinas: Maquina[] = []
+export const cofre: ItemCofre[] = []
+export const assumidas = new Map<string, string>()
 
-function criaMaquinaDemo(nome: string, tipo: Maquina['tipo'], ligada: boolean, criadoEm = agora()): Maquina {
+export function criaMaquinaDemo(
+  nome: string,
+  tipo: Maquina['tipo'],
+  ligada: boolean,
+  criadoEm = agora(),
+): Maquina {
   const mq: Maquina = {
     id: novoId('mq'),
     workspaceId: ws.id,
@@ -1154,7 +987,7 @@ function criaMaquinaDemo(nome: string, tipo: Maquina['tipo'], ligada: boolean, c
   return mq
 }
 
-function criaItemCofreDemo(
+export function criaItemCofreDemo(
   d: Partial<ItemCofre> & Pick<ItemCofre, 'tipo' | 'nome'>,
   criadoEm = agora(),
 ): ItemCofre {
@@ -1177,47 +1010,7 @@ function criaItemCofreDemo(
   return it
 }
 
-const estadoTelaDemo = (maquinaId: string, agenteId: string): EstadoTela => ({
-  maquinaId,
-  agenteId,
-  assumidaPor: assumidas.get(`${maquinaId}:${agenteId}`) ?? null,
-  assistindo: 0,
-})
-
-const comandoMaquina = (token: string) =>
-  `curl -fsSL http://localhost:3000/api/maquina/instalar.sh | sh -s -- --token ${token}`
-
-const NUVENS_DEMO = [
-  {
-    id: 'digitalocean' as const,
-    nome: 'DigitalOcean',
-    chave: 'DIGITALOCEAN_TOKEN',
-    regioes: [
-      { id: 'nyc3', nome: 'Nova York' },
-      { id: 'sfo3', nome: 'São Francisco' },
-      { id: 'fra1', nome: 'Frankfurt' },
-    ],
-    tamanhos: [
-      { id: 's-2vcpu-4gb', nome: '2 CPUs · 4 GB' },
-      { id: 's-4vcpu-8gb', nome: '4 CPUs · 8 GB' },
-    ],
-  },
-  {
-    id: 'hetzner' as const,
-    nome: 'Hetzner',
-    chave: 'HCLOUD_TOKEN',
-    regioes: [
-      { id: 'ash', nome: 'Ashburn (EUA)' },
-      { id: 'nbg1', nome: 'Nuremberg' },
-    ],
-    tamanhos: [
-      { id: 'cpx21', nome: '3 CPUs · 4 GB' },
-      { id: 'cpx31', nome: '4 CPUs · 8 GB' },
-    ],
-  },
-]
-
-const nomeDeSlug = (s: string) =>
+export const nomeDeSlug = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -1226,25 +1019,16 @@ const nomeDeSlug = (s: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 60)
 
-function slugLivre(base: string) {
+export function slugLivre(base: string) {
   let s = base || 'pagina'
   for (let i = 2; paginas.some((p) => p.slug === s); i++) s = `${base}-${i}`
   return s
 }
 
-const ordenaPaginas = () =>
+export const ordenaPaginas = () =>
   paginas.sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.atualizadoEm - x.atualizadoEm)
 
-/** Nota escrita por uma pessoa também não leva segredo. */
-function confereDemo(b: Record<string, unknown>) {
-  const motivos = confereSensivel(
-    [b.titulo, b.resumo, b.corpo].filter((x) => typeof x === 'string').join('\n'),
-    ws.ajustes.cerebro.nuncaGuardar,
-  )
-  if (motivos.length) throw new ErroPedido(400, `Não dá para guardar: ${motivos.join('; ')}.`)
-}
-
-function criaPagina(
+export function criaPagina(
   titulo: string,
   corpo: string,
   autor: { tipo: PaginaWiki['autorTipo']; id: string },
@@ -1278,7 +1062,7 @@ function criaPagina(
   return p
 }
 
-const nomeDeHabilidade = (s: string) =>
+export const nomeDeHabilidade = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -1288,7 +1072,7 @@ const nomeDeHabilidade = (s: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 40)
 
-function criaHabilidade(d: Partial<Habilidade> & Pick<Habilidade, 'nome' | 'titulo' | 'instrucao'>) {
+export function criaHabilidade(d: Partial<Habilidade> & Pick<Habilidade, 'nome' | 'titulo' | 'instrucao'>) {
   const h: Habilidade = {
     id: novoId('hb'),
     workspaceId: ws.id,
@@ -1360,11 +1144,11 @@ interface Plano {
   textoAntes?: string
 }
 
-const continuacoes = new Map<string, () => void>()
+export const continuacoes = new Map<string, () => void>()
 const paradas = new Set<string>()
 const filas = new Map<string, Promise<void>>()
 
-function enfileira(e: Execucao) {
+export function enfileira(e: Execucao) {
   const antes = filas.get(e.agenteId) ?? Promise.resolve()
   const proxima = antes.then(() => roda(e)).catch(() => {})
   filas.set(e.agenteId, proxima)
@@ -1652,7 +1436,7 @@ async function delegaDemo(e: Execucao, de: Agente, para: Agente, pedido: string)
   )
 }
 
-const esperasDelegacao = new Map<string, (d: Delegacao) => void>()
+export const esperasDelegacao = new Map<string, (d: Delegacao) => void>()
 
 function marcaDelegacaoDemo(e: Execucao, estado: 'trabalhando' | 'precisa_info') {
   const d = delegacoes.find((x) => x.id === e.delegacaoId)
@@ -2311,7 +2095,12 @@ function documento(titulo: string, pedido: string, a: Agente) {
 
 // ---- dados de exemplo
 
-function criaSetorDemo(nome: string, cor: string, responsavelId: string | null, criadoEm = agora()): Setor {
+export function criaSetorDemo(
+  nome: string,
+  cor: string,
+  responsavelId: string | null,
+  criadoEm = agora(),
+): Setor {
   const s: Setor = {
     id: novoId('st'),
     workspaceId: ws.id,
@@ -2326,20 +2115,6 @@ function criaSetorDemo(nome: string, cor: string, responsavelId: string | null, 
   }
   setores.push(s)
   return s
-}
-
-function aplicaSupervisorDemo(s: Setor, antes: string | null) {
-  for (const a of agentes) {
-    if (a.setorId !== s.id) continue
-    let r = a.respondeA
-    if (antes && r === antes) r = null
-    if (s.supervisorId && a.id !== s.supervisorId && !criaCiclo(a.id, s.supervisorId, agentes))
-      r = s.supervisorId
-    if (r !== a.respondeA) {
-      a.respondeA = r
-      avisa({ tipo: 'agente', agente: a })
-    }
-  }
 }
 
 function semeia() {
@@ -3640,7 +3415,7 @@ setInterval(() => {
   }
 }, 5000)
 
-function disparaRotina(r: Rotina, manual = false) {
+export function disparaRotina(r: Rotina, manual = false) {
   const a = agente(r.agenteId)
   if (!a) return
   const conversaId = r.conversaId ?? direta(a).id
@@ -3691,19 +3466,23 @@ function disparaRotina(r: Rotina, manual = false) {
 // ---- a API
 
 type Corpo = Record<string, unknown>
-interface Pedido {
+export interface Pedido {
   metodo: string
   partes: string[]
   busca: URLSearchParams
   corpo: Corpo
 }
 
-const exige = <T>(x: T | null | undefined, msg = 'Não encontrado.'): T => {
+export type Resposta = [number, unknown]
+
+export type Area = (p: Pedido) => Resposta | undefined
+
+export const exige = <T>(x: T | null | undefined, msg = 'Não encontrado.'): T => {
   if (x === null || x === undefined) throw new ErroPedido(404, msg)
   return x
 }
 
-function painel() {
+export function painel() {
   return {
     workspace: ws,
     cargo: eu.cargo,
@@ -3727,15 +3506,15 @@ function painel() {
   }
 }
 
-function precoDemo(agenteId: string, entrada: number, saida: number) {
+export function precoDemo(agenteId: string, entrada: number, saida: number) {
   const a = agente(agenteId)
   return a ? (custo(a.provedor, a.modelo, entrada, saida, ws.ajustes.precos) ?? 0) : 0
 }
-function donoDemo(agenteId: string) {
+export function donoDemo(agenteId: string) {
   return agente(agenteId)?.responsavelId ?? null
 }
 
-function usoDaPessoa(pessoaId: string) {
+export function usoDaPessoa(pessoaId: string) {
   const m = membrosDemo().find((x) => x.id === pessoaId)
   const desde = inicioDoMes()
   const u = somaUsoPorPessoa(
@@ -3759,74 +3538,7 @@ function conta() {
   return { pessoa, workspaces: [{ ...ws, cargo: eu.cargo }] }
 }
 
-function enviaMensagem(conv: (typeof conversas)[number], texto: string, threadId: string | null) {
-  if (!texto.trim()) throw new ErroPedido(400, 'Escreva alguma coisa.')
-  const m = criaMensagem({
-    conversaId: conv.id,
-    threadId,
-    autorTipo: 'pessoa',
-    autorId: eu.id,
-    texto: texto.trim(),
-  })
-  conv.lidaEm = agora()
-  avisa({ tipo: 'mensagem', conversaId: conv.id, mensagem: m })
-  const alvos = new Map<string, Agente>()
-  if (conv.tipo === 'direta' && conv.agenteId) {
-    const a = agente(conv.agenteId)
-    if (a && !a.arquivado) alvos.set(a.id, a)
-  }
-  for (const [, n] of texto.matchAll(/@([\p{L}\d_-]+)/gu)) {
-    const a = n ? agentePorNome(n) : null
-    if (a) {
-      alvos.set(a.id, a)
-      adicionaParticipante(conv.id, { tipo: 'agente', id: a.id })
-    }
-  }
-  let pedido = texto
-  let titulo: string | undefined
-  const barra = texto.trim().match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/)
-  const h = barra ? habilidades.find((x) => x.nome === barra[1]) : undefined
-  if (h) {
-    h.usos++
-    avisa({ tipo: 'habilidade', habilidade: h })
-    pedido = `Habilidade /${h.nome}: ${h.titulo}${barra?.[2] ? ` · ${barra[2]}` : ''}`
-    titulo = h.titulo
-  }
-  for (const a of alvos.values()) {
-    const e = criaExecucao({
-      agenteId: a.id,
-      conversaId: conv.id,
-      threadId,
-      pessoaId: eu.id,
-      pedido,
-      ...(titulo ? { titulo } : {}),
-    })
-    avisa({ tipo: 'execucao', execucao: e })
-    enfileira(e)
-  }
-  return m
-}
-
-function decide(ap: Aprovacao, decisao: 'aprovada' | 'recusada', sempre: boolean) {
-  if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-  Object.assign(ap, { estado: decisao, decididaPor: eu.id, decididaEm: agora() })
-  avisa({ tipo: 'aprovacao', aprovacao: ap })
-  registra(`aprovacao.${decisao}`, `${decisao === 'aprovada' ? 'Aprovou' : 'Recusou'}: ${ap.titulo}`, {
-    tipo: 'pessoa',
-    id: eu.id,
-  })
-  if (sempre && decisao === 'aprovada' && ap.liberavel) {
-    const a = agente(ap.agenteId)
-    if (a && !a.sempreAprovado.includes(ap.ferramenta)) {
-      a.sempreAprovado = [...a.sempreAprovado, ap.ferramenta]
-      avisa({ tipo: 'agente', agente: a })
-    }
-  }
-  continuacoes.get(ap.execucaoId)?.()
-  return ap
-}
-
-function para(e: Execucao) {
+export function para(e: Execucao) {
   if (['pronta', 'falhou', 'parada'].includes(e.estado)) return e
   paradas.add(e.id)
   salva(e, { estado: 'parada' })
@@ -3841,36 +3553,6 @@ function para(e: Execucao) {
   if (a) defineEstado(a, 'parado')
   continuacoes.delete(e.id)
   return e
-}
-
-/** Resumo de volta de exemplo (#292): 2 esperando (1 aprovação), 1 falhou e 5 feitos. */
-function resumoDeExemplo() {
-  const vazio = { mostrar: false, fora: 0, grupos: { esperando: [], falhou: [], feito: [] }, total: 0 }
-  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('resumo') !== '1')
-    return vazio
-  const h = 3_600_000
-  const it = (n: number, tipo: string, titulo: string, autor: string, horas: number) => ({
-    chave: `exemplo-resumo-${n}`,
-    tipo,
-    titulo,
-    autor,
-    em: agora() - horas * h,
-  })
-  const grupos = {
-    esperando: [
-      it(1, 'aprovacao', 'Chamar api.nimbo.dev/v1/planos', 'Ana', 1),
-      it(2, 'mencao', 'Davi mencionou você em #produto', 'Davi', 2),
-    ],
-    falhou: [it(3, 'falha', 'A rotina de backup não terminou', 'Téo', 3)],
-    feito: [
-      it(4, 'entrega', 'Resumo da semana pronto', 'Ana', 1),
-      it(5, 'entrega', 'Planilha de custos atualizada', 'Davi', 2),
-      it(6, 'wiki', 'Página "Como lançar" revisada', 'Davi', 3),
-      it(7, 'entrega', 'Capturas da tela de login', 'Téo', 4),
-      it(8, 'entrega', 'Notas da reunião com a Bia', 'Ana', 5),
-    ],
-  }
-  return { mostrar: true, fora: 6 * h, grupos, total: 8 }
 }
 
 const atualizacaoDemo = {
@@ -3893,7 +3575,7 @@ const atualizacaoDemo = {
 }
 
 function trata(p: Pedido): [number, unknown] {
-  const [r0, r1, r2, r3, r4, r5, r6] = p.partes
+  const [r0, r1, r2] = p.partes
   const b = p.corpo
   const m = p.metodo
 
@@ -4023,2056 +3705,9 @@ function trata(p: Pedido): [number, unknown] {
   if (!logado) throw new ErroPedido(401, 'Entre na sua conta.')
   if (r1 !== ws.id) throw new ErroPedido(404, 'Workspace não encontrado.')
 
-  switch (r2) {
-    case 'pessoas':
-      return [
-        200,
-        {
-          membros: membrosDemo(),
-          convites: convites.filter((x) => !x.aceitoEm),
-          email: false,
-        },
-      ]
-    case 'convites': {
-      if (m === 'DELETE') {
-        const i = convites.findIndex((x) => x.id === r3)
-        if (i >= 0) convites.splice(i, 1)
-        return [200, { ok: true }]
-      }
-      const email = String(b.email ?? '')
-        .trim()
-        .toLowerCase()
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ErroPedido(400, 'E-mail inválido.')
-      if (pessoas.some((x) => x.email === email)) throw new ErroPedido(409, 'Essa pessoa já está no time.')
-      const cv: Convite = {
-        id: novoId('cv'),
-        workspaceId: ws.id,
-        email,
-        cargo: b.cargo === 'admin' ? 'admin' : 'membro',
-        token: Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => (x % 36).toString(36)).join(''),
-        criadoPor: eu.id,
-        criadoEm: agora(),
-        aceitoEm: null,
-      }
-      convites.unshift(cv)
-      registra('pessoa.convidada', `Convidou ${email}`, { tipo: 'pessoa', id: eu.id })
-      return [201, { convite: cv, link: `${location.origin}/convite/${cv.token}`, enviado: false }]
-    }
-    case 'membros': {
-      const alvo = exige(
-        pessoas.find((x) => x.id === r3),
-        'Essa pessoa não está no time.',
-      )
-      const donos = pessoas.filter((x) => x.cargo === 'dono').length
-      if (m === 'PATCH') {
-        if (Array.isArray(b.setores) || b.escopo !== undefined) {
-          if (Array.isArray(b.setores))
-            alvo.setores = (b.setores as string[]).filter((id) => setores.some((s) => s.id === id))
-          if (b.escopo !== undefined) alvo.escopo = (b.escopo as Escopo | null) ?? null
-          registra('pessoa.visao', `Mudou o que ${alvo.nome} vê`, { tipo: 'pessoa', id: eu.id })
-          avisa({ tipo: 'membros' })
-        }
-        if (Array.isArray(b.cargos)) {
-          alvo.cargos = (b.cargos as string[]).filter((id) => cargosTime.some((c) => c.id === id))
-          registra('pessoa.cargo', `Mudou os cargos de ${alvo.nome}`, { tipo: 'pessoa', id: eu.id })
-          avisa({ tipo: 'membros' })
-        }
-        const cargo = b.cargo as PessoaD['cargo'] | undefined
-        if (cargo && cargo !== alvo.cargo) {
-          if (alvo.cargo === 'dono' && cargo !== 'dono' && donos < 2)
-            throw new ErroPedido(409, 'O time precisa de pelo menos um dono.')
-          alvo.cargo = cargo
-          registra('pessoa.cargo', `Mudou ${alvo.nome} para ${cargo}`, { tipo: 'pessoa', id: eu.id })
-          avisa({ tipo: 'membros' })
-        }
-        return [200, membrosDemo()]
-      }
-      if (m === 'DELETE') {
-        if (alvo.cargo === 'dono' && donos < 2)
-          throw new ErroPedido(409, 'O time precisa de pelo menos um dono. Passe a posse antes de sair.')
-        pessoas.splice(pessoas.indexOf(alvo), 1)
-        registra('pessoa.saiu', `Tirou ${alvo.nome} do time`, { tipo: 'pessoa', id: eu.id })
-        return [200, { ok: true }]
-      }
-      break
-    }
-    case 'preferencias':
-      if (m === 'PUT') preferencias = b as unknown as Preferencias
-      return [200, preferencias]
-    case 'time': {
-      // trazer e levar o time: na demonstração, a prévia lê o arquivo de verdade e mostra tudo como novo
-      if (r3 === 'importados') return [200, { pacotes: [] }]
-      // a demonstração não sai para a rede: um projeto de exemplo fixo
-      if (r3 === 'claude-code' && r4 === 'github')
-        return [
-          200,
-          {
-            pacote: pacoteDoClaudeCode(
-              [
-                {
-                  caminho: '.claude/agents/code-reviewer.md',
-                  conteudo:
-                    '---\nname: code-reviewer\ndescription: Revisa o diff antes do PR\n---\nRevise o diff com olhar adversarial.',
-                },
-                {
-                  caminho: '.claude/skills/deploy/SKILL.md',
-                  conteudo: '---\nname: deploy\ndescription: Publica a versão\n---\n1. Rode os testes.',
-                },
-                {
-                  caminho: 'CLAUDE.md',
-                  conteudo: '# Projeto de exemplo\nUse bun e rode os testes antes do PR.',
-                },
-              ],
-              { ref: 'github.com/exemplo/app', nome: 'exemplo/app' },
-            ),
-            falhas: [],
-            cortadas: 0,
-          },
-        ]
-      if (r3 === 'previa' || r3 === 'importar') {
-        const lido = lePacote((b as { arquivo?: unknown }).arquivo)
-        if (!lido.ok) throw new ErroPedido(400, lido.erro)
-        const pk = lido.pacote
-        const itens = [
-          ...pk.habilidades.map((h) => ({
-            tipo: 'habilidade',
-            chave: h.chave,
-            rotulo: `/${h.markdown.match(/name:\s*([\w-]+)/)?.[1] ?? h.chave}`,
-            acao: 'criar',
-          })),
-          ...pk.agentes.map((x) => ({ tipo: 'agente', chave: x.chave, rotulo: x.nome, acao: 'criar' })),
-          ...pk.canais.map((c) => ({ tipo: 'canal', chave: c.chave, rotulo: `#${c.nome}`, acao: 'criar' })),
-          ...pk.rotinas.map((r) => ({
-            tipo: 'rotina',
-            chave: r.chave,
-            rotulo: r.nome,
-            acao: 'criar',
-            desligada: true,
-          })),
-          ...pk.memorias.map((x) => ({
-            tipo: 'memoria',
-            chave: x.chave,
-            rotulo: (x.titulo ?? x.texto).slice(0, 80),
-            acao: 'criar',
-          })),
-        ]
-        if (r3 === 'importar') throw new ErroPedido(409, 'Na demonstração isto só vale na versão instalada.')
-        return [
-          200,
-          {
-            de: lido.de,
-            origem: pk.origem,
-            pacote: pk,
-            itens,
-            deFora: pk.deFora,
-            cerebro: { provedor: 'demo', modelo: 'demo' },
-          },
-        ]
-      }
-      break
-    }
-    case 'exportar':
-      return [
-        200,
-        {
-          formato: 'broto.chat/1',
-          exportadoEm: new Date().toISOString(),
-          workspace: ws,
-          membros: pessoas,
-          agentes: agentes.map((a) => ({ ...a, memorias: memorias.filter((x) => x.agenteId === a.id) })),
-          conversas: conversas.map((c) => ({
-            ...c,
-            mensagens: mensagens.filter((x) => x.conversaId === c.id),
-          })),
-          tarefas,
-          rotinas: rotinas.map(({ token: _, ...x }) => x),
-          habilidades,
-          entregas,
-          cofre,
-          auditoria: eventos,
-        },
-      ]
-    case 'mensagens': {
-      const msg = exige(
-        mensagens.find((x) => x.id === r3),
-        'Mensagem não encontrada.',
-      )
-      if (r4 === 'reacao' && m === 'POST') {
-        const emoji = String(b.emoji ?? '') as Reacao['emoji']
-        if (!(EMOJIS_DE_REACAO as readonly string[]).includes(emoji))
-          throw new ErroPedido(400, 'Emoji fora da lista.')
-        const lista = msg.reacoes ? msg.reacoes.map((r) => ({ ...r, quem: [...r.quem] })) : []
-        let r = lista.find((x) => x.emoji === emoji)
-        if (!r) {
-          r = { emoji, quem: [] }
-          lista.push(r)
-        }
-        const i = r.quem.findIndex((q) => q.tipo === 'pessoa' && q.id === eu.id)
-        if (i >= 0) r.quem.splice(i, 1)
-        else r.quem.push({ tipo: 'pessoa', id: eu.id })
-        msg.reacoes = lista.filter((x) => x.quem.length > 0)
-        avisa({ tipo: 'mensagem-alterada', conversaId: msg.conversaId, mensagem: msg })
-        return [200, msg]
-      }
-      if (msg.autorTipo !== 'pessoa' || msg.autorId !== eu.id)
-        throw new ErroPedido(403, 'Só dá para editar as suas mensagens.')
-      const texto = String(b.texto ?? '').trim()
-      if (!texto) throw new ErroPedido(400, 'Escreva alguma coisa.')
-      msg.texto = texto
-      avisa({ tipo: 'mensagem-alterada', conversaId: msg.conversaId, mensagem: msg })
-      return [200, msg]
-    }
-    case undefined:
-      if (m === 'DELETE')
-        throw new ErroPedido(409, 'Na demonstração não dá para apagar o workspace. Em um broto.chat seu, dá.')
-      if (m === 'PATCH') {
-        if (typeof b.nome === 'string') ws.nome = b.nome
-        if (b.ajustes) Object.assign(ws.ajustes, b.ajustes)
-        registra('workspace.alterado', 'Mudou os ajustes do workspace', { tipo: 'pessoa', id: eu.id })
-        return [200, ws]
-      }
-      return [200, painel()]
-
-    case 'nuvens':
-      return [
-        200,
-        {
-          publico: true,
-          provedores: NUVENS_DEMO.map((n) => ({ ...n, temChave: cofre.some((c) => c.nome === n.chave) })),
-        },
-      ]
-
-    case 'maquinas': {
-      if (!r3) {
-        if (m === 'POST' && b.tipo === 'nuvem') {
-          const n = NUVENS_DEMO.find((x) => x.id === b.provedor)
-          if (!n) throw new ErroPedido(400, 'Escolha o provedor de nuvem.')
-          if (!cofre.some((c) => c.nome === n.chave))
-            throw new ErroPedido(400, `Guarde a chave da API em ${n.chave} no cofre antes.`)
-          const mq = criaMaquinaDemo(String(b.nome ?? '').trim() || `VPS na ${n.nome}`, 'nuvem', false)
-          mq.nuvem = {
-            provedor: n.id,
-            idExterno: String(Math.floor(Math.random() * 9e8)),
-            regiao: String(b.regiao ?? n.regioes[0]?.id),
-            tamanho: String(b.tamanho ?? n.tamanhos[0]?.id),
-            ip: null,
-          }
-          avisa({ tipo: 'maquina', maquina: mq })
-          // na demonstração a VPS "sobe" em segundos
-          setTimeout(() => {
-            if (!maquinas.includes(mq) || !mq.nuvem) return
-            mq.nuvem = { ...mq.nuvem, ip: `203.0.113.${10 + maquinas.length}` }
-            avisa({ tipo: 'maquina', maquina: mq })
-          }, 2500)
-          setTimeout(() => {
-            if (!maquinas.includes(mq)) return
-            Object.assign(mq, {
-              estado: 'ligada',
-              ultimoSinal: agora(),
-              sistema: {
-                so: 'Linux',
-                host: `broto-vps`,
-                cpus: 2,
-                memoriaMb: 4096,
-                tela: true,
-                navegador: true,
-                versao: '0.1.0',
-              },
-            })
-            avisa({ tipo: 'maquina', maquina: mq })
-          }, 6000)
-          return [201, { maquina: mq }]
-        }
-        if (m === 'POST') {
-          const tipo = String(b.tipo ?? 'conectada') as Maquina['tipo']
-          const mq = criaMaquinaDemo(String(b.nome ?? '').trim() || 'Nova máquina', tipo, tipo === 'servidor')
-          avisa({ tipo: 'maquina', maquina: mq })
-          const token = `bm_${Math.random().toString(36).slice(2, 14)}`
-          return [
-            201,
-            tipo === 'conectada' ? { maquina: mq, token, comando: comandoMaquina(token) } : { maquina: mq },
-          ]
-        }
-        return [200, maquinas]
-      }
-      const mq = exige(maquinas.find((x) => x.id === r3))
-      if (r4 === 'token' && m === 'POST') {
-        const token = `bm_${Math.random().toString(36).slice(2, 14)}`
-        return [200, { token, comando: comandoMaquina(token) }]
-      }
-      if (r4 === 'tela' && r5 && r6 === 'uso') {
-        exige(agente(r5))
-        const outro = agentes.find((a) => a.id !== r5)
-        const t = agora()
-        const atual = {
-          conversaId: null,
-          conversaTitulo: 'Revisar o PR 149',
-          agenteId: r5,
-          em: t - 4_000,
-          acoes: 6,
-        }
-        const recente = { conversaId: null, agenteId: outro?.id ?? r5, em: t - 70_000, acoes: 3 }
-        return [200, { agora: t, janelaMs: 120_000, atual, ultimo: atual, recentes: [atual, recente] }]
-      }
-      if (r4 === 'tela' && r5) {
-        exige(agente(r5))
-        return [200, estadoTelaDemo(mq.id, r5)]
-      }
-      if (r4 === 'saude') {
-        if (mq.estado !== 'ligada') throw new ErroPedido(409, 'A máquina está desligada.')
-        const total = mq.sistema?.memoriaMb ?? 8192
-        const ativos = agentes.filter((a) => a.maquinaId === mq.id && a.estado !== 'parado').length
-        return [
-          200,
-          {
-            carga: Math.round((0.18 + ativos * 0.22 + Math.random() * 0.08) * 100) / 100,
-            memoriaUsadaMb: Math.round(total * (0.34 + ativos * 0.12)),
-            memoriaMb: total,
-            disco: { usadoGb: 41.2, totalGb: 120 },
-            ligadaHa: Math.round((agora() - (mq.ultimoSinal ?? agora()) + 3 * DIA) / 1000),
-            telas: agentes.filter((a) => a.maquinaId === mq.id).length,
-          },
-        ]
-      }
-      if (r4 === 'reiniciar') {
-        registra(
-          'maquina.reiniciada',
-          `Reiniciou ${mq.nome}`,
-          { tipo: 'pessoa', id: eu.id },
-          { maquinaId: mq.id },
-        )
-        return [200, { ok: true }]
-      }
-      if (r4 === 'registro') {
-        const dela = agentes.filter((a) => a.maquinaId === mq.id)
-        const acoes: [string, Ordem['tipo'], number][] = [
-          ['Abriu github.com/broto-chat/broto/pulls', 'navegador', 4],
-          ['Leu a página', 'pagina', 5],
-          ['Clicou em "Files changed"', 'pagina', 7],
-          ['Rodou: bun test', 'exec', 22],
-          ['Rodou: git status', 'exec', 31],
-          ['Apertou ctrl+l', 'teclado', 48],
-          ['Digitou 24 caracteres', 'teclado', 49],
-        ]
-        return [
-          200,
-          {
-            eventos: eventos.filter((e) => e.dados.maquinaId === mq.id),
-            ordens: dela.length
-              ? acoes.map(([resumo, tipo, min], i) => ({
-                  em: agora() - min * MIN,
-                  agenteId: dela[i % dela.length]?.id ?? null,
-                  tipo,
-                  resumo,
-                  ok: !(tipo === 'exec' && min === 22 && dela.length > 1),
-                  erro: null,
-                  ms: tipo === 'exec' ? 1800 + i * 300 : 240 + i * 40,
-                }))
-              : [],
-          },
-        ]
-      }
-      if (m === 'PATCH') {
-        if (typeof b.nome === 'string' && b.nome.trim()) mq.nome = b.nome.trim()
-        avisa({ tipo: 'maquina', maquina: mq })
-        return [200, mq]
-      }
-      if (m === 'DELETE') {
-        maquinas.splice(maquinas.indexOf(mq), 1)
-        for (const a of agentes)
-          if (a.maquinaId === mq.id) {
-            a.maquinaId = null
-            avisa({ tipo: 'agente', agente: a })
-          }
-        return [200, { ok: true }]
-      }
-      return [200, mq]
-    }
-
-    case 'cofre': {
-      if (!r3) {
-        if (m === 'POST') {
-          const nome = String(b.nome ?? '').trim()
-          if (!nome) throw new ErroPedido(400, 'Dê um nome.')
-          if (b.tipo === 'chave' && !/^[A-Z][A-Z0-9_]{0,63}$/.test(nome))
-            throw new ErroPedido(400, 'Nome de chave em MAIÚSCULAS_COM_SUBLINHADO.')
-          if (cofre.some((x) => x.nome.toLowerCase() === nome.toLowerCase()))
-            throw new ErroPedido(409, `Já existe ${nome} no cofre.`)
-          const it = criaItemCofreDemo({
-            ...(b as Partial<ItemCofre>),
-            tipo: b.tipo === 'login' ? 'login' : 'chave',
-            nome,
-          })
-          return [201, it]
-        }
-        return [200, [...cofre].sort((x, y) => x.nome.localeCompare(y.nome))]
-      }
-      const it = exige(cofre.find((x) => x.id === r3))
-      if (r4 === 'historico')
-        return [200, eventos.filter((e) => e.tipo.startsWith('cofre.') && e.dados.itemId === it.id)]
-      if (m === 'PATCH') {
-        const { valor, ...resto } = b as Partial<ItemCofre> & { valor?: string }
-        Object.assign(it, resto, { atualizadoEm: agora() })
-        registra(
-          'cofre.alterado',
-          valor ? `Trocou o valor de ${it.nome}` : `Mudou ${Object.keys(resto).join(', ')} de ${it.nome}`,
-          { tipo: 'pessoa', id: eu.id },
-          { itemId: it.id },
-        )
-        avisa({ tipo: 'cofre', item: it })
-        return [200, it]
-      }
-      if (m === 'DELETE') {
-        cofre.splice(cofre.indexOf(it), 1)
-        return [200, { ok: true }]
-      }
-      return [200, it]
-    }
-
-    case 'zeladoria':
-      return [200, zeladoriaDeExemplo(m, b, agentes)]
-    case 'resumo':
-      return [200, m === 'GET' ? resumoDeExemplo() : { ok: true }]
-
-    case 'operacao': {
-      if (r3 === 'laco') {
-        const repo = p.busca.get('repo') ?? ''
-        const doRepo = verificacoesDeExemplo.filter((v) => v.dados.repositorio === repo)
-        if (!doRepo.length) return [404, { erro: 'projeto sem verificações neste time' }]
-        const site = repo === 'time-broto/site'
-        const commits = Array.from({ length: site ? 96 : 14 }, (_, i) => ({
-          em: agora() - i * (site ? 13 : 90) * HORA,
-          titulo: site && i % 31 === 7 ? `Revert "feat: ajuste ${i}"` : `feat: entrega ${i}`,
-        }))
-        return [
-          200,
-          {
-            ok: true,
-            laco: montaLaco({
-              repositorio: repo,
-              principal: 'main',
-              contrato: {
-                versao: 1,
-                portoes: [
-                  { nome: 'testes', comando: 'bun test' },
-                  { nome: 'tipos', comando: 'bun run typecheck' },
-                ],
-                regras: Array.from({ length: site ? 23 : 4 }, (_, i) => ({
-                  id: `regra-${i}`,
-                  padrao: 'x',
-                  arquivos: ['src'],
-                  mensagem: 'como corrigir',
-                })),
-                confianca: { nivel: site ? 2 : 1 },
-              },
-              commits,
-              verificacoes: doRepo.slice(0, 20).map((v) => v.dados.ok),
-              agora: agora(),
-            }),
-          },
-        ]
-      }
-      const ativos = new Set(['na_fila', 'rodando', 'esperando'])
-      const fim = new Set(['pronta', 'falhou', 'parada'])
-      return [
-        200,
-        montaOperacao({
-          capacidade: 16,
-          agentes,
-          ativas: execucoes.filter((e) => ativos.has(e.estado)),
-          terminadas: execucoes.filter((e) => fim.has(e.estado) && e.atualizadoEm >= agora() - DIA),
-          verificacoes: verificacoesDeExemplo,
-        }),
-      ]
-    }
-
-    case 'caixa': {
-      if (r3 === 'vista' && m === 'POST') caixaEstado.vistaEm = agora()
-      if (r3 === 'arquiva' && m === 'POST')
-        caixaEstado.arquivadas = [...new Set([...caixaEstado.arquivadas, ...((b.chaves as string[]) ?? [])])]
-      const desde = agora() - 14 * DIA
-      const itens = montaCaixa({
-        pessoa: eu,
-        agentes,
-        conversas,
-        pessoas,
-        aprovacoes,
-        mensagens: mensagens.filter((x) => x.criadoEm >= desde && x.texto.includes('@')),
-        // a mesma regra do servidor (ADR 0086), sem SQL: perguntas, enquetes e threads
-        perguntas: mensagens.filter(
-          (x) =>
-            x.autorTipo === 'agente' &&
-            x.partes.some((p) => p.tipo === 'escolhas' && !p.resposta) &&
-            !mensagens.some(
-              (y) =>
-                y.conversaId === x.conversaId &&
-                (y.threadId ?? null) === (x.threadId ?? null) &&
-                y.autorTipo === 'pessoa' &&
-                y.criadoEm > x.criadoEm,
-            ),
-        ),
-        enquetes: mensagens.filter((x) => x.partes.some((p) => p.tipo === 'enquete' && !p.fechada)),
-        threads: mensagens.filter(
-          (x) =>
-            x.threadId &&
-            mensagens.some(
-              (y) =>
-                y.autorTipo === 'pessoa' &&
-                y.autorId === eu.id &&
-                (y.id === x.threadId || y.threadId === x.threadId),
-            ),
-        ),
-        execucoes,
-        entregas,
-        tarefas,
-        paginas,
-        desde,
-      }).filter((i) => i.pendente || !caixaEstado.arquivadas.includes(i.chave))
-      return [200, { itens, vistaEm: caixaEstado.vistaEm }]
-    }
-
-    case 'inicio': {
-      const inicioDoDia = new Date().setHours(0, 0, 0, 0)
-      return [
-        200,
-        {
-          aprovacoes: aprovacoes.filter((a) => a.estado === 'pendente'),
-          ativas: execucoes.filter((e) => ['rodando', 'na_fila', 'esperando'].includes(e.estado)),
-          entregas: entregas.slice(0, 6),
-          rotinas: rotinas
-            .filter(
-              (r) =>
-                (r.proximaEm && r.proximaEm < inicioDoDia + DIA) || (r.ultimaEm && r.ultimaEm >= inicioDoDia),
-            )
-            .map(comDescricao),
-        },
-      ]
-    }
-
-    case 'agentes': {
-      if (!r3) {
-        if (m === 'POST') {
-          const nome = String(b.nome ?? '').trim()
-          if (!nome) throw new ErroPedido(400, 'Dê um nome ao agente.')
-          if (agentePorNome(nome)) throw new ErroPedido(409, `Já existe um agente chamado ${nome}.`)
-          const a = criaAgente({ ...(b as Partial<Agente>), nome })
-          registra('agente.criado', `Criou o agente ${a.nome}`, { tipo: 'pessoa', id: eu.id })
-          avisa({ tipo: 'agente', agente: a })
-          const dm = direta(a)
-          const oi = criaMensagem({
-            conversaId: dm.id,
-            autorTipo: 'agente',
-            autorId: a.id,
-            texto: `Oi! Sou ${a.nome}${a.funcao ? `, de ${a.funcao.toLowerCase()}` : ''}. Me diga o que precisa: posso escrever documentos, criar tarefas e marcar retornos.`,
-          })
-          dm.lidaEm = oi.criadoEm
-          avisa({ tipo: 'conversa', conversa: conversaParaLista(dm) })
-          return [201, { agente: a, conversaId: dm.id }]
-        }
-        return [200, agentes.filter((a) => p.busca.get('arquivados') === '1' || !a.arquivado)]
-      }
-      if (r3 === 'lote' && m === 'POST') {
-        const feitos: Agente[] = []
-        const recusados: { id: string; nome: string; motivo: string }[] = []
-        for (const it of b.itens as (Partial<Agente> & { id: string })[]) {
-          const a = agente(it.id)
-          if (!a) continue
-          const { id: _, ...mud } = it
-          if (mud.respondeA && criaCiclo(a.id, mud.respondeA, agentes)) {
-            recusados.push({ id: a.id, nome: a.nome, motivo: 'fecharia um ciclo' })
-            continue
-          }
-          Object.assign(a, mud)
-          feitos.push(a)
-          avisa({ tipo: 'agente', agente: a })
-        }
-        if (feitos.length)
-          registra(
-            'agente.lote',
-            `Mudou ${feitos.length === 1 ? feitos[0]?.nome : `${feitos.length} agentes`} de uma vez`,
-            { tipo: 'pessoa', id: eu.id },
-          )
-        return [200, { feitos, recusados }]
-      }
-      const a = exige(agente(r3))
-      if (!r4) {
-        if (m === 'PATCH') {
-          const novo = b as Partial<Agente>
-          if (novo.nome && novo.nome.toLowerCase() !== a.nome.toLowerCase() && agentePorNome(novo.nome))
-            throw new ErroPedido(409, `Já existe um agente chamado ${novo.nome}.`)
-          if (novo.respondeA && criaCiclo(a.id, novo.respondeA, agentes))
-            throw new ErroPedido(409, 'Assim um agente acabaria respondendo a si mesmo.')
-          const antes = Object.fromEntries(Object.keys(novo).map((k) => [k, a[k as keyof Agente]]))
-          Object.assign(a, novo)
-          registra(
-            'agente.alterado',
-            `Mudou ${Object.keys(novo).join(', ')} de ${a.nome}`,
-            { tipo: 'pessoa', id: eu.id },
-            { agenteId: a.id, antes },
-          )
-          avisa({ tipo: 'agente', agente: a })
-          return [200, a]
-        }
-        const semana = agora() - 7 * DIA
-        const meus = execucoes.filter((e) => e.agenteId === a.id).sort((x, y) => y.criadoEm - x.criadoEm)
-        const daSemana = meus.filter((e) => e.criadoEm >= semana)
-        return [
-          200,
-          {
-            agente: a,
-            execucoes: meus.slice(0, 20),
-            rotinas: rotinas.filter((r) => r.agenteId === a.id).map(comDescricao),
-            uso: {
-              execucoes: daSemana.length,
-              entrada: daSemana.reduce((x, e) => x + e.tokensEntrada, 0),
-              saida: daSemana.reduce((x, e) => x + e.tokensSaida, 0),
-            },
-          },
-        ]
-      }
-      if (r4 === 'arquivar') {
-        if (ws.ajustes.principalId === a.id) ws.ajustes.principalId = null
-        Object.assign(a, { arquivado: true, estado: 'dormindo' })
-        registra('agente.arquivado', `Arquivou ${a.nome}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'agente', agente: a })
-        return [200, a]
-      }
-      if (r4 === 'conversa') return [200, conversaParaLista(direta(a))]
-      if (r4 === 'duplicar') {
-        let n = `${a.nome} 2`
-        for (let i = 3; agentePorNome(n); i++) n = `${a.nome} ${i}`
-        const {
-          id: _i,
-          nome: _n,
-          estado: _e,
-          atividade: _at,
-          estadoDesde: _ed,
-          criadoEm: _c,
-          pausado: _p,
-          maquinaId: _m,
-          ...resto
-        } = a
-        const novo = criaAgente({ ...resto, nome: n })
-        registra('agente.criado', `Duplicou ${a.nome} como ${n}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'agente', agente: novo })
-        const dm = direta(novo)
-        avisa({ tipo: 'conversa', conversa: conversaParaLista(dm) })
-        return [201, { agente: novo, conversaId: dm.id }]
-      }
-      if (r4 === 'versoes')
-        return [
-          200,
-          eventos
-            .filter(
-              (e) =>
-                e.tipo === 'agente.alterado' &&
-                e.dados.agenteId === a.id &&
-                typeof (e.dados.antes as { instrucoes?: unknown } | undefined)?.instrucoes === 'string',
-            )
-            .map((e) => ({
-              em: e.criadoEm,
-              por: pessoas.find((x) => x.id === e.atorId)?.nome ?? 'Sistema',
-              instrucoes: (e.dados.antes as { instrucoes: string }).instrucoes,
-            })),
-        ]
-      if (r4 === 'memoria' && r5 === 'organizar' && m === 'POST') {
-        // a mesma curadoria sem modelo do motor: o que se repete vira uma lembrança só
-        const minhas = memorias.filter((x) => x.agenteId === a.id && x.estado === 'ativa')
-        const antes = minhas.length
-        const vistas: typeof minhas = []
-        for (const x of minhas) {
-          const igual = vistas.find((v) => mesmaLembranca(v.texto, x.texto))
-          if (igual && x.origem === 'agente') memorias.splice(memorias.indexOf(x), 1)
-          else vistas.push(x)
-        }
-        const depois = memorias.filter((x) => x.agenteId === a.id && x.estado === 'ativa').length
-        return [200, { antes, depois, juntadas: 0, removidas: antes - depois }]
-      }
-      if (r4 === 'memorias') {
-        if (m === 'POST') {
-          const texto = String(b.texto ?? '').trim()
-          if (!texto) throw new ErroPedido(400, 'Escreva o que o agente deve lembrar.')
-          const nova = criaMemoria(a, texto.slice(0, 500), 'pessoa')
-          avisa({ tipo: 'memoria', memoria: nova })
-          return [201, nova]
-        }
-        return [200, memorias.filter((x) => x.agenteId === a.id)]
-      }
-      if (r4 === 'arquivos') {
-        const pasta = (p.busca.get('pasta') ?? '.').replace(/^\.\/?/, '').replace(/\/$/, '')
-        const pre = pasta ? `${pasta}/` : ''
-        const itens = new Map<string, { nome: string; pasta: boolean; tamanho: number }>()
-        for (const [caminho, conteudo] of disco(a.id)) {
-          if (!caminho.startsWith(pre)) continue
-          const resto = caminho.slice(pre.length)
-          const [primeiro, ...mais] = resto.split('/')
-          if (!primeiro) continue
-          itens.set(
-            primeiro,
-            mais.length
-              ? { nome: primeiro, pasta: true, tamanho: 0 }
-              : { nome: primeiro, pasta: false, tamanho: new Blob([conteudo]).size },
-          )
-        }
-        return [
-          200,
-          [...itens.values()].sort(
-            (x, y) => Number(y.pasta) - Number(x.pasta) || x.nome.localeCompare(y.nome),
-          ),
-        ]
-      }
-      break
-    }
-
-    case 'agendadas': {
-      // a demonstração guarda as agendadas na memória e não as envia
-      if (!r3)
-        return [
-          200,
-          agendadas.map((a) => ({ ...a, onde: conversas.find((x) => x.id === a.conversaId)?.nome ?? '' })),
-        ]
-      const a = exige(agendadas.find((x) => x.id === r3))
-      if (m === 'DELETE') {
-        a.estado = 'cancelada'
-        avisa({ tipo: 'agendada', agendada: a })
-        return [200, { ...a, onde: '' }]
-      }
-      if (r4 === 'tentar-de-novo' && m === 'POST') {
-        a.estado = 'agendada'
-        a.motivo = null
-        a.quando = Date.now() + 60_000
-        avisa({ tipo: 'agendada', agendada: a })
-        return [200, { ...a, onde: '' }]
-      }
-      break
-    }
-    case 'conversas': {
-      if (!r3) {
-        if (m === 'POST') {
-          const nome = String(b.nome ?? '')
-            .trim()
-            .replace(/^#/, '')
-            .toLowerCase()
-            .replace(/\s+/g, '-')
-          if (!nome) throw new ErroPedido(400, 'Dê um nome ao canal.')
-          const parts: Participante[] = [
-            ...pessoas.map((x) => ({ tipo: 'pessoa' as const, id: x.id })),
-            ...((b.agentes as string[] | undefined) ?? [])
-              .filter((id) => agente(id))
-              .map((id) => ({ tipo: 'agente' as const, id })),
-          ]
-          const c = criaConversa('canal', nome, parts, { descricao: String(b.descricao ?? '') })
-          const lista = conversaParaLista(c)
-          avisa({ tipo: 'conversa', conversa: lista })
-          return [201, lista]
-        }
-        break
-      }
-      const conv = exige(
-        conversas.find((c) => c.id === r3),
-        'Conversa não encontrada.',
-      )
-      if (r4 === 'refazer') {
-        const lista = mensagens
-          .filter((x) => x.conversaId === conv.id)
-          .sort((x, y) => x.criadoEm - y.criadoEm)
-        const pedido = [...lista].reverse().find((x) => x.autorTipo === 'pessoa')
-        if (!pedido) throw new ErroPedido(400, 'Não há pedido para refazer.')
-        const quem =
-          conv.agenteId ??
-          [...lista].reverse().find((x) => x.autorTipo === 'agente' && x.criadoEm > pedido.criadoEm)?.autorId
-        const a = exige(quem ? agente(quem) : null, 'Nenhum agente para refazer.')
-        const e = criaExecucao({
-          agenteId: a.id,
-          conversaId: conv.id,
-          threadId: (b.threadId as string | null) ?? null,
-          pedido: pedido.texto,
-          titulo: resumoDe(pedido.texto),
-        })
-        avisa({ tipo: 'execucao', execucao: e })
-        enfileira(e)
-        return [201, e]
-      }
-      if (!r4) {
-        if (m === 'DELETE') {
-          if (conv.tipo !== 'canal') throw new ErroPedido(400, 'Só canais podem ser apagados.')
-          conversas.splice(conversas.indexOf(conv), 1)
-          registra('conversa.apagada', `Apagou o canal #${conv.nome}`, { tipo: 'pessoa', id: eu.id })
-          return [200, { ok: true }]
-        }
-        if (m === 'PATCH') {
-          if (typeof b.nome === 'string') conv.nome = b.nome
-          if (typeof b.descricao === 'string') conv.descricao = b.descricao
-          if (Array.isArray(b.permissoes)) {
-            conv.permissoes = b.permissoes as Conversa['permissoes']
-            registra('conversa.permissoes', `Mudou as permissões de #${conv.nome}`, {
-              tipo: 'pessoa',
-              id: eu.id,
-            })
-          }
-          avisa({ tipo: 'conversa', conversa: conversaParaLista(conv) })
-          return [200, conversaParaLista(conv)]
-        }
-        return [200, { conversa: conversaParaLista(conv), participantes: participantes.get(conv.id) ?? [] }]
-      }
-      if (r4 === 'participantes') {
-        const alvo = { tipo: b.tipo as Participante['tipo'], id: String(b.id) }
-        if (b.remover)
-          participantes.set(
-            conv.id,
-            (participantes.get(conv.id) ?? []).filter((x) => !(x.tipo === alvo.tipo && x.id === alvo.id)),
-          )
-        else adicionaParticipante(conv.id, alvo)
-        avisa({ tipo: 'conversa', conversa: conversaParaLista(conv) })
-        return [200, participantes.get(conv.id) ?? []]
-      }
-      if (r4 === 'agendadas' && m === 'POST') {
-        const conv = exige(conversas.find((x) => x.id === r3))
-        const quando = Number(b.quando)
-        if (!(quando > Date.now() + 60_000))
-          throw new ErroPedido(400, 'Escolha um horário daqui a pelo menos 1 minuto.')
-        const a: MensagemAgendada = {
-          id: `ag${agendadas.length + 1}`,
-          workspaceId: ws.id,
-          conversaId: conv.id,
-          threadId: (b.threadId as string | null) ?? null,
-          pessoaId: eu.id,
-          texto: String(b.texto ?? ''),
-          quando,
-          estado: 'agendada',
-          motivo: null,
-          mensagemId: null,
-          criadoEm: Date.now(),
-          enviadaEm: null,
-        }
-        agendadas.push(a)
-        avisa({ tipo: 'agendada', agendada: a })
-        return [201, { ...a, onde: conv.nome }]
-      }
-      if (r4 === 'lida') {
-        conv.lidaEm = agora()
-        return [200, { ok: true }]
-      }
-      if (r4 === 'mensagens') {
-        if (m === 'POST')
-          return [201, enviaMensagem(conv, String(b.texto ?? ''), (b.threadId as string | null) ?? null)]
-        const thread = p.busca.get('thread')
-        const lista = thread
-          ? mensagens.filter((x) => x.conversaId === conv.id && (x.threadId === thread || x.id === thread))
-          : mensagens.filter((x) => x.conversaId === conv.id && !x.threadId).map(comRespostas)
-        return [200, lista.sort((x, y) => x.criadoEm - y.criadoEm).slice(-100)]
-      }
-      break
-    }
-
-    case 'execucoes': {
-      if (!r3) {
-        const estados = p.busca.get('estados')?.split(',').filter(Boolean)
-        return [
-          200,
-          execucoes
-            .filter((e) => !estados || estados.includes(e.estado))
-            .sort((x, y) => y.criadoEm - x.criadoEm)
-            .slice(0, 100),
-        ]
-      }
-      const e = exige(execucoes.find((x) => x.id === r3))
-      if (r4 === 'parar') return [200, para(e)]
-      if (r4 === 'detalhe') {
-        // a demonstração não tem caixa nem registro de efeitos: o pedido faz as vezes do evento
-        const evento = {
-          id: `ev-${e.id}`,
-          workspaceId: ws.id,
-          agenteId: e.agenteId,
-          tipo: e.rotinaId ? 'rotina' : e.tarefaId ? 'tarefa' : 'mensagem',
-          chave: null,
-          conversaId: e.conversaId,
-          threadId: e.threadId,
-          pessoaId: e.pessoaId,
-          tarefaId: e.tarefaId,
-          rotinaId: e.rotinaId,
-          texto: e.pedido,
-          titulo: e.titulo,
-          estado: 'feito',
-          execucaoId: e.id,
-          prontoEm: e.criadoEm,
-          criadoEm: e.criadoEm,
-        }
-        return [
-          200,
-          {
-            execucao: e,
-            eventos: e.delegacaoId ? [] : [evento],
-            efeitos: [],
-            delegacoes: delegacoes.filter((d) => d.origemExecucaoId === e.id),
-            origem: e.delegacaoId ? (delegacoes.find((d) => d.id === e.delegacaoId) ?? null) : null,
-          },
-        ]
-      }
-      break
-    }
-
-    case 'mudancas': {
-      if (!r3 && m === 'GET') {
-        const alvo = p.busca.get('alvo')
-        return [200, mudancasDemo.filter((x) => !alvo || x.alvoId === alvo)]
-      }
-      const mu = exige(mudancasDemo.find((x) => x.id === r3))
-      if (r4 === 'desfazer' && m === 'POST') {
-        if (mu.desfeitaEm) throw new ErroPedido(409, 'Esta mudança já foi desfeita.')
-        const volta: Mudanca = {
-          ...mu,
-          id: novoId('mu'),
-          acao: 'desfazer',
-          autorTipo: 'pessoa',
-          autorId: eu.id,
-          antes: mu.depois,
-          depois: mu.antes ?? { arquivado: true },
-          propostaId: null,
-          motivo: 'desfez pela tela',
-          criadoEm: agora(),
-        }
-        const a = mu.alvoTipo === 'agente' ? agente(mu.alvoId) : undefined
-        if (a && mu.acao === 'criar') a.arquivado = true
-        else if (a) Object.assign(a, mu.antes)
-        else if (mu.alvoTipo === 'workspace') Object.assign(ws.ajustes, mu.antes)
-        else if (mu.alvoTipo === 'rotina') {
-          const i = rotinas.findIndex((r) => r.id === mu.alvoId)
-          if (i >= 0) rotinas.splice(i, 1)
-        } else desfazEquipeDemo(mu)
-        if (a) avisa({ tipo: 'agente', agente: a })
-        mu.desfeitaEm = agora()
-        mu.desfeitaPor = eu.id
-        mudancasDemo.unshift(volta)
-        avisa({ tipo: 'mudanca', mudanca: volta })
-        return [200, volta]
-      }
-      break
-    }
-
-    case 'propostas': {
-      if (!r3 && m === 'GET') return [200, propostasDemo]
-      const pr = exige(propostasDemo.find((x) => x.id === r3))
-      if (pr.estado !== 'aberta') throw new ErroPedido(409, 'Esta proposta já foi decidida.')
-      if (r4 === 'aplicar' && m === 'POST') {
-        for (const item of pr.itens) aplicaDemo(item, { tipo: 'pessoa', id: eu.id }, pr.id, pr.titulo)
-        Object.assign(pr, { estado: 'aplicada', decididaPor: eu.id, decididaEm: agora() })
-      } else if (r4 === 'recusar' && m === 'POST') {
-        Object.assign(pr, { estado: 'recusada', decididaPor: eu.id, decididaEm: agora() })
-      } else break
-      avisa({ tipo: 'proposta', proposta: pr })
-      return [200, pr]
-    }
-
-    case 'scim': {
-      const url = `https://broto.exemplo.com/scim/v2/${ws.id}`
-      if (!r3 && m === 'GET') return [200, { url, token: scimToken }]
-      if (r3 === 'token' && m === 'POST') {
-        scimToken = { criadoEm: agora(), usadoEm: null }
-        return [201, { token: `scim_demo_${novoId('t')}`, url }]
-      }
-      if (r3 === 'token' && m === 'DELETE') {
-        scimToken = null
-        return [200, { ok: true }]
-      }
-      break
-    }
-
-    case 'sso': {
-      if (!r3 && m === 'GET')
-        return [
-          200,
-          {
-            segredoGuardado: ssoSegredo,
-            volta: `https://broto.exemplo.com/api/sso/${ws.id}/volta`,
-            entrar: '',
-          },
-        ]
-      if (r3 === 'segredo' && m === 'PUT') {
-        ssoSegredo = Boolean(b.valor)
-        return [200, { segredoGuardado: ssoSegredo }]
-      }
-      if (r3 === 'testar' && m === 'POST') {
-        const e = String(b.emissor ?? '')
-        return [
-          200,
-          /^https:\/\/(login\.microsoftonline\.com|accounts\.google\.com|[\w-]+\.okta\.com)/.test(e)
-            ? { ok: true, emissor: e }
-            : { ok: false, erro: 'Na demonstração só os endereços do Google, Microsoft e Okta respondem.' },
-        ]
-      }
-      break
-    }
-
-    case 'delegacoes': {
-      if (!r3) {
-        const abertas = p.busca.get('abertas') === '1'
-        return [200, delegacoes.filter((d) => !abertas || DELEGACAO_ABERTA.includes(d.estado))]
-      }
-      const d = exige(delegacoes.find((x) => x.id === r3))
-      if (r4 === 'cancelar' && m === 'POST') {
-        if (!DELEGACAO_ABERTA.includes(d.estado)) throw new ErroPedido(409, 'Esse pedido já terminou.')
-        const x = execucoes.find((y) => y.id === d.execucaoId)
-        if (x) para(x)
-        if (DELEGACAO_ABERTA.includes(d.estado)) {
-          Object.assign(d, { estado: 'cancelada', erro: 'cancelado por uma pessoa', atualizadoEm: agora() })
-          avisa({ tipo: 'delegacao', delegacao: d })
-          esperasDelegacao.get(d.id)?.(d)
-        }
-        return [200, d]
-      }
-      return [200, d]
-    }
-
-    case 'aprovacoes': {
-      if (!r3) {
-        const estado = p.busca.get('estado')
-        return [200, aprovacoes.filter((a) => !estado || a.estado === estado)]
-      }
-      const ap = exige(aprovacoes.find((x) => x.id === r3))
-      if (ap.ferramenta === 'cofre_pedir' && b.decisao !== 'recusada') {
-        if (ap.estado !== 'pendente') throw new ErroPedido(409, 'Essa aprovação já foi decidida.')
-        if (!b.valor) throw new ErroPedido(400, 'Digite o valor para guardar.')
-        const args = ap.argumentos as { tipo?: string; nome?: string; site?: string; motivo?: string }
-        const nome = String(args.nome ?? 'CHAVE')
-        const existe = cofre.find((x) => x.nome.toLowerCase() === nome.toLowerCase())
-        if (existe)
-          Object.assign(existe, {
-            atualizadoEm: agora(),
-            ...(b.usuario ? { usuario: String(b.usuario) } : {}),
-          })
-        else
-          criaItemCofreDemo({
-            tipo: args.tipo === 'login' ? 'login' : 'chave',
-            nome,
-            site: args.site ?? '',
-            usuario: String(b.usuario ?? ''),
-            descricao: args.motivo ?? '',
-            agentes: [ap.agenteId],
-          })
-      }
-      return [200, decide(ap, b.decisao === 'recusada' ? 'recusada' : 'aprovada', Boolean(b.sempre))]
-    }
-
-    case 'tarefas': {
-      if (!r3) {
-        if (m === 'POST') {
-          const titulo = String(b.titulo ?? '').trim()
-          if (!titulo) throw new ErroPedido(400, 'Dê um título à tarefa.')
-          const t = criaTarefa({
-            titulo,
-            descricao: String(b.descricao ?? ''),
-            agenteId: (b.agenteId as string | null) ?? null,
-            prazo: typeof b.prazo === 'number' ? b.prazo : null,
-            prioridade: b.prioridade === 'alta' || b.prioridade === 'baixa' ? b.prioridade : 'normal',
-          })
-          avisa({ tipo: 'tarefa', tarefa: t })
-          return [201, t]
-        }
-        return [200, [...tarefas].sort((a, b) => b.numero - a.numero)]
-      }
-      if (r3 === 'arquivar-feitas') {
-        for (const t of tarefas.filter((x) => x.estado === 'feita' && !x.arquivada)) {
-          t.arquivada = true
-          avisa({ tipo: 'tarefa', tarefa: t })
-        }
-        return [200, { ok: true }]
-      }
-      const t = exige(tarefas.find((x) => x.id === r3))
-      if (r4 === 'comecar') {
-        const a = agente(t.agenteId ?? '')
-        if (!a) throw new ErroPedido(400, 'Escolha um agente para a tarefa.')
-        const conv = t.conversaId ?? direta(a).id
-        const e = criaExecucao({
-          agenteId: a.id,
-          conversaId: conv,
-          tarefaId: t.id,
-          pedido: `Tarefa #${t.numero}: ${t.titulo}${t.descricao ? `\n\n${t.descricao}` : ''}`,
-          titulo: t.titulo,
-        })
-        Object.assign(t, { estado: 'fazendo', atualizadoEm: agora() })
-        avisa({ tipo: 'tarefa', tarefa: t })
-        avisa({ tipo: 'execucao', execucao: e })
-        enfileira(e)
-        return [201, e]
-      }
-      if (r4 === 'comentarios') {
-        const texto = String(b.texto ?? '').trim()
-        if (!texto) throw new ErroPedido(400, 'Escreva o comentário.')
-        t.comentarios = [
-          ...t.comentarios,
-          { id: novoId('cm'), autorTipo: 'pessoa', autorId: eu.id, texto, em: agora() },
-        ]
-        t.atualizadoEm = agora()
-        avisa({ tipo: 'tarefa', tarefa: t })
-        return [201, t]
-      }
-      if (m === 'DELETE') {
-        tarefas.splice(tarefas.indexOf(t), 1)
-        return [200, { ok: true }]
-      }
-      if (m === 'PATCH') {
-        Object.assign(t, b, { atualizadoEm: agora() })
-        avisa({ tipo: 'tarefa', tarefa: t })
-        return [200, t]
-      }
-      break
-    }
-
-    case 'rotinas': {
-      if (!r3) {
-        if (m === 'POST') {
-          const webhook = b.gatilho === 'webhook'
-          if (b.gatilho === 'github') {
-            let q = ''
-            try {
-              q = quandoGithub(String(b.evento ?? ''), String(b.repo ?? ''))
-            } catch (x) {
-              throw new ErroPedido(400, `Rotina do GitHub: ${(x as Error).message}.`)
-            }
-            exige(agente(String(b.agenteId)), 'Agente não encontrado.')
-            const r = criaRotina({
-              agenteId: String(b.agenteId),
-              nome: String(b.nome ?? 'Rotina'),
-              quando: q,
-              gatilho: 'github',
-              proximaEm: null,
-              instrucao: String(b.instrucao ?? ''),
-              conversaId: null,
-            })
-            avisa({ tipo: 'rotina', rotina: r })
-            return [201, comDescricao(r)]
-          }
-          const quando = webhook ? 'webhook' : String(b.quando ?? '').trim()
-          if (!webhook && valida(quando) !== null)
-            throw new ErroPedido(400, 'expressão cron inválida: use 5 campos, como 0 9 * * 1-5')
-          exige(agente(String(b.agenteId)), 'Agente não encontrado.')
-          const r = criaRotina({
-            agenteId: String(b.agenteId),
-            nome: String(b.nome ?? 'Rotina'),
-            quando,
-            ...(webhook
-              ? {
-                  gatilho: 'webhook' as const,
-                  proximaEm: null,
-                  token: Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) =>
-                    (x % 36).toString(36),
-                  ).join(''),
-                }
-              : {}),
-            instrucao: String(b.instrucao ?? ''),
-            conversaId: (b.conversaId as string | null) ?? null,
-          })
-          const url = r.token ? `http://localhost:3000/api/gatilho/${r.token}` : null
-          avisa({ tipo: 'rotina', rotina: semSegredo(r) })
-          return [201, { ...comDescricao(semSegredo(r)), url }]
-        }
-        return [200, rotinas.map((x) => comDescricao(semSegredo(x)))]
-      }
-      const r = exige(rotinas.find((x) => x.id === r3))
-      if (r4 === 'execucoes') return [200, execucoes.filter((e) => e.rotinaId === r.id).slice(0, 30)]
-      if (r4 === 'nova-url') {
-        if (r.gatilho !== 'webhook') throw new ErroPedido(400, 'Só rotina por webhook tem endereço.')
-        const token = Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) =>
-          (x % 36).toString(36),
-        ).join('')
-        return [200, { ...comDescricao(semSegredo(r)), url: `http://localhost:3000/api/gatilho/${token}` }]
-      }
-      if (r4 === 'rodar') {
-        disparaRotina(r, true)
-        return [200, { ok: true }]
-      }
-      if (m === 'DELETE') {
-        rotinas.splice(rotinas.indexOf(r), 1)
-        return [200, { ok: true }]
-      }
-      if (m === 'PATCH') {
-        if (b.quando !== undefined && valida(String(b.quando)) !== null)
-          throw new ErroPedido(400, 'expressão cron inválida')
-        Object.assign(r, b)
-        if ((b.quando || b.ativa) && r.quando !== 'uma vez' && r.gatilho === 'agenda')
-          r.proximaEm = proxima(r.quando, agora(), ws.ajustes.fuso)
-        if (b.ativa === false) r.proximaEm = r.quando === 'uma vez' ? r.proximaEm : null
-        avisa({ tipo: 'rotina', rotina: semSegredo(r) })
-        return [200, comDescricao(semSegredo(r))]
-      }
-      break
-    }
-
-    case 'conexoes': {
-      if (!r3) {
-        if (m === 'POST') {
-          const app = String(b.app ?? 'mcp')
-          const nome = String(b.nome ?? CATALOGO_APPS.find((x) => x.id === app)?.nome ?? 'App')
-          const auth = b.autenticacao === 'automatico' ? 'nenhuma' : b.autenticacao
-          const c = criaConexao(app, {
-            nome,
-            ...(Array.isArray(b.cabecalhos)
-              ? { cabecalhos: (b.cabecalhos as { nome: string }[]).map((h) => h.nome) }
-              : {}),
-            ...(typeof b.url === 'string' ? { url: b.url } : {}),
-            ...(Array.isArray(b.args) ? { args: b.args as string[] } : {}),
-            ...(b.transporte ? { transporte: b.transporte as Conexao['transporte'] } : {}),
-            ...(auth ? { autenticacao: auth as Conexao['autenticacao'] } : {}),
-          })
-          const quem = (b.agentes as string[] | undefined) ?? agentes.map((x) => x.id)
-          for (const ag of agentes) {
-            if (!quem.includes(ag.id)) continue
-            ag.acessos = { ...ag.acessos, [`app:${c.id}`]: 'escrever' }
-            avisa({ tipo: 'agente', agente: ag })
-          }
-          registra('conexao.criada', `Adicionou a conexão ${c.nome}`, { tipo: 'pessoa', id: eu.id })
-          avisa({ tipo: 'conexao', conexao: c })
-          return [201, { conexao: c, entrar: null }]
-        }
-        return [200, conexoes]
-      }
-      if (r3 === 'usos' && !r4) {
-        const resumo: Record<string, ResumoDeUsos> = {}
-        for (const cx of conexoes) {
-          const u = usosDemo(cx)
-          const semana = u.filter((x) => x.em > agora() - 7 * 86_400_000)
-          resumo[cx.id] = {
-            ultimo: u[0]?.em ?? null,
-            usos: semana.length,
-            falhas: semana.filter((x) => !x.ok).length,
-          }
-        }
-        return [200, resumo]
-      }
-      const c = exige(conexoes.find((x) => x.id === r3))
-      if (r4 === 'usos') return [200, usosDemo(c)]
-      // marcar se uma ferramenta conta como leitura (vale para quem tem acesso Ler)
-      if (r4 === 'ferramentas' && r6 === 'leitura' && m === 'PUT') {
-        c.ferramentas = c.ferramentas.map((x) =>
-          x.nome === decodeURIComponent(r5 ?? '')
-            ? { ...x, leituraDaPessoa: b.soLeitura === true, alterada: false }
-            : x,
-        )
-        avisa({ tipo: 'conexao', conexao: c })
-        return [200, c]
-      }
-      if (r4 === 'testar' || r4 === 'reconectar') {
-        if (r4 === 'reconectar' && Array.isArray(b.cabecalhos))
-          c.cabecalhos = (b.cabecalhos as { nome: string }[]).map((h) => h.nome)
-        Object.assign(c, { estado: 'ligada', erro: null, atualizadoEm: agora() })
-        if (!c.ferramentas.length) c.ferramentas = FERRAMENTAS_DEMO[c.app] ?? FERRAMENTAS_DEMO.mcp ?? []
-        avisa({ tipo: 'conexao', conexao: c })
-        return [200, { conexao: c, entrar: null }]
-      }
-      if (m === 'DELETE') {
-        conexoes.splice(conexoes.indexOf(c), 1)
-        for (const ag of agentes) {
-          if (`app:${c.id}` in ag.acessos) {
-            const { [`app:${c.id}`]: _, ...resto } = ag.acessos
-            ag.acessos = resto
-            avisa({ tipo: 'agente', agente: ag })
-          }
-        }
-        avisa({ tipo: 'conexao', conexao: c, removida: true })
-        return [200, { ok: true }]
-      }
-      if (typeof b.nome === 'string') c.nome = b.nome
-      if (b.ligada === false) c.estado = 'desligada'
-      if (b.ligada === true) {
-        c.estado = 'ligada'
-        c.erro = null
-      }
-      c.atualizadoEm = agora()
-      avisa({ tipo: 'conexao', conexao: c })
-      return [200, c]
-    }
-
-    case 'memorias': {
-      const me = exige(memorias.find((x) => x.id === r3))
-      if (m === 'DELETE') {
-        memorias.splice(memorias.indexOf(me), 1)
-        avisa({ tipo: 'memoria', memoria: me, removida: true })
-        return [200, { ok: true }]
-      }
-      Object.assign(me, {
-        ...(typeof b.texto === 'string' ? { texto: b.texto } : {}),
-        ...(b.estado ? { estado: b.estado } : {}),
-      })
-      avisa({ tipo: 'memoria', memoria: me })
-      return [200, me]
-    }
-
-    case 'wiki': {
-      if (!r3) {
-        if (m === 'POST') {
-          const titulo = String(b.titulo ?? '').trim()
-          if (!titulo) throw new ErroPedido(400, 'falta o título')
-          confereDemo(b)
-          const p = criaPagina(
-            titulo,
-            String(b.corpo ?? ''),
-            { tipo: 'pessoa', id: eu.id },
-            {
-              tipo: String(b.tipo ?? 'nota'),
-              resumo: String(b.resumo ?? ''),
-              tags: (b.tags as string[] | undefined) ?? [],
-              setorId: (b.setorId as string | null | undefined) ?? null,
-            },
-          )
-          registra('wiki.criada', `Registrou ${p.titulo} no cérebro`, { tipo: 'pessoa', id: eu.id })
-          avisa({ tipo: 'pagina', pagina: p })
-          return [201, p]
-        }
-        return [200, paginas]
-      }
-      const p = exige(paginas.find((x) => x.id === r3))
-      if (r4 === 'revisao' && m === 'POST') {
-        const aceita = b.acao === 'aceitar'
-        if (p.estado === 'sugerida') {
-          if (aceita)
-            Object.assign(p, { estado: 'ativa', revisadaEm: agora(), editorTipo: 'pessoa', editorId: eu.id })
-          else paginas.splice(paginas.indexOf(p), 1)
-        } else if (p.proposta) {
-          if (aceita)
-            Object.assign(p, {
-              titulo: p.proposta.titulo,
-              resumo: p.proposta.resumo,
-              corpo: p.proposta.corpo,
-              atualizadoEm: agora(),
-              revisadaEm: agora(),
-              editorTipo: 'pessoa',
-              editorId: eu.id,
-            })
-          p.proposta = null
-        } else throw new ErroPedido(409, 'Não há nada para revisar nesta nota.')
-        registra(
-          aceita ? 'cerebro.aceito' : 'cerebro.descartado',
-          `${aceita ? 'Aceitou' : 'Descartou'} a sugestão em "${p.titulo}"`,
-          {
-            tipo: 'pessoa',
-            id: eu.id,
-          },
-        )
-        const ficou = paginas.includes(p)
-        avisa(ficou ? { tipo: 'pagina', pagina: p } : { tipo: 'pagina', pagina: p, removida: true })
-        return [200, ficou ? p : { ok: true }]
-      }
-      if (r4 === 'confirmar' && m === 'POST') {
-        p.revisadaEm = agora()
-        avisa({ tipo: 'pagina', pagina: p })
-        return [200, p]
-      }
-      if (m === 'DELETE') {
-        paginas.splice(paginas.indexOf(p), 1)
-        avisa({ tipo: 'pagina', pagina: p, removida: true })
-        return [200, { ok: true }]
-      }
-      if (m === 'PATCH') {
-        const novo = b as Partial<PaginaWiki>
-        if (novo.slug !== undefined) {
-          const s = nomeDeSlug(novo.slug)
-          if (!s) throw new ErroPedido(400, 'Endereço inválido.')
-          if (s !== p.slug && paginas.some((x) => x.slug === s))
-            throw new ErroPedido(409, `Já existe a página ${s}.`)
-          p.slug = s
-        }
-        if (novo.titulo !== undefined) p.titulo = String(novo.titulo).trim() || p.titulo
-        if (novo.corpo !== undefined) p.corpo = String(novo.corpo)
-        if (novo.fixada !== undefined) p.fixada = Boolean(novo.fixada)
-        if (novo.sempre !== undefined) p.sempre = Boolean(novo.sempre)
-        confereDemo(b)
-        for (const k of ['tipo', 'resumo', 'tags', 'setorId', 'estado'] as const)
-          if (novo[k] !== undefined) Object.assign(p, { [k]: novo[k] })
-        if (novo.corpo !== undefined || novo.titulo !== undefined || novo.resumo !== undefined)
-          p.revisadaEm = agora()
-        p.editorTipo = 'pessoa'
-        p.editorId = eu.id
-        p.atualizadoEm = agora()
-        ordenaPaginas()
-        avisa({ tipo: 'pagina', pagina: p })
-        return [200, p]
-      }
-      return [200, p]
-    }
-
-    case 'cerebro': {
-      const r = ws.ajustes.cerebro
-      if (r3 === 'busca') {
-        const q = p.busca.get('q') ?? ''
-        const tipo = p.busca.get('tipo')
-        return [
-          200,
-          paginas
-            .filter((x) => x.estado !== 'arquivada' && (!tipo || x.tipo === tipo))
-            .map((x) => ({ x, n: pontuaNota(x, q) }))
-            .filter((y) => y.n > 0)
-            .sort((a, b) => b.n - a.n)
-            .slice(0, 30)
-            .map(({ x }) => ({ id: x.id, trecho: trechoDe(x.corpo, q) })),
-        ]
-      }
-      if (r3 === 'saude') return [200, saudeDo(paginas, r)]
-      if (r3 === 'exportar')
-        return [
-          200,
-          {
-            regras: r,
-            arquivos: paginas.filter((x) => x.estado !== 'sugerida').map((x) => paraMarkdown(x, r)),
-          },
-        ]
-      if (r3 === 'importar' && m === 'POST') {
-        let criadas = 0
-        let atualizadas = 0
-        const recusadas: { caminho: string; motivo: string }[] = []
-        for (const a of (b.arquivos as { caminho: string; conteudo: string }[]) ?? []) {
-          if (!/\.md$/i.test(a.caminho)) continue
-          const n = deMarkdown(a.caminho, a.conteudo, r)
-          const motivos = confereSensivel(`${n.titulo}\n${n.resumo}\n${n.corpo}`, r.nuncaGuardar)
-          if (motivos.length) {
-            recusadas.push({ caminho: a.caminho, motivo: motivos.join('; ') })
-            continue
-          }
-          const existe = paginas.find((x) => x.slug === n.slug)
-          if (existe) {
-            Object.assign(existe, {
-              titulo: n.titulo,
-              resumo: n.resumo,
-              corpo: n.corpo,
-              tipo: n.tipo,
-              tags: n.tags,
-              atualizadoEm: agora(),
-            })
-            atualizadas++
-          } else {
-            criaPagina(
-              n.titulo,
-              n.corpo,
-              { tipo: 'pessoa', id: eu.id },
-              { slug: slugLivre(n.slug), tipo: n.tipo, resumo: n.resumo, tags: n.tags },
-            )
-            criadas++
-          }
-        }
-        ordenaPaginas()
-        for (const x of paginas) avisa({ tipo: 'pagina', pagina: x })
-        registra('cerebro.importado', `Importou ${criadas + atualizadas} notas para o cérebro`, {
-          tipo: 'pessoa',
-          id: eu.id,
-        })
-        return [200, { criadas, atualizadas, recusadas }]
-      }
-      break
-    }
-
-    case 'habilidades': {
-      if (!r3) {
-        if (m === 'POST') {
-          const nome = nomeDeHabilidade(String(b.nome ?? ''))
-          if (!nome) throw new ErroPedido(400, 'nome inválido')
-          if (habilidades.some((x) => x.nome === nome))
-            throw new ErroPedido(409, `Já existe a habilidade /${nome}.`)
-          const h = criaHabilidade({
-            nome,
-            titulo: String(b.titulo ?? nome),
-            descricao: String(b.descricao ?? ''),
-            instrucao: String(b.instrucao ?? ''),
-            agenteId: (b.agenteId as string | null) ?? null,
-          })
-          avisa({ tipo: 'habilidade', habilidade: h })
-          return [201, h]
-        }
-        return [200, habilidades]
-      }
-      if (r3 === 'github' && m === 'POST') {
-        // a demonstração não sai para a rede: um repositório de exemplo fixo
-        const exemplo = [
-          {
-            caminho: 'skills/revisar-pr/SKILL.md',
-            nome: 'revisar-pr',
-            titulo: 'Revisar PR',
-            descricao: 'Lê o diff e aponta riscos antes do merge',
-          },
-          {
-            caminho: 'skills/escrever-adr/SKILL.md',
-            nome: 'escrever-adr',
-            titulo: 'Escrever ADR',
-            descricao: 'Registra uma decisão com contexto e consequências',
-          },
-        ]
-        if (r4 === 'previa')
-          return [
-            200,
-            {
-              fonte: 'github.com/exemplo/skills',
-              cortadas: 0,
-              falhas: [],
-              skills: exemplo.map((x) => ({ ...x, existe: habilidades.some((h) => h.nome === x.nome) })),
-            },
-          ]
-        const querem = new Set((b.caminhos as string[] | undefined) ?? [])
-        const criadas = exemplo
-          .filter((x) => querem.has(x.caminho) && !habilidades.some((h) => h.nome === x.nome))
-          .map((x) => {
-            const h = criaHabilidade({
-              nome: x.nome,
-              titulo: x.titulo,
-              descricao: x.descricao,
-              instrucao: '1. Leia o pedido.\n2. Siga os passos do time.',
-              agenteId: null,
-            })
-            avisa({ tipo: 'habilidade', habilidade: h })
-            return h
-          })
-        return [201, { criadas, puladas: [] }]
-      }
-      if (r3 === 'importar' && m === 'POST') {
-        let lida: ReturnType<typeof deSkillMd>
-        try {
-          lida = deSkillMd(String(b.texto ?? ''))
-        } catch (x) {
-          throw new ErroPedido(400, `Não deu para ler a skill: ${(x as Error).message}.`)
-        }
-        const nome = nomeDeHabilidade(lida.nome)
-        if (habilidades.some((x) => x.nome === nome))
-          throw new ErroPedido(409, `Já existe a habilidade /${nome}.`)
-        const h = criaHabilidade({ ...lida, nome, agenteId: null })
-        avisa({ tipo: 'habilidade', habilidade: h })
-        return [201, h]
-      }
-      const h = exige(habilidades.find((x) => x.id === r3))
-      if (m === 'DELETE') {
-        habilidades.splice(habilidades.indexOf(h), 1)
-        avisa({ tipo: 'habilidade', habilidade: h, removida: true })
-        return [200, { ok: true }]
-      }
-      const nome = b.nome !== undefined ? nomeDeHabilidade(String(b.nome)) : h.nome
-      if (nome !== h.nome && habilidades.some((x) => x.nome === nome))
-        throw new ErroPedido(409, `Já existe a habilidade /${nome}.`)
-      Object.assign(h, b, { nome, atualizadoEm: agora() })
-      avisa({ tipo: 'habilidade', habilidade: h })
-      return [200, h]
-    }
-
-    case 'entregas':
-      if (r3 && r4 === 'fixar') {
-        const en = exige(entregas.find((x) => x.id === r3))
-        en.fixada = Boolean(b.fixada)
-        avisa({ tipo: 'entrega', entrega: en })
-        return [200, en]
-      }
-      return [
-        200,
-        [...entregas]
-          .sort((x, y) => Number(y.fixada) - Number(x.fixada) || y.criadoEm - x.criadoEm)
-          .slice(0, 100),
-      ]
-
-    case 'catalogo-apps':
-      return [200, { stdio: true, apps: CATALOGO_APPS }]
-
-    case 'agenda': {
-      // a agenda da demonstração já vem ligada, com o dia de hoje
-      if (m === 'DELETE') {
-        agendaDemo.conectada = false
-        return [204, null]
-      }
-      if (r3 === 'google' && r4 === 'ligar') {
-        agendaDemo.conectada = true
-        return [200, { url: `${location.pathname}?agenda=ligada` }]
-      }
-      // o resumo de antes da reunião, tirado da reunião de exemplo
-      if (r4 === 'antes')
-        return [
-          200,
-          {
-            abertura: 'O lançamento ficou para quinta, às 10h: hoje é conferir se a revisão de quarta saiu.',
-            pontos: [
-              'Seiva ficou de mandar o rascunho do anúncio até quarta.',
-              'Beto faz a revisão final da versão.',
-              'Pergunte se o app de celular entra junto ou depois.',
-            ],
-            de: [{ id: 'reuniao-1', titulo: 'Planejamento do lançamento', inicio: agora() - DIA }],
-          },
-        ]
-      const daqui = (min: number) => Math.round((agora() + min * 60_000) / 300_000) * 300_000
-      const ev = (
-        id: string,
-        titulo: string,
-        min: number,
-        dur: number,
-        link: string | null,
-        n: number,
-      ): EventoAgenda => ({
-        id,
-        titulo,
-        inicio: daqui(min),
-        fim: daqui(min + dur),
-        diaInteiro: false,
-        link,
-        participantes: Array.from({ length: n }, (_, i) => ({ nome: null, email: `p${i}@exemplo.com` })),
-        recusado: false,
-        reuniaoId: null,
-      })
-      const eventos = agendaDemo.conectada
-        ? [
-            ev('demo-daily', 'Daily do produto', 3, 15, 'https://meet.google.com/abc-defg-hij', 6),
-            ev('demo-1a1', '1:1 com o Beto', 90, 30, 'https://acme.zoom.us/j/123456', 2),
-            ev('demo-review', 'Revisão do lançamento', 240, 60, null, 4),
-          ]
-        : []
-      // a daily vai começar: a demonstração mostra o aviso uma vez, como na hora de verdade
-      if (eventos[0] && !agendaDemo.avisou) {
-        agendaDemo.avisou = true
-        const daily = eventos[0]
-        setTimeout(() => avisa({ tipo: 'reuniao-comecando', pessoaId: eu.id, evento: daily }), 1200)
-      }
-      return [
-        200,
-        {
-          disponivel: true,
-          conectada: agendaDemo.conectada,
-          email: agendaDemo.conectada ? 'voce@exemplo.com' : null,
-          erro: null,
-          eventos,
-        } satisfies SituacaoAgenda,
-      ]
-    }
-
-    case 'reunioes': {
-      if (!r3) {
-        if (m === 'POST') {
-          const r: Reuniao = {
-            id: `reuniao-${reunioesDemo.length + 1}`,
-            workspaceId: ws.id,
-            pessoaId: eu.id,
-            titulo: String(b.titulo ?? 'Reunião'),
-            notasInicio: '',
-            serie: null,
-            inicio: agora(),
-            fim: null,
-            estado: 'gravando',
-            notas: '',
-            resumo: null,
-            modelo: 'geral',
-            erro: null,
-            evento: null,
-            criadaEm: agora(),
-          }
-          reunioesDemo.unshift(r)
-          avisa({ tipo: 'reuniao', reuniao: r })
-          return [201, r]
-        }
-        return [200, reunioesDemo]
-      }
-      // a demonstração não tem IA: responde com o que dá para tirar das notas da reunião de exemplo
-      const resposta = (pergunta: string) =>
-        /tarefa|prometi|passos/i.test(pergunta)
-          ? '- [ ] Seiva: rascunho do anúncio (quarta)\n- [ ] Beto: revisão final da versão (quarta)\n- [ ] Você: aprovar o texto (quinta, 9h)'
-          : /e-mail|email/i.test(pergunta)
-            ? 'Oi, pessoal,\n\nObrigado pela conversa. Fechamos o lançamento para quinta, às 10h, depois da revisão de quarta. A Seiva rascunha o anúncio, o Beto faz a revisão final e eu aprovo o texto na quinta cedo.\n\nAbraço'
-            : 'Na reunião **Planejamento do lançamento**, ficou decidido lançar na quinta, às 10h, sem esperar o app de celular [0:33].'
-      if (r3 === 'pergunta' && m === 'POST')
-        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
-      // os próximos passos das notas de exemplo, como dado
-      if (r3 === 'acoes') {
-        if (!r4)
-          return [
-            200,
-            acoesDemo.filter((a) => !a.feita).map((a) => ({ ...a, titulo: 'Planejamento do lançamento' })),
-          ]
-        const a = exige(acoesDemo.find((x) => x.id === r4))
-        if (r5 === 'tarefa') {
-          a.tarefaId = a.tarefaId ?? `tarefa-${a.id}`
-          return [201, { id: a.tarefaId, numero: 42, titulo: a.texto }]
-        }
-        if (typeof b.feita === 'boolean') a.feita = b.feita
-        return [200, a]
-      }
-      const r = exige(reunioesDemo.find((x) => x.id === r3))
-      if (r4 === 'pergunta' && m === 'POST')
-        return [200, { pergunta: b.pergunta, resposta: resposta(String(b.pergunta)) }]
-      if (!r4) {
-        if (m === 'DELETE') {
-          reunioesDemo.splice(reunioesDemo.indexOf(r), 1)
-          avisa({ tipo: 'reuniao', reuniao: r, removida: true })
-          return [204, null]
-        }
-        if (m === 'PATCH') {
-          for (const k of ['titulo', 'notas', 'resumo'] as const) if (typeof b[k] === 'string') r[k] = b[k]
-          avisa({ tipo: 'reuniao', reuniao: r })
-        }
-        return [
-          200,
-          m === 'PATCH'
-            ? r
-            : {
-                reuniao: r,
-                trechos: trechosDemo.filter((t) => t.reuniaoId === r.id),
-                acoes: r.id === 'reuniao-1' ? acoesDemo : [],
-                resumos: [],
-              },
-        ]
-      }
-      if (r4 === 'trechos') {
-        if (r.estado !== 'gravando') throw new ErroPedido(409, 'Esta reunião já terminou.')
-        const n = trechosDemo.filter((t) => t.reuniaoId === r.id).length
-        const t: TrechoReuniao = {
-          id: `t-${r.id}-${n}`,
-          reuniaoId: r.id,
-          quem: p.busca.get('quem') === 'outros' ? 'outros' : 'eu',
-          inicioMs: Number(p.busca.get('inicio') ?? 0),
-          fimMs: Number(p.busca.get('fim') ?? 0),
-          texto: FRASES_DEMO[n % FRASES_DEMO.length] as string,
-        }
-        trechosDemo.push(t)
-        avisa({ tipo: 'reuniao-trecho', reuniaoId: r.id, pessoaId: r.pessoaId, trecho: t })
-        return [201, { trecho: t }]
-      }
-      if (r4 === 'termina' || r4 === 'resume') {
-        if (r4 === 'termina') r.fim = agora()
-        if (typeof b.modelo === 'string') r.modelo = b.modelo as Reuniao['modelo']
-        if (r.id === 'reuniao-1') {
-          avisa({ tipo: 'reuniao', reuniao: r })
-          return [200, r]
-        }
-        r.estado = 'pronta'
-        r.resumo = `${r.notas.trim() ? `### Suas notas\n${r.notas.trim()}\n\n` : ''}_Resumo da demonstração: ligue um provedor em Ajustes › IA e uso para as decisões e os próximos passos._`
-        avisa({ tipo: 'reuniao', reuniao: r })
-        return [200, r]
-      }
-      break
-    }
-
-    case 'voz': {
-      if (!r3 && m === 'PUT') {
-        vozDemo.motor = (b.motor as SituacaoVoz['motor']) ?? null
-        if (b.chave !== undefined) vozDemo.chaveGuardada = Boolean(b.chave)
-        return [200, situacaoVozDemo()]
-      }
-      if (r3 === 'transcreve')
-        return [200, { texto: 'Teo, revisa o PR da tela de conta e me avisa quando passar.' }]
-      if (r3 === 'local' && r4) {
-        const l = vozDemo.locais.find((x) => x.id === r4)
-        if (l) l.situacao = m === 'DELETE' ? { estado: 'ausente' } : { estado: 'pronto' }
-        return [m === 'POST' ? 202 : 200, situacaoVozDemo()]
-      }
-      return [200, situacaoVozDemo()]
-    }
-
-    case 'contas-ia': {
-      if (!r3) {
-        if (m === 'POST') {
-          const c = contaDemo({
-            id: `ci-${contasIa.length + 1}`,
-            provedor: b.provedor as ContaIa['provedor'],
-            apelido: String(b.apelido ?? 'Conta'),
-            ordem: contasIa.length,
-            ...(typeof b.enderecoBase === 'string' ? { enderecoBase: b.enderecoBase } : {}),
-          })
-          contasIa.push(c)
-          avisa({ tipo: 'contas_ia', workspaceId: ws.id })
-          return [201, c]
-        }
-        return [200, contasIa]
-      }
-      if (r3 === 'reordenar') {
-        const ids = b.ids as string[]
-        contasIa.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id))
-        contasIa.forEach((c, i) => {
-          c.ordem = i
-        })
-        return [200, { ok: true }]
-      }
-      if (r3 === 'claude') throw new ErroPedido(409, 'Na demonstração não há login de verdade.')
-      const c = exige(contasIa.find((x) => x.id === r3))
-      if (m === 'PATCH') Object.assign(c, b)
-      if (m === 'DELETE') c.removidaEm = Date.now()
-      if (r4 === 'restaurar') c.removidaEm = null
-      avisa({ tipo: 'contas_ia', workspaceId: ws.id })
-      return [200, c]
-    }
-
-    case 'integracoes': {
-      if (!r3) {
-        if (m === 'POST') {
-          const i = {
-            id: `int-${integracoesDemo.length + 1}`,
-            workspaceId: ws.id,
-            nome: String(b.nome ?? 'App'),
-            descricao: '',
-            canais: (b.canais as string[]) ?? [],
-            prefixo: 'brti_demo',
-            criadoPor: null,
-            criadoEm: agora(),
-            usadaEm: null,
-            revogadaEm: null,
-          }
-          integracoesDemo.push(i)
-          return [
-            201,
-            { integracao: i, token: 'brti_demo_so_de_exemplo', endereco: `${location.origin}/api/v1` },
-          ]
-        }
-        return [200, integracoesDemo]
-      }
-      const i = exige(integracoesDemo.find((x) => x.id === r3))
-      if (m === 'DELETE') integracoesDemo.splice(integracoesDemo.indexOf(i), 1)
-      if (m === 'PATCH') Object.assign(i, b)
-      return [200, i]
-    }
-
-    case 'provedores':
-      return [
-        200,
-        {
-          segredos: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OLLAMA_URL'].map((nome) => ({
-            nome,
-            guardado: segredos.has(nome),
-            noAmbiente: false,
-          })),
-          ollama: {
-            url: 'http://localhost:11434',
-            ligado: true,
-            modelos: ['qwen2.5:7b', 'llama3.2:3b', 'mistral:7b'],
-          },
-          claudeCode: { instalado: true },
-        },
-      ]
-
-    case 'segredos': {
-      const nome = exige(r3)
-      if (m === 'DELETE') segredos.delete(nome)
-      else {
-        segredos.add(nome)
-        registra('segredo.salvo', `Salvou ${nome}`, { tipo: 'pessoa', id: eu.id })
-      }
-      return [200, { ok: true }]
-    }
-
-    case 'setores': {
-      if (r3 === 'ordem' && m === 'POST') {
-        ;(b.ids as string[]).forEach((id, i) => {
-          const s = setores.find((x) => x.id === id)
-          if (s) s.ordem = i
-        })
-        for (const s of setores) avisa({ tipo: 'setor', setor: s })
-        return [200, setores]
-      }
-      if (!r3 && m === 'POST') {
-        const nome = String(b.nome ?? '').trim()
-        if (!nome) throw new ErroPedido(400, 'Dê um nome ao setor.')
-        if (setores.some((s) => s.nome.toLowerCase() === nome.toLowerCase()))
-          throw new ErroPedido(409, `Já existe o setor ${nome}.`)
-        const s = criaSetorDemo(nome, String(b.cor ?? 'violet'), (b.responsavelId as string | null) ?? eu.id)
-        for (const id of (b.agentes as string[] | undefined) ?? []) {
-          const a = agente(id)
-          if (a) {
-            a.setorId = s.id
-            avisa({ tipo: 'agente', agente: a })
-          }
-        }
-        registra('setor.criado', `Criou o setor ${s.nome}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'setor', setor: s })
-        return [201, s]
-      }
-      const s = exige(setores.find((x) => x.id === r3))
-      if (m === 'PATCH') {
-        const antes = s.supervisorId
-        const nome = typeof b.nome === 'string' ? b.nome.trim() : null
-        if (
-          nome &&
-          nome.toLowerCase() !== s.nome.toLowerCase() &&
-          setores.some((x) => x.nome.toLowerCase() === nome.toLowerCase())
-        )
-          throw new ErroPedido(409, `Já existe o setor ${nome}.`)
-        Object.assign(s, b, nome ? { nome } : {})
-        if (b.supervisorId !== undefined && b.supervisorId !== antes) aplicaSupervisorDemo(s, antes)
-        registra('setor.alterado', `Mudou ${Object.keys(b).join(', ')} do setor ${s.nome}`, {
-          tipo: 'pessoa',
-          id: eu.id,
-        })
-        avisa({ tipo: 'setor', setor: s })
-        return [200, s]
-      }
-      if (m === 'DELETE') {
-        for (const a of agentes)
-          if (a.setorId === s.id) {
-            a.setorId = null
-            avisa({ tipo: 'agente', agente: a })
-          }
-        setores.splice(setores.indexOf(s), 1)
-        registra('setor.apagado', `Apagou o setor ${s.nome}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'setor', setor: s, removido: true })
-        return [200, { ok: true }]
-      }
-      break
-    }
-
-    case 'cargos': {
-      if (!r3 && m === 'POST') {
-        const nome = String(b.nome ?? '').trim()
-        if (!nome) throw new ErroPedido(400, 'Dê um nome ao cargo.')
-        if (
-          ['dono', 'admin', 'membro', 'todos'].includes(nome.toLowerCase()) ||
-          cargosTime.some((c) => c.nome.toLowerCase() === nome.toLowerCase())
-        )
-          throw new ErroPedido(409, `Já existe o cargo ${nome}.`)
-        const ct: CargoTime = {
-          id: novoId('ct'),
-          workspaceId: ws.id,
-          nome,
-          cor: String(b.cor ?? 'bleu'),
-          descricao: String(b.descricao ?? ''),
-          permissoes: (b.permissoes as CargoTime['permissoes']) ?? [],
-          criadoEm: agora(),
-        }
-        cargosTime.push(ct)
-        registra('cargo.criado', `Criou o cargo ${ct.nome}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'cargoTime', cargo: ct })
-        return [201, ct]
-      }
-      const ct = exige(cargosTime.find((x) => x.id === r3))
-      if (m === 'PATCH') {
-        Object.assign(ct, b)
-        registra('cargo.alterado', `Mudou o cargo ${ct.nome}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'cargoTime', cargo: ct })
-        return [200, ct]
-      }
-      if (m === 'DELETE') {
-        cargosTime.splice(cargosTime.indexOf(ct), 1)
-        for (const p of pessoas) p.cargos = p.cargos.filter((x) => x !== ct.id)
-        registra('cargo.apagado', `Apagou o cargo ${ct.nome}`, { tipo: 'pessoa', id: eu.id })
-        avisa({ tipo: 'cargoTime', cargo: ct, removido: true })
-        avisa({ tipo: 'membros' })
-        return [200, { ok: true }]
-      }
-      break
-    }
-
-    case 'equipe': {
-      if (r3 === 'mapa' && r4 === 'mover' && m === 'POST') {
-        const a = exige(agente(String(b.agenteId)))
-        const de = b.de ? exige(conversas.find((c) => c.id === b.de)) : null
-        const para = b.para ? exige(conversas.find((c) => c.id === b.para)) : null
-        if (para) adicionaParticipante(para.id, { tipo: 'agente', id: a.id })
-        if (de && de.id !== para?.id)
-          participantes.set(
-            de.id,
-            (participantes.get(de.id) ?? []).filter((x) => !(x.tipo === 'agente' && x.id === a.id)),
-          )
-        registra(
-          'agente.canal',
-          para
-            ? de
-              ? `Levou ${a.nome} de #${de.nome} para #${para.nome}`
-              : `Colocou ${a.nome} em #${para.nome}`
-            : `Tirou ${a.nome} de #${de?.nome ?? '?'}`,
-          { tipo: 'pessoa', id: eu.id },
-        )
-        for (const x of [de, para]) if (x) avisa({ tipo: 'conversa', conversa: conversaParaLista(x) })
-        return [200, { ok: true }]
-      }
-      if (r3 === 'mapa') {
-        const canais = conversas
-          .filter((c) => c.tipo === 'canal')
-          .map((c) => ({
-            id: c.id,
-            nome: c.nome,
-            agentes: (participantes.get(c.id) ?? []).filter((x) => x.tipo === 'agente').map((x) => x.id),
-          }))
-        const ajudas = new Map<string, { de: string; para: string; vezes: number }>()
-        for (const e of eventos) {
-          if (e.tipo !== 'agente.chamou' || e.criadoEm < agora() - DIA || !e.atorId) continue
-          const para = String(e.dados.para)
-          const k = `${e.atorId}>${para}`
-          const u = ajudas.get(k) ?? { de: e.atorId, para, vezes: 0 }
-          u.vezes++
-          ajudas.set(k, u)
-        }
-        return [200, { canais, ajudas: [...ajudas.values()] }]
-      }
-      if (r3 === 'uso') {
-        const dias = Number(p.busca.get('dias') ?? 0)
-        const desde = dias > 0 ? agora() - Math.min(365, dias) * DIA : inicioDoMes()
-        const somados = somaUsoPorPessoa(
-          execucoes.filter((e) => e.criadoEm >= desde),
-          precoDemo,
-          donoDemo,
-        )
-        const pessoasUso = membrosDemo().map((mb) => {
-          const u = somados.find((x) => x.pessoaId === mb.id)
-          const lim = limiteDe(mb, ws.ajustes.limites)
-          return {
-            pessoaId: mb.id,
-            pedidos: u?.pedidos ?? 0,
-            gasto: u?.gasto ?? 0,
-            gastoMes: usoDaPessoa(mb.id).gasto,
-            agentes: u?.agentes.slice(0, 5) ?? [],
-            limite: lim.valor,
-            origem: lim.origem,
-            cuidaDe: agentes.filter((a) => !a.arquivado && a.responsavelId === mb.id).map((a) => a.id),
-            criou: agentes.filter((a) => a.criadoPor === mb.id).length,
-          }
-        })
-        const ativas = execucoes
-          .filter((e) => ['rodando', 'esperando', 'na_fila'].includes(e.estado))
-          .slice(0, 50)
-          .map((e) => ({
-            id: e.id,
-            agenteId: e.agenteId,
-            pessoaId: e.pessoaId,
-            titulo: e.titulo,
-            estado: e.estado,
-            conversaId: e.conversaId,
-            desde: e.criadoEm,
-          }))
-        return [200, { desde, todos: true, pessoas: pessoasUso, agora: ativas }]
-      }
-      break
-    }
-
-    case 'uso': {
-      if (r3 === 'diario') {
-        const dias = Math.min(90, Number(p.busca.get('dias') ?? 30) || 30)
-        const desde = agora() - dias * DIA
-        const por = new Map<
-          string,
-          { dia: string; agenteId: string; execucoes: number; entrada: number; saida: number }
-        >()
-        for (const e of execucoes) {
-          if (e.criadoEm < desde) continue
-          const d = new Date(e.criadoEm)
-          const dia = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-          const k = `${dia}|${e.agenteId}`
-          const u = por.get(k) ?? { dia, agenteId: e.agenteId, execucoes: 0, entrada: 0, saida: 0 }
-          u.execucoes++
-          u.entrada += e.tokensEntrada
-          u.saida += e.tokensSaida
-          por.set(k, u)
-        }
-        return [200, [...por.values()].sort((x, y) => x.dia.localeCompare(y.dia))]
-      }
-      const dias = Math.min(90, Number(p.busca.get('dias') ?? 7) || 7)
-      const desde = agora() - dias * DIA
-      const por = new Map<string, { agenteId: string; execucoes: number; entrada: number; saida: number }>()
-      for (const e of execucoes) {
-        if (e.criadoEm < desde) continue
-        const u = por.get(e.agenteId) ?? { agenteId: e.agenteId, execucoes: 0, entrada: 0, saida: 0 }
-        u.execucoes++
-        u.entrada += e.tokensEntrada
-        u.saida += e.tokensSaida
-        por.set(e.agenteId, u)
-      }
-      return [200, [...por.values()]]
-    }
-
-    case 'auditoria': {
-      const desde = Number(p.busca.get('desde')) || 0
-      const ate = Number(p.busca.get('ate')) || Number.POSITIVE_INFINITY
-      const ator = p.busca.get('ator')
-      return [
-        200,
-        eventos
-          .filter((e) => e.criadoEm >= desde && e.criadoEm < ate && (!ator || e.atorId === ator))
-          .slice(0, 300),
-      ]
-    }
+  for (const area of AREAS) {
+    const r = area(p)
+    if (r) return r
   }
   throw new ErroPedido(404, 'Não encontrado.')
 }

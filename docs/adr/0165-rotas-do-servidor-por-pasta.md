@@ -587,3 +587,20 @@ algo de `criaApp` antes:
 
 No fim, `criaApp` monta as dependências, os middlewares globais e o `Contexto`, e chama
 `registraRotas`.
+
+## O servidor da demonstração por área (#744)
+
+O servidor da demonstração (`apps/web/src/demo/servidor.ts`) responde no navegador como o servidor
+de verdade. O `switch` das rotas de workspace dele saiu para um arquivo por área em
+`apps/web/src/demo/rotas/<area>.ts`, com os nomes das áreas de `apps/server/src/rotas` onde há
+uma correspondente (alguns casos ficam juntos numa área, como setores e cargos em `equipe` e a
+agenda em `reunioes`). Cada arquivo exporta `rotas(p)`, com um `switch` só dos casos dele, e devolve
+`undefined` para o que não é dele; `bun run rotas` gera também `demo/rotas/indice.ts`, conferido no
+mesmo teste. O estado que só uma área usa (o token de SCIM, o segredo do SSO, as preferências) foi
+junto para o arquivo dela.
+
+O porquê dos comentários que saíram: a demonstração não sai para a rede (projeto e repositório de
+exemplo fixos, a VPS "sobe" em segundos, as agendadas ficam na memória e não são enviadas); não tem
+IA nem caixa de entrada (o pedido faz as vezes do evento, e as respostas das reuniões vêm das notas
+de exemplo); repete as regras do servidor sem SQL (as respostas sem escolha da ADR 0086, a curadoria
+da memória sem modelo); a agenda já vem ligada com o dia de hoje e o aviso da daily aparece uma vez.
