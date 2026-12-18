@@ -4,8 +4,9 @@
  * que terminou no dia e como os contratos dos projetos andam.
  */
 
+import type { Agente, EstadoAgente } from './agente'
+import type { Execucao } from './execucao'
 import type { Id } from './id'
-import type { Agente, EstadoAgente, Execucao } from './index'
 
 export type PrioridadeFila = 'conversa' | 'tarefa' | 'outro'
 

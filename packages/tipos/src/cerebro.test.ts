@@ -11,7 +11,7 @@ import {
   saudeDo,
   secoesDe,
 } from './cerebro'
-import type { PaginaWiki } from './index'
+import type { PaginaWiki } from './memoria'
 
 const nota = (d: Partial<PaginaWiki>): PaginaWiki => ({
   id: d.slug ?? 'x',

@@ -1,6 +1,5 @@
 import type { OpcoesBusca } from './codigo'
 import type { Id } from './id'
-import type { Maquina } from './index'
 
 /**
  * O protocolo entre o servidor e uma máquina (`apps/maquina`). A máquina liga para o servidor
@@ -170,3 +169,62 @@ export type DaMaquina =
   | { t: 'tela-fechou'; sessao: string }
   /** a máquina confere se a conexão ainda está viva (o relógio dela pulou) */
   | { t: 'ping'; n: number }
+
+export interface Maquina {
+  id: Id
+  workspaceId: Id
+  nome: string
+  tipo: 'servidor' | 'docker' | 'conectada' | 'nuvem'
+  estado: 'nova' | 'ligada' | 'desligada' | 'erro'
+  sistema: {
+    so: string
+    host: string
+    cpus: number
+    memoriaMb: number
+    tela: boolean
+    navegador: boolean
+    versao: string
+    programas?: string[]
+  } | null
+  ultimoSinal: number | null
+  erro: string | null
+  nuvem: NuvemDaMaquina | null
+  criadoEm: number
+}
+
+export interface NuvemDaMaquina {
+  provedor: 'digitalocean' | 'hetzner'
+  idExterno: string
+  regiao: string
+  tamanho: string
+  ip: string | null
+}
+
+export interface DevolucaoTela {
+  pessoaId: Id | null
+  em: number
+}
+
+export interface EstadoTela {
+  maquinaId: Id
+  agenteId: Id
+  assumidaPor: Id | null
+  assistindo: number
+  devolucao?: DevolucaoTela | null
+}
+
+export interface UsoDaTelaVisto {
+  conversaId: Id | null
+  conversaTitulo?: string
+  agenteId: Id
+  em: number
+  acoes: number
+}
+
+export interface UsosDaTelaVistos {
+  agora: number
+  janelaMs: number
+  atual: UsoDaTelaVisto | null
+  ultimo: UsoDaTelaVisto | null
+  recentes: UsoDaTelaVisto[]
+}

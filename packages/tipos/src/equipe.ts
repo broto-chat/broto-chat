@@ -2,10 +2,13 @@
  * Equipe e governança: setores, hierarquia, cargos próprios, permissões, exceções por canal e
  * limites de gasto por pessoa. Só tipos e regras puras: o servidor e a demo usam as mesmas.
  */
+
+import type { Agente } from './agente'
 import type { PoliticaAutonomia } from './autonomia'
+import type { Execucao } from './execucao'
 import type { Id } from './id'
-import type { Agente, Cargo, Execucao } from './index'
 import type { Escopo } from './visibilidade'
+import type { Cargo } from './workspace'
 
 // ---- permissões
 

@@ -11,7 +11,7 @@
  * da camada mais específica que o definiu, limitado pelo teto que o workspace permite.
  * Tudo aqui é puro: o motor, o servidor, a demo e a tela usam as mesmas funções.
  */
-import type { Risco } from './index'
+import type { Risco } from './execucao'
 
 export type ModoAutonomia = 'tudo' | 'escrita' | 'arriscado' | 'automatico' | 'autonomo'
 export type DecisaoAcao = 'permitir' | 'perguntar' | 'negar'

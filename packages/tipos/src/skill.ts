@@ -4,7 +4,7 @@
  * habilidade do broto vai para outro agente, e uma skill de fora entra no broto, sem conversão
  * na mão. Scripts e anexos de texto vêm junto (anexosDaHabilidade); binários ficam de fora.
  */
-import type { Habilidade } from './index'
+import type { Habilidade } from './memoria'
 
 export * from './anexosDaHabilidade'
 

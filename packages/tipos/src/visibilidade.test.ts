@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
+import type { Agente } from './agente'
 import type { Permissao, Setor } from './equipe'
-import type { Agente } from './index'
 import { agentesVisiveis, escopoDe, setoresVisiveis } from './visibilidade'
 
 const setor = (id: string, responsavelId: string | null = null) =>
