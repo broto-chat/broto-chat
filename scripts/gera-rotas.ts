@@ -3,6 +3,8 @@ import { join } from 'node:path'
 
 export const PASTA_DAS_ROTAS = join(import.meta.dir, '..', 'apps', 'server', 'src', 'rotas')
 export const INDICE_DAS_ROTAS = join(PASTA_DAS_ROTAS, 'indice.ts')
+export const PASTA_DA_DEMO = join(import.meta.dir, '..', 'apps', 'web', 'src', 'demo', 'rotas')
+export const INDICE_DA_DEMO = join(PASTA_DA_DEMO, 'indice.ts')
 
 export function areasDaPasta(arquivos: string[]) {
   return arquivos
@@ -23,9 +25,9 @@ function listaDasAreas(areas: string[]) {
   ].join('\n')
 }
 
-export function indiceDasRotas(areas: string[]) {
+export function indiceDasRotas(areas: string[], tipoDaArea = '../http/contexto') {
   return [
-    "import type { Area } from '../http/contexto'",
+    `import type { Area } from '${tipoDaArea}'`,
     ...areas.map((a) => `import { rotas as ${a} } from './${a}'`),
     '',
     listaDasAreas(areas),
@@ -37,7 +39,14 @@ export const indiceEsperado = () => indiceDasRotas(areasDaPasta(readdirSync(PAST
 
 export const indiceGravado = () => readFileSync(INDICE_DAS_ROTAS, 'utf8')
 
+export const indiceEsperadoDaDemo = () =>
+  indiceDasRotas(areasDaPasta(readdirSync(PASTA_DA_DEMO)), '../servidor')
+
+export const indiceGravadoDaDemo = () => readFileSync(INDICE_DA_DEMO, 'utf8')
+
 if (import.meta.main) {
   writeFileSync(INDICE_DAS_ROTAS, indiceEsperado())
+  writeFileSync(INDICE_DA_DEMO, indiceEsperadoDaDemo())
   console.log(`rotas/indice.ts: ${areasDaPasta(readdirSync(PASTA_DAS_ROTAS)).length} área(s)`)
+  console.log(`demo/rotas/indice.ts: ${areasDaPasta(readdirSync(PASTA_DA_DEMO)).length} área(s)`)
 }
