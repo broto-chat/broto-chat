@@ -46,6 +46,7 @@ describe('provedor Claude Code', () => {
     expect(a[a.indexOf('--allowedTools') + 1]).toBe('mcp__broto')
     // o terminal próprio fica desligado: os comandos vão pelo broto (ADR 0085)
     expect(a[a.indexOf('--disallowedTools') + 1]).toBe('Bash,BashOutput')
+    expect(a).toContain('--strict-mcp-config')
     expect(a).not.toContain('--dangerously-skip-permissions')
     expect(a[a.indexOf('--permission-mode') + 1]).toBe('acceptEdits')
     expect(a).not.toContain('--model')
@@ -78,6 +79,7 @@ describe('provedor Claude Code', () => {
     expect(a).not.toContain('--mcp-config')
     expect(a).not.toContain('--allowedTools')
     expect(a).not.toContain('--disallowedTools')
+    expect(a).toContain('--strict-mcp-config')
     expect(a[a.indexOf('--model') + 1]).toBe('sonnet')
   })
 
