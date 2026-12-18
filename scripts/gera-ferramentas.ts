@@ -4,7 +4,7 @@ import { join } from 'node:path'
 export const PASTA_DAS_FERRAMENTAS = join(import.meta.dir, '..', 'packages', 'motor', 'src', 'ferramentas')
 export const INDICE_DAS_FERRAMENTAS = join(PASTA_DAS_FERRAMENTAS, 'indice.ts')
 
-const FORA_DA_LISTA = new Set(['indice.ts', 'comum.ts'])
+const FORA_DA_LISTA = new Set(['indice.ts'])
 
 export function ordemDoArquivo(conteudo: string): number | null {
   const m = /^export const ORDEM = (\d+)$/m.exec(conteudo)
@@ -13,7 +13,10 @@ export function ordemDoArquivo(conteudo: string): number | null {
 
 export function gruposDaPasta(arquivos: { nome: string; conteudo: string }[]) {
   return arquivos
-    .filter((a) => /^[a-z][A-Za-z0-9]*\.ts$/.test(a.nome) && !FORA_DA_LISTA.has(a.nome))
+    .filter(
+      (a) =>
+        /^[a-z][A-Za-z0-9]*\.ts$/.test(a.nome) && !FORA_DA_LISTA.has(a.nome) && !a.nome.startsWith('comum'),
+    )
     .map((a) => {
       const ordem = ordemDoArquivo(a.conteudo)
       if (ordem === null) throw new Error(`ferramentas/${a.nome} não exporta ORDEM`)

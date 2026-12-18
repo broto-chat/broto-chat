@@ -10,7 +10,7 @@ import {
   trecho,
   trocaNoTexto,
 } from '@broto/tipos/codigo'
-import { arquivosDe, type Contexto, dentro, type Ferramenta } from './ferramentas/comum'
+import { arquivosDe, type Contexto, dentro, type Ferramenta } from './comum'
 
 const LIMITE_DE_LEITURA = 20_000
 const ESPERA_DA_MAQUINA_MS = 60_000
@@ -59,7 +59,9 @@ const achaNaPasta = (ctx: Contexto, caminho: string, padrao: string) =>
     ? pedeNaMaquina<ResultadoAchar>(ctx, { acao: 'achar', caminho, padrao })
     : acharArquivos(ctx.pasta, dentro(ctx.pasta, caminho), padrao)
 
-export const FERRAMENTAS_DE_CODIGO: Ferramenta[] = [
+export const ORDEM = 13
+
+export const ferramentas: Ferramenta[] = [
   {
     nome: 'ler_arquivo',
     grupo: 'arquivos',

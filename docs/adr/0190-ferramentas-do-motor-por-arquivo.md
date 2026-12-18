@@ -83,5 +83,12 @@ Ferramenta nova editava esse arquivo, e dois agentes com ferramentas diferentes 
 ## Consequências
 
 - `ferramentas.ts` tem cerca de 60 linhas; o maior grupo (comandos) tem cerca de 500, e `comum.ts`, perto de 650.
-- `ferramentasDeCodigo.ts`, `ferramentasGestao.ts` e `ferramentasZeladoria.ts` seguem fora da pasta
-  por enquanto, ligados no registro; levá-los para `ferramentas/` é o passo seguinte.
+- `ferramentasDeCodigo.ts`, `ferramentasGestao.ts` e `ferramentasZeladoria.ts` entraram depois na
+  pasta como `codigo.ts` (`ORDEM` 13), `gestao.ts` (14) e `zeladoria.ts` (15), na mesma ordem em que
+  o registro os juntava, e o registro passou a ser só `GRUPOS.flat()`. Os ajudantes das
+  ferramentas de gestão ficaram em `comumGestao.ts`: arquivo que começa por `comum` não entra na
+  lista. O porquê dos comentários que saíram: o braço direito age em nome de quem pediu (numa
+  rotina, de quem cuida do agente) e nunca passa do que essa pessoa poderia fazer na tela; tudo vira
+  histórico de mudanças com antes, depois e desfazer, e a proposta não muda nada antes de uma
+  pessoa aplicar. Depois de mudar acessos, ele conta o que ficou valendo de verdade, lido do banco,
+  e não o que achou que mudou. Ler o time não pede ok: a regra "gestão do time" é para mudar.
