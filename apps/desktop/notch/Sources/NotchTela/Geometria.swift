@@ -83,14 +83,16 @@ public struct Posicao: Equatable {
 /// - Sem notch (Mac sem notch ou monitor externo): um notch desenhado, da largura padrão e da
 ///   altura da barra de menu, centrado. A ilha tem o mesmo jeito nos dois casos.
 /// A ilha é o notch com uma aba de cada lado, para o broto do time (passo 3).
-public func posicao(em tela: DadosTela, alturaBarra: CGFloat = Medidas.alturaBarraPadrao) -> Posicao {
+public func posicao(
+  em tela: DadosTela, alturaBarra: CGFloat = Medidas.alturaBarraPadrao, escala: CGFloat = 1
+) -> Posicao {
   let q = tela.quadro
   let altura = tela.temNotch ? tela.topoSeguro : alturaDaBarra(tela, padrao: alturaBarra)
   let padrao = min(Medidas.larguraNotchPadrao, q.width)
   let vao = (tela.temNotch ? tela.vaoMedido : nil) ?? (q.midX - padrao / 2, padrao)
   let notch = CGRect(x: vao.x, y: q.maxY - altura, width: vao.largura, height: altura)
   let ilha = notch.insetBy(dx: -Medidas.abaRecolhida, dy: 0).intersection(q)
-  let largura = max(Medidas.larguraAberta, ilha.width) + 2 * Medidas.orelha
+  let largura = max(Medidas.larguraAberta * escala, ilha.width) + 2 * Medidas.orelha
   let painel = painelCentrado(em: notch.midX, quadro: q, largura: largura)
   return Posicao(painel: painel, ilha: ilha, notch: notch)
 }
@@ -184,14 +186,14 @@ public func alturaDoAberto(faixa: CGFloat) -> CGFloat {
 /// A área que a vista ocupa na tela, nas coordenadas da tela: o que se desenha e onde o painel
 /// recebe o mouse. Sempre dentro do painel, com espaço para uma orelha de cada lado. Recolhido é
 /// a ilha; aviso é a ilha mais larga e mais alta; aberto tem 660 de largura, centrado no notch.
-public func areaDaVista(_ p: Posicao, _ v: AreaVista) -> CGRect {
+public func areaDaVista(_ p: Posicao, _ v: AreaVista, escala: CGFloat = 1) -> CGRect {
   // onde a vista pode ir sem cortar as orelhas (em tela estreita demais, o painel inteiro)
   let livre = p.painel.width > 2 * Medidas.orelha ? p.painel.insetBy(dx: Medidas.orelha, dy: 0) : p.painel
   switch v {
   case .recolhido:
     return p.ilha
   case .aberto:
-    let largura = min(max(Medidas.larguraAberta, p.ilha.width), livre.width)
+    let largura = min(max(Medidas.larguraAberta * escala, p.ilha.width), livre.width)
     let altura = min(alturaDoAberto(faixa: p.ilha.height), p.painel.height)
     let meio = p.notch.midX
     let x = min(max(meio - largura / 2, livre.minX), livre.maxX - largura)

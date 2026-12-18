@@ -189,7 +189,7 @@ export type EntradaNotch =
   /** em quais telas o notch aparece: o número de cada tela no sistema; null, em todas */
   | { v: 1; tipo: 'telas'; ids: number[] | null }
   /** o Broto da pessoa (#788): vem do servidor, o notch só obedece */
-  | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma' }
+  | { v: 1; tipo: 'prefs'; olhosSeguem: boolean; reacoes: 'todas' | 'poucas' | 'nenhuma'; escala?: number }
   /** o braço direito mudou (outro workspace ou outro agente): a conversa era com o de antes */
   | { v: 1; tipo: 'esquecer' }
   /** a reunião gravando agora; null, nenhuma */
@@ -434,10 +434,11 @@ export function leEntradaNotch(linha: string): LeituraNotch<EntradaNotch> {
         )
       case 'prefs':
         return (
-          soCampos(m, ['v', 'tipo', 'olhosSeguem', 'reacoes']) &&
+          soCampos(m, ['v', 'tipo', 'olhosSeguem', 'reacoes', 'escala']) &&
           typeof m.olhosSeguem === 'boolean' &&
           typeof m.reacoes === 'string' &&
-          ['todas', 'poucas', 'nenhuma'].includes(m.reacoes)
+          ['todas', 'poucas', 'nenhuma'].includes(m.reacoes) &&
+          (m.escala === undefined || (typeof m.escala === 'number' && m.escala >= 0.8 && m.escala <= 1.3))
         )
       case 'reuniao':
         return soCampos(m, ['v', 'tipo', 'reuniao']) && (m.reuniao === null || ehReuniao(m.reuniao))

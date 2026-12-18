@@ -57,6 +57,7 @@ export interface EstadoComputador {
     ligado: boolean
     telas: { id: number; nome: string; principal: boolean }[]
     escolhidas: number[] | null
+    tamanho?: TamanhoDoNotch
     /** apps pelos quais o notch não convida para gravar (a pessoa pediu) */
     semChamada?: string[]
   }
@@ -87,6 +88,7 @@ export interface AjustesApp {
   notch?: boolean
   /** em quais telas o notch aparece; null: em todas */
   notchTelas?: number[] | null
+  notchTamanho?: TamanhoDoNotch
   /** a lista nova dos apps sem convite: só tira (voltar a perguntar), nunca põe */
   appsSemChamada?: string[]
   copias?: { ligadas?: boolean; hora?: number }
@@ -137,3 +139,5 @@ export interface PonteApp {
     abre(caminho: string): Promise<void>
   }
 }
+
+export type TamanhoDoNotch = 'menor' | 'padrao' | 'maior'

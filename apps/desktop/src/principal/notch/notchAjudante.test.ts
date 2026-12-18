@@ -69,7 +69,7 @@ describe('o ajudante do notch no Windows', () => {
     t.a.inicio()
     expect(t.lidas()).toEqual([{ v: 1, tipo: 'pronto', versoes: [1] }])
     expect(t.ultima().vista).toBe('recolhido')
-    expect(t.a.area()).toEqual({ x: 275, y: MEDIDAS_FLUTUANTE.topo, w: 150, h: 32 })
+    expect(t.a.area()).toEqual({ x: 375, y: MEDIDAS_FLUTUANTE.topo, w: 150, h: 32 })
   })
 
   test('aceita os exemplos válidos do protocolo e recusa os inválidos com o mesmo motivo', () => {
@@ -99,7 +99,9 @@ describe('o ajudante do notch no Windows', () => {
     expect(t.ultima().vista).toBe('recolhido')
     t.entra()
     expect(t.ultima().vista).toBe('aberto')
-    expect(t.a.area()).toEqual({ x: 20, y: 10, w: 660, h: 290 })
+    expect(t.a.area()).toEqual({ x: 120, y: 10, w: 660, h: 290 })
+    t.a.recebe(JSON.stringify({ v: 1, tipo: 'prefs', olhosSeguem: true, reacoes: 'todas', escala: 1.15 }))
+    expect(t.a.area()).toEqual({ x: 71, y: 10, w: 759, h: 290 })
     t.a.age({ tipo: 'mouse', dentro: false })
     t.rel.anda(ESPERA_DA_SAIDA_MS - 1)
     expect(t.ultima().vista).toBe('aberto')

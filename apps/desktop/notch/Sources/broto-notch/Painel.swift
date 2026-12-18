@@ -59,6 +59,8 @@ let nivelDoNotch = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWin
 /// Liga o painel às telas: escolhe a tela, posiciona, some em tela cheia e deixa o clique
 /// atravessar fora da ilha. Tudo por aviso do sistema, sem relógio fixo: parado, não gasta nada.
 final class Notch {
+  /// a largura do aberto, em relação à padrão (vem do app)
+  var escala: CGFloat = 1
   let painel: PainelNotch
   private let vista = VistaIlha()
   /// A página do broto (WKWebView). Sem os arquivos dela, o painel cai na ilha preta de antes.
@@ -200,7 +202,7 @@ final class Notch {
       painel.orderOut(nil)
       return
     }
-    let p = posicao(em: dados[i], alturaBarra: NSStatusBar.system.thickness)
+    let p = posicao(em: dados[i], alturaBarra: NSStatusBar.system.thickness, escala: escala)
     if p != posicaoAtual {
       posicaoAtual = p
       painel.setFrame(p.painel, display: false)
@@ -246,7 +248,7 @@ final class Notch {
   /// Manda a cena e a geometria da vista de agora para a página.
   private func empurra() {
     guard let p = posicaoAtual, let cena = ultimaCena else { return }
-    pagina?.envia(cena: cena, geo: geoJSON(p, area: areaDaVista(p, areaVista)))
+    pagina?.envia(cena: cena, geo: geoJSON(p, area: areaDaVista(p, areaVista, escala: escala)))
   }
 
   /// no máximo 30 mouses por segundo vão para a página (os olhos do Broto, #788)
@@ -263,7 +265,7 @@ final class Notch {
   private func acompanhaMouse() {
     mandaMouse()
     guard let p = posicaoAtual, painel.isVisible else { return }
-    let dentro = areaDaVista(p, areaVista).contains(NSEvent.mouseLocation)
+    let dentro = areaDaVista(p, areaVista, escala: escala).contains(NSEvent.mouseLocation)
     if painel.ignoresMouseEvents == dentro { painel.ignoresMouseEvents = !dentro }
     // aberto, vale a área aberta; recolhido ou aviso, entrar na área abre
     if dentro != mouseDentro {

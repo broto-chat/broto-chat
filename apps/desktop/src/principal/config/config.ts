@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { TamanhoDoNotch } from '@broto/tipos'
 import { app, safeStorage } from 'electron'
 
 export type Modo = 'local' | 'servidor' | 'nuvem'
@@ -35,6 +36,7 @@ export interface ConfigApp {
   naoDormir: boolean
   notch: boolean | null
   notchTelas: number[] | null
+  notchTamanho?: TamanhoDoNotch | null
   appsSemChamada: string[]
   maquinas: MaquinaDoApp[]
 }

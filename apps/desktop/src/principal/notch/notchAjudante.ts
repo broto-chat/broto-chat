@@ -20,7 +20,7 @@ export type VistaNotch = 'recolhido' | 'aviso' | 'aberto'
 export type AbaNotch = 'pede' | 'conversa' | 'reuniao'
 
 export const MEDIDAS_FLUTUANTE = {
-  janela: { w: 700, h: 320 },
+  janela: { w: 900, h: 320 },
   topo: 10,
   recolhido: { w: 150, h: 32 },
   aviso: { w: 440, h: 58 },
@@ -128,6 +128,7 @@ export class AjudanteNotch {
   execucoes: ExecucaoNotch[] = []
   braco: BracoNotch | null = null
   olhosSeguem = true
+  escala = 1
   nivelReacoes: 'todas' | 'poucas' | 'nenhuma' = 'todas'
   ultimaReacao: { agente: string; reacao: ReacaoNotch; texto: string } | null = null
   decidindo = new Set<string>()
@@ -221,6 +222,8 @@ export class AjudanteNotch {
       case 'prefs':
         this.olhosSeguem = m.olhosSeguem
         this.nivelReacoes = m.reacoes
+        this.escala = m.escala ?? 1
+        this.muda()
         return
       case 'braco': {
         const { v: _v, tipo: _t, ...b } = m
@@ -426,7 +429,12 @@ export class AjudanteNotch {
   area(quem = this.dono ?? 'principal'): AreaNotch {
     const M = MEDIDAS_FLUTUANTE
     const vista = this.vistaDe(quem)
-    const t = vista === 'aberto' ? M.aberto : vista === 'aviso' ? M.aviso : M.recolhido
+    const t =
+      vista === 'aberto'
+        ? { w: Math.round(M.aberto.w * this.escala), h: M.aberto.h }
+        : vista === 'aviso'
+          ? M.aviso
+          : M.recolhido
     return { x: Math.round((M.janela.w - t.w) / 2), y: M.topo, w: t.w, h: t.h }
   }
 

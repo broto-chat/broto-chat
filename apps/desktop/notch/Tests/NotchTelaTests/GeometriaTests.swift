@@ -37,6 +37,16 @@ final class GeometriaTests: XCTestCase {
     XCTAssertTrue(p.painel.contains(p.ilha))
   }
 
+  func testOTamanhoEscolhidoMudaSoALarguraDoAberto() {
+    let padrao = posicao(em: macComNotch)
+    let maior = posicao(em: macComNotch, escala: 1.15)
+    XCTAssertEqual(maior.painel.width, Medidas.larguraAberta * 1.15 + 2 * Medidas.orelha, accuracy: 0.01)
+    XCTAssertEqual(maior.ilha, padrao.ilha)
+    XCTAssertEqual(areaDaVista(maior, .aberto, escala: 1.15).width, Medidas.larguraAberta * 1.15, accuracy: 0.01)
+    XCTAssertEqual(areaDaVista(maior, .aberto, escala: 1.15).height, areaDaVista(padrao, .aberto).height)
+    XCTAssertEqual(areaDaVista(maior, .recolhido, escala: 1.15), padrao.ilha)
+  }
+
   func testNotchForaDoMeioSegueAsAreasAuxiliares() {
     let t = DadosTela(
       id: nil, quadro: CGRect(x: 0, y: 0, width: 1000, height: 600),

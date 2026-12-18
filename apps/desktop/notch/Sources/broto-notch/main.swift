@@ -163,7 +163,12 @@ ajudante.aoMudar = {
     vDono == .aberto ? (ajudante.avisoAtivo || ajudante.convite != nil ? .aviso : .recolhido) : vDono
   let doDono = (cenaJSON(ajudante, vista: vDono), areaDe(vDono))
   let dasOutras = (cenaJSON(ajudante, vista: vOutras), areaDe(vOutras))
+  let escala = CGFloat(ajudante.escalaAberta)
   DispatchQueue.main.async {
+    for (_, notch) in notches where notch.escala != escala {
+      notch.escala = escala
+      notch.atualiza()
+    }
     if escolhidas != telasEscolhidas {
       telasEscolhidas = escolhidas
       refazTelas(escolhidas)
