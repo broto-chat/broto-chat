@@ -44,6 +44,7 @@ import {
   ouvintes,
   paginas,
   participantes,
+  recargas,
   rotinas,
   setores,
   tarefas,
@@ -90,12 +91,18 @@ export const conexaoDoApp = (a: Agente, app: string) =>
   )
 
 export class FonteDemo {
+  readyState = 0
   onerror: ((e: Event) => void) | null = null
   private ls = new Map<string, Set<(e: MessageEvent) => void>>()
-  private ouvinte = (a: Aviso) => this.dispara('aviso', a)
+  private ouvinte = (a: Aviso, id: string) => this.dispara('aviso', a, id)
+  private recarga = (motivo: string) => this.dispara('recarregue', { motivo })
   constructor(_url: string) {
     ouvintes.add(this.ouvinte)
-    setTimeout(() => this.dispara('pronto', {}), 30)
+    recargas.add(this.recarga)
+    setTimeout(() => {
+      this.readyState = 1
+      this.dispara('pronto', {})
+    }, 30)
   }
   addEventListener(tipo: string, f: (e: MessageEvent) => void) {
     if (!this.ls.has(tipo)) this.ls.set(tipo, new Set())
@@ -105,10 +112,12 @@ export class FonteDemo {
     this.ls.get(tipo)?.delete(f)
   }
   close() {
+    this.readyState = 2
     ouvintes.delete(this.ouvinte)
+    recargas.delete(this.recarga)
   }
-  private dispara(tipo: string, dados: unknown) {
-    const ev = new MessageEvent(tipo, { data: JSON.stringify(dados) })
+  private dispara(tipo: string, dados: unknown, lastEventId = '') {
+    const ev = new MessageEvent(tipo, { data: JSON.stringify(dados), lastEventId })
     for (const f of this.ls.get(tipo) ?? []) f(ev)
   }
 }

@@ -12,7 +12,7 @@ import { type CSSProperties, useMemo, useRef, useState } from 'react'
 import { type Agendada, api, ErroApi } from '../../cliente/api'
 import { rascunhos } from '../../cliente/rascunhoNoAparelho'
 import { vai } from '../../cliente/rota'
-import { muda, ouveAvisos, pega, useEstado } from '../../cliente/store'
+import { muda, ouveAvisos, ouveRecarga, pega, useEstado } from '../../cliente/store'
 import { emPausa, vaiComecar } from '../../comum/emPausa'
 import { PerguntasDeOutroLugar } from '../../comum/PerguntasDeOutroLugar'
 import { nomeDoAutor } from '../../comum/pecas'
@@ -33,7 +33,16 @@ import { Bolha, PrecisaDeVoce, precisaSeparador, Separador } from './Chat'
 import { fundoDe } from './fundoConversa'
 import { LinhaNovas } from './LinhaNovas'
 import { linkDaMensagem, mensagemDoLink, semMensagem } from './linkMensagem'
-import { anuncio, decideRolagem, marcou, minha, primeiraNova, resumoChegadas, rotuloBotao } from './lugar'
+import {
+  anuncio,
+  chegadasNaRecarga,
+  decideRolagem,
+  marcou,
+  minha,
+  primeiraNova,
+  resumoChegadas,
+  rotuloBotao,
+} from './lugar'
 import { PainelAgente, PainelCanal } from './PainelAgente'
 import { ResumoDeVolta } from './ResumoDeVolta'
 import { SeletorFundo, useFundos } from './SeletorFundo'
@@ -73,6 +82,8 @@ export function Conversa({
   const [conversa, setConversa] = useState<Conv | null>(null)
   const [participantes, setParticipantes] = useState<Participante[]>([])
   const [mensagens, setMensagens] = useState<Msg[] | null>(null)
+  const mensagensAgora = useRef(mensagens)
+  mensagensAgora.current = mensagens
   const [aprovacoes, setAprovacoes] = useState<Aprovacao[]>([])
   const [digitando, setDigitando] = useState(false)
   const [erro, setErro] = useState('')
@@ -130,6 +141,18 @@ export function Conversa({
         Math.max(500, 5000 - (Date.now() - f.ultimo)),
       )
     }
+    // o mesmo aviso pode chegar duas vezes (reconexão do SSE): anuncia e conta uma vez só
+    const chegou = (m: Msg) => {
+      if (!anunciadas.has(m.id)) {
+        anunciadas.add(m.id)
+        anuncia(m)
+        // longe do fim: não move nada, só conta no botão e marca onde começou
+        if (!colado.current) {
+          setChegaram((l) => (l.some((x) => x.id === m.id) ? l : [...l, m]))
+          setNovasDesde((d) => d ?? m.id)
+        }
+      }
+    }
     Promise.all([api.conversa(ws, id), api.mensagens(ws, id), api.aprovacoes(ws)])
       .then(([c, ms, aps]) => {
         if (!vivo) return
@@ -155,6 +178,23 @@ export function Conversa({
           }
         : {},
     )
+    // o tempo real não conseguiu retomar: relê tudo sem perder o lugar nem a linha "Novas"
+    const paraRecarga = ouveRecarga(() => {
+      Promise.all([api.conversa(ws, id), api.mensagens(ws, id), api.aprovacoes(ws)])
+        .then(([c, ms, aps]) => {
+          if (!vivo) return
+          const antes = mensagensAgora.current
+          setConversa(c.conversa)
+          setParticipantes(c.participantes)
+          setAprovacoes(aps)
+          setMensagens(ms)
+          if (!antes) return setNovasDesde(primeiraNova(ms, naoLidas, euAgora))
+          const novas = chegadasNaRecarga(antes, ms, euAgora)
+          for (const m of novas) chegou(m)
+          if (novas.length) api.lida(ws, id).catch(() => {})
+        })
+        .catch(() => {})
+    })
     const para = ouveAvisos((a) => {
       if (a.tipo === 'mensagem' && a.conversaId === id) {
         if (a.mensagem.threadId) {
@@ -166,15 +206,7 @@ export function Conversa({
           )
         } else {
           setMensagens((ms) => (ms && !ms.some((m) => m.id === a.mensagem.id) ? [...ms, a.mensagem] : ms))
-          const m = a.mensagem
-          if (!minha(m, euAgora) && !anunciadas.has(m.id)) {
-            anunciadas.add(m.id)
-            anuncia(m)
-            if (!colado.current) {
-              setChegaram((l) => (l.some((x) => x.id === m.id) ? l : [...l, m]))
-              setNovasDesde((d) => d ?? m.id)
-            }
-          }
+          if (!minha(a.mensagem, euAgora)) chegou(a.mensagem)
           api.lida(ws, id).catch(() => {})
         }
       }
@@ -196,6 +228,7 @@ export function Conversa({
     return () => {
       vivo = false
       para()
+      paraRecarga()
       if (f.timer) clearTimeout(f.timer)
       f.timer = null
       f.n = 0

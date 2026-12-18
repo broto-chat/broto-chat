@@ -2,6 +2,7 @@ import type { Aprovacao, Aviso, EstadoTela, Execucao, Permissao, Preferencias } 
 import { useSyncExternalStore } from 'react'
 import { api, type Caixa, type Conta, type Painel } from './api'
 import { rascunhos } from './rascunhoNoAparelho'
+import { type Fonte, type MotivoRecarga, TempoReal } from './tempoReal'
 
 export interface Estado {
   conta: Conta | null
@@ -28,6 +29,7 @@ let estado: Estado = {
 }
 const ouvintes = new Set<() => void>()
 const ouvintesAviso = new Set<(a: Aviso) => void>()
+const ouvintesRecarga = new Set<(motivo: MotivoRecarga) => void>()
 
 export const pega = () => estado
 export function muda(f: (e: Estado) => Partial<Estado>) {
@@ -50,6 +52,17 @@ export function ouveAvisos(f: (a: Aviso) => void) {
   ouvintesAviso.add(f)
   return () => {
     ouvintesAviso.delete(f)
+  }
+}
+
+/**
+ * Quando o tempo real não consegue retomar de onde parou (o servidor reiniciou, a queda foi longa):
+ * cada tela relê os próprios dados. O painel, as execuções e a caixa o store já relê.
+ */
+export function ouveRecarga(f: (motivo: MotivoRecarga) => void) {
+  ouvintesRecarga.add(f)
+  return () => {
+    ouvintesRecarga.delete(f)
   }
 }
 
@@ -274,27 +287,51 @@ function aplica(a: Aviso) {
   for (const o of ouvintesAviso) o(a)
 }
 
-let fonte: EventSource | null = null
+let tempoReal: TempoReal | null = null
 
 export async function abreWorkspace(ws: string) {
   if (estado.ws === ws && estado.painel) return
-  fonte?.close()
+  tempoReal?.fecha()
+  tempoReal = null
   muda(() => ({ ws, painel: null, execucoes: {}, caixa: null, prefs: null }))
   const [painel, ativas, prefs] = await Promise.all([
     api.painel(ws),
-    api.execucoes(ws, 'na_fila,rodando,esperando'),
+    api.execucoes(ws, EM_CURSO),
     api.preferencias(ws).catch(() => null),
   ])
+  if (estado.ws !== ws) return
   muda(() => ({ painel, prefs, execucoes: Object.fromEntries(ativas.map((x) => [x.id, x])) }))
   podaRascunhos(ws, painel)
   recarregaCaixa(true)
-  fonte = new EventSource(`/api/w/${ws}/eventos`)
-  fonte.addEventListener('aviso', (ev) => aplica(JSON.parse((ev as MessageEvent).data) as Aviso))
-  fonte.addEventListener('pronto', () => {
-    if (estado.conexao === 'caiu') recarrega()
-    muda(() => ({ conexao: 'ligada' }))
+  tempoReal = new TempoReal(`/api/w/${ws}/eventos`, {
+    abre: (url) => new EventSource(url) as Fonte,
+    aviso: aplica,
+    conexao: (conexao) => muda(() => ({ conexao })),
+    recarga: (motivo) => recarregaTudo(ws, motivo),
   })
-  fonte.onerror = () => muda(() => ({ conexao: 'caiu' }))
+  tempoReal.liga()
+}
+
+const EM_CURSO = 'na_fila,rodando,esperando'
+
+/** O servidor não conseguiu dizer o que faltou: relê o painel, o que está rodando, a caixa e a tela aberta. */
+function recarregaTudo(ws: string, motivo: MotivoRecarga) {
+  recarrega().catch(() => {})
+  api
+    .execucoes(ws, EM_CURSO)
+    .then(
+      (ativas) =>
+        estado.ws === ws && muda(() => ({ execucoes: Object.fromEntries(ativas.map((x) => [x.id, x])) })),
+    )
+    .catch(() => {})
+  recarregaCaixa(true)
+  for (const f of ouvintesRecarga) {
+    try {
+      f(motivo)
+    } catch {
+      // uma tela quebrada não impede as outras de reler
+    }
+  }
 }
 
 let relogioPainel: ReturnType<typeof setTimeout> | undefined
@@ -307,6 +344,7 @@ export async function recarrega() {
   const ws = estado.ws
   if (!ws) return
   const painel = await api.painel(ws)
+  if (estado.ws !== ws) return
   muda(() => ({ painel }))
   podaRascunhos(ws, painel)
 }
@@ -317,8 +355,8 @@ function podaRascunhos(ws: string, painel: Painel) {
 }
 
 export function fechaWorkspace() {
-  fonte?.close()
-  fonte = null
+  tempoReal?.fecha()
+  tempoReal = null
   muda(() => ({ ws: null, painel: null, execucoes: {}, conexao: 'nenhuma' }))
 }
 

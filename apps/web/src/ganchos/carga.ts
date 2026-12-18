@@ -1,6 +1,6 @@
 import type { Aviso } from '@broto/tipos'
 import { useEffect, useEffectEvent } from 'react'
-import { ouveAvisos } from '../cliente/store'
+import { ouveAvisos, ouveRecarga } from '../cliente/store'
 
 export type Busca = (vivo: () => boolean) => unknown
 
@@ -34,6 +34,26 @@ export function comecaCarga(f: Busca, { espera = 0, aCada = null, ouve }: Agenda
   }
 }
 
+type Ouve<T> = (f: (x: T) => void) => () => void
+
+/**
+ * O que faz a tela buscar de novo: o aviso que interessa e a recarga, quando o tempo real não
+ * conseguiu retomar de onde parou e o que está na tela pode ter ficado para trás.
+ */
+export function ouveMudancas(
+  interessa: ((a: Aviso) => boolean) | null,
+  { avisos = ouveAvisos as Ouve<Aviso>, recargas = ouveRecarga as Ouve<unknown> } = {},
+) {
+  return (recarrega: () => void) => {
+    const paraAvisos = interessa ? avisos((a) => interessa(a) && recarrega()) : undefined
+    const paraRecarga = recargas(() => recarrega())
+    return () => {
+      paraAvisos?.()
+      paraRecarga()
+    }
+  }
+}
+
 export function useCarrega(
   f: Busca,
   chaves: readonly unknown[],
@@ -47,7 +67,7 @@ export function useCarrega(
       comecaCarga((vivo) => busca(vivo), {
         espera,
         aCada,
-        ...(ouveAviso ? { ouve: (recarrega) => ouveAvisos((a) => interessa(a) && recarrega()) } : {}),
+        ouve: ouveMudancas(ouveAviso ? interessa : null),
       }),
     [espera, aCada, ouveAviso, ...chaves],
   )

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import type { Aviso } from '@broto/tipos'
 import { renderToString } from 'react-dom/server'
-import { comecaCarga, useCarrega } from './carga'
+import { comecaCarga, ouveMudancas, useCarrega } from './carga'
 
 let buscas = 0
 function Tela() {
@@ -68,5 +69,49 @@ describe('useCarrega', () => {
   test('não busca durante o render', () => {
     expect(renderToString(<Tela />)).toContain('ok')
     expect(buscas).toBe(0)
+  })
+})
+
+describe('ouveMudancas', () => {
+  const ouvinte = <T,>() => {
+    const fs = new Set<(x: T) => void>()
+    return {
+      ouve: (f: (x: T) => void) => {
+        fs.add(f)
+        return () => {
+          fs.delete(f)
+        }
+      },
+      dispara: (x: T) => {
+        for (const f of fs) f(x)
+      },
+      quantos: () => fs.size,
+    }
+  }
+
+  test('busca de novo no aviso que interessa e na recarga do tempo real', () => {
+    const avisos = ouvinte<Aviso>()
+    const recargas = ouvinte<unknown>()
+    let vezes = 0
+    const para = ouveMudancas((a) => a.tipo === 'entrega', { avisos: avisos.ouve, recargas: recargas.ouve })(
+      () => vezes++,
+    )
+    avisos.dispara({ tipo: 'contas_ia' } as Aviso)
+    expect(vezes).toBe(0)
+    avisos.dispara({ tipo: 'entrega' } as Aviso)
+    recargas.dispara('reaberta')
+    expect(vezes).toBe(2)
+    para()
+    expect(avisos.quantos() + recargas.quantos()).toBe(0)
+  })
+
+  test('sem aviso, ainda relê quando o tempo real pede', () => {
+    const avisos = ouvinte<Aviso>()
+    const recargas = ouvinte<unknown>()
+    let vezes = 0
+    ouveMudancas(null, { avisos: avisos.ouve, recargas: recargas.ouve })(() => vezes++)
+    expect(avisos.quantos()).toBe(0)
+    recargas.dispara('outro-servidor')
+    expect(vezes).toBe(1)
   })
 })

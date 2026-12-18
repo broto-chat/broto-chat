@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import type { Mensagem } from '@broto/tipos'
-import { anuncio, decideRolagem, marcou, primeiraNova, quemFalou, resumoChegadas, rotuloBotao } from './lugar'
+import {
+  anuncio,
+  chegadasNaRecarga,
+  decideRolagem,
+  marcou,
+  primeiraNova,
+  quemFalou,
+  resumoChegadas,
+  rotuloBotao,
+} from './lugar'
 
 const msg = (id: string, autorId: string, texto = 'oi', autorTipo: Mensagem['autorTipo'] = 'agente') =>
   ({
@@ -87,4 +96,21 @@ describe('rolagem', () => {
     expect(decideRolagem({ ...base, noFim: false, minha: true, deAgente: false })).toBe('fim'))
   test('mensagem longa de pessoa gruda no fundo', () =>
     expect(decideRolagem({ ...base, deAgente: false, alturaUltima: 900 })).toBe('fim'))
+})
+
+describe('conversa relida depois de uma queda', () => {
+  test('o que não estava na tela e não é meu conta como novo', () => {
+    const antes = [msg('1', 'davi'), msg('2', 'eu', 'ok', 'pessoa')]
+    const depois = [
+      ...antes,
+      msg('3', 'paula'),
+      msg('4', 'eu', 'eu de outro aparelho', 'pessoa'),
+      msg('5', 'davi'),
+    ]
+    expect(chegadasNaRecarga(antes, depois, 'eu').map((m) => m.id)).toEqual(['3', '5'])
+  })
+  test('nada novo: nada conta', () => {
+    const l = [msg('1', 'davi')]
+    expect(chegadasNaRecarga(l, l, 'eu')).toEqual([])
+  })
 })

@@ -2,6 +2,7 @@ import { api } from '../cliente/api'
 import { vai } from '../cliente/rota'
 import { ehChapeuDoBroto, semChapeu } from './chapeus'
 import { arquivoDeAgente, arquivoDeEntrega, FonteDemo } from './criadores'
+import { pedeRecarregue } from './estado'
 import { responde } from './servidor'
 
 /**
@@ -200,3 +201,5 @@ window.addEventListener('load', () => {
 
 // para conferir telas por automação: window.__vai('/w/broto/agentes')
 ;(window as unknown as { __vai: typeof vai }).__vai = vai
+// para testar a tela relendo tudo, como depois de o servidor reiniciar
+;(window as unknown as { __recarregue: typeof pedeRecarregue }).__recarregue = pedeRecarregue
