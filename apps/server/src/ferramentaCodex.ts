@@ -1,0 +1,34 @@
+import { pastaDoCodex } from '@broto/config'
+
+export const VERSAO_DO_CODEX = '0.179.0'
+export const TAMANHO_DO_CODEX_MB = 430
+
+type Roda = (argv: string[], prazoMs: number) => Promise<{ codigo: number; saida: string }>
+
+const rodaDeVerdade: Roda = async (argv, prazoMs) => {
+  const p = Bun.spawn(argv, { stdout: 'pipe', stderr: 'pipe', signal: AbortSignal.timeout(prazoMs) })
+  const [saida, erro] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()])
+  return { codigo: await p.exited, saida: `${saida}\n${erro}` }
+}
+
+export async function instalaCodex(dataDir: string, roda: Roda = rodaDeVerdade): Promise<void> {
+  const npm = Bun.which('npm')
+  if (!npm) throw new Error('Falta o npm neste servidor para instalar o Codex.')
+  const r = await roda(
+    [
+      npm,
+      'install',
+      '-g',
+      '--prefix',
+      pastaDoCodex(dataDir),
+      '--no-fund',
+      '--no-audit',
+      `@openai/codex@${VERSAO_DO_CODEX}`,
+    ],
+    10 * 60_000,
+  )
+  if (r.codigo !== 0)
+    throw new Error(
+      `O Codex não instalou: ${r.saida.trim().split('\n').slice(-2).join(' ') || 'o npm falhou'}`,
+    )
+}

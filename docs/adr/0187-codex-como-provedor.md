@@ -19,6 +19,7 @@ O broto roda agentes com o Claude Code e com modelos por API. Quem assina o Chat
   - agente com máquina: `-s read-only`, e arquivos e comandos vão pelas ferramentas do broto;
   - sem máquina: `-s workspace-write` com rede, só na pasta do agente.
 - **Contas:** uma pasta por conta como `CODEX_HOME`, com o login do próprio Codex (código de dispositivo do ChatGPT), ou uma chave da OpenAI passada em `CODEX_API_KEY`. O login de fora (`OPENAI_API_KEY`, `CODEX_*`) sai do ambiente quando a conta é do broto.
+- **Instalação sob demanda:** o Codex não vem na imagem (o pacote do Linux tem perto de 430 MB). Em IA e uso, quem cuida das chaves de IA instala com um botão: `npm install -g --prefix <dados>/ferramentas/codex @openai/codex@<versão fixa>`, sem root, no Docker e na VPS. Sem `codex` no PATH e com `CODEX_BIN` no padrão, o motor, o login e a versão usam essa cópia.
 - **Erros:** "Not logged in" vira conta desconectada e "You've hit your usage limit" vira limite (ADR 0100). A conta seguinte entra no rodízio.
 
 ## Consequências

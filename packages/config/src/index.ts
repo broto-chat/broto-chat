@@ -279,3 +279,5 @@ export const provedoresDoMotor = (c: Pick<Config, 'OLLAMA_URL' | 'CLAUDE_BIN' | 
   claudeBin: c.CLAUDE_BIN,
   codexBin: c.CODEX_BIN,
 })
+
+export * from './codex'
