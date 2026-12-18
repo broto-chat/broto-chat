@@ -13,6 +13,7 @@ import { type Agendada, api, ErroApi } from '../../cliente/api'
 import { rascunhos } from '../../cliente/rascunhoNoAparelho'
 import { vai } from '../../cliente/rota'
 import { muda, ouveAvisos, pega, useEstado } from '../../cliente/store'
+import { emPausa, vaiComecar } from '../../comum/emPausa'
 import { PerguntasDeOutroLugar } from '../../comum/PerguntasDeOutroLugar'
 import { nomeDoAutor } from '../../comum/pecas'
 import { meuContexto } from '../../comum/time'
@@ -25,9 +26,10 @@ import { useDepois, useRelogio } from '../../ganchos/tempo'
 import { Broto, reage } from '../../primitivas/Broto'
 import { CartaoComPonteiro } from '../../primitivas/CartaoComPonteiro'
 import { Icone } from '../../primitivas/Icone'
+import { AguardandoRespostas } from './AguardandoRespostas'
 import { BaixarConversa } from './BaixarConversa'
 import { CampoRascunho } from './CampoRascunho'
-import { AguardandoRespostas, Bolha, PrecisaDeVoce, precisaSeparador, Separador } from './Chat'
+import { Bolha, PrecisaDeVoce, precisaSeparador, Separador } from './Chat'
 import { fundoDe } from './fundoConversa'
 import { LinhaNovas } from './LinhaNovas'
 import { linkDaMensagem, mensagemDoLink, semMensagem } from './linkMensagem'
@@ -325,7 +327,7 @@ export function Conversa({
   const corDoFundo = !canal && agente ? (corAgente[agente.cor] ?? 'var(--acento)') : 'var(--acento)'
   const comoFiz = painel.workspace.ajustes.comoFizAberto
   const semPedido = !mensagens.some((m) => m.autorTipo === 'pessoa')
-  const pensando = agente && (agente.estado === 'pensando' || ativas.some((e) => e.estado === 'na_fila'))
+  const pensando = agente && (agente.estado === 'pensando' || ativas.some((e) => vaiComecar(e)))
   const ultimaDoAgente = ativas.length
     ? undefined
     : [...mensagens].reverse().find((m) => m.autorTipo === 'agente')
@@ -594,9 +596,9 @@ export function Conversa({
                 para={nomeConversa}
                 agente={agente}
                 onDigitando={setDigitando}
-                trabalhando={ativas.some((e) => e.estado !== 'esperando')}
+                trabalhando={ativas.some((e) => e.estado !== 'esperando' && !emPausa(e))}
                 parar={() => {
-                  for (const e of ativas) if (e.estado !== 'esperando') api.para(ws, e.id)
+                  for (const e of ativas) if (e.estado !== 'esperando' && !emPausa(e)) api.para(ws, e.id)
                 }}
                 anexa={(f) => api.anexa(ws, id, f)}
                 envia={async (t, anexos, voz) => {
