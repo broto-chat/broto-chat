@@ -445,6 +445,46 @@ para `rotas/` com o tempo.
   outro site não chega a ler o bilhete; o app de celular recebe a sessão na resposta, para guardar
   no cofre do aparelho. Só quem é dono recebe o aviso de servidor sem HTTPS (#460). `seguro`, `eu`
   e as rotas antigas de SSO, SCIM e senha continuam em `app.ts`.
+- `rotas/saude.ts` (`/api/health` e `/api/metricas`): as métricas locais saem no texto do
+  Prometheus e só com o token do servidor, nunca sem ele. A tela de "disco cheio" pergunta à saúde
+  se já pode voltar.
+- `rotas/senha.ts` (`/api/conta/esqueci` e `/api/conta/redefinir`, #710), que era `rotasSenha` em
+  `recuperaSenha.ts`: o caminho de volta para quem não sabe a senha, como as contas criadas pelo
+  SSO antes do #688. O link vai por e-mail como `…/redefinir-senha#t=<token>`; o token depois do
+  `#` nunca chega a log de servidor ou proxy nem ao Referer. A resposta é a mesma exista a conta ou
+  não, sai sem esperar o envio (o mesmo tempo com ou sem conta), e todo pedido conta para o limite,
+  para ninguém encher a caixa de alguém nem varrer e-mails. Redefinir troca a senha uma vez e tira
+  quem estava dentro com a senha antiga de todos os navegadores; não abre sessão, a pessoa entra
+  pelo caminho normal, com o 2FA se tiver. `PedidosDeSenha` continua em `recuperaSenha.ts`.
+- `rotas/scim.ts` recebeu `/scim/v2/*` (o `rotasScim` de `scim.ts`, que agora guarda só
+  `hashTokenScim` e `novoTokenScim`): só filtros `atributo eq "valor"` são aceitos, o único que os
+  provedores mandam na prática. Quem fala é o provedor do workspace, pelo token. Desativar ou
+  apagar tira do time, mas dono fica: a posse passa na tela. A pessoa que existe no servidor só
+  aparece para o workspace em que é ou já foi membro; quem saiu também aparece na busca por e-mail,
+  para o provedor reativar em vez de duplicar. Conta que já existe no servidor só entra se o
+  workspace provou o domínio do e-mail (#709), senão qualquer dono puxaria a conta de quem é de
+  outro lugar. Quem vem do provedor não tem senha que funcione aqui e entra pelo SSO; a conta
+  criada por este provedor entra pelo SSO dele sem a pessoa ligar (#688). O Entra manda
+  `{path:"active", value:"False"}` e o Okta `{value:{active:false}}`. Grupos são setores; remover
+  com filtro no caminho é `members[value eq "id"]`, e o setor fica (agentes e regras moram nele),
+  só sem as pessoas do provedor.
+- `rotas/sso.ts` recebeu `/api/sso/*` (o `rotasSso` de `rotasSso.ts`, que agora guarda só
+  `SEGREDO_SSO` e `workspacesDoDominio`; ADR 0046, #688, #708, #712): quem o provedor confirma
+  (OIDC ou SAML) entra no workspace pela identidade já ligada (origem e sujeito), ou só pelo
+  e-mail de um domínio que o workspace provou: conta criada por este SSO (ou pelo SCIM dele) entra,
+  conta que já existia sem ligação é recusada (a pessoa liga com a senha) e conta nova é criada se
+  o provisionamento estiver ligado; depois vira membro, e os grupos do provedor viram cargos e
+  setores. A ligação só vale enquanto o domínio da conta for deste workspace. Ligar o SSO na
+  própria conta é da pessoa logada (senha e 2FA já passaram), membro, com e-mail de domínio
+  provado, e só por POST da tela (cookie de sessão Lax e `Sec-Fetch-Site`), porque quem controla o
+  provedor afirma qualquer e-mail; o e-mail do provedor tem de ser o da conta. O login fica preso
+  ao navegador que começou: no OIDC o state vai num cookie (um por login, para duas abas não se
+  cancelarem); no SAML o RelayState leva um segredo que também vai num cookie, e o ACS só aceita a
+  resposta quando os dois batem, então resposta empurrada para o navegador de outra pessoa cai
+  (login CSRF). O POST do provedor SAML é entre sites, então esse cookie é SameSite=None e Secure;
+  em HTTP puro, sem SameSite, só para uso local. Há um cliente SAML por workspace, refeito quando os
+  ajustes mudam, e o metadado do broto não depende do provedor. A descoberta diz qual workspace
+  atende o e-mail antes de mandar para o SSO, e um só começo serve aos dois protocolos.
 
 ## Consequências
 

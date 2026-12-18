@@ -1,14 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
-import {
-  type Config,
-  conexoesStdio,
-  execucoesSimultaneas,
-  infoDoBuild,
-  VERSAO,
-  VERSAO_MINIMA_APP,
-} from '@broto/config'
+import { type Config, conexoesStdio, execucoesSimultaneas, VERSAO } from '@broto/config'
 import type { Banco } from '@broto/db'
 import {
   Apps,
@@ -66,22 +59,12 @@ import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
 import { criaNuvens, type ProvedorNuvem } from './nuvem'
-import {
-  caminhoSeguro,
-  criaLog,
-  type Log,
-  Metricas,
-  observa,
-  RegistroErros,
-  tokenMetricasCerto,
-} from './observabilidade'
+import { caminhoSeguro, criaLog, type Log, Metricas, observa, RegistroErros } from './observabilidade'
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp } from './pushApp'
-import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
+import { PedidosDeSenha } from './recuperaSenha'
 import { criaRelogios, encerraTudo } from './relogios'
-import { rotasSso } from './rotasSso'
 import { type lerDisco, registraVersao } from './saude'
-import { rotasScim } from './scim'
 import { aleatorio } from './sso'
 import { PonteTelegram } from './telegram'
 import { emGb, passaTravado, TravaDeDisco, textoDaTrava } from './travaDeDisco'
@@ -713,26 +696,6 @@ export function criaApp(d: Dependencias) {
     return c.json({ erro: 'Algo deu errado do nosso lado.' }, 500)
   })
 
-  // métricas locais (texto do Prometheus): só com o token do servidor, nunca sem ele
-  app.get('/api/metricas', (c) => {
-    if (!tokenMetricasCerto(cfg.METRICAS_TOKEN, c)) throw new ErroPedido(401, 'Sem acesso às métricas.')
-    return c.text(metricas.texto())
-  })
-
-  app.get('/api/health', (c) =>
-    c.json({
-      ok: true,
-      app: 'broto.chat',
-      versao: VERSAO,
-      versaoMinimaApp: VERSAO_MINIMA_APP,
-      build: infoDoBuild(),
-      publico: cfg.PUBLIC_URL,
-      maquina: { so: process.platform, arquitetura: process.arch },
-      // a tela de "disco cheio" pergunta aqui se já pode voltar
-      disco: { travado: travaDeDisco.travado },
-    }),
-  )
-
   // ---- o app de computador que ligou este servidor (rotas que só ele abre, pelo APP_TOKEN)
   const doApp = (c: Context) => {
     const t = c.req.header('x-broto-app') ?? ''
@@ -746,21 +709,8 @@ export function criaApp(d: Dependencias) {
 
   const seguro = cfg.PUBLIC_URL.startsWith('https')
 
-  rotasSso({ app, db, cifra, publico: cfg.PUBLIC_URL, seguro, avisa: (ws, a) => avisa(ws, a) })
-  rotasScim({ app, db, publico: cfg.PUBLIC_URL, avisa: (ws, a) => avisa(ws, a) })
   // esqueci a senha (#710): link por e-mail, de uso único, que vence em 30 min
   const pedidosDeSenha = new PedidosDeSenha()
-  rotasSenha({
-    app,
-    db,
-    enviador,
-    publico: cfg.PUBLIC_URL,
-    pedidos: pedidosDeSenha,
-    ip: ipDe,
-    tentativas: cfg.LIMITE_TENTATIVAS,
-    janelaMs,
-    erro: (texto, dados) => log.error(texto, dados),
-  })
 
   /** A pessoa do pedido, ou 401. */
   const eu = (c: Parameters<typeof pessoaDoPedido>[0]) => {
@@ -1081,6 +1031,7 @@ export function criaApp(d: Dependencias) {
     porVerPareamento,
     totp,
     pedidosDeSenha,
+    metricas,
     ...permissoesDoPedido,
   })
 

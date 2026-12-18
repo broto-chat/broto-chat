@@ -24,7 +24,7 @@ import type { BloqueioTotp, Limitador } from '../limite'
 import type { LoginsClaude } from '../loginClaude'
 import type { CentralMaquinas } from '../maquinas'
 import type { ProvedorNuvem } from '../nuvem'
-import type { Log, RegistroErros } from '../observabilidade'
+import type { Log, Metricas, RegistroErros } from '../observabilidade'
 import type { PreviasDeLink } from '../previaLink'
 import type { PedidosDeSenha } from '../recuperaSenha'
 import type { Relogios } from '../relogios'
@@ -105,6 +105,7 @@ export interface Contexto extends Permissoes {
   porVerPareamento: Limitador
   totp: BloqueioTotp
   pedidosDeSenha: PedidosDeSenha
+  metricas: Metricas
 }
 
 export type Area = (ctx: Contexto) => unknown
