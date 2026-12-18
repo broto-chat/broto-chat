@@ -6,6 +6,7 @@ import {
   CORES_BROTO,
   descreveQuandoGithub,
   EXPRESSOES_BROTO,
+  IDS_DE_PROVEDOR,
   type Permissao,
   type Rotina,
   SSO_PADRAO,
@@ -109,13 +110,13 @@ export const esquemaAgente = z.object({
   expressao: z.enum(EXPRESSOES_BROTO).optional(),
   chapeu: z.enum(CHAPEUS_BROTO).optional(),
   instrucoes: z.string().max(40_000).default(''),
-  provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']).default('demo'),
+  provedor: z.enum(IDS_DE_PROVEDOR).default('demo'),
   modelo: z.string().trim().min(1).max(120).default('demo'),
   esforco: z.enum(['baixo', 'medio', 'alto']).default('medio'),
   acessos: z.record(z.string(), z.enum(['nenhum', 'ler', 'escrever'])).optional(),
   reserva: z
     .object({
-      provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
+      provedor: z.enum(IDS_DE_PROVEDOR),
       modelo: z.string().trim().min(1).max(120),
     })
     .nullable()
@@ -135,7 +136,7 @@ export const esquemaAgente = z.object({
   modeloReserva: z
     .array(
       z.object({
-        provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
+        provedor: z.enum(IDS_DE_PROVEDOR),
         modelo: z.string().trim().min(1).max(120),
         contaId: z.string().max(80).nullable().optional(),
       }),

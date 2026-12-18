@@ -4,6 +4,7 @@ export type ProvedorDaLista = Exclude<Provedor, 'demo'>
 
 export const ORDEM_DOS_PROVEDORES: { id: ProvedorDaLista; nome: string }[] = [
   { id: 'claude-code', nome: 'Claude' },
+  { id: 'codex', nome: 'Codex' },
   { id: 'anthropic', nome: 'API da Anthropic' },
   { id: 'openai', nome: 'OpenAI e compatíveis' },
   { id: 'ollama', nome: 'Modelo local' },

@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
-import { type Config, conexoesStdio, execucoesSimultaneas, VERSAO } from '@broto/config'
+import { type Config, conexoesStdio, execucoesSimultaneas, provedoresDoMotor, VERSAO } from '@broto/config'
 import type { Banco } from '@broto/db'
 import {
   Apps,
@@ -161,8 +161,7 @@ export function criaApp(d: Dependencias) {
   /** Conta de IA de uma chamada do motor (ADR 0028, 0029): a fixa do agente ou a primeira da ordem com folga. */
   const contaPara = (agente: Agente, pular: ReadonlySet<Id>): EscolhaDeConta => {
     const ws = agente.workspaceId
-    if (agente.provedor !== 'anthropic' && agente.provedor !== 'openai' && agente.provedor !== 'claude-code')
-      return { tipo: 'nenhuma' }
+    if (!['anthropic', 'openai', 'claude-code', 'codex'].includes(agente.provedor)) return { tipo: 'nenhuma' }
     const agora = Date.now()
     // removida e pausada não contam: com todas pausadas, vale o caminho antigo (chave do cofre ou login da máquina)
     const contas = db
@@ -171,7 +170,7 @@ export function criaApp(d: Dependencias) {
     if (!contas.length) return { tipo: 'nenhuma' }
     const chaveDe = (id: Id) => chaves.get(`${ws}:conta-ia:${id}`) || ''
     // conta de login do Claude Code não tem chave: vale a pasta dela
-    const login = (x: ContaIa) => x.provedor === 'claude-code'
+    const login = (x: ContaIa) => x.provedor === 'claude-code' || (x.provedor === 'codex' && !chaveDe(x.id))
     const livre = (x: ContaIa) =>
       !pular.has(x.id) &&
       (login(x) || !!chaveDe(x.id)) &&
@@ -353,8 +352,7 @@ export function criaApp(d: Dependencias) {
         ambiente[n] ||
         undefined,
       contas: { contaPara, marcaConta, contaOk },
-      ollamaUrl: cfg.OLLAMA_URL,
-      claudeBin: cfg.CLAUDE_BIN,
+      ...provedoresDoMotor(cfg),
       paralelas: execucoesSimultaneas(cfg.EXECUCOES_SIMULTANEAS, totalmem()),
       repeticao: {
         repeticoes: cfg.PROVEDOR_REPETICOES,

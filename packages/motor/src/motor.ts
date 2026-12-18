@@ -158,7 +158,7 @@ import {
 import { EmbeddingsOllama, enderecoLocal, MemoriaVetorial, MODELO_EMBEDDING_PADRAO } from './memoriaVetorial'
 import { comIndice, type PonteDaExecucao, ponteSobDemanda } from './ponteSobDemanda'
 import { anthropic } from './provedores/anthropic'
-import { claudeCode } from './provedores/claudeCode'
+import { provedorDoCli, textoDoCli } from './provedores/clis'
 import { demo } from './provedores/demo'
 import { openai } from './provedores/openai'
 import { regrasDoTime } from './regrasDoTime'
@@ -192,6 +192,7 @@ export interface OpcoesMotor {
   segundoPlanoPorWorkspace?: number
   ollamaUrl: string
   claudeBin: string
+  codexBin?: string
   openaiBase?: string | undefined
   /** regras de rede das contas compatíveis com OpenAI que têm endereço próprio (SSRF, #1017) */
   redeContasIa?: ((enderecoBase: string) => OpcoesRede) | undefined
@@ -1018,18 +1019,9 @@ export class Motor {
       }
       case 'ollama':
         return openai(`${this.o.chave(ws, 'OLLAMA_URL') ?? this.o.ollamaUrl}/v1`, undefined, { local: true })
-      case 'claude-code': {
-        // sem conta de login no workspace, vale o login do próprio computador
-        const daMaquina = () => claudeCode(this.o.claudeBin)
-        if (!this.o.contas) return daMaquina()
-        return provedorComContas(
-          agente,
-          this.o.contas,
-          (c) => claudeCode(this.o.claudeBin, c.pasta ? { pasta: c.pasta } : {}),
-          daMaquina,
-          aoUsarConta,
-        )
-      }
+      case 'claude-code':
+      case 'codex':
+        return provedorDoCli(agente.provedor, agente, this.o, aoUsarConta)
     }
   }
 
@@ -1185,9 +1177,7 @@ export class Motor {
       `${IDIOMA_RESPOSTA[this.idiomaDe(agente) ?? 'pt-BR']} Comece pelo resultado, em 2 ou 3 frases curtas; detalhes só se pedirem.`,
       linguagem,
       COMO_ESCREVER,
-      agente.provedor === 'claude-code'
-        ? `Comandos de terminal (git, gh, npm, scripts) você roda com a ferramenta rodar_comando do broto, e servidores ou builds longos com processo_iniciar: eles ${agente.maquinaId ? 'rodam no seu computador, ' : ''}levam o GitHub do time e, quando pedem ok, o pedido aparece na conversa. O terminal próprio está desligado. As ferramentas do broto (tela, navegador, cofre, tarefas, colegas) aparecem para você com o prefixo mcp__broto__, como mcp__broto__tela_ver: use-as antes de dizer que não consegue.${agente.maquinaId ? ' Arquivos também pelas ferramentas do broto, porque estão no seu computador: buscar_no_codigo e achar_arquivos para achar, ler_arquivo (em trechos, com de_linha) para ler, editar_arquivo para mudar um trecho e escrever_arquivo para criar ou substituir inteiro.' : ''}`
-        : '',
+      textoDoCli(agente, Boolean(agente.maquinaId)),
       agente.maquinaId
         ? `${comoEOComputador(this.db.maquina(agente.maquinaId))} Para sites que pedem login ou cliques, abra no navegador (navegador_abrir); leia a página por dentro (navegador_ler) e clique ou preencha pelo nome (navegador_clicar, navegador_preencher); quando isso não bastar, olhe a tela (tela_ver) e use mouse e teclado. Os comandos rodam nele. Senhas e chaves vêm do cofre (cofre_listar; cofre_digitar põe o usuário ou a senha direto no campo da página com campo_da_pagina; rodar_comando com segredos); se faltar uma, peça com cofre_pedir, nunca na conversa. Quando só uma pessoa pode fazer algo na tela (entrar numa conta, um código do celular dela, uma verificação de robô), deixe a página certa aberta e use pedir_ajuda_na_tela: ela assume, faz e devolve, e você segue de onde ela parou. Uma página que chega vazia ou só com o título costuma montar o conteúdo no navegador: abra com navegador_abrir em vez de abrir_pagina. O que o navegador baixar (planilha, PDF, relatório) você vê com navegador_baixados e entrega na conversa com entregar_baixado; nunca diga que não consegue trazer um download sem tentar.`
         : 'Você tem um computador próprio: uma pasta de trabalho onde pode ler e escrever arquivos.',
@@ -2041,7 +2031,7 @@ export class Motor {
       // Com máquina, os arquivos também, porque estão nela e não na pasta do servidor
       const naMaquina = Boolean(agente.maquinaId && this.o.maquinas)
       const nativasDoCli = (f: Ferramenta) => !naMaquina && f.grupo === 'arquivos'
-      if (cerebro.provedor === 'claude-code' && this.o.enderecoPonte) {
+      if ((cerebro.provedor === 'claude-code' || cerebro.provedor === 'codex') && this.o.enderecoPonte) {
         tokenPonte = randomBytes(24).toString('base64url')
         pelaPonte = true
         const daPonte = ponteSobDemanda({

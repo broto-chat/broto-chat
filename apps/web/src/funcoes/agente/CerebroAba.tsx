@@ -1,6 +1,7 @@
 import type { Agente as Ag, ContaIa, Provedor } from '@broto/tipos'
 import { useState } from 'react'
 import { api, type Provedores } from '../../cliente/api'
+import type { ProvedoresComCodex } from '../../cliente/codex'
 import { recarrega, useEstado } from '../../cliente/store'
 import { nomeDoModelo } from '../../comum/Modelo'
 import { useCarrega } from '../../ganchos/carga'
@@ -35,6 +36,7 @@ export function CerebroAba({ agente }: { agente: Ag }) {
         ? `ligado · ${prov.ollama.modelos.length} modelos`
         : 'não encontrado nesta máquina'
     if (p === 'claude-code') return prov.claudeCode.instalado ? 'instalado' : 'não instalado'
+    if (p === 'codex') return (prov as ProvedoresComCodex).codex?.instalado ? 'instalado' : 'não instalado'
     if (p === 'anthropic')
       return prov.segredos.some((s) => s.nome === 'ANTHROPIC_API_KEY' && (s.guardado || s.noAmbiente))
         ? 'chave cadastrada'

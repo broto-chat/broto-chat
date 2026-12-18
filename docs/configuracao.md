@@ -52,6 +52,7 @@ Valor inválido derruba o servidor na subida, com a mensagem de qual variável e
 | `OPENAI_BASE_URL` | vazio | Endereço de um provedor compatível com a OpenAI. |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama local, o provedor sem nuvem. |
 | `CLAUDE_BIN` | `claude` | Comando do Claude Code, para agentes que rodam com ele. |
+| `CODEX_BIN` | `codex` | Comando do Codex, para agentes que rodam com ele. |
 | `MAX_CONTAS_IA` | `50` | Teto de contas de IA em uso por workspace. |
 | `CONTAS_IA_REDE_PRIVADA` | `false` | Aceita contas de IA locais em rede privada (10/8, 172.16/12, 192.168/16). |
 | `PROVEDOR_REPETICOES` | `2` | Repetições de uma chamada ao provedor em erro passageiro (429, 5xx, rede); `0` desliga. |

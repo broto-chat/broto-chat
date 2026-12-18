@@ -14,6 +14,7 @@ test('cada provedor diz quantas contas tem, quantos agentes usam e o que pede at
   )
   expect(r.map((x) => [x.id, x.texto, x.conectado, x.atencao])).toEqual([
     ['claude-code', '2 contas · 2 agentes usam', true, null],
+    ['codex', 'Não conectado', false, null],
     ['anthropic', 'Não conectado', false, null],
     ['openai', '1 conta · 1 agente usa', false, 'invalida'],
     ['ollama', 'Não conectado', false, null],
@@ -22,11 +23,14 @@ test('cada provedor diz quantas contas tem, quantos agentes usam e o que pede at
 
 test('claude detectado no servidor e chave do cofre contam como conectado', () => {
   const r = resumoDosProvedores([], [], { claudeDetectado: true, chaves: ['anthropic'] })
-  expect(r[0]).toMatchObject({ texto: 'Detectado neste servidor', conectado: true })
-  expect(r[1]).toMatchObject({ texto: 'Chave do cofre', conectado: true })
+  expect(r.find((x) => x.id === 'claude-code')).toMatchObject({
+    texto: 'Detectado neste servidor',
+    conectado: true,
+  })
+  expect(r.find((x) => x.id === 'anthropic')).toMatchObject({ texto: 'Chave do cofre', conectado: true })
 })
 
 test('todas as contas no limite pedem atenção', () => {
   const r = resumoDosProvedores([conta('anthropic', 'limite')], [], { claudeDetectado: false, chaves: [] })
-  expect(r[1]?.atencao).toBe('limite')
+  expect(r.find((x) => x.id === 'anthropic')?.atencao).toBe('limite')
 })

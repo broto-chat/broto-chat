@@ -1,6 +1,7 @@
 import { type Agente, type ContaIa, type Esforco, PROVEDORES, type Provedor } from '@broto/tipos'
 import { useCallback, useState } from 'react'
 import { api, type Provedores } from '../../../cliente/api'
+import type { ProvedoresComCodex } from '../../../cliente/codex'
 import { vai } from '../../../cliente/rota'
 import { recarrega, useEstado } from '../../../cliente/store'
 import { nomeDoModelo } from '../../../comum/Modelo'
@@ -26,6 +27,9 @@ import { DicionarioDaVoz, VozSecao } from './VozSecao'
 
 const IA: Record<string, { nome: string; cor: string; letra: string }> = {
   'claude-code': { nome: 'Claude', cor: '#d97757', letra: 'C' },
+  get codex() {
+    return { ...(IA.openai as { cor: string }), nome: 'Codex', letra: 'X' }
+  },
   anthropic: { nome: 'API da Anthropic', cor: '#d97757', letra: 'A' },
   openai: { nome: 'OpenAI', cor: '#10a37f', letra: 'O' },
   ollama: { nome: 'Modelo local', cor: '#a3a3a3', letra: 'L' },
@@ -44,6 +48,8 @@ function LogoIa({ provedor, tamanho = 34 }: { provedor: string; tamanho?: number
     </span>
   )
 }
+
+const entraPorLogin = (c: ContaIa) => c.provedor === 'claude-code' || (c.provedor === 'codex' && !c.ultimos4)
 
 function quemPensa(conta: ContaIa, contas: ContaIa[], agentes: Agente[]): Agente[] {
   const primeira = contas.find(
@@ -164,7 +170,7 @@ function ContasDeIa() {
   const doCofre = (prov?.segredos ?? []).filter(
     (s) => ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'].includes(s.nome) && (s.guardado || s.noAmbiente),
   )
-  const grupos = (['claude-code', 'anthropic', 'openai'] as Provedor[])
+  const grupos = (['claude-code', 'codex', 'anthropic', 'openai'] as Provedor[])
     .map((p) => ({ p, contas: visiveis.filter((c) => c.provedor === p) }))
     .filter((g) => g.contas.length > 1)
 
@@ -246,7 +252,7 @@ function ContasDeIa() {
                         <Broto key={a.id} cor={a.cor} agenteId={a.id} expressao={a.expressao} tamanho={22} />
                       ))}
                     </span>
-                    {c.provedor === 'claude-code' && c.estado === 'invalida' && podeContas && (
+                    {entraPorLogin(c) && c.estado === 'invalida' && podeContas && (
                       <Botao pequeno onClick={() => setAdicionando({ reentra: c })}>
                         Entrar de novo
                       </Botao>
@@ -254,7 +260,7 @@ function ContasDeIa() {
                     <Menu
                       rotulo={`Ações da conta ${c.apelido}`}
                       itens={[
-                        ...(c.provedor === 'claude-code'
+                        ...(entraPorLogin(c)
                           ? [
                               {
                                 rotulo: 'Entrar de novo',
@@ -342,6 +348,14 @@ function ContasDeIa() {
       {prov?.claudeCode.instalado && (
         <VersaoClaudeCode ws={ws} pode={Boolean(podeContas)} logo={<LogoIa provedor="claude-code" />} />
       )}
+      {(prov as ProvedoresComCodex | null)?.codex?.instalado && (
+        <VersaoClaudeCode
+          ws={ws}
+          pode={Boolean(podeContas)}
+          programa="codex"
+          logo={<LogoIa provedor="codex" />}
+        />
+      )}
 
       {grupos.length > 0 && (
         <section className="grupo-apps">
@@ -412,9 +426,7 @@ function QuemPensa({ contas, provedores: p }: { contas: ContaIa[]; provedores: P
         : ['llama3.2']
       : (PROVEDORES.find((x) => x.id === id)?.modelos ?? [])
   const tipos = PROVEDORES.filter((x) => x.id !== 'demo')
-  const comConta = contas.filter(
-    (c) => c.provedor === 'claude-code' || c.provedor === 'anthropic' || c.provedor === 'openai',
-  )
+  const comConta = contas.filter((c) => ['claude-code', 'codex', 'anthropic', 'openai'].includes(c.provedor))
   const opcoesAgente: Opcao[] = [
     ...comConta.map((c) => ({
       valor: `conta:${c.id}`,

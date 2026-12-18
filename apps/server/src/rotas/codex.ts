@@ -1,0 +1,114 @@
+import type { ContaIa } from '@broto/tipos'
+import type { Context } from 'hono'
+import { z } from 'zod'
+import type { Contexto } from '../http/contexto'
+import { corpo, doWs, ErroPedido, type Vars } from '../http/pedido'
+import { loginsCodexDe } from '../loginCodex'
+import { registroDoNpm, VersoesClaudeCode } from '../versaoClaudeCode'
+
+export function rotas({ w, cfg, db, avisa, exige }: Contexto) {
+  const logins = loginsCodexDe({ bin: cfg.CODEX_BIN, dataDir: cfg.DATA_DIR })
+  const versoes = new VersoesClaudeCode(
+    cfg.CODEX_BIN,
+    undefined,
+    undefined,
+    undefined,
+    registroDoNpm('@openai/codex'),
+  )
+  let atualizando = false
+
+  const entradaDe = (c: Context<{ Variables: Vars }>) => {
+    const e = logins.entrada(c.req.param('entrada') ?? '')
+    if (!e || e.workspaceId !== c.get('workspace').id || e.pessoaId !== c.get('pessoa').id)
+      throw new ErroPedido(404, 'Essa entrada não existe mais. Comece de novo.')
+    return e
+  }
+  const registra = (c: Context<{ Variables: Vars }>, tipo: string, resumo: string, contaId: string) =>
+    db.registra({
+      workspaceId: c.get('workspace').id,
+      tipo,
+      atorTipo: 'pessoa',
+      atorId: c.get('pessoa').id,
+      resumo,
+      dados: { contaId },
+    })
+
+  w.post('/contas-ia/codex/entrar', async (c) => {
+    exige(c, 'chaves.ia')
+    const ws = c.get('workspace')
+    const b = await corpo(c, z.object({ contaId: z.string().max(80).optional() }))
+    if (b.contaId) {
+      const conta = doWs(db.contaIa(b.contaId), ws)
+      if (conta.removidaEm || conta.provedor !== 'codex') throw new ErroPedido(404, 'Não encontrado.')
+    } else if (db.contasIa(ws.id).length >= cfg.MAX_CONTAS_IA)
+      throw new ErroPedido(
+        409,
+        `Cada espaço pode ter até ${cfg.MAX_CONTAS_IA} contas de IA. Remova alguma antes de adicionar outra.`,
+      )
+    try {
+      const e = await logins.comeca(ws.id, c.get('pessoa').id, b.contaId ?? null)
+      return c.json({ id: e.id, url: e.url, codigo: e.codigo, estado: e.estado }, 201)
+    } catch (erro) {
+      throw new ErroPedido(409, (erro as Error).message)
+    }
+  })
+
+  w.get('/contas-ia/codex/entradas/:entrada', (c) => {
+    exige(c, 'chaves.ia')
+    const e = entradaDe(c)
+    return c.json({ id: e.id, url: e.url, codigo: e.codigo, estado: e.estado, erro: e.erro ?? null })
+  })
+
+  w.delete('/contas-ia/codex/entradas/:entrada', (c) => {
+    exige(c, 'chaves.ia')
+    logins.cancela(entradaDe(c).id)
+    return c.json({ ok: true })
+  })
+
+  w.post('/contas-ia/codex/entradas/:entrada/conclui', async (c) => {
+    exige(c, 'chaves.ia')
+    const ws = c.get('workspace')
+    const e = entradaDe(c)
+    const b = await corpo(c, z.object({ apelido: z.string().trim().min(1).max(80).optional() }))
+    if (e.estado !== 'pronta') throw new ErroPedido(409, e.erro ?? 'A entrada ainda não terminou.')
+    let conta: ContaIa
+    if (e.contaId) {
+      conta = db.atualizaContaIa(e.contaId, { estado: 'ativa', limiteAte: null, motivo: null }) as ContaIa
+      registra(c, 'conta_ia.entrou', `Entrou de novo na conta Codex ${conta.apelido}`, conta.id)
+    } else {
+      const base = b.apelido || 'Codex'
+      let apelido = base
+      for (let i = 2; db.contasIa(ws.id).some((x) => x.apelido.toLowerCase() === apelido.toLowerCase()); i++)
+        apelido = `${base} ${i}`
+      conta = db.criaContaIa({
+        workspaceId: ws.id,
+        provedor: 'codex',
+        apelido,
+        email: '',
+        plano: 'ChatGPT',
+        ultimos4: '',
+        criadoPor: c.get('pessoa').id,
+      })
+      logins.fixaPasta(e.id, conta.id)
+      registra(c, 'conta_ia.criada', `Conectou a conta Codex ${conta.apelido}`, conta.id)
+    }
+    logins.fecha(e.id)
+    avisa(ws.id, { tipo: 'contas_ia', workspaceId: ws.id })
+    return c.json(conta, e.contaId ? 200 : 201)
+  })
+
+  w.get('/codex/versao', async (c) => c.json(await versoes.estado()))
+
+  w.post('/codex/atualiza', async (c) => {
+    exige(c, 'chaves.ia')
+    if (atualizando) throw new ErroPedido(409, 'O Codex já está atualizando.')
+    atualizando = true
+    try {
+      return c.json(await versoes.atualiza())
+    } catch (e) {
+      throw new ErroPedido(502, (e as Error).message)
+    } finally {
+      atualizando = false
+    }
+  })
+}

@@ -1,7 +1,8 @@
 import type { VersaoClaudeCode } from '@broto/tipos/versoes'
 import { comparaVersao } from './saude'
 
-const REGISTRO = 'https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags'
+export const registroDoNpm = (pacote: string) => `https://registry.npmjs.org/-/package/${pacote}/dist-tags`
+const REGISTRO = registroDoNpm('@anthropic-ai/claude-code')
 const SEIS_HORAS = 6 * 3_600_000
 const DEZ_MINUTOS = 600_000
 
@@ -25,6 +26,7 @@ export class VersoesClaudeCode {
     private readonly roda: Roda = rodaDeVerdade,
     private readonly busca: Busca = fetch,
     private readonly agora: () => number = Date.now,
+    private readonly registro: string = REGISTRO,
   ) {}
 
   private async daInstalada(): Promise<string | null> {
@@ -37,7 +39,7 @@ export class VersoesClaudeCode {
 
   private async daMaisNova(): Promise<string | null> {
     if (this.nova && this.agora() - this.nova.em < SEIS_HORAS) return this.nova.valor
-    const valor = await this.busca(REGISTRO, { signal: AbortSignal.timeout(4000) })
+    const valor = await this.busca(this.registro, { signal: AbortSignal.timeout(4000) })
       .then(async (r) => (r.ok ? ((await r.json()) as { latest?: unknown }).latest : null))
       .then((v) => (typeof v === 'string' ? versaoDoTexto(v) : null))
       .catch(() => null)
@@ -59,7 +61,7 @@ export class VersoesClaudeCode {
     this.instalada = null
     const estado = await this.estado()
     if (r.codigo !== 0)
-      throw new Error(r.saida.trim().split('\n').slice(-3).join(' ') || 'O claude não atualizou.')
+      throw new Error(r.saida.trim().split('\n').slice(-3).join(' ') || 'O programa não atualizou.')
     return { ...estado, saida: r.saida.trim().slice(-500) }
   }
 }

@@ -143,6 +143,7 @@
       "name": "@broto/motor",
       "version": "0.0.0",
       "dependencies": {
+        "@broto/config": "workspace:*",
         "@broto/db": "workspace:*",
         "@broto/tipos": "workspace:*",
         "@modelcontextprotocol/sdk": "1.32.2",

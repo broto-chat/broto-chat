@@ -346,7 +346,7 @@
     "packages/motor/src/memoria.ts": 7,
     "packages/motor/src/memoriaVetorial.ts": 4,
     "packages/motor/src/modelosTime.ts": 2,
-    "packages/motor/src/motor.ts": 245,
+    "packages/motor/src/motor.ts": 244,
     "packages/motor/src/provedores/anthropic.ts": 5,
     "packages/motor/src/provedores/claudeCode.ts": 8,
     "packages/motor/src/provedores/demo.ts": 4,
@@ -418,7 +418,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/server/src/app.ts": 1136,
+    "apps/server/src/app.ts": 1134,
     "apps/web/src/cliente/api.ts": 1020,
     "apps/web/src/comum/pecas.tsx": 851,
     "apps/web/src/demo/servidor.ts": 6108,
@@ -437,7 +437,7 @@
     "packages/motor/src/ferramentas.ts": 3991,
     "packages/motor/src/ferramentasGestao.ts": 1014,
     "packages/motor/src/gestao.ts": 974,
-    "packages/motor/src/motor.ts": 3610,
+    "packages/motor/src/motor.ts": 3600,
     "packages/tipos/src/index.ts": 1223
   },
   "temporaria-de-teste": {}

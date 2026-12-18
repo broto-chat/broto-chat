@@ -6,8 +6,11 @@ import { Botao, Campo, Segmentado } from '../../primitivas/base'
 import { Icone } from '../../primitivas/Icone'
 import { Logo } from '../../primitivas/Logo'
 import { Modal } from '../../primitivas/Modal'
+import { AdicionaContaCodex } from './AdicionaContaCodex'
 
-type Tipo = 'claude' | 'anthropic' | 'openai' | 'compativel' | 'local'
+type Tipo = 'claude' | 'codex' | 'anthropic' | 'openai' | 'compativel' | 'local'
+
+const VERDE_OPENAI = '#10a37f'
 
 const TIPOS: { id: Tipo; nome: string; texto: string; logo: string; letra: string; cor: string }[] = [
   {
@@ -17,6 +20,14 @@ const TIPOS: { id: Tipo; nome: string; texto: string; logo: string; letra: strin
     logo: 'claude',
     letra: 'C',
     cor: '#d97757',
+  },
+  {
+    id: 'codex',
+    nome: 'Conta Codex',
+    texto: 'Seu plano do ChatGPT ou uma chave da OpenAI, pelo Codex',
+    logo: 'openai',
+    letra: 'X',
+    cor: VERDE_OPENAI,
   },
   {
     id: 'anthropic',
@@ -32,7 +43,7 @@ const TIPOS: { id: Tipo; nome: string; texto: string; logo: string; letra: strin
     texto: 'API paga por uso, modelos GPT',
     logo: 'openai',
     letra: 'O',
-    cor: '#10a37f',
+    cor: VERDE_OPENAI,
   },
   {
     id: 'compativel',
@@ -65,7 +76,9 @@ export function AdicionaConta({
   pronta: (c: ContaIa) => void
   reentra?: ContaIa
 }) {
-  const [tipo, setTipo] = useState<Tipo | null>(reentra ? 'claude' : null)
+  const [tipo, setTipo] = useState<Tipo | null>(
+    reentra ? (reentra.provedor === 'codex' ? 'codex' : 'claude') : null,
+  )
   const [endereco, setEndereco] = useState('')
   const [runtime, setRuntime] = useState<'ollama' | 'lmstudio'>('ollama')
   const [modelo, setModelo] = useState('')
@@ -140,6 +153,16 @@ export function AdicionaConta({
     }
   }
 
+  if (tipo === 'codex')
+    return (
+      <AdicionaContaCodex
+        ws={ws}
+        fecha={fecha}
+        pronta={pronta}
+        reentra={reentra}
+        volta={reentra ? undefined : () => setTipo(null)}
+      />
+    )
   const claude = tipo === 'claude'
   const podeEnviar = claude
     ? Boolean(entrada && codigo.trim())

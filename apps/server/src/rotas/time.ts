@@ -1,4 +1,11 @@
-import { type Agente, caminhoDoClaudeCode, LIMITES_PACOTE, lePacote, pacoteDoClaudeCode } from '@broto/tipos'
+import {
+  type Agente,
+  caminhoDoClaudeCode,
+  IDS_DE_PROVEDOR,
+  LIMITES_PACOTE,
+  lePacote,
+  pacoteDoClaudeCode,
+} from '@broto/tipos'
 import { z } from 'zod'
 import { exportaTime } from '../exportaTime'
 import type { Contexto } from '../http/contexto'
@@ -12,7 +19,7 @@ export function rotas({ w, db, avisa, motor, exige, buscaGithub, tokenGithub }: 
     escolha: z.array(z.string().max(500)).max(20_000).optional(),
     cerebro: z
       .object({
-        provedor: z.enum(['demo', 'anthropic', 'openai', 'ollama', 'claude-code']),
+        provedor: z.enum(IDS_DE_PROVEDOR),
         modelo: z.string().trim().min(1).max(120),
       })
       .optional(),

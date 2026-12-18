@@ -73,6 +73,7 @@ export const esquema = z.object({
   OLLAMA_URL: z.url().default('http://localhost:11434'),
   /** comando do Claude Code CLI, para agentes que rodam com ele */
   CLAUDE_BIN: z.string().default('claude'),
+  CODEX_BIN: z.string().default('codex'),
   /**
    * servidor de e-mail para convites e avisos: smtps://usuario:senha@host:465 (TLS direto) ou
    * smtp://host:25 (sem cifra, só em rede local). Sem ele, convites viram só link.
@@ -264,3 +265,17 @@ export function execucoesSimultaneas(configurado: number | undefined, memoriaByt
   if (configurado) return configurado
   return Math.min(50, Math.max(4, Math.floor((memoriaBytes / 1024 ** 3) * 2)))
 }
+
+export function ambienteDoProcesso(
+  tirar: readonly string[],
+  por: Record<string, string>,
+): Record<string, string | undefined> {
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !tirar.includes(k)))
+  return { ...base, ...por }
+}
+
+export const provedoresDoMotor = (c: Pick<Config, 'OLLAMA_URL' | 'CLAUDE_BIN' | 'CODEX_BIN'>) => ({
+  ollamaUrl: c.OLLAMA_URL,
+  claudeBin: c.CLAUDE_BIN,
+  codexBin: c.CODEX_BIN,
+})

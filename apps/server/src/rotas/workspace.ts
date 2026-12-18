@@ -1,5 +1,6 @@
 import {
   GRUPOS_FERRAMENTAS,
+  IDS_DE_PROVEDOR,
   type Permissao,
   PROVEDORES,
   simboloDeWorkspaceValido,
@@ -97,7 +98,7 @@ export function rotas({
             maquinaPadraoId: z.string().nullable(),
             cerebroPadrao: z
               .object({
-                provedor: z.enum(['anthropic', 'openai', 'ollama', 'claude-code', 'demo']),
+                provedor: z.enum(IDS_DE_PROVEDOR),
                 modelo: z.string().min(1).max(120),
               })
               .nullable(),

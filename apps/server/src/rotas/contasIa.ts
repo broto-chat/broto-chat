@@ -6,6 +6,7 @@ import { MOTIVO_ENDERECO_CONTA, recusaEnderecoLocal, recusaEnderecoNuvem } from 
 import type { Contexto } from '../http/contexto'
 import { corpo, doWs, ErroPedido, type Vars } from '../http/pedido'
 import { type Entrada, pastaDaConta } from '../loginClaude'
+import { loginsCodexDe } from '../loginCodex'
 
 export function rotas({
   w,
@@ -19,13 +20,15 @@ export function rotas({
   buscaLocal,
   exige,
 }: Contexto) {
-  const PROVEDORES_CONTA = ['anthropic', 'openai', 'ollama', 'claude-code'] as const
+  const PROVEDORES_CONTA = ['anthropic', 'openai', 'ollama', 'claude-code', 'codex'] as const
+  const loginsCodex = loginsCodexDe({ bin: cfg.CODEX_BIN, dataDir: cfg.DATA_DIR })
   const nomeSegredoConta = (id: Id) => `conta-ia:${id}`
   const VOLTA_CONTA_MS = 10 * 60_000
   const purgaContas = () => {
     for (const velha of db.purgaContasIaRemovidas(Date.now() - VOLTA_CONTA_MS)) {
       db.apagaSegredo(velha.workspaceId, nomeSegredoConta(velha.id))
       if (velha.provedor === 'claude-code') void loginsClaude.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
+      if (velha.provedor === 'codex') void loginsCodex.remove(pastaDaConta(cfg.DATA_DIR, velha.id))
     }
   }
   const confereEnderecosContasIa = (ws: Id) => {
@@ -53,10 +56,14 @@ export function rotas({
   const conferidaEm = new Map<Id, number>()
   const confereLogins = (ws: Id) => {
     for (const conta of db.contasIa(ws)) {
-      if (conta.provedor !== 'claude-code' || conta.estado === 'desativada') continue
+      const login = conta.provedor === 'claude-code' || (conta.provedor === 'codex' && !conta.ultimos4)
+      if (!login || conta.estado === 'desativada') continue
       if (Date.now() - (conferidaEm.get(conta.id) ?? 0) < 10 * 60_000) continue
       conferidaEm.set(conta.id, Date.now())
-      void loginsClaude.status(pastaDaConta(cfg.DATA_DIR, conta.id)).then((st) => {
+      const pasta = pastaDaConta(cfg.DATA_DIR, conta.id)
+      const confere: Promise<{ logado: boolean; incerto?: boolean; motivo?: string }> =
+        conta.provedor === 'codex' ? loginsCodex.status(pasta) : loginsClaude.status(pasta)
+      void confere.then((st) => {
         if (st.incerto) return
         const atual = db.contaIa(conta.id)
         if (!atual || atual.removidaEm) return
@@ -235,7 +242,7 @@ export function rotas({
         400,
         'Conta Claude entra pelo login da Anthropic: use Adicionar conta › Conta Claude.',
       )
-    if ((b.provedor === 'anthropic' || b.provedor === 'openai') && !b.credencial)
+    if ((b.provedor === 'anthropic' || b.provedor === 'openai' || b.provedor === 'codex') && !b.credencial)
       throw new ErroPedido(400, 'Falta a chave da conta.')
     if (b.provedor === 'ollama') {
       if (!b.enderecoBase) throw new ErroPedido(400, 'Falta o endereço do modelo local.')
