@@ -1,10 +1,12 @@
 export type PrecosDoWorkspace = Record<string, { entrada: number; saida: number }>
 
-export type Provedor = 'demo' | 'anthropic' | 'openai' | 'ollama' | 'claude-code'
+export const IDS_DE_PROVEDOR = ['demo', 'anthropic', 'openai', 'ollama', 'claude-code', 'codex'] as const
+export type Provedor = (typeof IDS_DE_PROVEDOR)[number]
 
 export const PROVEDORES: { id: Provedor; nome: string; local: boolean; modelos: string[] }[] = [
   { id: 'ollama', nome: 'Ollama (local)', local: true, modelos: ['llama3.2', 'qwen2.5', 'mistral'] },
   { id: 'claude-code', nome: 'Claude Code (local)', local: true, modelos: ['padrão'] },
+  { id: 'codex', nome: 'Codex (local)', local: true, modelos: ['padrão'] },
   {
     id: 'anthropic',
     nome: 'Anthropic',

@@ -421,7 +421,7 @@ function dataDe(v: string): number {
 }
 
 const CAMPOS_TEXTO =
-  'Campos: nome, funcao, instrucoes (o texto inteiro, não um trecho), cor, provedor (anthropic, openai, ollama, claude-code, demo), modelo, esforco (baixo, medio, alto), setor (nome; null tira), maquina (nome; null tira), responsavelId, acessos ({grupo: nenhum|ler|escrever}; quem programa ou testa precisa de comandos: escrever para clonar, instalar e rodar testes, e o broto já liga isso pela função quando você não disser), modo_autonomia (tudo, escrita, arriscado, automatico, autonomo; null herda), pausado, limiteMensal (US$ ou null).'
+  'Campos: nome, funcao, instrucoes (o texto inteiro, não um trecho), cor, provedor (anthropic, openai, ollama, claude-code, codex, demo), modelo, esforco (baixo, medio, alto), setor (nome; null tira), maquina (nome; null tira), responsavelId, acessos ({grupo: nenhum|ler|escrever}; quem programa ou testa precisa de comandos: escrever para clonar, instalar e rodar testes, e o broto já liga isso pela função quando você não disser), modo_autonomia (tudo, escrita, arriscado, automatico, autonomo; null herda), pausado, limiteMensal (US$ ou null).'
 
 /** Uma ferramenta de gestão que aplica um item montado por itemDe. */
 function gerir(

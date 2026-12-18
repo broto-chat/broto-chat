@@ -245,7 +245,7 @@ export function permissoesDoItem(item: ItemGestao): Permissao[] {
   }
 }
 
-const PROVEDORES_VALIDOS: Provedor[] = ['demo', 'anthropic', 'openai', 'ollama', 'claude-code']
+const PROVEDORES_VALIDOS: Provedor[] = ['demo', 'anthropic', 'openai', 'ollama', 'claude-code', 'codex']
 const MODOS: ModoAutonomia[] = ['tudo', 'escrita', 'arriscado', 'automatico', 'autonomo']
 const ACESSOS = ['nenhum', 'ler', 'escrever']
 

@@ -44,7 +44,12 @@ const TROCA: ReadonlySet<CodigoErroConta> = new Set([
   'login_expirado',
 ])
 
-const NOME: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', 'claude-code': 'Claude' }
+const NOME: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  'claude-code': 'Claude',
+  codex: 'Codex',
+}
 
 /**
  * O provedor de um agente com contas: cada chamada pede a conta ao servidor e, se a conta cai no

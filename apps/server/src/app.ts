@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
-import { type Config, conexoesStdio, execucoesSimultaneas, VERSAO } from '@broto/config'
+import { type Config, conexoesStdio, execucoesSimultaneas, provedoresDoMotor, VERSAO } from '@broto/config'
 import type { Banco } from '@broto/db'
 import {
   Apps,
@@ -353,8 +353,7 @@ export function criaApp(d: Dependencias) {
         ambiente[n] ||
         undefined,
       contas: { contaPara, marcaConta, contaOk },
-      ollamaUrl: cfg.OLLAMA_URL,
-      claudeBin: cfg.CLAUDE_BIN,
+      ...provedoresDoMotor(cfg),
       paralelas: execucoesSimultaneas(cfg.EXECUCOES_SIMULTANEAS, totalmem()),
       repeticao: {
         repeticoes: cfg.PROVEDOR_REPETICOES,
