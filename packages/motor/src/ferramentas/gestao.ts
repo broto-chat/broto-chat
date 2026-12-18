@@ -7,7 +7,8 @@ import {
   PERMISSOES,
   resumoPolitica,
 } from '@broto/tipos'
-import { confereDados, resumoMudanca } from '../gestao'
+import { confereDados } from '../gestao/confere'
+import { resumoMudanca } from '../gestao/desfaz'
 import { itensDoModelo, MODELOS_TIME } from '../modelosTime'
 import type { Ferramenta } from './comum'
 import {

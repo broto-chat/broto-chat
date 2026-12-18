@@ -102,3 +102,25 @@ entre as partes.
   (cerca de 520).
 - Método novo vai na parte que o usa; se ele chama uma parte que vem depois na cadeia, a parte dele
   muda de lugar ou ganha um método abstrato na base.
+
+## A gestão do time em `gestao/` (#744)
+
+`packages/motor/src/gestao.ts` (cerca de 970 linhas) foi para `packages/motor/src/gestao/`:
+`confere.ts` (os ganchos, quem responde e se dá para aplicar), `aplica.ts` (aplicar um item no
+banco) e `desfaz.ts`. O porquê dos comentários que saíram:
+
+- É o mesmo caminho para o agente principal, para uma proposta aprovada e para desfazer pela tela:
+  confere a permissão de quem responde pela mudança, aplica, grava antes e depois no histórico e
+  registra na auditoria. Segredo nunca passa por aqui: valor do cofre, token de app e endereço de
+  servidor só mudam pela tela, por uma pessoa; apagar uma máquina na nuvem também.
+- Ninguém dá o que não tem, e o papel de dono não passa pela gestão. Dar a gestão do time a outro
+  agente pede o mesmo que mudar os ajustes. Quem cuida de um agente mexe nele sem "editar agentes";
+  quem lidera um setor (ou cobre quem lidera) mexe nele sem "organizar o time"; num canal, as
+  exceções dele valem acima do padrão.
+- Agente novo nasce com o seu Broto (cor menos usada, chapéu e rosto sorteados, como na tela), e
+  quem programa ou testa já nasce com o terminal. Agente somente local só uma pessoa muda (ADR
+  0028). Acessos e autonomia juntam com o que já existe.
+- Desfazer pede a mesma permissão de fazer e também não dá o que quem desfaz não tem. Agente criado
+  vai para o arquivo; rotina, cargo ou setor criados são apagados; convite não aceito é cancelado;
+  quem saiu volta com os mesmos cargos e setores; cofre, app e máquina apagados não voltam. Se o
+  mesmo campo mudou de novo depois, pede para desfazer a mais nova primeiro.

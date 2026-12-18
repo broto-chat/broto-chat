@@ -9,18 +9,15 @@ export { acaoDe, camadasDe, disponiveis, FERRAMENTAS, ferramenta } from './ferra
 export { caminhoDoAnexo, dentro, pastaDoAgente } from './ferramentas/comum'
 export { nomeDeHabilidade } from './ferramentas/memoria'
 export { nomeDeSlug, slugLivre } from './ferramentas/wiki'
+export { aplicaItem } from './gestao/aplica'
 export {
   type Autor,
-  aplicaItem,
   confereDados,
-  confereDesfazer,
   confereItem,
-  desfaz,
   type GanchosGestao,
-  permissaoParaDesfazer,
   permissoesDaPessoa,
-  resumoMudanca,
-} from './gestao'
+} from './gestao/confere'
+export { confereDesfazer, desfaz, permissaoParaDesfazer, resumoMudanca } from './gestao/desfaz'
 export {
   ErroHabilidade,
   type FerramentaDaHabilidade,

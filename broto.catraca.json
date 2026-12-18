@@ -120,7 +120,6 @@
     "packages/motor/src/buscaFerramentas.ts": 1,
     "packages/motor/src/buscaWeb.ts": 1,
     "packages/motor/src/contas.ts": 1,
-    "packages/motor/src/gestao.ts": 1,
     "packages/motor/src/habilidadeDaExecucao.ts": 1,
     "packages/motor/src/historico.ts": 2,
     "packages/motor/src/memoriaVetorial.ts": 1,
@@ -334,7 +333,6 @@
     "packages/motor/src/explorador.ts": 11,
     "packages/motor/src/freio.ts": 14,
     "packages/motor/src/freios.ts": 12,
-    "packages/motor/src/gestao.ts": 21,
     "packages/motor/src/habilidadeDaExecucao.ts": 18,
     "packages/motor/src/historico.ts": 9,
     "packages/motor/src/indiceMemoria.ts": 9,
@@ -424,8 +422,7 @@
     "apps/web/src/funcoes/reunioes/Reunioes.tsx": 1265,
     "apps/web/src/funcoes/trabalho/Trabalho.tsx": 818,
     "packages/db/src/migracoes.ts": 1088,
-    "packages/mascote/src/motor/reacoes.ts": 997,
-    "packages/motor/src/gestao.ts": 974
+    "packages/mascote/src/motor/reacoes.ts": 997
   },
   "temporaria-de-teste": {},
   "fora-da-estrutura": {}
