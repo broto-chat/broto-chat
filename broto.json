@@ -1,11 +1,31 @@
 {
   "versao": 1,
   "portoes": [
-    { "nome": "lint", "comando": "bun run lint", "segundos": 300 },
-    { "nome": "typecheck", "comando": "bun run typecheck", "segundos": 600 },
-    { "nome": "testes", "comando": "bun test", "segundos": 900 },
-    { "nome": "fronteiras", "comando": "bun scripts/fronteiras.ts", "segundos": 120 },
-    { "nome": "segredos", "comando": "bun scripts/varrer-segredos.ts", "segundos": 120 }
+    {
+      "nome": "lint",
+      "comando": "bun run lint",
+      "segundos": 300
+    },
+    {
+      "nome": "typecheck",
+      "comando": "bun run typecheck",
+      "segundos": 600
+    },
+    {
+      "nome": "testes",
+      "comando": "bun test",
+      "segundos": 900
+    },
+    {
+      "nome": "fronteiras",
+      "comando": "bun scripts/fronteiras.ts",
+      "segundos": 120
+    },
+    {
+      "nome": "segredos",
+      "comando": "bun scripts/varrer-segredos.ts",
+      "segundos": 120
+    }
   ],
   "regras": [
     {
@@ -348,7 +368,10 @@
         ":!*.test.tsx"
       ],
       "mensagem": "Arquivo com mais de 800 linhas vira colisão entre agentes e contexto desperdiçado. Não faça ele crescer: o trabalho novo vai para um arquivo próprio, do domínio dele. Arquivo grande antigo só diminui; arquivo novo nasce abaixo do limite.",
-      "exemplos": { "casa": [801, 1500], "naoCasa": [800, 12] }
+      "exemplos": {
+        "casa": [801, 1500],
+        "naoCasa": [800, 12]
+      }
     },
     {
       "id": "temporaria-de-teste",
@@ -361,6 +384,32 @@
           "const dir = await mkdtemp(join(tmpdir(), 'x-'))"
         ],
         "naoCasa": ["const dir = pastaTemporaria('broto-x-')", "import { mkdtempSync } from 'node:fs'"]
+      }
+    },
+    {
+      "id": "fora-da-estrutura",
+      "tipo": "arquivo",
+      "padrao": "^apps/web/src/(?!(casca|cliente|comum|demo|funcoes|ganchos|primitivas)/|[^/]+\\.css$|[^/]+\\.d\\.ts$|main\\.tsx$)|^apps/desktop/src/(?!(principal|preload)/)",
+      "arquivos": ["apps/web/src", "apps/desktop/src"],
+      "mensagem": "Arquivo fora da estrutura (ADR 0157 e 0167). Na web, cada coisa mora numa pasta que diz o que ela pode fazer: funcoes/<funcao>, cliente, primitivas, comum, ganchos, casca ou demo; na raiz só main.tsx, .css e .d.ts. No app de computador, principal/<responsabilidade> ou preload. Pasta nova de camada pede ADR e regra de fronteira.",
+      "exemplos": {
+        "casa": [
+          "apps/web/src/telas/Caixa.tsx",
+          "apps/web/src/ui/Botao.tsx",
+          "apps/web/src/util.ts",
+          "apps/desktop/src/main.ts",
+          "apps/desktop/src/notch/janela.ts"
+        ],
+        "naoCasa": [
+          "apps/web/src/funcoes/caixa/Caixa.tsx",
+          "apps/web/src/primitivas/Botao.tsx",
+          "apps/web/src/main.tsx",
+          "apps/web/src/estilo.css",
+          "apps/web/src/broto.d.ts",
+          "apps/desktop/src/principal/inicio/main.ts",
+          "apps/desktop/src/preload/app.ts",
+          "apps/server/src/x.ts"
+        ]
       }
     }
   ],
@@ -381,5 +430,7 @@
       "ajustes-geral"
     ]
   },
-  "confianca": { "nivel": 1 }
+  "confianca": {
+    "nivel": 1
+  }
 }
