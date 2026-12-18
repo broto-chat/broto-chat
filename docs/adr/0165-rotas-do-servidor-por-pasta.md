@@ -510,9 +510,51 @@ Todas as áreas do plano e os quatro módulos antigos (`githubApp.ts`, `rotasSso
 os middlewares globais (log, limite por IP, cabeçalhos, limite de corpo, trava de disco), a
 entrada do workspace (`w.use('*')`), o `app.route('/api/w/:ws', w)`, os 404 em JSON e os arquivos
 da web. A regra `rota-fora-da-pasta` deixou de contar esses (ver "A trava") e a catraca dela ficou
-vazia. O `app.ts` ainda passa de 800 linhas por causa da montagem das dependências dentro de
+vazia. O `app.ts` passava de 800 linhas por causa da montagem das dependências dentro de
 `criaApp` (motor, contas de IA, avisos por e-mail e push, Telegram, máquinas, voz, vigia do
-GitHub, máquina do time); tirar essa montagem para módulos próprios segue na #744.
+GitHub, máquina do time); essa montagem saiu para `montagem/` na #744 (seção abaixo), e ele saiu
+da `arquivo-grande`.
+
+### A montagem das dependências em `montagem/` (#744)
+
+`criaApp` só compõe. O que ele montava por dentro foi para `apps/server/src/montagem/`, um
+arquivo por parte, cada um com uma função `cria...` que recebe o que usa:
+
+- `contasIa.ts`: as chaves em memória (`criaChaves`) e a escolha da conta de IA de cada chamada
+  do motor. A chave de cada conta só fica em memória, para o motor escolher na hora. Conta
+  removida ou pausada não conta; com todas pausadas, vale o caminho antigo (chave do cofre ou
+  login da máquina). Conta por login (Claude Code, Codex sem chave) não tem chave: vale a pasta
+  dela. O texto cru do provedor vai só para o log do servidor, cortado, porque é o que explica um
+  "acesso recusado". Antes de marcar uma conta Claude por login como recusada, o próprio `claude`
+  confere se o login caiu mesmo; se ele diz que está logado, foi falha de momento. O endereço da
+  primeira conta local ativa vence o segredo antigo `OLLAMA_URL`.
+- `motor.ts`: as conexões com apps, o motor, os ganchos da gestão e a ligação de uma conexão.
+  MCP por HTTP não alcança a rede interna (#527): só o que o dono do servidor liberou e, com o
+  servidor só nesta máquina, o próprio localhost; a porta do próprio broto fica de fora (#702).
+  Conta compatível com OpenAI confere o IP resolvido a cada chamada e a cada redirecionamento. O
+  motor nasce antes do e-mail, e o aviso dele passa pelo mesmo caminho (`avisaDoMotor` em
+  `criaApp`).
+- `maquinas.ts`: a central de máquinas e a máquina do time. Assumir a tela é poder fazer tudo o
+  que o agente faz nela: só quem decide os pedidos dele ou gerencia as máquinas. Devolver a tela
+  com um pedido de ajuda aberto faz o agente seguir. Numa VPS, "Este servidor" liga sozinho na
+  primeira vez que um agente trabalha ("nenhuma" nos ajustes desliga isso), e a primeira ação
+  espera a ligação para não dar "desligada".
+- `avisos.ts`: e-mail e push para quem pediu, fora do silêncio (que atravessa a meia-noite). Arquivo
+  que saiu de uma conversa vai só para quem está nela (#675); a visibilidade é a mesma das rotas e
+  do `/eventos` (#698), e na dúvida não manda. O app de celular recebe pelo push do Expo, o
+  navegador por Web Push; inscrição que o serviço diz estar morta é apagada.
+- `telegram.ts`: o que chega no bot entra pelas rotas do app, como a pessoa, com o token dela.
+- `voz.ts`: o motor de voz do workspace; o modelo local só lê WAV PCM.
+- `github.ts`: o vigia e a entrega dos fatos do GitHub às rotinas (a chave segura a repetição
+  entre o webhook e o leitor) e as ferramentas do app do GitHub: uma conexão só por workspace,
+  para todos os agentes, como uma conexão nova (escrita pede ok).
+- `travaDeDisco.ts`: com o disco quase cheio, para os agentes e os processos que gravam no disco
+  do servidor antes que uma gravação falhe pela metade, e volta sozinha quando há espaço.
+- `uso.ts`: preço, gasto do mês e a validação da organização dos agentes.
+
+As partes se chamam por funções passadas na montagem, não por import entre si; o que nasce depois
+(o `avisa`, o motor para as máquinas) entra como função que só é chamada depois de `criaApp`
+terminar.
 
 ## Consequências
 
