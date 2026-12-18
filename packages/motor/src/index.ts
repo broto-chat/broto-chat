@@ -41,15 +41,10 @@ export {
   IndiceVetores,
   type ItemIndice,
 } from './indiceMemoria'
-export {
-  ErroDecisao,
-  type EstadoDoTime,
-  linhaDeAnexos,
-  Motor,
-  type OpcoesMotor,
-  type ResultadoParada,
-  type SituacaoDoTime,
-} from './motor'
+export { Motor } from './motor'
+export type { OpcoesMotor } from './motor/base'
+export { linhaDeAnexos } from './motor/contexto'
+export { ErroDecisao, type EstadoDoTime, type ResultadoParada, type SituacaoDoTime } from './motor/controle'
 export type { PonteDaExecucao } from './ponteSobDemanda'
 export { demo } from './provedores/demo'
 export { type LeituraLaco, lerLaco } from './remotoGithub'

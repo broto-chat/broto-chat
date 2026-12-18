@@ -24,7 +24,7 @@ import type { OpcoesRede } from '../destinoSeguro'
 import { comDiscoConferido, comPipefail, ehPesado, freio } from '../freio'
 import type { GanchosGestao } from '../gestao'
 import type { DefinicaoFerramenta } from '../historico'
-import type { MaquinasDoMotor, NovoEvento } from '../motor'
+import type { MaquinasDoMotor, NovoEvento } from '../motor/base'
 
 export interface Contexto {
   db: Banco

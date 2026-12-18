@@ -9,7 +9,9 @@ import { dicaDeProgramaFaltando } from './ferramentas/comandos'
 import { ambienteLocal, pastaDoAgente } from './ferramentas/comum'
 import { aplicaItem } from './gestao'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
-import { linhaDeAnexos, Motor, oQueOServidorTem, textoDoPedido } from './motor'
+import { Motor } from './motor'
+import { textoDoPedido } from './motor/comum'
+import { linhaDeAnexos, oQueOServidorTem } from './motor/contexto'
 
 // O que travava o time do MASP (14 a 16/12/2026) e não pode voltar (ADR 0135).
 

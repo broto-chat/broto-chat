@@ -5,7 +5,9 @@ import { verificaPorRegras } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { leAvaliacao, leCuradoria } from './curadoria'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
-import { indiceDaMemoria, Motor, SILENCIO } from './motor'
+import { Motor } from './motor'
+import { SILENCIO } from './motor/comum'
+import { indiceDaMemoria } from './motor/contexto'
 import { anthropic } from './provedores/anthropic'
 
 const pastas: string[] = []

@@ -10,7 +10,8 @@ import type { Agente, Id, Ordem } from '@broto/tipos'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { dicaDePaginaVazia } from './ferramentas/web'
 import type { Chamada, Pedido, Provedor, Resposta } from './historico'
-import { type MaquinasDoMotor, Motor } from './motor'
+import { Motor } from './motor'
+import type { MaquinasDoMotor } from './motor/base'
 
 const pastas: string[] = []
 afterEach(() => {

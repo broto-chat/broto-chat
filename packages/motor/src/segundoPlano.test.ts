@@ -107,7 +107,7 @@ describe('trabalhar_em_segundo_plano', () => {
 
 describe('tempo da resposta', () => {
   test('em segundo plano a sessão vai até 3 h; na conversa, o limite de sempre', async () => {
-    const { tempoDaResposta } = await import('./motor')
+    const { tempoDaResposta } = await import('./motor/roda')
     expect(tempoDaResposta({ segundoPlano: true }, 30 * 60_000)).toBe(3 * 60 * 60_000)
     expect(tempoDaResposta({}, 30 * 60_000)).toBe(30 * 60_000)
     // um limite maior configurado vale também em segundo plano

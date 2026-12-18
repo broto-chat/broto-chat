@@ -1,6 +1,6 @@
 /** ADR 0082: o que o prompt diz do computador do agente. */
 import { describe, expect, test } from 'bun:test'
-import { oQueAMaquinaTem } from './motor'
+import { oQueAMaquinaTem } from './motor/contexto'
 
 const sistema = {
   so: 'linux 6.8.0',
