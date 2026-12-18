@@ -54,7 +54,9 @@
     "packages/motor/src/ferramentas/conversas.ts": 1,
     "packages/motor/src/ferramentas/wiki.ts": 1,
     "packages/motor/src/ferramentasGestao.ts": 4,
-    "packages/motor/src/motor.ts": 7
+    "packages/motor/src/motor/comum.ts": 3,
+    "packages/motor/src/motor/contexto.ts": 2,
+    "packages/motor/src/motor/desfecho.ts": 2
   },
   "timer-zero": {
     "apps/desktop/src/principal/notch/notchEventos.test.ts": 1
@@ -122,7 +124,6 @@
     "packages/motor/src/historico.ts": 2,
     "packages/motor/src/memoriaVetorial.ts": 1,
     "packages/motor/src/modelosTime.ts": 1,
-    "packages/motor/src/motor.ts": 18,
     "packages/motor/src/vigias.ts": 1,
     "packages/tipos/src/caixa.ts": 4,
     "packages/tipos/src/cartao.ts": 1,
@@ -341,7 +342,6 @@
     "packages/motor/src/memoria.ts": 7,
     "packages/motor/src/memoriaVetorial.ts": 4,
     "packages/motor/src/modelosTime.ts": 2,
-    "packages/motor/src/motor.ts": 244,
     "packages/motor/src/provedores/anthropic.ts": 5,
     "packages/motor/src/provedores/claudeCode.ts": 8,
     "packages/motor/src/provedores/demo.ts": 4,
@@ -427,8 +427,7 @@
     "packages/db/src/migracoes.ts": 1088,
     "packages/mascote/src/motor/reacoes.ts": 997,
     "packages/motor/src/ferramentasGestao.ts": 1014,
-    "packages/motor/src/gestao.ts": 974,
-    "packages/motor/src/motor.ts": 3592
+    "packages/motor/src/gestao.ts": 974
   },
   "temporaria-de-teste": {},
   "fora-da-estrutura": {}

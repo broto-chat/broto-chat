@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { rotuloMotor } from './motor'
+import { rotuloMotor } from './motor/comum'
 
 test('o rótulo traz o id da execução e a etapa', () => {
   expect(rotuloMotor('abc')).toBe('[motor exec=abc]')

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import type { Banco } from '@broto/db'
 import { rodaComLimites } from './comando'
 import { pastaDoAgente } from './ferramentas/comum'
-import type { MaquinasDoMotor } from './motor'
+import type { MaquinasDoMotor } from './motor/base'
 import type { DepsZeladoria } from './zeladoriaMotor'
 
 const PATH_DO_SISTEMA = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin'

@@ -8,7 +8,10 @@ import { classificaSaidaDeCli, ErroDeConta } from './erroDeConta'
 import { ferramenta } from './ferramentas'
 import { dentro } from './ferramentas/comum'
 import type { Provedor } from './historico'
-import { comoEOComputador, ErroDecisao, Motor, resumoDe } from './motor'
+import { Motor } from './motor'
+import { resumoDe } from './motor/comum'
+import { comoEOComputador } from './motor/contexto'
+import { ErroDecisao } from './motor/controle'
 import { demo } from './provedores/demo'
 
 const pastas: string[] = []

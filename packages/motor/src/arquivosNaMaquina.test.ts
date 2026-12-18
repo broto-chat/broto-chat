@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { pastaTemporaria } from '@broto/tipos/temporaria'
 import { FERRAMENTAS } from './ferramentas'
-import { ligaCompartilhada } from './motor'
+import { ligaCompartilhada } from './motor/roda'
 
 const pastas: string[] = []
 afterEach(() => {
