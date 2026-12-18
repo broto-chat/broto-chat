@@ -445,6 +445,9 @@ para `rotas/` com o tempo.
   outro site não chega a ler o bilhete; o app de celular recebe a sessão na resposta, para guardar
   no cofre do aparelho. Só quem é dono recebe o aviso de servidor sem HTTPS (#460). `seguro`, `eu`
   e as rotas antigas de SSO, SCIM e senha continuam em `app.ts`.
+- `rotas/saude.ts` (`/api/health` e `/api/metricas`): as métricas locais saem no texto do
+  Prometheus e só com o token do servidor, nunca sem ele. A tela de "disco cheio" pergunta à saúde
+  se já pode voltar.
 
 ## Consequências
 

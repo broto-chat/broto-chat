@@ -1,14 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
-import {
-  type Config,
-  conexoesStdio,
-  execucoesSimultaneas,
-  infoDoBuild,
-  VERSAO,
-  VERSAO_MINIMA_APP,
-} from '@broto/config'
+import { type Config, conexoesStdio, execucoesSimultaneas, VERSAO } from '@broto/config'
 import type { Banco } from '@broto/db'
 import {
   Apps,
@@ -66,15 +59,7 @@ import { LimiteHora, MAX_DISPAROS_HORA } from './limiteGithub'
 import { LoginsClaude, pastaDaConta } from './loginClaude'
 import { CentralMaquinas, hashToken, novoToken } from './maquinas'
 import { criaNuvens, type ProvedorNuvem } from './nuvem'
-import {
-  caminhoSeguro,
-  criaLog,
-  type Log,
-  Metricas,
-  observa,
-  RegistroErros,
-  tokenMetricasCerto,
-} from './observabilidade'
+import { caminhoSeguro, criaLog, type Log, Metricas, observa, RegistroErros } from './observabilidade'
 import { PreviasDeLink } from './previaLink'
 import { ehDoApp, enviaPushApp } from './pushApp'
 import { PedidosDeSenha, rotasSenha } from './recuperaSenha'
@@ -712,26 +697,6 @@ export function criaApp(d: Dependencias) {
     if (wsDoErro) erros.registra('servidor', erro, `${c.req.method} ${caminhoSeguro(rota)}`, wsDoErro)
     return c.json({ erro: 'Algo deu errado do nosso lado.' }, 500)
   })
-
-  // métricas locais (texto do Prometheus): só com o token do servidor, nunca sem ele
-  app.get('/api/metricas', (c) => {
-    if (!tokenMetricasCerto(cfg.METRICAS_TOKEN, c)) throw new ErroPedido(401, 'Sem acesso às métricas.')
-    return c.text(metricas.texto())
-  })
-
-  app.get('/api/health', (c) =>
-    c.json({
-      ok: true,
-      app: 'broto.chat',
-      versao: VERSAO,
-      versaoMinimaApp: VERSAO_MINIMA_APP,
-      build: infoDoBuild(),
-      publico: cfg.PUBLIC_URL,
-      maquina: { so: process.platform, arquitetura: process.arch },
-      // a tela de "disco cheio" pergunta aqui se já pode voltar
-      disco: { travado: travaDeDisco.travado },
-    }),
-  )
 
   // ---- o app de computador que ligou este servidor (rotas que só ele abre, pelo APP_TOKEN)
   const doApp = (c: Context) => {
