@@ -1,33 +1,24 @@
 import { type CargoTime, criaCiclo, inicioDoMes, limiteDe, type Setor, somaUsoPorPessoa } from '@broto/tipos'
+import { adicionaParticipante, agente, conversaParaLista, criaSetorDemo, registra } from '../criadores'
 import {
-  adicionaParticipante,
-  agente,
   agentes,
   agora,
   avisa,
   cargosTime,
-  conversaParaLista,
   conversas,
-  criaSetorDemo,
   DIA,
-  donoDemo,
   ErroPedido,
   eu,
   eventos,
   execucoes,
-  exige,
   membrosDemo,
   novoId,
-  type Pedido,
   participantes,
   pessoas,
-  precoDemo,
-  type Resposta,
-  registra,
   setores,
-  usoDaPessoa,
   ws,
-} from '../servidor'
+} from '../estado'
+import { donoDemo, exige, type Pedido, precoDemo, type Resposta, usoDaPessoa } from '../servidor'
 
 function aplicaSupervisorDemo(s: Setor, antes: string | null) {
   for (const a of agentes) {

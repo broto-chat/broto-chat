@@ -1,15 +1,7 @@
 import { deSkillMd } from '@broto/tipos'
-import {
-  agora,
-  avisa,
-  criaHabilidade,
-  ErroPedido,
-  exige,
-  habilidades,
-  nomeDeHabilidade,
-  type Pedido,
-  type Resposta,
-} from '../servidor'
+import { criaHabilidade, nomeDeHabilidade } from '../criadores'
+import { agora, avisa, ErroPedido, habilidades } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

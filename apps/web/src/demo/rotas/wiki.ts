@@ -7,22 +7,9 @@ import {
   saudeDo,
   trechoDe,
 } from '@broto/tipos'
-import {
-  agora,
-  avisa,
-  criaPagina,
-  ErroPedido,
-  eu,
-  exige,
-  nomeDeSlug,
-  ordenaPaginas,
-  type Pedido,
-  paginas,
-  type Resposta,
-  registra,
-  slugLivre,
-  ws,
-} from '../servidor'
+import { criaPagina, nomeDeSlug, ordenaPaginas, registra, slugLivre } from '../criadores'
+import { agora, avisa, ErroPedido, eu, paginas, ws } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 function confereDemo(b: Record<string, unknown>) {
   const motivos = confereSensivel(

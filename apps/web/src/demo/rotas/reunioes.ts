@@ -1,17 +1,6 @@
 import type { AcaoDeReuniao, EventoAgenda, Reuniao, SituacaoAgenda, TrechoReuniao } from '@broto/tipos'
-import {
-  agora,
-  avisa,
-  DIA,
-  ErroPedido,
-  eu,
-  exige,
-  type Pedido,
-  type Resposta,
-  reunioesDemo,
-  trechosDemo,
-  ws,
-} from '../servidor'
+import { agora, avisa, DIA, ErroPedido, eu, reunioesDemo, trechosDemo, ws } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 const acoesDemo: AcaoDeReuniao[] = [
   {

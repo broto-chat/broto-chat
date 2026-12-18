@@ -1,4 +1,5 @@
-import { avisa, exige, memorias, type Pedido, type Resposta } from '../servidor'
+import { avisa, memorias } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3] = p.partes

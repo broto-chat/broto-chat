@@ -1,16 +1,7 @@
 import type { Convite } from '@broto/tipos'
-import {
-  agora,
-  convites,
-  ErroPedido,
-  eu,
-  novoId,
-  type Pedido,
-  pessoas,
-  type Resposta,
-  registra,
-  ws,
-} from '../servidor'
+import { registra } from '../criadores'
+import { agora, convites, ErroPedido, eu, novoId, pessoas, ws } from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3] = p.partes

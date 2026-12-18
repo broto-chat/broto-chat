@@ -1,4 +1,5 @@
-import { type Pedido, type Resposta, ws } from '../servidor'
+import { ws } from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 let ssoSegredo = false
 

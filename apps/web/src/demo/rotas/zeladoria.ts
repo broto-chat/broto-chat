@@ -1,4 +1,5 @@
-import { agentes, type Pedido, type Resposta } from '../servidor'
+import { agentes } from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 import { zeladoriaDeExemplo } from '../zeladoria'
 
 export function rotas(p: Pedido): Resposta | undefined {

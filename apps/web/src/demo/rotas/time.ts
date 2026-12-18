@@ -9,13 +9,12 @@ import {
   habilidades,
   memorias,
   mensagens,
-  type Pedido,
   pessoas,
-  type Resposta,
   rotinas,
   tarefas,
   ws,
-} from '../servidor'
+} from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3, r4] = p.partes

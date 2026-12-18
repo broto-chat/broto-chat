@@ -1,14 +1,6 @@
 import { montaLaco, montaOperacao } from '@broto/tipos'
-import {
-  agentes,
-  agora,
-  DIA,
-  execucoes,
-  HORA,
-  type Pedido,
-  type Resposta,
-  verificacoesDeExemplo,
-} from '../servidor'
+import { agentes, agora, DIA, execucoes, HORA, verificacoesDeExemplo } from '../estado'
+import type { Pedido, Resposta } from '../servidor'
 
 export function rotas(p: Pedido): Resposta | undefined {
   const [, , r2, r3] = p.partes

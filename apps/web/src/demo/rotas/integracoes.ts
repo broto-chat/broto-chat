@@ -1,4 +1,5 @@
-import { agora, exige, type Pedido, type Resposta, ws } from '../servidor'
+import { agora, ws } from '../estado'
+import { exige, type Pedido, type Resposta } from '../servidor'
 
 const integracoesDemo: import('@broto/tipos').Integracao[] = [
   {
