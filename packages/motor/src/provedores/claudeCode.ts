@@ -38,6 +38,7 @@ export function claudeCode(bin: string, o: { pasta?: string } = {}): Provedor {
         '--permission-mode',
         'acceptEdits',
         '--strict-mcp-config',
+        '--disable-slash-commands',
       ]
       if (p.modelo && p.modelo !== 'padrão') args.push('--model', p.modelo)
       const esforco = p.esforco ? ESFORCO[p.esforco] : undefined
