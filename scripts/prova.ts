@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { explora } from '../packages/motor/src/explorador'
 import { type FuncaoDoMapa, validaMapa } from '../packages/tipos/src/contrato'
-import { provaDeDesempenho } from './prova-desempenho'
+import { provaDeDesempenho, provaDoBundle } from './prova-desempenho'
 import { provaDePilotagem } from './prova-pilotagem'
 import { leContrato } from './verificar'
 
@@ -51,10 +51,12 @@ if (import.meta.main) {
       descer: { type: 'boolean' },
       rodadas: { type: 'string' },
       pilotar: { type: 'boolean' },
+      bundle: { type: 'boolean' },
     },
   })
   const raiz = resolve(o.raiz ?? join(import.meta.dir, '..'))
   const contrato = leContrato(raiz)
+  if (o.bundle) process.exit(provaDoBundle({ raiz, contrato, descer: !!o.descer }))
   if (!contrato.mapa || !contrato.provas) {
     console.error('O broto.json precisa de "mapa" e "provas" para tirar provas.')
     process.exit(2)
