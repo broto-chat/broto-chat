@@ -409,7 +409,7 @@
   },
   "alocacao-no-quadro": {},
   "arquivo-grande": {
-    "apps/desktop/src/principal/inicio/main.ts": 1164,
+    "apps/desktop/src/principal/inicio/main.ts": 1153,
     "apps/web/src/funcoes/ajustes/Ajustes.tsx": 958,
     "apps/web/src/funcoes/ajustes/Computador.tsx": 816,
     "apps/web/src/funcoes/ajustes/Conta.tsx": 1347,
