@@ -468,6 +468,23 @@ para `rotas/` com o tempo.
   `{path:"active", value:"False"}` e o Okta `{value:{active:false}}`. Grupos são setores; remover
   com filtro no caminho é `members[value eq "id"]`, e o setor fica (agentes e regras moram nele),
   só sem as pessoas do provedor.
+- `rotas/sso.ts` recebeu `/api/sso/*` (o `rotasSso` de `rotasSso.ts`, que agora guarda só
+  `SEGREDO_SSO` e `workspacesDoDominio`; ADR 0046, #688, #708, #712): quem o provedor confirma
+  (OIDC ou SAML) entra no workspace pela identidade já ligada (origem e sujeito), ou só pelo
+  e-mail de um domínio que o workspace provou: conta criada por este SSO (ou pelo SCIM dele) entra,
+  conta que já existia sem ligação é recusada (a pessoa liga com a senha) e conta nova é criada se
+  o provisionamento estiver ligado; depois vira membro, e os grupos do provedor viram cargos e
+  setores. A ligação só vale enquanto o domínio da conta for deste workspace. Ligar o SSO na
+  própria conta é da pessoa logada (senha e 2FA já passaram), membro, com e-mail de domínio
+  provado, e só por POST da tela (cookie de sessão Lax e `Sec-Fetch-Site`), porque quem controla o
+  provedor afirma qualquer e-mail; o e-mail do provedor tem de ser o da conta. O login fica preso
+  ao navegador que começou: no OIDC o state vai num cookie (um por login, para duas abas não se
+  cancelarem); no SAML o RelayState leva um segredo que também vai num cookie, e o ACS só aceita a
+  resposta quando os dois batem, então resposta empurrada para o navegador de outra pessoa cai
+  (login CSRF). O POST do provedor SAML é entre sites, então esse cookie é SameSite=None e Secure;
+  em HTTP puro, sem SameSite, só para uso local. Há um cliente SAML por workspace, refeito quando os
+  ajustes mudam, e o metadado do broto não depende do provedor. A descoberta diz qual workspace
+  atende o e-mail antes de mandar para o SSO, e um só começo serve aos dois protocolos.
 
 ## Consequências
 
