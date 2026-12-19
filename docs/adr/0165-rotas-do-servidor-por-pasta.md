@@ -520,6 +520,11 @@ vazia. O `app.ts` passava de 800 linhas por causa da montagem das dependências 
 GitHub, máquina do time); essa montagem saiu para `montagem/` na #744 (seção abaixo), e ele saiu
 da `arquivo-grande`.
 
+Dois detalhes desses registros: o HSTS só vai na resposta quando o `PUBLIC_URL` é https (num
+endereço http ele prenderia o navegador num https que não existe); e a volta da SPA (tudo o que não
+é arquivo recebe o `index.html`) usa a mesma raiz com o caminho reescrito, porque um caminho
+absoluto passado em `path` vira relativo e dá 404.
+
 ### A montagem das dependências em `montagem/` (#744)
 
 `criaApp` só compõe. O que ele montava por dentro foi para `apps/server/src/montagem/`, um

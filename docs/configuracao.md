@@ -25,7 +25,7 @@ Valor inválido derruba o servidor na subida, com a mensagem de qual variável e
 
 | Variável | Padrão | O que faz |
 |---|---|---|
-| `DATA_DIR` | `.broto` | Pasta do banco SQLite, do segredo e do computador de cada agente. |
+| `DATA_DIR` | `.broto` | Pasta do banco SQLite, do segredo e do computador de cada agente. Só o dono lê (permissão 700): o servidor a cria assim e fecha ao subir a que já existia aberta. |
 | `BROTO_SECRET` | gerado | Segredo-mestre (mínimo 32 caracteres); as chaves de cifra derivam dele. Sem ele, um é gerado em `DATA_DIR/segredo`. |
 | `BROTO_SECRET_NOVO` | gerado | Só para `broto-servidor segredo-trocar` (ADR 0079): o segredo novo. |
 | `WEB_DIR` | vazio | Pasta do front compilado, servida pelo servidor em produção. |
@@ -38,7 +38,7 @@ Valor inválido derruba o servidor na subida, com a mensagem de qual variável e
 |---|---|---|
 | `CADASTRO_ABERTO` | automático | Cadastro sem convite depois da primeira conta. Sem valor: aberto só em endereço local; em endereço público, fechado. |
 | `ENTRAR_NESTE_COMPUTADOR` | `desligado` | "Entrar neste computador" sem senha (#356). Só vale com `HOST` em loopback, `APP_TOKEN` e o pedido vindo do próprio computador. |
-| `SMTP_URL` | vazio | Servidor de e-mail para convites e avisos: `smtps://usuario:senha@host:465` ou `smtp://host:25` (só em rede local). Sem ele, o convite vira só um link para copiar. |
+| `SMTP_URL` | vazio | Servidor de e-mail para convites e avisos: `smtps://usuario:senha@host:465` ou `smtp://host:25` (texto puro, só em rede local). Com usuário na URL, entra com AUTH LOGIN. Sem ele, o convite vira só um link para copiar. |
 | `SMTP_DE` | `broto.chat <naoresponda@broto.chat>` | Remetente dos e-mails. |
 | `LIMITE_TENTATIVAS` | `10` | Falhas de entrada por IP (ou por e-mail) na janela antes de responder 429. |
 | `LIMITE_JANELA_S` | `900` | Janela do limite de tentativas, em segundos. |
@@ -82,5 +82,5 @@ Valor inválido derruba o servidor na subida, com a mensagem de qual variável e
 | `LOG_NIVEL` | `info` | Nível mínimo dos logs: `debug`, `info`, `warn` ou `error`. |
 | `LOG_FORMATO` | `texto` | `json` (uma linha por evento) ou `texto`. Veja [observabilidade.md](observabilidade.md). |
 | `METRICAS_TOKEN` | vazio | Token (mínimo 32 caracteres) que abre `GET /api/metricas`. Sem ele, as métricas ficam fechadas. |
-| `AUDITORIA_WEBHOOK_URL` | vazio | Webhook que recebe a auditoria exportada (JSON Lines). Sem ele, só o download existe. |
+| `AUDITORIA_WEBHOOK_URL` | vazio | Webhook que recebe a auditoria exportada (JSON Lines). Sem ele, só o download existe. O envio não segue redirecionamento e espera no máximo 10 s; campo com nome de segredo (senha, token, chave, cookie e afins), em qualquer nível, sai como `[oculto]`. |
 | `NODE_ENV` | `development` | `development`, `test` ou `production`. |
