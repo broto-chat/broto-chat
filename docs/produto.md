@@ -52,7 +52,24 @@ O broto.chat segue as premissas de agentes sempre ligados, para qualquer provedo
 | `ia` (violeta) | modelo, cérebro do agente | |
 | `agendado` (ciano) | rotinas e retornos | |
 
-Os valores ficam em `packages/tokens`, com tema escuro (padrão) e claro.
+Os valores ficam em `packages/tokens`, com tema escuro (padrão) e claro. A fonte da verdade é
+`src/index.ts`; `tokens.css` repete os mesmos valores como variáveis CSS, e um teste confere os dois.
+
+- **Grafite faz quase tudo**: `moldura` é a borda mais escura em volta, `fundo` e `superficie` são o
+  cartão do conteúdo, e as bolhas ficam por cima. O azul (`acento`) é o que você escreve e escolhe;
+  o ouro é do Broto e do que precisa de você.
+- **Linhas**: `linha` é a dos divisores, sempre mais leve; `linhaCampo` é a borda de campo, seleção e
+  caixa de marcar, e passa 3:1 em todos os fundos.
+- **Cor do Broto** (`broto`): a do mascote e do logo, igual nos dois temas.
+- **Cores de agente**: as 13 do mascote, na ordem dele (`coresDoBroto`, igual a `src/motor/cores.ts`
+  do repositório do mascote). Para cada uma há três tons: `corBroto`, o corpo do Broto, igual ao do
+  mascote; `corAgente`, a cor suave de avatar, cartão, ponto e chip de setor ou cargo; e
+  `coresDeNome`, a cor do nome do agente na conversa. No escuro o nome usa a própria cor do Broto; no
+  claro, um tom mais escuro da mesma cor, que passa 4,5:1 em todos os fundos (como o texto de
+  `atencao` no claro).
+- **Notch do Mac** (`notch`): sempre preto como o hardware, nos dois temas, e só o notch usa essas
+  cores (ADR 0039).
+- **Cor do workspace** (`coresDoWorkspace`, `acentoDoTema`): ver ADR 0066.
 
 ## Estrutura
 

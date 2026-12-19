@@ -7,7 +7,8 @@ tudo e publica a release. Para conferir uma release depois de publicada, veja
 ## Passo a passo
 
 1. **PR da versão**, a partir da `main` atualizada, mudando:
-   - `version` no `package.json` da raiz e no `apps/desktop/package.json` (os dois iguais);
+   - `version` no `package.json` da raiz e no `apps/desktop/package.json` (os dois iguais). A versão
+     do servidor vem do `package.json` da raiz, que o `bun build --compile` embute no binário;
    - a linha do workspace `@broto/desktop` no `bun.lock`;
    - uma entrada nova em `apps/server/src/notasVersao.ts`, com até três frases curtas que a pessoa
      lê depois de atualizar (sem travessão).

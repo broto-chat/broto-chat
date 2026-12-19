@@ -45,7 +45,9 @@ modelo) e cada ação tem `acao_id` dentro dele. Ação é só um nome do conjun
 `{cartao_id, acao_id}`; o servidor busca o cartão gravado, confere workspace, pessoa e permissão do
 setor, e executa o que **ele** gravou. Repetir o mesmo par (duplo clique, reenvio, reconexão) não
 repete o efeito: devolve o resultado da primeira vez. Cartão já resolvido ou expirado recusa.
-Sem estado no cliente que mude o efeito.
+Sem estado no cliente que mude o efeito. A pessoa que pode agir é a dona da conversa, gravada com o
+cartão; outra pessoa do mesmo workspace recebe 404. O rastro do cartão (publicado, recusado, ação)
+guarda só ids e o motivo, nunca o conteúdo.
 
 **Nada se envia sozinho.** Filtrar e ordenar a tabela é local, na tela. Só botão com nome de ação
 manda algo ao motor. `aprovar` não executa direto: leva ao cartão de aprovação da #166 e ao

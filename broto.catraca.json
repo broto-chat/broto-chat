@@ -96,12 +96,7 @@
     "apps/desktop/README.md": 1,
     "apps/desktop/notch/README.md": 1
   },
-  "adr-citado-no-codigo": {
-    "packages/config/src/index.ts": 4,
-    "packages/db/src/cartao.ts": 1,
-    "packages/db/src/migracoes.ts": 11,
-    "packages/tokens/src/index.ts": 3
-  },
+  "adr-citado-no-codigo": {},
   "seletor-instavel": {},
   "sem-useeffect": {
     "apps/mobile/src/app/_layout.tsx": 3,
@@ -145,9 +140,6 @@
     "apps/web/src/primitivas/Estados.tsx": 1,
     "apps/web/src/primitivas/Jardim.tsx": 1,
     "apps/web/src/primitivas/Modal.tsx": 1,
-    "packages/config/src/index.ts": 51,
-    "packages/db/src/cartao.ts": 2,
-    "packages/db/src/migracoes.ts": 42,
     "packages/mascote/src/motor/acessorios.ts": 8,
     "packages/mascote/src/motor/acoes.ts": 26,
     "packages/mascote/src/motor/base.ts": 13,
@@ -161,8 +153,6 @@
     "packages/mascote/src/motor/reacoes.ts": 29,
     "packages/mascote/src/motor/vida.ts": 18,
     "packages/motor/src/conteudoDeFora.ts": 2,
-    "packages/tokens/src/index.ts": 13,
-    "packages/tokens/src/tokens.css": 1,
     "scripts/build-release.ts": 1,
     "scripts/ci-local.ts": 1,
     "scripts/confere-mascote.ts": 9,
@@ -186,7 +176,7 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "packages/db/src/migracoes.ts": 1088,
+    "packages/db/src/migracoes.ts": 1043,
     "packages/mascote/src/motor/reacoes.ts": 997
   },
   "temporaria-de-teste": {},
