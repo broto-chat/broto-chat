@@ -34,10 +34,15 @@ export function textoDaTrava(livre: number) {
   return `O disco do servidor está quase cheio (${emGb(livre)} livres). Os agentes pararam para nada ser gravado pela metade, e nada que muda dados é aceito até liberar espaço. Com ${emGb(DISCO_DESTRAVA)} livres, tudo volta sozinho de onde parou.`
 }
 
-/** Pedidos que podem passar mesmo travado: entrar, sair e o que só lê ou apaga. */
+/** Pedidos que podem passar mesmo travado: entrar, sair, liberar espaço e o que só lê ou apaga. */
 export function passaTravado(metodo: string, caminho: string) {
   if (metodo === 'GET' || metodo === 'HEAD' || metodo === 'OPTIONS' || metodo === 'DELETE') return true
-  return ['/api/conta/entrar', '/api/conta/sair', '/api/conta/entrar-neste-computador'].includes(caminho)
+  return [
+    '/api/conta/entrar',
+    '/api/conta/sair',
+    '/api/conta/entrar-neste-computador',
+    '/api/servidor/disco/copias-antigas',
+  ].includes(caminho)
 }
 
 export interface OpcoesTrava {

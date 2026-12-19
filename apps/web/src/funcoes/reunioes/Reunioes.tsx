@@ -31,9 +31,9 @@ import {
   continuaReuniao,
   type GravacaoReuniao,
   noAppDoComputador,
-  reenviaGuardados,
   religaSomDaChamada,
   type SituacaoFonte,
+  sobraGuardado,
   terminaReuniao,
   useGravacaoReuniao,
 } from './gravaReuniao'
@@ -979,7 +979,7 @@ function PaginaReuniao({ id }: { id: string }) {
                 <Botao
                   pequeno
                   onClick={async () => {
-                    await reenviaGuardados().catch(() => 0)
+                    if (await sobraGuardado(r.id)) return
                     api
                       .terminaReuniao(ws, r.id)
                       .then(setR, (e) => avisa((e as Error).message, { erro: true }))
