@@ -28,3 +28,4 @@ Com as reuniões transcritas (ADR 0138), faltava o que faz a pessoa lembrar de g
 - O e-mail da conta sai do `id_token` sem conferir a assinatura: ele chega na resposta da troca do código, direto do Google por TLS, e só serve para mostrar qual conta está ligada.
 - Os eventos lidos vão da meia-noite do servidor até 24 horas à frente.
 - Perguntar de que workspace é um `state` (para a volta saber onde mostrar o erro) não o gasta; só a troca do código gasta.
+- O aviso de reunião passou a começar 5 minutos antes do começo (`AVISO_REUNIAO_ANTES_MS`), não 1 minuto; o fim continua 5 minutos depois.

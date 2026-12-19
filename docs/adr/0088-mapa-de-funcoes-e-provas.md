@@ -42,3 +42,10 @@ a cada leitura. Nenhum teste nem revisão tinha pegado.
 - O PR de tela leva as provas: o artefato do fluxo, ou os prints de `bun run prova` anexados.
 - Na demonstração o chapéu 3D não carrega (o arquivo do modelo não vai junto). O explorador acusa
   isso no Novo agente até a demonstração levar os modelos.
+
+## O endereço das provas (dezembro de 2026)
+
+`provas.endereco` só pode ser a própria máquina (`localhost`, `127.x` ou `::1`, em http ou https,
+sem usuário nem senha) ou um arquivo dentro do repositório (caminho relativo, sem `..`). Nada de
+produção, de outro site, de caminho absoluto, de espaço nem de caractere de controle. `funcoes`
+vazio quer dizer todas, e o que `iniciar` sobe é parado no fim.

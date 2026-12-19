@@ -76,3 +76,11 @@ por token, componentes próprios, sem travessão. Já havia casos quebrando cada
 - Uma regra nova com casos existentes entra com `--adotar`, e a catraca dela aparece na revisão.
 - `git grep -E` usa a regex do sistema: as regras evitam `\b` e classes que variam entre Linux e Mac.
 - O AGENTS.md encolhe: o que virou regra sai do texto e aponta para o `broto.json`.
+
+## Detalhes do formato (dezembro de 2026)
+
+- Portão sem `segundos` tem limite de 600.
+- Em `arquivos`, `':!caminho'` tira o caminho da conta. A regra de arquivo confere os versionados e os
+  ainda fora do git que não estão ignorados.
+- Na contagem, toda regra aparece, mesmo sem ocorrência, e regra sem catraca conta como zero. Descer
+  a catraca nunca sobe um número e solta a regra que saiu do contrato.
