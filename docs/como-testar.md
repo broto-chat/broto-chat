@@ -20,6 +20,7 @@ bun install
 bun test            # sem rede e sem banco externo; o provedor demo faz o papel do modelo
 bun run typecheck
 bun run lint
+bun run ci:local    # as mesmas checagens do CI; --rapido pula a auditoria, que usa rede
 ```
 
 Regra nova, teste novo na mesma pasta (`*.test.ts`). As regras puras ficam em `packages/tipos` e

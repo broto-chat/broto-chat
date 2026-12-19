@@ -1,11 +1,7 @@
-// Fronteiras entre pacotes: cada app e pacote só importa o que a tabela abaixo deixa.
-// A regra está escrita no AGENTS.md ("Fronteiras entre pacotes"). Sem rede, sem dependência.
-// Uso: bun scripts/fronteiras.ts   (sai com 1 se achar import fora da regra)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { type Catraca, comparaCatraca, type Mudanca } from '../packages/tipos/src/contrato'
 
-// Quem pode importar quem, pelo diretório do workspace. O que não está na lista é proibido.
 export const PERMITIDO: Record<string, string[]> = {
   'packages/tipos': [],
   'packages/tokens': [],
@@ -35,7 +31,6 @@ const restricaoDe = (arquivo: string) =>
 const podeImportar = (pode: string[], especificador: string) =>
   pode.some((p) => especificador === p || especificador.startsWith(`${p}/`))
 
-// Exceções conhecidas, arquivo importado por arquivo. Cada uma precisa de motivo e de issue para sair.
 export interface Excecao {
   de: string
   para: string
@@ -69,8 +64,8 @@ export function excecoesVencidas(excecoes: Excecao[], hoje: string): string[] {
   })
 }
 
-// `para` termina em / quando vale para a pasta inteira; senão é o arquivo, sem extensão.
-const casa = (alvo: string, para: string) => (para.endsWith('/') ? alvo.startsWith(para) : alvo === para)
+const casaPastaOuArquivo = (alvo: string, para: string) =>
+  para.endsWith('/') ? alvo.startsWith(para) : alvo === para
 
 const NOMES: Record<string, string> = {
   '@broto/tipos': 'packages/tipos',
@@ -94,9 +89,7 @@ export const workspaceDe = (arquivo: string): string | undefined => {
   return m ? m[0] : undefined
 }
 
-// Só o que é import de verdade: import/export ... from '...' (também a linha "} from" de import
-// em várias linhas), import '...', import('...') e require('...').
-const IMPORT =
+const LINHA_DE_IMPORT =
   /^\s*(?:import|export|\})[^'"]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|\b(?:import|require)\s*\(\s*['"]([^'"]+)['"]/
 
 export function destinoDe(arquivo: string, especificador: string): string | undefined {
@@ -115,7 +108,7 @@ export function verificar(arquivo: string, texto: string): Violacao[] {
   const restricao = restricaoDe(arquivo)
   const violacoes: Violacao[] = []
   texto.split('\n').forEach((linha, i) => {
-    const m = IMPORT.exec(linha)
+    const m = LINHA_DE_IMPORT.exec(linha)
     const especificador = m?.[1] ?? m?.[2] ?? m?.[3]
     if (!especificador) return
     if (restricao) {
@@ -130,13 +123,13 @@ export function verificar(arquivo: string, texto: string): Violacao[] {
     }
     const caminho = destinoDe(arquivo, especificador)
     if (!caminho) return
-    // package.json (versão) pode ser lido de qualquer lugar.
-    if (caminho.endsWith('package.json')) return
+    const lePackageJson = caminho.endsWith('package.json')
+    if (lePackageJson) return
     const destino = workspaceDe(caminho) ?? (especificador.startsWith('@broto/') ? caminho : undefined)
     if (!destino || destino === origem) return
     if (permitidos?.includes(destino)) return
     const alvo = caminho.replace(/\.tsx?$/, '')
-    if (EXCECOES.some((e) => arquivo.startsWith(e.de) && casa(alvo, e.para))) return
+    if (EXCECOES.some((e) => arquivo.startsWith(e.de) && casaPastaOuArquivo(alvo, e.para))) return
     violacoes.push({ arquivo, linha: i + 1, importa: especificador, destino })
   })
   return violacoes
@@ -252,7 +245,7 @@ export function verificarPastas(
   if (!aplicaveis.length) return []
   const violacoes: ViolacaoDePasta[] = []
   texto.split('\n').forEach((linha, i) => {
-    const m = IMPORT.exec(linha)
+    const m = LINHA_DE_IMPORT.exec(linha)
     const especificador = m?.[1] ?? m?.[2] ?? m?.[3]
     if (!especificador?.startsWith('.')) return
     const alvo = normalize(join(dirname(arquivo), especificador)).replace(/\.(tsx?|m?js)$/, '')

@@ -45,8 +45,10 @@ por token, componentes próprios, sem travessão. Já havia casos quebrando cada
    contar, comparar e descer a catraca. Quem roda é o `scripts/verificar.ts` aqui, e o motor na
    pasta do agente nos projetos de clientes.
 3. **No broto.chat:** `bun run verificar` confere regras e catraca; `--portoes` roda os portões;
-   `--descer` grava a catraca mais baixa depois de uma limpeza. O CI tem o passo "contrato do
-   projeto", e o `bun test` confere o mesmo. A verificação falha quando piora **e** quando a catraca
+   `--descer` grava a catraca mais baixa depois de uma limpeza; `--adotar <id>` grava na catraca o
+   que uma regra nova acha hoje; `--json` dá o resultado em JSON, para agentes. Sai com 1 se piorou,
+   se a catraca ficou acima do código ou se um portão falhou, e com 2 se o contrato é inválido. O CI
+   tem o passo "contrato do projeto", e o `bun test` confere o mesmo. A verificação falha quando piora **e** quando a catraca
    ficou acima do código: a melhora fica travada no mesmo PR.
 4. **As regras de hoje**, cada uma com a catraca do que já existia: `env-so-no-config`,
    `cor-so-por-token`, `controle-nativo`, `sem-travessao`, `timer-zero`, `console-solto`,

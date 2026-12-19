@@ -45,7 +45,7 @@ lançamento sair errado, suba a versão seguinte (PR da versão de novo, com a p
 | Job | O que sai | Quando |
 |---|---|---|
 | `servidor-e-pc` | Servidor para VPS (x64 e arm64), app de Windows e Linux (`.zip`), instalador do Windows (`-setup.exe`), `.deb`, SBOM. Sobe o servidor do próprio pacote e confere `/api/health`. | Sempre |
-| `imagem` | Imagem Docker `ghcr.io/broto-chat/broto-chat` (amd64 e arm64), com a versão e `latest`. | Sempre; só publica em tag |
+| `imagem` | Imagem Docker `ghcr.io/broto-chat/broto-chat` (amd64 e arm64), com a versão e `latest`. O `HEALTHCHECK` roda `bun scripts/healthcheck.ts` (a imagem slim não tem curl): falha se `/api/health` não der 200 com o campo `publico` ou se a ponte MCP der 404. Sem credencial a ponte responde 401, o esperado; só 404 indica rota ausente. | Sempre; só publica em tag |
 | `mac` | App de Mac (`.zip` e `.dmg`, Apple Silicon e Intel), com o ajudante do notch. Com os segredos da Apple, assinado e notarizado (ADR 0043); sem eles, ad-hoc. | Sempre; pode falhar sem travar o resto |
 | `publica` | Cria a release em rascunho com os arquivos, o `SHA256SUMS`, o atestado de procedência de cada arquivo e as notas: primeiro "Instalar" (`scripts/notasDeInstalacao.ts`), depois as notas que o GitHub gera. | Em tag, depois de `servidor-e-pc` |
 | `publica-mac` | Põe os arquivos do Mac na release, com atestado, e refaz o `SHA256SUMS`. | Em tag, se o `mac` deu certo |
