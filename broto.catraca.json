@@ -414,7 +414,6 @@
     "apps/desktop/src/principal/inicio/main.ts": 1164,
     "apps/web/src/funcoes/conversa/Chat.tsx": 1197,
     "apps/web/src/funcoes/reunioes/Reunioes.tsx": 1265,
-    "apps/web/src/funcoes/trabalho/Trabalho.tsx": 818,
     "packages/db/src/migracoes.ts": 1088,
     "packages/mascote/src/motor/reacoes.ts": 997
   },
