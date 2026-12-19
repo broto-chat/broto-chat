@@ -84,3 +84,9 @@ credenciais (#140 e #141) passam por revisão de segurança do @dev6; a tela só
 ## Adendo (#1018): endereço base vindo do cofre
 
 O `OPENAI_BASE_URL` guardado no cofre ou no workspace também passa por `buscaSegura`: o IP resolvido é conferido e fixado, e cada redirecionamento é conferido de novo. IP interno, loopback e link-local são recusados. Só quem administra o servidor libera rede interna: `CONTAS_IA_REDE_PRIVADA=true` (faixas privadas, nunca link-local) ou o `OPENAI_BASE_URL` do ambiente do servidor, que não passa pela conferência porque quem o escreve é o próprio admin. Conta de usuário comum nunca libera.
+
+## Adendo: o endereço escrito numa conta (SSRF)
+
+Conta local (Ollama, LM Studio): só http ou https, sem usuário e senha. Por padrão só vale esta máquina (loopback e `localhost`); rede privada só com `CONTAS_IA_REDE_PRIVADA`. Link-local (169.254/16, 0/8, fe80::/10, `::`, onde moram os metadados de nuvem) nunca vale. IPv4 mapeado em IPv6 (`::ffff:a.b.c.d`, ou a forma em hexadecimal que o URL normaliza) vale pelo IPv4 de dentro. Nome de host fora `localhost` é recusado: sem resolver o DNS não dá para saber para onde ele vai.
+
+Conta compatível com OpenAI: só https. IP interno escrito nunca vale (loopback, link-local, `localhost` e `*.localhost`, e as faixas reservadas que não são rede privada comum, como 100.64/10); rede privada só com a opção do admin, e então o IP escrito vale como exceção na chamada. Nome de host passa na hora de salvar e é conferido depois de resolver, na chamada (`buscaSegura`). Conta salva antes desta regra fica inválida, com um motivo fixo que a tela de IA mostra, e não pode ser reativada: é apagar e entrar como conta local, ou o admin liberar a rede privada. Testes em `apps/server/src/enderecoLocal.test.ts` e `contasIa.test.ts`.

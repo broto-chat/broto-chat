@@ -445,7 +445,9 @@ verificação.
   serve para entrar logo depois. Entrar neste computador sem senha (#356) é desligado por padrão,
   só em loopback e com bilhete de uso único (60 s) que o app pede com o `APP_TOKEN`. Parear o
   celular (#481): só uma sessão de navegador emite o bilhete de 2 minutos e uso único, guardado só
-  na memória; ver o link do QR (#1049) só mostra quem vai entrar, sem gastar o bilhete, e pedido de
+  na memória e só pelo hash; cada pessoa tem no máximo 5 QR valendo, e o sexto derruba o mais
+  antigo; o bilhete vai no fragmento do endereço (`/parear#bilhete=`), que não chega a log de
+  servidor nem de proxy; ver o link do QR (#1049) só mostra quem vai entrar, sem gastar o bilhete, e pedido de
   outro site não chega a ler o bilhete; o app de celular recebe a sessão na resposta, para guardar
   no cofre do aparelho. Só quem é dono recebe o aviso de servidor sem HTTPS (#460). `seguro`, `eu`
   e as rotas antigas de SSO, SCIM e senha continuam em `app.ts`.
@@ -459,7 +461,10 @@ verificação.
   não, sai sem esperar o envio (o mesmo tempo com ou sem conta), e todo pedido conta para o limite,
   para ninguém encher a caixa de alguém nem varrer e-mails. Redefinir troca a senha uma vez e tira
   quem estava dentro com a senha antiga de todos os navegadores; não abre sessão, a pessoa entra
-  pelo caminho normal, com o 2FA se tiver. `PedidosDeSenha` continua em `recuperaSenha.ts`.
+  pelo caminho normal, com o 2FA se tiver. `PedidosDeSenha` continua em `recuperaSenha.ts`: o
+  link vale 30 minutos e uma vez, cada pessoa tem um só (o novo apaga o anterior), e só o hash do
+  token fica guardado, na memória do processo. Reiniciar o servidor apaga todos, e a pessoa pede
+  outro. Com mais de 10 mil pedidos valendo, os mais antigos saem primeiro.
 - `rotas/scim.ts` recebeu `/scim/v2/*` (o `rotasScim` de `scim.ts`, que agora guarda só
   `hashTokenScim` e `novoTokenScim`): só filtros `atributo eq "valor"` são aceitos, o único que os
   provedores mandam na prática. Quem fala é o provedor do workspace, pelo token. Desativar ou

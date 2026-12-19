@@ -229,3 +229,28 @@ test('o app de celular recebe a sessão no corpo, sem cookie, e a usa no cabeça
   expect(await eu(doApp)).toBeNull()
   expect(await eu({ cookie })).toBe('Ana')
 })
+
+test('até 5 QR valem ao mesmo tempo por pessoa: o sexto derruba o mais antigo, e não o de outra pessoa', () => {
+  const b = new BilhetesDePareamento()
+  const outra = b.emite('p2')
+  const meus = Array.from({ length: 6 }, () => b.emite('p1'))
+  expect(b.gasta(meus[0] ?? '')).toBeNull()
+  for (const t of meus.slice(1)) expect(b.gasta(t)).toBe('p1')
+  expect(b.gasta(outra)).toBe('p2')
+})
+
+test('o bilhete fica guardado só pelo hash, nunca pelo valor', () => {
+  const b = new BilhetesDePareamento()
+  const t = b.emite('p1')
+  const guardado = JSON.stringify([...(b as unknown as { porHash: Map<string, unknown> }).porHash])
+  expect(guardado).not.toContain(t)
+  expect(guardado).not.toContain(t.slice(3))
+  expect(b.espia(t)?.pessoaId).toBe('p1')
+})
+
+test('o bilhete vai no fragmento do endereço, que não chega a log de servidor nem de proxy', () => {
+  const u = new URL(enderecoDoPareamento('https://broto.test', 'pc_segredo'))
+  expect(u.pathname).toBe('/parear')
+  expect(u.search).toBe('')
+  expect(u.hash).toBe('#bilhete=pc_segredo')
+})
