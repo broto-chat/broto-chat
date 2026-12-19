@@ -32,6 +32,11 @@ O broto.chat segue as premissas de agentes sempre ligados, para qualquer provedo
 - **Trabalho longo atravessa sessões** com plano, diário e item feito só depois de conferido
   (ADR 0018).
 - **Rotina sem novidade não fala nada.**
+- **Escopo da Conversa**: cada conversa mostra o que o agente pode e não pode mexer nela, com o
+  motivo (desligado no agente, tirado nesta conversa, escopo ilegível). A conversa só reduz o
+  acesso que o agente já tem; ampliar passa pelo cartão de aprovação e nunca vai além do acesso
+  do agente. Quem reduziu pode desfazer pela tela por 10 segundos. Se as reduções não puderem ser
+  lidas, vale o mais restrito: nenhum grupo; acesso inválido guardado num grupo vale nenhum.
 
 ## Cores por papel
 
