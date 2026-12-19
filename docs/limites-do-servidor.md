@@ -24,5 +24,6 @@ Os números variam com a máquina; o teste só falha se algo der errado, não se
 - Um processo, um arquivo SQLite: escrita é serializada. Serve bem para uma equipe; não há réplica nem vários servidores.
 - Limite de tentativas de entrada e de código de dois fatores fica em memória: reinício zera, e não é compartilhado entre processos.
 - O limitador guarda no máximo 50 mil chaves; acima disso descarta a mais antiga.
+- O corpo de um pedido em `/api` vai até 10 MB; acima disso volta 413 antes de ser lido.
 - Eventos em tempo real (SSE) ficam em memória do processo; cada conexão aberta é uma conexão do servidor.
 - Não há teste de carga com milhares de pessoas nem de mensagens em volume; os números acima são só um piso.
