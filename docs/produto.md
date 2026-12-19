@@ -85,7 +85,42 @@ A estrutura tem layout e jeito de uso conhecidos, com código e identidade nosso
 - **Páginas com navegação própria** (Loja, Biblioteca, Trabalho, Configurações): menu à esquerda
   e uma coluna central.
 - **Celular** (abaixo de 64rem): uma coluna; o trilho vira a barra de baixo e a lista abre pelo
-  menu.
+  menu. É um layout de celular, não o desktop espremido.
+- **Regras visuais**: tabelas nas mensagens rolam de lado em vez de alargar a conversa; estado
+  nunca só pela cor (a barra de uso diz também em texto); o que aparece ao passar o mouse aparece
+  também ao focar pelo teclado; um controle sem permissão mostra o valor sem convidar ao clique.
+
+## Medidas e contraste da web
+
+Valem para `apps/web/src/molde.css`:
+
+- **Alvo de toque**: no celular, Aprovar e Recusar do pedido aberto ocupam a largura toda,
+  empilhados, com altura mínima de 44px.
+- **Borda dos campos**: input e textarea usam `--linha-campo`, com contraste de 3:1 no fundo (WCAG
+  1.4.11); hover e foco escurecem a partir dela. Desabilitado volta para `--linha`, porque o 3:1 não
+  vale para o que não se pode mexer. Os controles (campo, escolha, calendário, relógio, número,
+  dica, aviso de campo errado) são nossos, nada do desenho do navegador nem do autopreencher.
+- **Resumo de volta nunca esconde a conversa**: no máximo 45% da altura da janela, rolando por
+  dentro, com sombra no fim só enquanto há mais para rolar. Com pedido pendente, o resumo cai para
+  25%: o "Precisa de você" vem primeiro.
+- **Linha de baixo do campo** (rascunho, falha): 12px, alinhada com o começo do texto, logo depois
+  do botão +. O recuo de 53px é a borda (1) + o respiro (8) + o botão + (34) + o vão (8) + o
+  respiro do texto (2).
+- **Rola de lado à vista**: no celular, abas e subnavegação deixam a última meio cortada, e a faixa
+  do time some na borda direita, para mostrar que tem mais.
+- **Quebrar em vez de cortar**: na linha do teto do mês, o texto tem base de 180px; abaixo disso a
+  linha quebra, em vez de o texto encolher e cortar.
+- **App de Mac**: a barra de cima arrasta a janela e deixa 84px à esquerda para os botões do
+  sistema; botões, links e campos dentro dela não arrastam.
+- **Caixa e rádio desabilitados** (`equipe.css`) mantêm a borda de campo, porque são pequenos
+  demais para a linha leve; a opacidade de 0,55 vale para o controle e o rótulo juntos, como nos
+  campos.
+- **Equipe no celular**: abaixo de 64rem as tabelas da equipe viram cartões e as colunas rolam.
+- **Alto contraste do Windows** (`forced-colors`): o navegador zera as sombras e troca fundos e
+  bordas pelas cores do sistema. Superfícies que se destacam só pela sombra ganham contorno, e
+  seleções e focos marcados só por sombra ou fundo usam `Highlight`; nos campos em pílula o anel
+  fica na pílula, não no campo de dentro. Contorno não mexe no layout e os temas claro e escuro não
+  mudam.
 
 ## Telas
 
