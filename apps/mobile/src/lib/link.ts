@@ -1,7 +1,3 @@
-/**
- * O QR de Ajustes leva o endereço do broto e um bilhete de uso único no fragmento:
- * https://broto.exemplo.com/parear#bilhete=pc_... . O app separa os dois para entrar.
- */
 export interface Pareamento {
   base: string
   bilhete: string
@@ -22,7 +18,6 @@ export function leLinkDePareamento(texto: string): Pareamento | null {
   return { base, bilhete }
 }
 
-/** http só vale em casa: o próprio aparelho ou a rede local (para testar o servidor do Mac). */
 function enderecoLocal(host: string) {
   return (
     host === 'localhost' ||
@@ -34,10 +29,6 @@ function enderecoLocal(host: string) {
   )
 }
 
-/**
- * Por que o texto não serve para entrar, dito para quem instalou o broto numa VPS sem HTTPS ou
- * colou o endereço em vez do link do QR.
- */
 export function motivoDoLink(texto: string): string {
   let u: URL
   try {

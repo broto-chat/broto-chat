@@ -3,7 +3,6 @@ import { Platform, Text as RNText, type StyleProp, type TextProps, type TextStyl
 import { type EstiloTexto, type Medida, medidaDe } from './escala'
 import { type Cores, useCores } from './tema'
 
-/** Todo texto do app: um estilo da escala do sistema e um tom das cores do tema. */
 export function Texto({
   estilo = 'corpo',
   tom = 'texto',
@@ -16,7 +15,6 @@ export function Texto({
   estilo?: EstiloTexto
   tom?: keyof Cores
   peso?: Medida['fontWeight']
-  /** números de largura fixa (horas, contagens) */
   numerico?: boolean
   style?: StyleProp<TextStyle>
   children?: ReactNode

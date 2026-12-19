@@ -29,7 +29,6 @@ const ICONE: Partial<Record<ItemCaixa['tipo'], React.ComponentProps<typeof Ionic
   servidor: 'server-outline',
 }
 
-/** A Caixa no celular: o que pede você em cima, com aprovar e recusar ali mesmo; o resto embaixo. */
 export default function Caixa() {
   const cores = useCores()
   const { y, aoRolarJs } = useRolagemDoTitulo()
@@ -59,11 +58,10 @@ export default function Caixa() {
       void le()
     }, [le]),
   )
-  // um pedido novo, ou decidido em outro lugar, muda a Caixa
-  const assinatura = aprovacoes.map((a) => `${a.id}:${a.estado}`).join()
+  const pedidosEEstados = aprovacoes.map((a) => `${a.id}:${a.estado}`).join()
   useEffect(() => {
-    if (assinatura !== null) void le()
-  }, [assinatura, le])
+    if (pedidosEEstados !== null) void le()
+  }, [pedidosEEstados, le])
 
   const decide = async (ap: Aprovacao, decisao: 'aprovada' | 'recusada', segurouMs?: number) => {
     const { cliente, workspaceId } = leEstado()

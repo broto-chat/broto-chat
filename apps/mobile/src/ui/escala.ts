@@ -1,7 +1,3 @@
-/**
- * A escala de texto do sistema: os estilos do iPhone (HIG, tamanho padrão do texto) e os papéis do
- * Material 3 no Android. Pura, para testar sem aparelho.
- */
 export type EstiloTexto =
   | 'tituloGrande'
   | 'titulo1'
@@ -68,7 +64,6 @@ export const ANDROID: Record<EstiloTexto, Medida> = {
   mensagem: m(16, 22),
 }
 
-/** O Material 3 não tem semibold: no Android vira medium. */
 export function medidaDe(
   estilo: EstiloTexto,
   so: 'ios' | 'android' | string,

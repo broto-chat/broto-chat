@@ -17,6 +17,14 @@ describe('link de pareamento', () => {
       'http://192.168.0.9:47821',
     )
     expect(leLinkDePareamento(`http://broto.exemplo.com/parear#bilhete=${B}`)).toBeNull()
+    for (const casa of ['localhost', '127.0.0.1', 'mac.local', '10.0.0.2', '172.16.0.1', '172.31.9.9'])
+      expect(leLinkDePareamento(`http://${casa}:47821/parear#bilhete=${B}`)).not.toBeNull()
+    for (const fora of ['172.32.0.1', '11.0.0.1', '192.169.0.1', 'local.exemplo.com'])
+      expect(leLinkDePareamento(`http://${fora}:47821/parear#bilhete=${B}`)).toBeNull()
+  })
+
+  test('o bilhete vem no fragmento, que não vai ao servidor ao abrir o link', () => {
+    expect(leLinkDePareamento(`https://ex.com/parear?bilhete=${B}`)).toBeNull()
   })
 
   test('recusa o que não é o QR do broto', () => {

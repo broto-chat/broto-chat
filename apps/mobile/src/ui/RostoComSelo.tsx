@@ -5,10 +5,6 @@ import { BrotoDoAgente } from './Broto'
 import { Texto } from './Texto'
 import { useCores } from './tema'
 
-/**
- * O rosto de uma conversa com o selo na borda: a contagem em vermelho quando há não lidas, ou um
- * ponto âmbar quando o agente espera você. O anel em volta do selo é da cor da linha.
- */
 export function RostoComSelo({
   agente,
   tamanho,

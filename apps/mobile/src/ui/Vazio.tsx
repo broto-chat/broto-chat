@@ -3,7 +3,6 @@ import { Broto } from './Broto'
 import { ESPACO } from './ritmo'
 import { Texto } from './Texto'
 
-/** Lista vazia: o Broto, uma frase e o que fazer. */
 export function Vazio({ titulo, texto, dormindo }: { titulo: string; texto?: string; dormindo?: boolean }) {
   return (
     <View style={estilos.vazio}>

@@ -10,11 +10,6 @@ import { Texto } from './Texto'
 
 export const ROSTO_DA_LINHA = 60
 
-/**
- * Uma conversa na lista: rosto de 60 com o selo na borda, o nome e a função na primeira linha (a
- * função cede espaço ao nome), a hora à direita e a última mensagem embaixo. Sem divisórias: o
- * espaço separa. Entra subindo 8 pontos, uma linha depois da outra.
- */
 export function LinhaDeConversa({
   agente,
   nome,

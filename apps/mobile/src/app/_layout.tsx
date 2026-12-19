@@ -28,7 +28,6 @@ export default function Raiz() {
   useEffect(() => (entrou ? ouveToques() : undefined), [entrou])
   if (carregando) return null
   const ios = Platform.OS === 'ios'
-  // folhas como as do sistema: 85% da tela, com a alça, a página cinza dos grupos
   const folha = {
     presentation: 'formSheet' as const,
     sheetAllowedDetents: [0.85],

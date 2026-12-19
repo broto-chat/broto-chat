@@ -17,10 +17,6 @@ export function rotuloDoDia(t: number, agora = Date.now()) {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
 }
 
-/**
- * As mensagens como a conversa mostra: um marcador a cada dia e as mensagens seguidas do mesmo
- * autor juntas (o nome na primeira, o rosto e a hora na última), como nas bolhas do sistema.
- */
 export function agrupa(ms: Mensagem[], agora = Date.now()): ItemDaConversa[] {
   const itens: ItemDaConversa[] = []
   ms.forEach((m, i) => {

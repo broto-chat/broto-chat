@@ -17,10 +17,6 @@ Notifications.setNotificationHandler({
 
 let tokenAtual: string | null = null
 
-/**
- * Pede licença para avisar, pega o token do aparelho e manda ao servidor. Sem o projeto do EAS
- * (build de desenvolvimento sem `eas init`) não há token: o app segue sem aviso.
- */
 export async function ligaAvisos(cliente: Cliente) {
   if (Platform.OS === 'web' || !Device.isDevice) return
   if (Platform.OS === 'android')
@@ -44,7 +40,6 @@ export async function desligaAvisos(cliente: Cliente | null) {
   tokenAtual = null
 }
 
-/** Tocar num aviso abre a conversa ou a Caixa, mesmo com o app fechado. */
 export function ouveToques() {
   if (Platform.OS === 'web') return () => {}
   const abre = (r: Notifications.NotificationResponse | null) => {

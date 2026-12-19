@@ -5,7 +5,6 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useEstado } from '@/lib/estado'
 import { useCores } from '@/ui/tema'
 
-/** A tela do computador do agente, só assistindo: uma foto nova a cada dois segundos. */
 export default function TelaDoAgente() {
   const { agente: id } = useLocalSearchParams<{ agente: string }>()
   const cores = useCores()

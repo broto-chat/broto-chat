@@ -24,7 +24,6 @@ export async function releTarefas() {
   muda((e) => ({ ...e, tarefas }))
 }
 
-/** O quadro de tarefas em lista: o que espera revisão em cima, as feitas por último. */
 export default function Tarefas() {
   const cores = useCores()
   const { y, aoRolarJs } = useRolagemDoTitulo()

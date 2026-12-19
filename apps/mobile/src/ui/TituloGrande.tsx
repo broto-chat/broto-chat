@@ -17,15 +17,13 @@ import { Texto } from './Texto'
 import { useCores } from './tema'
 import { Vidro } from './Vidro'
 
-/** A distância que o título grande rola até sumir sob a barra. */
-const SOME_EM = 44
+const ROLAGEM_ATE_SUMIR = 44
 
 export function useRolagemDoTitulo() {
   const y = useSharedValue(0)
   const aoRolar = useAnimatedScrollHandler((e) => {
     y.value = e.contentOffset.y
   })
-  /** para listas que não são do Reanimated (SectionList) */
   const aoRolarJs = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     y.value = e.nativeEvent.contentOffset.y
   }
@@ -34,10 +32,6 @@ export function useRolagemDoTitulo() {
 
 export const ALTURA_DA_BARRA = TOQUE + ESPACO.s * 2
 
-/**
- * O título grande no topo do conteúdo, que rola com ele: uma legenda pequena (o time) e o título.
- * No iPhone, puxar além do topo o cresce um pouco, como o do sistema.
- */
 export function TituloGrande({
   titulo,
   legenda,
@@ -53,7 +47,7 @@ export function TituloGrande({
     const s = interpolate(puxado, [-120, 0], [1.06, 1], Extrapolation.CLAMP)
     return {
       transform: [{ scale: s }],
-      opacity: interpolate(y.value, [0, SOME_EM], [1, 0], Extrapolation.CLAMP),
+      opacity: interpolate(y.value, [0, ROLAGEM_ATE_SUMIR], [1, 0], Extrapolation.CLAMP),
     }
   })
   return (
@@ -77,10 +71,6 @@ export function TituloGrande({
   )
 }
 
-/**
- * A barra sobre o conteúdo: os botões de vidro sempre, e o título pequeno e o fundo desfocado só
- * depois que o título grande passa por baixo dela (200 ms, 4 pontos para cima).
- */
 export function BarraDoTitulo({
   titulo,
   y,
@@ -94,7 +84,7 @@ export function BarraDoTitulo({
 }) {
   const insets = useSafeAreaInsets()
   const cores = useCores()
-  const passou = useDerivedValue(() => (y.value > SOME_EM ? 1 : 0))
+  const passou = useDerivedValue(() => (y.value > ROLAGEM_ATE_SUMIR ? 1 : 0))
   const fundo = useAnimatedStyle(() => ({
     opacity: withTiming(passou.value, { duration: 200, easing: SAIDA }),
   }))

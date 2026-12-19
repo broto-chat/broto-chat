@@ -3,10 +3,6 @@ import EventSource from 'react-native-sse'
 
 type Eventos = 'aviso' | 'recarregue' | 'pronto' | 'ping'
 
-/**
- * Os avisos do servidor (o mesmo fluxo da web), com a sessão no cabeçalho. Cai e volta sozinho;
- * `aoVoltar` relê o painel, porque o que passou enquanto estava fora não vem de novo.
- */
 export function ouveAvisos(
   url: string,
   sessao: string,
@@ -32,9 +28,7 @@ export function ouveAvisos(
       if (!ev.data) return
       try {
         o.aoAviso(JSON.parse(ev.data) as Aviso)
-      } catch {
-        // aviso que não é JSON não muda nada
-      }
+      } catch {}
     })
     fonte.addEventListener('recarregue', () => o.aoVoltar())
     fonte.addEventListener('error', () => {

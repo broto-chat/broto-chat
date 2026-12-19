@@ -8,7 +8,6 @@ import { ESPACO, LADO } from '@/ui/ritmo'
 import { Texto } from '@/ui/Texto'
 import { useAgrupado } from '@/ui/tema'
 
-/** Os ajustes numa folha: quem entrou no centro, depois o time e sair, em grupos. */
 export default function Ajustes() {
   const agrupado = useAgrupado()
   const pessoa = useEstado((e) => e.pessoa)

@@ -1,4 +1,3 @@
-/** "agora", "há 5 min", "14:02", "ontem", "12/12": o mesmo jeito curto da lista da web. */
 export function quando(t: number, agora = Date.now()) {
   const d = agora - t
   if (d < 60_000) return 'agora'

@@ -33,7 +33,6 @@ import { Vidro } from '@/ui/Vidro'
 const ATIVOS = new Set(['esperando', 'trabalhando', 'pensando'])
 const sem = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-/** O início: o título grande, os agentes em cima, as conversas e a busca no pé, onde o dedo alcança. */
 export default function Inicio() {
   const cores = useCores()
   const insets = useSafeAreaInsets()

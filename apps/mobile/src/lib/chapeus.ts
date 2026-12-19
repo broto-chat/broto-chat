@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react'
 import { leEstado } from './estado'
 
-/**
- * As fotos do chapéu do mascote (33 ângulos, as mesmas que o <broto-pet> usa sem 3D), baixadas
- * uma vez do broto da pessoa e guardadas enquanto o app está aberto.
- */
-const fotos = new Map<string, Promise<string[] | null>>()
+const fotosBaixadas = new Map<string, Promise<string[] | null>>()
 
 function baixa(id: string): Promise<string[] | null> {
   const base = leEstado().cliente?.base
@@ -17,10 +13,10 @@ function baixa(id: string): Promise<string[] | null> {
     )
     .catch(() => null)
     .then((v) => {
-      if (!v) fotos.delete(id)
+      if (!v) fotosBaixadas.delete(id)
       return v
     })
-  fotos.set(id, pedido)
+  fotosBaixadas.set(id, pedido)
   return pedido
 }
 
@@ -32,7 +28,7 @@ export function useFotosDoChapeu(id: string): string[] | null {
       return
     }
     let vivo = true
-    void (fotos.get(id) ?? baixa(id)).then((v) => {
+    void (fotosBaixadas.get(id) ?? baixa(id)).then((v) => {
       if (vivo) setLista(v)
     })
     return () => {

@@ -13,7 +13,6 @@ import { Vazio } from '@/ui/Vazio'
 
 const ATIVOS = new Set(['esperando', 'trabalhando', 'pensando', 'falhou'])
 
-/** O time de agentes: quem pede você ou trabalha agora em cima, o resto embaixo. */
 export default function Agentes() {
   const cores = useCores()
   const insets = useSafeAreaInsets()

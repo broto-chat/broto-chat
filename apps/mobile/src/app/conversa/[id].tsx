@@ -58,9 +58,9 @@ export default function ConversaTela() {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
   const [alturaDoPe, setAlturaDoPe] = useState(80)
-  // só anima o que chega depois de abrir; o histórico aparece de uma vez
-  const vistas = useRef<Set<string> | null>(null)
-  if (vistas.current === null && !carregando) vistas.current = new Set(mensagens.map((m) => m.id))
+  const vistasAoAbrir = useRef<Set<string> | null>(null)
+  if (vistasAoAbrir.current === null && !carregando)
+    vistasAoAbrir.current = new Set(mensagens.map((m) => m.id))
   const agente = conversa?.agenteId ? agentes.find((a) => a.id === conversa.agenteId) : undefined
   const titulo =
     agente?.nome ?? (conversa ? (conversa.tipo === 'canal' ? `#${conversa.nome}` : conversa.nome) : '')
@@ -85,7 +85,6 @@ export default function ConversaTela() {
     return () => abreConversa(null)
   }, [id])
 
-  // o Broto acompanha a pessoa digitando e reage ao envio, como na web
   const agenteId = agente?.id
   const dormindo = useRef(false)
   dormindo.current = agente?.estado === 'dormindo'
@@ -232,7 +231,7 @@ export default function ConversaTela() {
                 {m.texto}
               </Texto>
             )
-          const nova = vistas.current !== null && !vistas.current.has(m.id)
+          const nova = vistasAoAbrir.current !== null && !vistasAoAbrir.current.has(m.id)
           const minha = m.autorTipo === 'pessoa' && m.autorId === eu
           const ag = m.autorTipo === 'agente' ? agentes.find((a) => a.id === m.autorId) : undefined
           const { passos, entregas } = resumoDasPartes(m)

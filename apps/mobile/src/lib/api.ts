@@ -38,7 +38,6 @@ async function le<T>(r: Response): Promise<T> {
   return corpo as T
 }
 
-/** Gasta o bilhete do QR e recebe a sessão do app, que vai no cabeçalho de cada pedido. */
 export async function entraComBilhete(base: string, bilhete: string, aparelho: string): Promise<Entrada> {
   const r = await fetch(`${base}/api/conta/parear-celular/entrar`, {
     method: 'POST',

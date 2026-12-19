@@ -54,14 +54,9 @@ export async function relePainel() {
   }))
 }
 
-/** Ao abrir o app: volta a sessão guardada, se houver. */
 export async function comeca() {
   const g = await leGuardado()
-  try {
-    if (g) await liga(g)
-  } catch {
-    // sem rede: a tela mostra o que der e tenta de novo pelos avisos
-  }
+  if (g) await liga(g).catch(() => {})
   muda((e) => ({ ...e, carregando: false }))
 }
 
