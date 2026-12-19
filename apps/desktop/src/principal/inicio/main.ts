@@ -775,7 +775,7 @@ trata('outra-pasta', async () => {
 })
 trata('procura-atualizacao', async () => {
   try {
-    const l = await atualiza.procura()
+    const l = await atualiza.procura({ manual: true })
     avisa()
     return { versao: l?.versao ?? null }
   } catch (e) {
@@ -784,7 +784,7 @@ trata('procura-atualizacao', async () => {
 })
 trata('atualiza', () =>
   tenta(async () => {
-    const l = await atualiza.procura()
+    const l = await atualiza.procura({ manual: true })
     if (!l) throw new Error('já está na versão mais nova')
     await atualiza.instala(l, avisa)
   }),
@@ -794,7 +794,7 @@ trata('tenta-de-novo', (versao: string) =>
     const v = String(versao).replace(/^v/, '')
     if (!config().atualizacao.recusadas.includes(v)) throw new Error('essa versão não foi desfeita')
     atualiza.tentaDeNovo(v)
-    const l = await atualiza.procura()
+    const l = await atualiza.procura({ manual: true })
     avisa()
     if (!l) throw new Error('já está na versão mais nova')
     await atualiza.instala(l, avisa)
