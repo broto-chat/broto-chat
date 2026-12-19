@@ -63,3 +63,20 @@ recebe chaves como variáveis de ambiente, com a saída mascarada. Cada uso fica
 - Próximos passos: o adaptador da nuvem; um app de computador, aberto, que instala e liga a
   máquina local e conecta à nuvem; pedir um segredo à pessoa no meio da conversa; e o navegador
   por CDP, para o agente ler a página além de ver.
+
+## Notas
+
+- O token da máquina começa com `bm_`: nunca começa com hífen, que a linha de comando leria como
+  opção, e é fácil de reconhecer. Token recusado no canal é aceito e fechado com o código 4001,
+  para a máquina saber que não adianta insistir.
+- Nas máquinas `servidor` e `docker` o token vai pelo ambiente (`BROTO_TOKEN`), nunca nos
+  argumentos, que qualquer usuário do servidor vê no `ps`. No Docker vai `-e BROTO_TOKEN` sem
+  valor: o `docker` copia do próprio ambiente. Esse ambiente é só o seguro do servidor (PATH,
+  HOME, locale), mais as variáveis `DOCKER_*` no caso do Docker: `BROTO_SECRET`, chaves de IA,
+  SMTP e tokens do servidor nunca chegam à máquina, que roda comandos de agente.
+- O registro da máquina guarda em memória as últimas 200 ordens, com um resumo que não leva o
+  que foi digitado (pode ser senha) nem o comando inteiro (só a primeira linha, até 80
+  caracteres). Foto da tela, miniatura e saúde não entram: são leituras frequentes, não ações.
+- O aviso de uso da tela (`tela_uso`) sai quando muda a conversa ou depois de 120 s do último,
+  para a foto da tela, que é frequente, não virar um aviso a cada leitura. A miniatura não liga a
+  tela e não conta como uso.
