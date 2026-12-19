@@ -87,3 +87,29 @@ recebe chaves como variáveis de ambiente, com a saída mascarada. Cada uso fica
 - A ordem `saude` devolve `carga` (a carga média do último minuto dividida pelos núcleos: 1 é
   tudo ocupado), memória em MB, disco em GB, `ligadaHa` em segundos e quantas telas estão
   abertas.
+- O programa da máquina roda com `--servidor` e `--token` (ou `BROTO_SERVIDOR` e `BROTO_TOKEN`);
+  a pasta dos dados vem de `--raiz` ou `BROTO_RAIZ`, e por padrão é `~/.broto-maquina`. Com
+  `--computador` usa a tela e o mouse de verdade deste computador (ADR 0024).
+- Só o programa baixado do servidor (`maquina.js`) se atualiza e volta para o anterior se o novo
+  travar; rodando do código-fonte, não. Para reiniciar, sob o systemd basta sair
+  (`Restart=always`); fora dele, o programa sobe uma cópia nova de si e sai.
+- O Xtigervnc de cada agente escuta só num socket de arquivo com modo 0600, sem porta TCP: só o
+  programa da máquina abre a tela, e quem assiste passa pelo servidor. O filtro de só ver deixa
+  passar apenas o que pede a tela (formato, codificações, pedidos de quadro, atualização contínua
+  e cerca); teclado, mouse, área de transferência e tamanho da tela ficam de fora, e uma mensagem
+  que o filtro não conhece corta o resto da conversa em vez de arriscar deixar algo passar.
+- Abrir um endereço com o navegador do agente já aberto usa uma aba nova da mesma janela; se ele
+  travou, fecha e abre outro com o mesmo perfil, e os logins ficam. Antes de abrir, a máquina
+  fecha qualquer Chrome com o mesmo perfil (a pessoa pode tê-lo aberto pela doca): com o perfil
+  em uso, o novo só repassaria o endereço ao antigo e sairia, e a máquina ficaria sem controle.
+- A miniatura da tela é um JPEG reduzido e nunca liga uma tela só para se mostrar.
+- A máquina guarda, por tela, o último uso (mesmo antigo) e os usos dos últimos 120 s, um por
+  conversa e agente, até 20. É só aviso: registrar nunca bloqueia nem atrasa uma ação de tela.
+- A atualização só busca o programa por https ou por http no próprio computador (loopback): em
+  http aberto o programa poderia ser trocado no caminho. Os dois downloads recusam
+  redirecionamento, o arquivo novo tem de bater com o sha256 anunciado, um protocolo mais velho
+  que o da máquina nunca entra e o mesmo programa não é tentado duas vezes (fica em `.tentado`,
+  também quando travou). A troca guarda o anterior por cópia e põe o novo com um único rename,
+  para uma queda no meio nunca deixar a máquina sem programa. O novo fica em prova (`.prova`) até
+  ligar no servidor; se o serviço o sobe de novo ainda em prova, ele travou e o anterior volta.
+  Qualquer falha deixa o programa de antes.
