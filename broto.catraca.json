@@ -409,7 +409,7 @@
   },
   "alocacao-no-quadro": {},
   "arquivo-grande": {
-    "apps/desktop/src/principal/inicio/main.ts": 1164,
+    "apps/desktop/src/principal/inicio/main.ts": 1153,
     "apps/web/src/funcoes/conversa/Chat.tsx": 1197,
     "apps/web/src/funcoes/equipe/Lista.tsx": 872,
     "apps/web/src/funcoes/reunioes/Reunioes.tsx": 1265,
