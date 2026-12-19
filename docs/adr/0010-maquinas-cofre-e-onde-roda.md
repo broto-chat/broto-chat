@@ -80,3 +80,10 @@ recebe chaves como variáveis de ambiente, com a saída mascarada. Cada uso fica
 - O aviso de uso da tela (`tela_uso`) sai quando muda a conversa ou depois de 120 s do último,
   para a foto da tela, que é frequente, não virar um aviso a cada leitura. A miniatura não liga a
   tela e não conta como uso.
+- Toda ordem que mexe na pasta, na tela ou no navegador vai em nome de um agente: cada agente tem
+  a sua pasta e a sua tela. A ordem `reinicia` fecha todas as telas e navegadores e reconecta, e
+  os agentes voltam limpos. A máquina manda `ping` quando o relógio dela pula (o computador
+  dormiu) para conferir se a conexão ainda está viva, e o servidor responde `pong`.
+- A ordem `saude` devolve `carga` (a carga média do último minuto dividida pelos núcleos: 1 é
+  tudo ocupado), memória em MB, disco em GB, `ligadaHa` em segundos e quantas telas estão
+  abertas.

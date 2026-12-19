@@ -14,6 +14,9 @@ tudo e publica a release. Para conferir uma release depois de publicada, veja
    - se a pessoa precisa fazer algo depois de atualizar (atualizar o servidor, conectar um app de
      novo), um passo em `PASSOS` no mesmo arquivo, com um `tipo` (passos do mesmo tipo em versões
      seguidas aparecem uma vez, o da versão mais nova) e, se houver, o caminho no app em `ir`.
+   - em `packages/tipos/src/versoes.ts`, `VERSAO_MINIMA_APP` sobe só quando o servidor passa a mandar
+     algo que o app antigo não entende, e `VERSAO_MINIMA_SERVIDOR` só quando o app passa a depender
+     de algo novo do servidor. Servidor antigo, sem o campo `versaoMinimaApp`, não bloqueia o app.
 2. **Merge do PR.**
 3. **Só depois do merge, a tag**, no commit em que a versão já mudou:
 
@@ -69,6 +72,9 @@ Teste de fumaça sem publicar: aba Actions › lançamento › **Run workflow**.
 
 - O app de computador e os servidores `vps` acham a versão nova sozinhos: avisam e instalam de
   madrugada, se nenhum agente estiver trabalhando.
+- Se a versão nova do app de computador não abre direito, ele volta sozinho para a anterior e
+  recusa a desfeita: a madrugada não a baixa de novo. Em Este computador, "tentar de novo" tira a
+  recusa e instala. A página conta a volta ao servidor do workspace uma vez só.
 - Instalações de antes da 0.2.15 ainda procuram o repositório antigo e precisam de uma
   atualização à mão, uma vez: no Mac e no Windows, baixando o instalador; numa VPS, com
   `curl -fsSL https://raw.githubusercontent.com/broto-chat/broto-chat/main/instalar.sh | sudo sh -s -- --atualizar`.

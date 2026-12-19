@@ -6,10 +6,6 @@ import type { Id } from './id'
 import type { PaginaWiki } from './memoria'
 import type { Entrega, Tarefa } from './tarefa'
 
-/**
- * Um item da caixa de entrada: algo que aconteceu e pode precisar de você. A chave é estável
- * (o mesmo fato gera a mesma chave), para lidas e arquivadas não voltarem.
- */
 export interface ItemCaixa {
   chave: string
   tipo:
@@ -28,10 +24,8 @@ export interface ItemCaixa {
   titulo: string
   texto: string
   em: number
-  /** quem fez: um agente (Broto) ou uma pessoa (iniciais) */
   agenteId: Id | null
   autor: string
-  /** para onde o item leva */
   alvo:
     | { tela: 'conversa'; conversaId: Id; threadId?: Id | null }
     | { tela: 'aprovar'; aprovacaoId: Id }
@@ -39,13 +33,10 @@ export interface ItemCaixa {
     | { tela: 'entrega'; entregaId: Id }
     | { tela: 'wiki'; paginaId: Id }
     | { tela: 'servidor' }
-  /** pede uma ação sua (aprovar, revisar, responder, votar) e não some ao ler */
   pendente: boolean
-  /** o que dá para fazer ali mesmo na caixa, sem abrir a conversa (ADR 0086) */
   acao?:
     | { tipo: 'escolhas'; mensagemId: Id; opcoes: string[] }
     | { tipo: 'enquete'; mensagemId: Id; opcoes: string[]; multipla: boolean; fechaEm: number }
-  /** onde aconteceu: "#tarefas", "conversa com a Sol" */
   onde?: string
 }
 
@@ -60,33 +51,23 @@ export interface DadosCaixa {
   entregas: Entrega[]
   tarefas: Tarefa[]
   paginas: PaginaWiki[]
-  /** respostas de agente com opções que ninguém escolheu ainda (ADR 0064) */
   perguntas?: Mensagem[]
-  /** enquetes abertas nas conversas desta pessoa (ADR 0078) */
   enquetes?: Mensagem[]
-  /** respostas de outros nas threads em que esta pessoa escreveu */
   threads?: Mensagem[]
-  /** propostas do braço direito que esta pessoa decide */
   propostas?: Proposta[]
-  /** problemas de saúde do servidor, só para quem cuida dos ajustes */
   avisosServidor?: { chave: string; titulo: string; texto: string; em: number }[]
-  /** só o que aconteceu depois disto (aprovações e revisões pendentes entram sempre) */
   desde: number
 }
 
-const corta = (s: string, n = 160) => {
+const cortaNumaLinha = (s: string, n = 160) => {
   const t = s.replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
 
-const ERRO_CRU = /saiu com \d+\s*:|duration_api_ms|session_id|"is_error"|"usage"\s*:|^\s*[{[]/i
+const SAIDA_CRUA_DE_CLI = /saiu com \d+\s*:|duration_api_ms|session_id|"is_error"|"usage"\s*:|^\s*[{[]/i
 
-/**
- * Mensagem de erro que pode ir para a tela. Erro antigo guardado com a saída crua de um CLI
- * (JSON do Claude Code etc.) vira uma frase curta em português; o bruto nunca aparece.
- */
 export function erroLegivel(erro: string): string {
-  if (!ERRO_CRU.test(erro)) return erro
+  if (!SAIDA_CRUA_DE_CLI.test(erro)) return erro
   if (/credit balance|insufficient|out of credits?|payment required|sem crédito/i.test(erro))
     return 'O crédito da conta de IA acabou. Adicione crédito ou troque a conta em Configurações › Contas de IA.'
   if (/usage limit|limit reached|rate[ _-]?limit|too many requests|hit your limit/i.test(erro))
@@ -96,7 +77,6 @@ export function erroLegivel(erro: string): string {
   return 'A conta de IA falhou. Tente de novo; se repetir, o motivo está em Configurações › Workspace › Relatório de erros.'
 }
 
-/** Monta a caixa de entrada de uma pessoa, do mais novo para o mais antigo. */
 export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
   const agente = (id: Id | null) => d.agentes.find((a) => a.id === id)
   const nomeDe = (tipo: string, id: Id | null) =>
@@ -124,7 +104,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `pr:${p.id}`,
       tipo: 'proposta',
       titulo: p.titulo,
-      texto: corta(p.porque || `${p.itens.length} mudanças`),
+      texto: cortaNumaLinha(p.porque || `${p.itens.length} mudanças`),
       em: p.criadoEm,
       agenteId: p.agenteId,
       autor: agente(p.agenteId)?.nome ?? 'Agente',
@@ -139,7 +119,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `ap:${ap.id}`,
       tipo: 'aprovacao',
       titulo: ap.titulo,
-      texto: corta(ap.resumo),
+      texto: cortaNumaLinha(ap.resumo),
       em: ap.criadoEm,
       agenteId: ap.agenteId,
       autor: agente(ap.agenteId)?.nome ?? 'Agente',
@@ -166,27 +146,25 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     })
   }
 
-  // perguntas com opções: esperam a pessoa até alguém escolher ou responder (ADR 0086)
-  // o agente que pergunta de novo na mesma conversa substitui a pergunta anterior: a pessoa
-  // responde a mais nova, não a mesma decisão duas vezes
-  const maisNova = new Map<string, number>()
+  const autorNoMesmoLugar = (m: Mensagem) => `${m.conversaId}|${m.threadId ?? ''}|${m.autorId}`
+  const perguntaMaisNovaDoAutorNoLugar = new Map<string, number>()
   for (const m of d.perguntas ?? []) {
     const p = m.partes.find((x) => x.tipo === 'escolhas')
     if (p?.tipo !== 'escolhas' || p.resposta) continue
-    const k = `${m.conversaId}|${m.threadId ?? ''}|${m.autorId}`
-    maisNova.set(k, Math.max(maisNova.get(k) ?? 0, m.criadoEm))
+    const k = autorNoMesmoLugar(m)
+    perguntaMaisNovaDoAutorNoLugar.set(k, Math.max(perguntaMaisNovaDoAutorNoLugar.get(k) ?? 0, m.criadoEm))
   }
   for (const m of d.perguntas ?? []) {
     const p = m.partes.find((x) => x.tipo === 'escolhas')
     if (p?.tipo !== 'escolhas' || p.resposta) continue
-    if (m.criadoEm < (maisNova.get(`${m.conversaId}|${m.threadId ?? ''}|${m.autorId}`) ?? 0)) continue
+    if (m.criadoEm < (perguntaMaisNovaDoAutorNoLugar.get(autorNoMesmoLugar(m)) ?? 0)) continue
     const nome = nomeDe(m.autorTipo, m.autorId)
     const onde = ondeDe(m.conversaId)
     itens.push({
       chave: `pg:${m.id}`,
       tipo: 'pergunta',
-      titulo: corta(p.pergunta || `${nome} fez uma pergunta`, 200),
-      texto: corta(m.texto),
+      titulo: cortaNumaLinha(p.pergunta || `${nome} fez uma pergunta`, 200),
+      texto: cortaNumaLinha(m.texto),
       em: m.criadoEm,
       agenteId: m.autorTipo === 'agente' ? m.autorId : null,
       autor: nome,
@@ -197,7 +175,6 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     })
   }
 
-  // enquetes abertas em que a pessoa ainda não votou
   for (const m of d.enquetes ?? []) {
     const p = m.partes.find((x) => x.tipo === 'enquete')
     if (p?.tipo !== 'enquete' || p.fechada || p.votos[d.pessoa.id]?.length) continue
@@ -206,7 +183,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     itens.push({
       chave: `eq:${m.id}`,
       tipo: 'enquete',
-      titulo: corta(p.pergunta, 200),
+      titulo: cortaNumaLinha(p.pergunta, 200),
       texto: `Enquete de ${nome}${onde ? ` em ${onde}` : ''}`,
       em: m.criadoEm,
       agenteId: m.autorTipo === 'agente' ? m.autorId : null,
@@ -218,7 +195,6 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     })
   }
 
-  // mensagens diretas ainda não lidas: uma linha por conversa, com a última mensagem
   for (const c of d.conversas) {
     if (c.tipo !== 'direta' || !c.naoLidas || !c.ultimaEm || c.ultimaEm < d.desde || !c.previa) continue
     if (c.previa.autorTipo === 'pessoa' && c.previa.autorId === d.pessoa.id) continue
@@ -227,7 +203,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `dm:${c.id}:${c.ultimaEm}`,
       tipo: 'direta',
       titulo: `${nome} mandou ${c.naoLidas === 1 ? 'uma mensagem' : `${c.naoLidas} mensagens`}`,
-      texto: corta(c.previa.texto),
+      texto: cortaNumaLinha(c.previa.texto),
       em: c.ultimaEm,
       agenteId: c.previa.autorTipo === 'agente' ? c.previa.autorId : null,
       autor: nome,
@@ -237,12 +213,10 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     })
   }
 
-  // respostas nas threads em que a pessoa escreveu: uma linha por thread, com a mais nova
   const porThread = new Map<Id, Mensagem[]>()
   for (const m of d.threads ?? []) {
     if (!m.threadId || m.criadoEm < d.desde || (m.autorTipo === 'pessoa' && m.autorId === d.pessoa.id))
       continue
-    // quem marcou a pessoa já aparece como menção
     if (mencionaA(m.texto)) continue
     porThread.set(m.threadId, [...(porThread.get(m.threadId) ?? []), m])
   }
@@ -254,7 +228,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `th:${threadId}:${ultima.id}`,
       tipo: 'thread',
       titulo: `${nome} respondeu numa thread${onde ? ` em ${onde}` : ''}${ms.length > 1 ? ` (${ms.length} respostas)` : ''}`,
-      texto: corta(ultima.texto),
+      texto: cortaNumaLinha(ultima.texto),
       em: ultima.criadoEm,
       agenteId: ultima.autorTipo === 'agente' ? ultima.autorId : null,
       autor: nome,
@@ -264,7 +238,6 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     })
   }
 
-  // @menções: pelo primeiro nome ou pelo nome inteiro, em qualquer conversa do workspace
   const nomes = [d.pessoa.nome, d.pessoa.nome.split(' ')[0] ?? '']
     .filter(Boolean)
     .map((n) => n.toLowerCase().replace(/\s+/g, ''))
@@ -278,7 +251,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `mn:${m.id}`,
       tipo: 'mencao',
       titulo: `${nomeDe(m.autorTipo, m.autorId)} mencionou você${c?.tipo === 'canal' ? ` em #${c.nome}` : ''}`,
-      texto: corta(m.texto),
+      texto: cortaNumaLinha(m.texto),
       em: m.criadoEm,
       agenteId: m.autorTipo === 'agente' ? m.autorId : null,
       autor: nomeDe(m.autorTipo, m.autorId),
@@ -294,7 +267,7 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
       chave: `fl:${e.id}`,
       tipo: 'falha',
       titulo: `${agente(e.agenteId)?.nome ?? 'Um agente'} não conseguiu terminar`,
-      texto: corta(`${e.titulo}${e.erro ? `: ${erroLegivel(e.erro)}` : ''}`),
+      texto: cortaNumaLinha(`${e.titulo}${e.erro ? `: ${erroLegivel(e.erro)}` : ''}`),
       em: e.atualizadoEm,
       agenteId: e.agenteId,
       autor: agente(e.agenteId)?.nome ?? 'Agente',
@@ -320,7 +293,6 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
     })
   }
 
-  // a wiki só entra quando um agente mexe; o que as pessoas escrevem elas já sabem
   for (const p of d.paginas) {
     if (p.editorTipo !== 'agente' || p.atualizadoEm < d.desde) continue
     const nome = agente(p.editorId)?.nome ?? 'Um agente'
@@ -351,22 +323,18 @@ export function montaCaixa(d: DadosCaixa): ItemCaixa[] {
   return itens.sort((a, b) => Number(b.pendente) - Number(a.pendente) || b.em - a.em)
 }
 
-/** Estado de uma linha da saúde do servidor. */
 export type EstadoSaude = 'ok' | 'atencao' | 'problema'
 
 export interface LinhaSaude {
   id: 'versao' | 'atualizacao' | 'copia' | 'https' | 'disco' | `maquina:${string}`
   titulo: string
-  /** o valor em uma frase curta: "0.1.0, canal estável" */
   detalhe: string
   estado: EstadoSaude
-  /** o que fazer, ao lado da linha; null quando está tudo certo */
   acao: { id: 'copiar' | 'atualizar' | 'https' | 'liberar-disco' | 'ver-maquina'; rotulo: string } | null
 }
 
 export interface SaudeServidor {
   geradoEm: number
-  /** o pior estado entre as linhas */
   estado: EstadoSaude
   linhas: LinhaSaude[]
 }
