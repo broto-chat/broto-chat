@@ -75,7 +75,8 @@
     "apps/web/src/funcoes/ajustes/Ajustes.tsx": 1,
     "apps/web/src/funcoes/ajustes/Apps.tsx": 1,
     "apps/web/src/funcoes/biblioteca/cerebro/Leitura.tsx": 1,
-    "apps/web/src/funcoes/conversa/Chat.tsx": 2,
+    "apps/web/src/funcoes/conversa/CampoMensagem.tsx": 1,
+    "apps/web/src/funcoes/conversa/Chat.tsx": 1,
     "apps/web/src/funcoes/conversa/ComputadorDoAgente.tsx": 1,
     "apps/web/src/funcoes/conversa/Conversa.tsx": 1,
     "apps/web/src/funcoes/conversa/SeletorFundo.tsx": 1,
@@ -277,7 +278,8 @@
     "apps/web/src/funcoes/ajustes/Ajustes.tsx": 1,
     "apps/web/src/funcoes/ajustes/Apps.tsx": 1,
     "apps/web/src/funcoes/biblioteca/cerebro/Leitura.tsx": 1,
-    "apps/web/src/funcoes/conversa/Chat.tsx": 2,
+    "apps/web/src/funcoes/conversa/CampoMensagem.tsx": 1,
+    "apps/web/src/funcoes/conversa/Chat.tsx": 1,
     "apps/web/src/funcoes/conversa/ComputadorDoAgente.tsx": 1,
     "apps/web/src/funcoes/conversa/Conversa.tsx": 1,
     "apps/web/src/funcoes/conversa/SeletorFundo.tsx": 1,
@@ -412,7 +414,6 @@
   "alocacao-no-quadro": {},
   "arquivo-grande": {
     "apps/desktop/src/principal/inicio/main.ts": 1164,
-    "apps/web/src/funcoes/conversa/Chat.tsx": 1197,
     "packages/db/src/migracoes.ts": 1088,
     "packages/mascote/src/motor/reacoes.ts": 997
   },
