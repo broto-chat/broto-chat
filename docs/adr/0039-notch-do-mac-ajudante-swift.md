@@ -76,6 +76,10 @@ do Mac já sai do job `mac` (`macos-latest`, `continue-on-error`, `PLATAFORMA=ma
   final, `codesign --verify --strict --deep` e `spctl --assess` conferem o pacote. A identidade é
   a mesma do app (ad-hoc hoje; Developer ID e notarização quando houver conta, como no ADR 0020,
   e então o ajudante entra na notarização). O hardened runtime vale para os dois;
+- **entitlements só para quem precisa:** o executável do Electron, os ajudantes dele e os binários
+  do Bun (servidor e máquina) recebem os do app, porque precisam de JIT. Bibliotecas, frameworks e
+  o ajudante do notch são assinados sem nenhum: menos poder, menos risco. A ordem de assinatura é a
+  do mais fundo para o mais raso, com empate em ordem alfabética, para sair sempre igual;
 - se o job `mac` falhar (inclusive a compilação do ajudante), o lançamento sai sem o zip do Mac,
   como já sai hoje.
 
