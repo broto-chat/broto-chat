@@ -1,7 +1,6 @@
 import * as SecureStore from 'expo-secure-store'
 import { Platform } from 'react-native'
 
-/** A sessão fica no cofre do aparelho (Keychain no iPhone, Keystore no Android). */
 export interface Guardado {
   base: string
   sessao: string

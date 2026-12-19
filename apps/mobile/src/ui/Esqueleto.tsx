@@ -3,7 +3,6 @@ import { Animated, StyleSheet, View } from 'react-native'
 import { AVATAR_LISTA, ESPACO, LADO, LINHA_LISTA } from './ritmo'
 import { useCores } from './tema'
 
-/** Carregando com a forma da lista, nunca uma rodinha solta. */
 export function EsqueletoDeLista({ linhas = 6 }: { linhas?: number }) {
   const cores = useCores()
   const pulso = useRef(new Animated.Value(0.5)).current

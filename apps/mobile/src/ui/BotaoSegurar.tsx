@@ -6,10 +6,6 @@ import { TOQUE } from './ritmo'
 import { Texto } from './Texto'
 import { useCores } from './tema'
 
-/**
- * Aprovar o que não volta atrás: segurar até a barra encher. Soltar antes não aprova. O tempo
- * segurado vai junto para o servidor, que confere o mínimo.
- */
 export function BotaoSegurar({
   rotulo,
   ms,

@@ -11,7 +11,6 @@ import { MOLA_TOQUE } from './movimento'
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
 
-/** Tudo que se toca afunda um pouco sob o dedo e volta na mola; com `vibra`, um toque leve. */
 export function Pressionavel({
   children,
   style,

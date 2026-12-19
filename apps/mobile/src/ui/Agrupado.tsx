@@ -5,7 +5,6 @@ import { CANTO, ESPACO, LADO, LINHA_AGRUPADA } from './ritmo'
 import { Texto } from './Texto'
 import { useAgrupado, useCores } from './tema'
 
-/** Uma seção de lista agrupada, como os Ajustes do sistema: título pequeno, cartão e rodapé. */
 export function Secao({
   titulo,
   rodape,
@@ -42,7 +41,6 @@ export function Secao({
   )
 }
 
-/** Uma linha da lista agrupada: rótulo, valor à direita e a seta quando abre algo. */
 export function LinhaAgrupada({
   rotulo,
   valor,

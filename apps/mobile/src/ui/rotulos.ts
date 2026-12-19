@@ -1,7 +1,6 @@
 import type { EstadoAgente, EstadoExecucao, EstadoTarefa } from '@broto/tipos'
 import type { Cores } from './tema'
 
-/** Como o estado de um agente aparece no app: a mesma palavra da web e a cor pelo papel. */
 export const ESTADO_DO_AGENTE: Record<EstadoAgente, { texto: string; papel: keyof Cores }> = {
   parado: { texto: 'disponível', papel: 'textoFraco' },
   pensando: { texto: 'pensando', papel: 'aoVivo' },

@@ -16,10 +16,6 @@ export const raio = {
   pilula: 999,
 }
 
-/**
- * Lista agrupada como a do sistema: a página um tom fora (cinza no claro, quase preto no escuro)
- * e os cartões por cima (brancos no claro).
- */
 export function useAgrupado() {
   const claroAgora = useColorScheme() === 'light'
   const c = claroAgora ? claro : escuro

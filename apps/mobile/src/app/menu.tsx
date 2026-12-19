@@ -22,7 +22,6 @@ import { useCores } from '@/ui/tema'
 
 type Icone = ComponentProps<typeof Ionicons>['name']
 
-/** A gaveta: o time em cima e as páginas do broto, com o que espera você contado em âmbar. */
 export default function Menu() {
   const cores = useCores()
   const insets = useSafeAreaInsets()

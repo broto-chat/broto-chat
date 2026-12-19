@@ -3,11 +3,6 @@ import type { ReactNode } from 'react'
 import { Platform, type StyleProp, StyleSheet, useColorScheme, View, type ViewStyle } from 'react-native'
 import { useCores } from './tema'
 
-/**
- * Superfície de vidro para os controles que flutuam sobre o conteúdo (botões da barra, busca,
- * campo de mensagem). No iPhone, o desfoque do sistema; no resto, o cinza cheio dos controles,
- * sem sombra nem brilho.
- */
 export function Vidro({ children, style }: { children?: ReactNode; style?: StyleProp<ViewStyle> }) {
   const cores = useCores()
   const escuro = useColorScheme() !== 'light'

@@ -13,7 +13,6 @@ const COR: Record<Tipo, { fundo: keyof Cores | null; tinta: keyof Cores; borda?:
   destrutivo: { fundo: 'elevada', tinta: 'erro' },
 }
 
-/** Botão do app: grande, cheio ou tonal, como os botões do sistema; nunca menor que um dedo. */
 export function Botao({
   rotulo,
   aoTocar,

@@ -6,7 +6,6 @@ import { TOQUE } from './ritmo'
 import { useCores } from './tema'
 import { Vidro } from './Vidro'
 
-/** O botão redondo de vidro da barra: um ícone, e um ponto âmbar quando algo espera você. */
 export function BotaoRedondo({
   icone,
   rotulo,

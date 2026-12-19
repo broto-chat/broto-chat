@@ -2,7 +2,6 @@ import type { Agente, Aprovacao, Aviso, Conversa, Mensagem, Pessoa, Tarefa } fro
 import { useSyncExternalStore } from 'react'
 import type { Cliente } from './api'
 
-/** Tudo que as telas leem: quem entrou, o time e as conversas abertas. Os avisos ao vivo mudam aqui. */
 export interface Estado {
   carregando: boolean
   cliente: Cliente | null
@@ -56,7 +55,6 @@ export function useEstado<T>(seletor: (e: Estado) => T): T {
 const troca = <T extends { id: string }>(lista: T[], item: T) =>
   lista.some((x) => x.id === item.id) ? lista.map((x) => (x.id === item.id ? item : x)) : [...lista, item]
 
-/** Aplica um aviso do servidor ao estado. Pura, para testar sem aparelho. */
 export function aplicaAviso(e: Estado, a: Aviso, eu: string | null, aberta: string | null): Estado {
   switch (a.tipo) {
     case 'mensagem': {
@@ -114,6 +112,5 @@ export function aplicaAviso(e: Estado, a: Aviso, eu: string | null, aberta: stri
   }
 }
 
-/** Conversas na ordem da lista: a mais recente primeiro. */
 export const emOrdem = (cs: Conversa[]) =>
   [...cs].filter((c) => !c.arquivada).sort((a, b) => (b.ultimaEm ?? b.criadoEm) - (a.ultimaEm ?? a.criadoEm))

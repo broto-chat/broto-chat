@@ -58,10 +58,6 @@ import { useFotosDoChapeu } from '@/lib/chapeus'
 
 export { acordaAgente as acorda, reageAgente as reage }
 
-/**
- * Um só relógio para todos os Brotos da tela: um laço de quadros que para com o app em segundo
- * plano. Cada Broto pede 30 ou 60 quadros por segundo (os pequenos, 30, como na web).
- */
 type Ouvinte = { f: (t: number) => void; passo: number; ultimo: number }
 const ouvintes = new Set<Ouvinte>()
 const INICIO = Date.now()
@@ -159,10 +155,6 @@ function Marcas({ lista, tom, papel }: { lista: Marca[]; tom: Tons; papel: strin
   )
 }
 
-/**
- * O desenho de um quadro do motor, camada por camada como o <broto-pet> da web: sombra no chão,
- * marcas de trás, corpo com luz, sombra de dentro e aro, olhos com brilho, chapéu e marcas da frente.
- */
 function Desenho({
   q,
   tom,
@@ -317,17 +309,10 @@ function Desenho({
   )
 }
 
-/** 3 toques em 1 s num Broto de agente: ele fica bravo (com humor), como na web. */
 const BRAVO_TOQUES = 3
-const BRAVO_JANELA = 1
-/** o primeiro Broto grande e interativo da sessão olha a sala ao abrir */
-let chegou = false
+const BRAVO_JANELA_S = 1
+let jaOlhouASala = false
 
-/**
- * O Broto do desktop no celular: o mesmo motor do mascote, a mesma cor, expressão, chapéu e
- * semente do agente, as mesmas reações (eventos do servidor, gestos ociosos, digitação) e os
- * mesmos toques: feliz no toque, cada vez mais animado, bravo se insistir, contente com carinho.
- */
 export function Broto({
   cor = 'ouro',
   estado: estadoDoAgente = 'parado',
@@ -344,21 +329,13 @@ export function Broto({
   cor?: string
   estado?: EstadoAgente
   tamanho?: number
-  /** expressão de repouso (a personalidade do agente) */
   expressao?: string | undefined
-  /** olhar parado: cima, baixo, esquerda, direita ou "x,y" */
   olhar?: string | undefined
-  /** chapéu do mascote: nenhum, natal, bruxa */
   chapeu?: string | undefined
-  /** recebe as reações deste agente e ganha uma agenda própria de piscadas */
   agenteId?: string | undefined
-  /** toque e carinho */
   interativo?: boolean
-  /** reação ao montar */
   reacao?: string | undefined
-  /** desenha uma pose e para */
   congelado?: boolean
-  /** cor do fundo atrás do Broto (borda dos pontos de aviso) */
   papel?: string
 }) {
   const uid = `b${useId().replace(/[^a-zA-Z0-9]/g, '')}`
@@ -395,7 +372,6 @@ export function Broto({
     if (congelado) setQ(p.amostra(agoraEmSegundos()))
   }, [p, estado, expressao, acessorio, agenteId, olhar, congelado])
 
-  // pulinho de mola das reações (sem pulo com menos movimento, como na web)
   const menos = useReducedMotion()
   const sx = useSharedValue(1)
   const sy = useSharedValue(1)
@@ -433,7 +409,6 @@ export function Broto({
     !congelado,
   )
 
-  // o mesmo Broto em vários lugares: cada um registrado no reator e no agendador do agente
   const chave = useRef({}).current
   const toca = (r: string) => {
     const ok = p.reage(r, agoraEmSegundos())
@@ -482,10 +457,10 @@ export function Broto({
     }
   }, [agenteId, tamanho, congelado, chave])
   useEffect(() => {
-    if (!agenteId || !interativo || tamanho < 40 || chegou) return
+    if (!agenteId || !interativo || tamanho < 40 || jaOlhouASala) return
     const t = setTimeout(() => {
-      if (chegou) return
-      chegou = true
+      if (jaOlhouASala) return
+      jaOlhouASala = true
       reageAgente(agenteId, 'varre-sala', { prioridade: 'ocioso', so: chave })
     }, 900)
     return () => clearTimeout(t)
@@ -494,7 +469,6 @@ export function Broto({
     if (reacao) tocaRef.current(reacao)
   }, [reacao])
 
-  // toques: o olhar segue o dedo, toque deixa feliz, carinho deixa contente
   const toquesBravo = useRef<number[]>([])
   const aponta = (e: GestureResponderEvent) => {
     const { locationX, locationY } = e.nativeEvent
@@ -506,14 +480,13 @@ export function Broto({
     const forca = p.pulo()
     if (forca) pula(forca)
     if (!agenteId) return
-    toquesBravo.current = [...toquesBravo.current.filter((x) => t - x < BRAVO_JANELA), t]
+    toquesBravo.current = [...toquesBravo.current.filter((x) => t - x < BRAVO_JANELA_S), t]
     if (toquesBravo.current.length >= BRAVO_TOQUES) {
       toquesBravo.current = []
       reageAgente(agenteId, 'bravo', { prioridade: 'evento', so: chave })
     }
   }
 
-  // com chapéu, o desenho sobe até o teto do chapéu e transborda da caixa, como na web
   const teto = acessorio === 'nenhum' ? VB : TETO_CHAPEU
   const escala = tamanho / (VB * 2)
   const desenho = (
@@ -557,7 +530,6 @@ export function Broto({
   )
 }
 
-/** O Broto de um agente: cor, estado, expressão, chapéu e semente dele. */
 export function BrotoDoAgente({
   agente,
   tamanho,
