@@ -56,6 +56,8 @@ bun scripts/traz-mascote.ts ../broto-chat-mascot
 bun scripts/confere-mascote.ts ../broto-chat-mascot --sem-build
 ```
 
+Sem a pasta, os dois usam `MASCOT_DIR`; o `confere-mascote` sem pasta nem `MASCOT_DIR` clona o repositório do mascote (precisa de rede). O `traz-mascote` troca a pasta inteira pelos `src/motor/*.ts` do mascote que não são teste. `--sem-build` pula a conferência do `broto-pet.js`, que precisa de pnpm.
+
 `ui/Broto.tsx` desenha os quadros com react-native-svg; `BrotoDoAgente` leva a aparência do agente. As reações saem de `lib/brotoVivo.ts`, com o mesmo comportamento da web (`@broto/mascote/comportamento`).
 
 - Três toques em 1 s num Broto de agente e ele fica bravo (com humor), como na web.

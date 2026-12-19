@@ -281,6 +281,16 @@ verificação.
   receber na hora e a conexão fecha; na dúvida, não entrega. Ouvir e pegar o que faltou acontecem
   no mesmo instante e de forma síncrona, sem aviso novo no meio do reenvio: nada some e nada repete
   (#694). O contrato do painel que a web relê está no ADR 0051.
+  O filtro de cada aviso fica em `avisoVisivel.ts`, um caso por tipo: mensagem e conversa só para
+  quem participa; mudança de escopo da conversa para quem participa e vê o agente; mensagem
+  agendada só de quem escreveu; reunião e seus trechos só de quem gravou; canal ou setor apagado
+  vai a todos (cada um tira da lista), só com o id, sem nome nem descrição. Execução e pedido de ok
+  de conversa alheia saem reservados (id, estado, agente); quem decide o pedido o recebe inteiro
+  mesmo sem ver o agente, porque o pedido é para ele (#662). Entrega segue a regra da rota (#675):
+  se a execução foi apagada, não dá para saber a conversa e só quem decide vê. Cofre, conexões,
+  máquinas, contas de IA, integrações, cargos, membros e workspace não têm dono: a lista é a mesma
+  para todo o workspace. A trava de disco é do servidor inteiro e vai a todos. Tipo fora da lista
+  (um cast, dado antigo) não é entregue, e tipo novo sem caso quebra o typecheck.
 - `rotas/rotinas.ts`: rotina do GitHub leva o evento e, opcional, o repositório dono/repo. Rodar
   agora não mexe na agenda: entra na caixa do agente como um disparo avulso.
 - `rotas/aprovacoes.ts` (`/delegacoes` e `/aprovacoes`, os pedidos entre agentes e os pedidos de

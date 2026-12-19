@@ -179,3 +179,32 @@ describe('fronteiras entre pastas de um app', () => {
     })
   })
 })
+
+describe('tabela de pacotes', () => {
+  test('o que não está na tabela é proibido, e pacote não importa app', () => {
+    expect(verificar('packages/tipos/src/a.ts', "import { config } from '@broto/config'")[0]?.destino).toBe(
+      'packages/config',
+    )
+    expect(verificar('packages/db/src/a.ts', "import { x } from '../../../apps/server/src/x'").length).toBe(1)
+  })
+
+  test('ler o package.json vale em qualquer lugar', () => {
+    expect(
+      verificar('packages/tipos/src/a.ts', "import pacote from '../../../apps/web/package.json'"),
+    ).toEqual([])
+  })
+
+  test('exceção terminada em / vale para a pasta inteira, só para o arquivo de origem', () => {
+    const linha = "import { x } from '../../maquina/src/cliente/conecta'"
+    expect(verificar('apps/server/src/maquinas.test.ts', linha)).toEqual([])
+    expect(verificar('apps/server/src/outro.ts', linha).length).toBe(1)
+  })
+
+  test('acha import em várias linhas, import dinâmico e require', () => {
+    const ruim = 'packages/tipos/src/a.ts'
+    expect(verificar(ruim, "} from '@broto/db'").length).toBe(1)
+    expect(verificar(ruim, "const m = await import('@broto/db')").length).toBe(1)
+    expect(verificar(ruim, "const m = require('@broto/db')").length).toBe(1)
+    expect(verificar(ruim, "import '@broto/db'").length).toBe(1)
+  })
+})

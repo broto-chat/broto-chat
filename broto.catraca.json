@@ -113,10 +113,7 @@
   "rota-fora-da-pasta": {},
   "todo-sem-dono": {},
   "sem-comentario": {
-    "apps/broto/src/doctor.ts": 1,
-    "apps/broto/src/main.ts": 1,
     "apps/mobile/expo-env.d.ts": 1,
-    "apps/server/src/avisoVisivel.ts": 21,
     "apps/server/src/loginClaude.ts": 2,
     "apps/web/src/casca/Atalhos.tsx": 1,
     "apps/web/src/casca/Busca.tsx": 2,
@@ -152,20 +149,7 @@
     "packages/mascote/src/motor/olhos.ts": 45,
     "packages/mascote/src/motor/reacoes.ts": 29,
     "packages/mascote/src/motor/vida.ts": 18,
-    "packages/motor/src/conteudoDeFora.ts": 2,
-    "scripts/build-release.ts": 1,
-    "scripts/ci-local.ts": 1,
-    "scripts/confere-mascote.ts": 9,
-    "scripts/fronteiras.ts": 9,
-    "scripts/healthcheck.ts": 1,
-    "scripts/licencas.ts": 8,
-    "scripts/prova.ts": 10,
-    "scripts/regras-do-pr.ts": 4,
-    "scripts/sbom.ts": 6,
-    "scripts/smoke-release.ts": 2,
-    "scripts/traz-mascote.ts": 6,
-    "scripts/varrer-segredos.ts": 5,
-    "scripts/verificar.ts": 9
+    "packages/motor/src/conteudoDeFora.ts": 2
   },
   "remendo-de-ordem": {
     "apps/web/src/comum/BotaoDitar.tsx": 1,

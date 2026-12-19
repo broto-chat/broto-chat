@@ -23,7 +23,11 @@ a cada leitura. Nenhum teste nem revisão tinha pegado.
    Chrome, sem dependência nova. Para cada função tira quatro prints: claro e escuro, computador
    (1440) e celular (400). Junta exceções, `console.error` e recursos do próprio app que não
    carregaram; recurso de outro endereço (uma fonte da web) não conta. Sai com 1 se alguma tela
-   teve erro. Prints e `relatorio.json` ficam em `prova/`.
+   teve erro ou não abriu. Prints e `relatorio.json` ficam em `prova/`. Sem opção, prova as funções
+   de `provas.funcoes` do `broto.json`; `--todas` prova o mapa inteiro, `--funcao <id>` só uma
+   (repita para mais), `--sem-construir` usa o build que já existe e `--cliques <n>` também clica em
+   até n coisas por tela, como uma pessoa. O Chrome escuta em 127.0.0.1, então o script põe esse
+   endereço no `NO_PROXY`: nada de proxy no meio.
 3. **O contrato diz como abrir o app** (`provas`): `construir` (um build que termina), `iniciar`
    (um servidor que fica rodando), `endereco` com `{rota}`, `funcoes` da prova de todo PR e
    `antesDeAbrir`, um JavaScript que roda antes de cada tela. O mesmo formato serve ao projeto de

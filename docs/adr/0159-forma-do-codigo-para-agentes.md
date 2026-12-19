@@ -108,3 +108,24 @@ propósito:
   passado adiante, o que muda o código e não só o lugar, e o app empacotado (Mac, Windows e Linux)
   não tem prova automática que confira o resultado. Fica para um PR próprio, com o app aberto nas três
   plataformas.
+
+## Os que ficam na catraca da sem-comentario (#743)
+
+A #743 limpou os comentários antigos: o que o nome não dizia virou nome, a regra de negócio foi para
+`docs/`, a decisão para o ADR da área, e o que guardava razão de segurança virou teste antes de sair.
+Ficam na catraca, de propósito, três grupos:
+
+- **O motor do mascote copiado** (`packages/mascote/src/motor/`): cópia byte a byte do repositório do
+  mascote, conferida por `bun run confere:mascote` e trazida por `scripts/traz-mascote.ts`. Tirar os
+  comentários aqui faria a cópia divergir do original. Eles saem quando a limpeza vier do repositório
+  de origem, junto com a correção da #746, e a catraca desce no PR que trouxer o motor de novo.
+- **Diretivas `biome-ignore`** (nos componentes da web, no `molde.css`, no `loginClaude.ts` do servidor
+  e no `conteudoDeFora.ts` do motor): não são comentário, são instrução ao lint. Nos `.ts` e `.tsx`
+  a regra `checagem-desligada` já as acompanha com catraca própria; a do `molde.css` fica só nesta.
+  Saem quando a causa de cada uma for
+  corrigida (o componente ganha o elemento semântico, a regex muda), não por esta regra.
+- **A diretiva `/// <reference types="expo/types" />`** do `apps/mobile/expo-env.d.ts`: é como o Expo
+  liga os tipos dele ao app, e o arquivo é gerado pelo Expo.
+
+Shebangs (`#!/usr/bin/env bun`) não casam com a regra e ficam. Arquivo novo segue começando do zero:
+diretiva nova também conta, e quem precisar de uma responde por ela no PR.
