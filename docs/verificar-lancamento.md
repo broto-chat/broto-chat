@@ -68,6 +68,55 @@ Enquanto a assinatura é ad-hoc (ADR 0020), o `TeamIdentifier` sai `not set` e o
 isso é esperado. A atualização automática do app faz as mesmas conferências antes de trocar de
 versão, e recusa um app de outro time ou sem a assinatura que o atual tem.
 
+## Liberar a versão do app aos poucos
+
+O app de computador só traz sozinho a versão onde ela já foi liberada (ADR 0194). Cada instalação
+tem um número de 0 a 99, sorteado uma vez e guardado só nela. A release traz `liberacao.json` com o
+percentual liberado:
+
+```json
+{ "percentual": 25 }
+```
+
+Com 25, só as instalações de número 0 a 24 veem a versão e instalam de madrugada. O workflow
+publica com 100, ou com a variável `LIBERACAO_INICIAL` do repositório (Settings, Secrets and
+variables, Actions, Variables). Para começar sempre devagar, ponha `LIBERACAO_INICIAL` em `10`.
+
+### Segurar uma versão
+
+Ninguém mais recebe a versão sozinho:
+
+```sh
+echo '{"percentual": 0}' > liberacao.json
+gh release upload v0.2.40 liberacao.json --clobber --repo broto-chat/broto-chat
+```
+
+Quem já instalou fica com ela. Para tirar de quem já tem, publique uma versão nova com a correção.
+
+### Subir o percentual
+
+O mesmo comando com o número novo, por exemplo 10, depois 50, depois 100:
+
+```sh
+echo '{"percentual": 50}' > liberacao.json
+gh release upload v0.2.40 liberacao.json --clobber --repo broto-chat/broto-chat
+```
+
+Confira o que ficou publicado:
+
+```sh
+gh release download v0.2.40 --pattern liberacao.json --output - --repo broto-chat/broto-chat
+```
+
+O app lê o arquivo de novo a cada 6 horas e instala na madrugada seguinte.
+
+- Buscar à mão, **Atualizar agora** e **Tentar de novo** ignoram o percentual.
+- Release sem `liberacao.json` vale para todos (100).
+- Arquivo malformado, ou percentual fora de 0 a 100, também vale 100: libera. Segurar exige
+  `{"percentual": 0}` escrito certo, por isso confira depois de subir.
+- O `liberacao.json` fica fora do `SHA256SUMS` e da proveniência porque muda depois da publicação.
+- Pré-lançamentos e rascunhos não chegam ao app: ele só lê a release marcada como mais recente.
+
 ## Conferir as dependências
 
 O SBOM serve para saber o que vai dentro de uma versão e cruzar com avisos de vulnerabilidade, sem baixar o código:

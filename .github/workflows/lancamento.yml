@@ -324,10 +324,18 @@ jobs:
       - env:
           BUNDLE: ${{ steps.proveniencia.outputs.bundle-path }}
         run: cp "$BUNDLE" arquivos/broto-chat.intoto.jsonl
-      # rascunho: só o job finaliza publica, depois que o Mac entrou ou ficou de fora
+      # rascunho: só o job finaliza publica, depois que o Mac entrou ou ficou de fora.
+      # liberacao.json: quanto da versão o app traz sozinho (ADR 0194). Fica fora de arquivos/, e
+      # assim fora do SHA256SUMS e da proveniência, porque muda depois (docs/verificar-lancamento.md).
+      # Padrão 100, ou a variável LIBERACAO_INICIAL do repositório.
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" arquivos/* --draft --repo "${GITHUB_REPOSITORY}" --title "broto.chat ${GITHUB_REF_NAME}" --notes-file notas.md --generate-notes
+          LIBERACAO: ${{ vars.LIBERACAO_INICIAL || '100' }}
+        run: |
+          case "$LIBERACAO" in ''|*[!0-9]*|0?*) echo "LIBERACAO_INICIAL inválida: $LIBERACAO"; exit 1 ;; esac
+          [ "$LIBERACAO" -le 100 ] || { echo "LIBERACAO_INICIAL acima de 100: $LIBERACAO"; exit 1; }
+          printf '{"percentual": %d}\n' "$LIBERACAO" > liberacao.json
+          gh release create "${GITHUB_REF_NAME}" arquivos/* liberacao.json --draft --repo "${GITHUB_REPOSITORY}" --title "broto.chat ${GITHUB_REF_NAME}" --notes-file notas.md --generate-notes
 
   # Os zips do Mac entram depois, se o job do Mac deu certo, e o SHA256SUMS é refeito.
   publica-mac:
