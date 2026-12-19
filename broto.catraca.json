@@ -97,10 +97,6 @@
     "apps/desktop/notch/README.md": 1
   },
   "adr-citado-no-codigo": {
-    "apps/desktop/scripts/assinaturaMac.ts": 3,
-    "apps/desktop/scripts/empacota.ts": 4,
-    "apps/desktop/scripts/notarizaMac.ts": 1,
-    "apps/desktop/scripts/notchWeb.ts": 1,
     "packages/config/src/index.ts": 4,
     "packages/db/src/cartao.ts": 1,
     "packages/db/src/migracoes.ts": 11,
@@ -124,14 +120,6 @@
   "sem-comentario": {
     "apps/broto/src/doctor.ts": 1,
     "apps/broto/src/main.ts": 1,
-    "apps/desktop/notch/web/notch.css": 17,
-    "apps/desktop/recursos/inicio/inicio.css": 10,
-    "apps/desktop/scripts/assinaturaMac.ts": 11,
-    "apps/desktop/scripts/empacota.ts": 19,
-    "apps/desktop/scripts/instaladores.ts": 9,
-    "apps/desktop/scripts/notarizaMac.ts": 7,
-    "apps/desktop/scripts/notasDeInstalacao.ts": 1,
-    "apps/desktop/scripts/notchWeb.ts": 2,
     "apps/mobile/expo-env.d.ts": 1,
     "apps/server/src/avisoVisivel.ts": 21,
     "apps/server/src/loginClaude.ts": 2,
